@@ -7,12 +7,15 @@
   import { ACCENT_THEME_OPTIONS } from '../../theme/accent.ts'
   import { settingsCategories, settingsSummaries, type SettingsCategory } from './settings-navigation.ts'
   import { listSourcePlugins } from '../../player/source-plugins.ts'
+  import { loadLxSources } from '../../player/lx-sources.ts'
   import { engine } from '../../player/engine.ts'
   import pkg from '../../../../package.json'
   import Icon from '../../components/ui/Icon.svelte'
   import SettingSelect from '../../components/SettingSelect.svelte'
   import AndroidPlayerSettings from '../../components/AndroidPlayerSettings.svelte'
   import SourcePluginSettings from '../../components/SourcePluginSettings.svelte'
+  import LxSourceSettings from '../../components/LxSourceSettings.svelte'
+  import { isTauriRuntime } from '../../utils/runtime.ts'
   import PlaylistGroupsSettings from '../../components/PlaylistGroupsSettings.svelte'
 
   let { theme = 'dark', accentTheme = 'red', onSetTheme, onSetAccentTheme, category = null, onNavigate, desktop = false }: {
@@ -26,10 +29,14 @@
   } = $props()
 
   const settings = useSettings()
+  function lxEnabledCount(): number {
+    if (isTauriRuntime()) return 0
+    try { return loadLxSources().sources.filter(source => source.enabled).length } catch { return 0 }
+  }
   const summaries = $derived(settingsSummaries({
     theme,
     quality: QUALITY_LABELS[settings.preferredQuality as keyof typeof QUALITY_LABELS] || settings.preferredQuality,
-    pluginCount: listSourcePlugins().filter(item => item.enabled).length,
+    pluginCount: listSourcePlugins().filter(item => item.enabled).length + lxEnabledCount(),
     locale: settings.currentLocale,
     loggedIn: auth.isLoggedIn,
     version: pkg.version,
@@ -187,6 +194,7 @@
   <section class="m-settings-section" aria-labelledby="source-plugin-settings">
     <h2 id="source-plugin-settings">播放音源</h2>
     <div class="m-settings-list">
+      {#if !isTauriRuntime()}<LxSourceSettings />{/if}
       <SourcePluginSettings mobile={!desktop} />
     </div>
   </section>

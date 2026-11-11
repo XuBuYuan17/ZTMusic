@@ -425,6 +425,32 @@ export interface PlayableUrlsResult {
   loudnessAttenuationDb?: number
 }
 
+export async function getOriginalPlayableUrls(
+  id: SongId,
+  preferredLevel: string,
+  authOpts: AuthHooks = {},
+  signal?: AbortSignal,
+): Promise<PlayableUrlsResult | null> {
+  if (signal?.aborted) return null
+  const context = await getUrlCacheContext()
+  const isActive = () => !signal?.aborted && context.isCurrent()
+  if (!isActive()) return null
+  const levels = uniqueLevels([QUALITY_ORDER.includes(preferredLevel) ? preferredLevel : 'standard', 'standard'])
+  let trial: UrlCandidate | null = null
+  for (const level of levels) {
+    const candidate = await fetchSongUrl(id, level, false, PLAYBACK.FAST_TIMEOUT, authOpts, signal)
+    if (!isActive()) return null
+    if (!candidate?.url) continue
+    try {
+      const url = new URL(candidate.url)
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) continue
+    } catch { continue }
+    if (candidate.isTrial) { trial ??= candidate; continue }
+    return { urls: [candidate.url], firstUrlLevel: candidate.level || level, isTrial: false, loudnessAttenuationDb: candidate.loudnessAttenuationDb }
+  }
+  return trial ? { urls: [trial.url], firstUrlLevel: trial.level || 'standard', isTrial: true, loudnessAttenuationDb: trial.loudnessAttenuationDb } : null
+}
+
 /**
  * 获取歌曲的可播放 URL 列表（核心入口）
  */
