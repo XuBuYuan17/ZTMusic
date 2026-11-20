@@ -10,7 +10,7 @@ import { SOURCE_PLUGIN_STORAGE_KEY, createSourcePlugin } from './source-plugins.
 import { ncm } from '../api/client.ts'
 import { dbCache, attachUrlCacheMetadata, getUrlCacheContext } from '../db/cache.ts'
 import { FALLBACK_URL_TEMPLATE } from '../utils/constants.ts'
-import { fillFallbackUrls, getPlayableUrls, refreshSongUrlsBg, type QualityUpgradeEvent } from './url-resolver.ts'
+import { fillFallbackUrls, getOriginalPlayableUrls, getPlayableUrls, refreshSongUrlsBg, type QualityUpgradeEvent } from './url-resolver.ts'
 
 let passed = 0
 let failed = 0
@@ -64,6 +64,40 @@ async function runTest(fn: () => Promise<void>) {
   await fn()
   restore()
 }
+
+await runTest(async () => {
+  const calls: unknown[] = []
+  ncm.songUrl = async (id, level, unblock) => {
+    calls.push({ id, level, unblock })
+    return { data: [{ url: 'https://official.example/original', level }] }
+  }
+  ncm.songUrlMatch = async () => { throw new Error('must not request a matched song') }
+  ncm.songUrlOld = async () => { throw new Error('must not request legacy fallback') }
+  const result = await getOriginalPlayableUrls(186016, 'higher')
+  assertDeepEqual(result?.urls, ['https://official.example/original'], 'original fallback returns the same-ID official stream')
+  assertDeepEqual(calls, [{ id: 186016, level: 'higher', unblock: false }], 'original fallback only asks for the selected ID without unblock')
+})
+
+await runTest(async () => {
+  let calls = 0
+  ncm.songUrl = async () => { calls++; return { data: [{ url: '' }] } }
+  ncm.songUrlMatch = async () => { throw new Error('must not match a different song') }
+  ncm.songUrlOld = async () => { throw new Error('must not use legacy fallback') }
+  assertEqual(await getOriginalPlayableUrls(186016, 'standard'), null, 'missing official URL does not become a template or matched URL')
+  assertEqual(calls, 1, 'standard quality is not retried twice')
+})
+
+await runTest(async () => {
+  ncm.songUrl = async () => ({ data: [{ url: 'https://official.example/trial', freeTrialInfo: { start: 0, end: 30 } }] })
+  const result = await getOriginalPlayableUrls(186016, 'standard')
+  assertEqual(result?.isTrial, true, 'original fallback preserves trial status')
+})
+
+await runTest(async () => {
+  const controller = new AbortController()
+  ncm.songUrl = async () => { controller.abort(); return { data: [{ url: 'https://official.example/late' }] } }
+  assertEqual(await getOriginalPlayableUrls(186016, 'standard', {}, controller.signal), null, 'cancelled original response is discarded')
+})
 
 await runTest(async () => {
   const calls: unknown[] = []

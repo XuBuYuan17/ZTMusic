@@ -85,7 +85,6 @@ export function createMobilePlayerMotion() {
       const titleFrom = title?.getBoundingClientRect()
       const titleScale = titleFrom && title?.offsetHeight ? titleFrom.height / title.offsetHeight : 1
       const titleSize = title?.firstElementChild && getComputedStyle(title.firstElementChild).fontSize
-      const radius = cover && getComputedStyle(cover).borderRadius
       const moving = ['.am-mobile-like', '.am-more-shell'].map(selector => {
         const element = node.querySelector<HTMLElement>(selector)
         return { element, from: element?.getBoundingClientRect() }
@@ -119,7 +118,6 @@ export function createMobilePlayerMotion() {
       const pending: Promise<unknown>[] = []
       const coverDuration = entering ? mobilePlayerTiming.enterDuration : mobilePlayerTiming.exitDuration
       const to = cover?.getBoundingClientRect()
-      const targetRadius = cover && getComputedStyle(cover).borderRadius
       const nextTitle = node.querySelector<HTMLElement>(entering ? '.am-corner-info' : '.am-track-info')
       const titleTo = nextTitle?.getBoundingClientRect()
       const nextSize = nextTitle?.firstElementChild && getComputedStyle(nextTitle.firstElementChild).fontSize
@@ -129,9 +127,11 @@ export function createMobilePlayerMotion() {
         .map(selector => node.querySelector<HTMLElement>(selector))
       if (cover && from?.width && from.height && to?.width && to.height) {
         const sx = from.width / to.width, sy = from.height / to.height
+        // ponytail: scaling also scales the corners; a separate clipped artwork layer
+        // can preserve their exact radius if the visual difference becomes noticeable.
         pending.push(animate(cover, [
-          { transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${sx},${sy})`, borderRadius: `calc(${radius} / ${sx})` },
-          { transformOrigin: '0 0', transform: 'none', borderRadius: targetRadius },
+          { transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${sx},${sy})` },
+          { transformOrigin: '0 0', transform: 'none' },
         ], { duration: coverDuration }))
       }
 

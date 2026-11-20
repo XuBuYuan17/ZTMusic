@@ -16,4 +16,15 @@ assert.deepEqual(await dbSettings.getJson<{ id: number }>('message-state'), { id
 await dbSettings.remove('theme')
 assert.equal(await dbSettings.get('theme', 'system'), 'system')
 
-console.log('db settings fallback: 4 assertions passed')
+const setItem = localStorage.setItem
+const removeItem = localStorage.removeItem
+localStorage.setItem = () => { throw new Error('storage full') }
+await assert.rejects(dbSettings.set('message-state', 'new value'), /storage full/)
+assert.equal(store.get('message-state'), JSON.stringify({ id: 42 }), 'failed write preserves previous state')
+localStorage.setItem = setItem
+localStorage.removeItem = () => { throw new Error('storage denied') }
+await assert.rejects(dbSettings.remove('message-state'), /storage denied/)
+assert.equal(store.get('message-state'), JSON.stringify({ id: 42 }), 'failed remove is reported')
+localStorage.removeItem = removeItem
+
+console.log('db settings fallback and write failure: passed')

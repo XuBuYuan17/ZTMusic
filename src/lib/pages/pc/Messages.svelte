@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import type { SongId } from '../../types/music.ts'
   import { auth } from '../../stores/auth.svelte.ts'
+  import { toast } from '../../stores/toast.svelte.js'
   import ChatDialog from '../../components/messages/ChatDialog.svelte'
   import MessageList from '../../components/messages/MessageList.svelte'
   import type { MessageReadState } from '../../services/message-read-state.ts'
@@ -99,7 +100,7 @@
 
   function saveReadState(nextState: MessageReadState): void {
     readState = nextState
-    saveMessageReadState(nextState)
+    void saveMessageReadState(nextState).catch(() => toast.warning('已读状态保存失败，刷新后可能恢复未读'))
   }
 
   function clearUnread(msg: Msg): void {

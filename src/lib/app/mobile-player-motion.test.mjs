@@ -60,6 +60,7 @@ operations.length = 0
 await controller.change(root, change)
 assert.equal(mode, true)
 assert.match(calls[0].frames[0].transform, /translate\(0px,86px\) scale\(6.25,6.25\)/, 'cover starts at its previous size and position')
+assert.ok(calls[0].frames.every(frame => !('borderRadius' in frame)), 'cover motion avoids animating rounded clipping on Android WebView')
 assert.equal(calls.length, 3, 'cover, title and lyrics animate together')
 assert.equal(calls[0].options.duration, mobilePlayerTiming.enterDuration, 'cover uses the full lyrics transition duration')
 assert.equal(calls[1].options.duration, mobilePlayerTiming.enterDuration, 'title follows the cover timing')

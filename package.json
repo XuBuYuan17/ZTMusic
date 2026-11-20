@@ -33,7 +33,9 @@
   "dependencies": {
     "@tauri-apps/api": "^2.11.0",
     "motion": "14.6.0",
+    "node-forge": "^1.4.2",
     "qrcode": "^1.5.4",
+    "quickjs-emscripten": "0.32.0",
     "sqlocal": "^0.18.0"
   }
 }

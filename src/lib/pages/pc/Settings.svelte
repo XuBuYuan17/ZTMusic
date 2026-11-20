@@ -9,6 +9,8 @@
   import SettingSelect from '../../components/SettingSelect.svelte'
   import AndroidPlayerSettings from '../../components/AndroidPlayerSettings.svelte'
   import SourcePluginSettings from '../../components/SourcePluginSettings.svelte'
+  import LxSourceSettings from '../../components/LxSourceSettings.svelte'
+  import { isTauriRuntime } from '../../utils/runtime.ts'
   import PlaylistGroupsSettings from '../../components/PlaylistGroupsSettings.svelte'
   import { responsive } from '../../utils/responsive.ts'
   import { engine } from '../../player/engine.ts'
@@ -208,6 +210,7 @@
     </div>
 
     <div class="settings-group-label">{t('sourcePlugins.title')}</div>
+    {#if !isTauriRuntime()}<LxSourceSettings />{/if}
     <SourcePluginSettings />
 
     <div class="settings-group-label">本地数据</div>
