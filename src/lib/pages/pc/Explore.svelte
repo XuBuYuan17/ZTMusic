@@ -209,9 +209,14 @@
     </div>
   {/if}
 
-  <FeaturedContent layout={mobile ? 'rail' : 'hero'} banners={mobile ? exploreBanners : featuredBanners} editorials={editorials} loading={exploreLoading} onSelect={(item) => onBannerClick?.(item)} />
-  <NewSongsModule {mobile} title={songPanelTitle} songs={songs} loading={exploreLoading} onPlaySong={(song) => onPlaySong?.(song)} bindSongRow={bindSongRow ?? undefined} onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
+  {#if exploreLoading || exploreBanners.length}
+    <section class="discovery-featured" aria-labelledby="discovery-featured-title">
+      <h2 id="discovery-featured-title">精选推荐</h2>
+      <FeaturedContent layout={mobile ? 'rail' : 'hero'} banners={mobile ? exploreBanners : featuredBanners} editorials={editorials} loading={exploreLoading} onSelect={(item) => onBannerClick?.(item)} />
+    </section>
+  {/if}
   <DiscoveryPlaylists {mobile} {onOpenRecommendation} {onOpenLogin} />
+  <NewSongsModule {mobile} title={songPanelTitle} songs={songs} loading={exploreLoading} onPlaySong={(song) => onPlaySong?.(song)} bindSongRow={bindSongRow ?? undefined} onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
   <RecommendedPlaylistsModule {mobile} title={playlistBlocks[0]?.title || '推荐歌单'} label="推荐歌单" playlists={primaryPlaylists} loading={exploreLoading} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
   <RecommendedPlaylistsModule {mobile} title={secondaryPlaylistBlock?.title || '更多推荐'} label="更多推荐歌单" playlists={secondaryPlaylists} limit={12} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
   <NewAlbumsModule {mobile} albums={exploreNewAlbums} loading={exploreLoading} onOpenAlbum={(id) => onOpenAlbum?.(id)} />
@@ -226,6 +231,9 @@
   .explore-stale p { margin: 0; }
   .explore-stale button { min-height: 32px; padding: 0 14px; border-radius: var(--radius-lg); background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: 700; }
 
-  :global(html.mobile-runtime) .music-discovery { display: flex; flex-direction: column; gap: 24px; }
+  .discovery-featured { display: grid; gap: 14px; min-width: 0; }
+  .discovery-featured h2 { margin: 0; font-size: 21px; line-height: 1.3; }
+
+  :global(html.mobile-runtime) .music-discovery { display: flex; flex-direction: column; gap: 30px; }
   :global(html.mobile-runtime) .music-discovery-header { order: 0; margin: 0; }
 </style>

@@ -146,6 +146,17 @@ html:not(.mobile-runtime) .ly-pc-player .pb-time {
   padding-right: 0;
   min-height: 0;
 }
+.ly-pc-player .ly-left {
+  --pc-player-column-width: min(100%, clamp(260px, 28vw, 480px));
+  padding-top: clamp(32px, 6vh, 72px);
+}
+.ly-pc-player .ly-left-cover {
+  width: var(--pc-player-column-width);
+  gap: clamp(12px, 2.8vh, 24px);
+  margin-bottom: clamp(10px, 2.6vh, 22px);
+}
+.ly-pc-player .ly-cover-wrap { width: min(100%, max(120px, calc(100dvh - 310px))); }
+.ly-pc-player .ly-track-wrap { width: 100%; }
 .ly-left-cover {
   position: relative;
   display: flex;
@@ -515,11 +526,10 @@ html:not(.mobile-runtime) .pm-outline {
 }
 html:not(.mobile-runtime) .pm-glass {
   position: absolute; inset: 0;
-  background: rgba(245, 245, 247, 0.82);
-  backdrop-filter: saturate(240%) blur(32px);
+  background: var(--pc-mini-player-surface);
+  backdrop-filter: blur(18px);
   opacity: calc(1 - clamp(0, var(--p) / 0.5, 1));
 }
-html[data-theme="dark"] .pm-glass { background: rgba(35, 35, 38, 0.85); }
 html:not(.mobile-runtime) .pm-solid {
   position: absolute; inset: 0;
   background: #171719;
@@ -552,6 +562,9 @@ html:not(.mobile-runtime) .pm-container {
   pointer-events: none;
 }
 html.desktop-titlebar:not(.mobile-runtime) .pm-container { top: var(--titlebar-h); }
+html:not(.mobile-runtime) .player-morph:not(.is-open) .pm-container {
+  opacity: clamp(0, (var(--p) - 0.52) / 0.43, 1);
+}
 html:not(.mobile-runtime) .player-morph.is-open .pm-container { pointer-events: auto; }
 html:not(.mobile-runtime) .player-morph:not(.is-open) .ly-cover,
 html:not(.mobile-runtime) .player-morph.has-shared-title:not(.is-open) .ly-track-title { opacity: 0; }
@@ -563,7 +576,7 @@ html:not(.mobile-runtime) .player-morph .ly-track-sub {
 }
 html:not(.mobile-runtime) .pm-fcover,
 html:not(.mobile-runtime) .pm-ftitle {
-  position: absolute; z-index: 1;
+  position: absolute; z-index: 3;
   pointer-events: none;
 }
 html:not(.mobile-runtime) .pm-fcover { overflow: hidden; transform-origin: 0 0; background: #252529; }
@@ -612,14 +625,14 @@ html:not(.mobile-runtime) .pm-bar-snapshot {
 html:not(.mobile-runtime) .pm-bar-snapshot .player-bar {
   position: relative; inset: auto; width: 100%; height: 100%;
   max-width: none; margin: 0; transform: none; pointer-events: none;
-  background: transparent; box-shadow: none;
+  background: transparent; border: 0; box-shadow: none; backdrop-filter: none;
 }
 html:not(.mobile-runtime) .pm-bar-snapshot .player-bar::before,
 html:not(.mobile-runtime) .pm-bar-snapshot .player-bar::after { content: none; }
 html:not(.mobile-runtime) .pm-bar-snapshot .lcd-artwork,
-html:not(.mobile-runtime) .pm-bar-snapshot.has-title .lcd-meta__title { visibility: hidden; }
+html:not(.mobile-runtime) .pm-bar-snapshot.has-title .mini-player-title { visibility: hidden; }
 html:not(.mobile-runtime) .player-bar,
-html:not(.mobile-runtime) .player-bar__open-hit,
+html:not(.mobile-runtime) .mini-player-open,
 html:not(.mobile-runtime) .player-morph .ly-left,
 html:not(.mobile-runtime) .pm-close { touch-action: none; }
 html:not(.mobile-runtime) .player-morph .morph-in,

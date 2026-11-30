@@ -473,7 +473,7 @@
     {#if isMobile}
       <MobileMiniPlayer controller={mobileSurface} onOpenSheet={openSheet} onToggleQueue={toggleQueue} {showQueuePanel} />
     {:else}
-      <PlayerBar onOpenSheet={openSheet} onToggleQueue={toggleQueue} {showQueuePanel} onOpenArtist={openArtistRef} />
+      <PlayerBar onOpenSheet={openSheet} onToggleQueue={toggleQueue} {showQueuePanel} />
     {/if}
   </div>
 {/if}

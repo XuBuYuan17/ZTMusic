@@ -118,7 +118,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     }
     measure()
     measureContent()
-    if (mini && !integratedInNav && !returning) {
+    if (mini && !integratedInNav) {
       ghost = clone(mini, 'player-surface-mini')
       ghost.querySelector<HTMLElement>('.mini-player-artwork')?.style.setProperty('visibility', 'hidden')
       Object.assign(ghost.style, {
@@ -158,7 +158,9 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const visual = surfaceFrame(p, source, viewport, sourceRadius)
     set(nav, 'transition', 'none')
     set(sheet, 'clip-path', visual.clipPath)
-    if (returning && !integratedInNav) {
+    if (mini && !integratedInNav && !mini.closest('.floating-dock')) {
+      set(sheet, 'background-color', `color-mix(in srgb, var(--bg) ${84 + p * 16}%, transparent)`)
+    } else if (returning && !integratedInNav) {
       set(sheet, 'background-color', `color-mix(in srgb, var(--bg) ${visual.backgroundOpacity * 100}%, transparent)`)
     }
     const navTransform = returning
@@ -168,10 +170,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     set(backdrop, 'opacity', `${visual.backdropOpacity}`)
     set(background, 'opacity', `${visual.backgroundOpacity}`)
     if (ghost) ghost.style.opacity = `${visual.miniOpacity}`
-    if (returning && !integratedInNav) {
-      set(mini, 'visibility', 'visible')
-      set(mini, 'opacity', `${visual.miniOpacity}`)
-    }
     for (const { node, opacity, transform } of content) {
       set(node, 'transition', 'none')
       set(node, 'opacity', `${opacity * visual.contentOpacity}`)

@@ -22,9 +22,10 @@
   import Icon from '../../components/ui/Icon.svelte'
   import PlaylistActionSheet, { queuePlaylist, sharePlaylist, playlistPortal, type PlaylistAction } from '../../components/PlaylistActionSheet.svelte'
   import LikedCoverFalls from '../../components/LikedCoverFalls.svelte'
+  import LibraryAccountCard from '../../components/LibraryAccountCard.svelte'
   import RecentTracksModule from '../../components/RecentTracksModule.svelte'
   import { libraryPlaylistActions, runLibraryPlaylistAction } from '../../components/library-playlist-actions.ts'
-  import { coverUrl } from '../../utils/image.ts'
+  import { coverUrl, normalizeImageUrl } from '../../utils/image.ts'
   import { formatPlayCount } from '../../format.ts'
   import { reducedMotion, flyReturnCover } from '../../app/desktop-motion.ts'
   import { mobileLongPress } from '../../app/mobile-interaction.ts'
@@ -299,7 +300,7 @@
       const [all, subRes, detailRes] = await Promise.all([
         loadLibraryPlaylists(ncm.userPlaylist, uid, () => rid === _requestId && scope === libraryScope()),
         ncm.userSubcount().catch(() => ({})),
-        ncm.userDetail(uid).catch(() => ({})),
+        ncm.userDetail(uid, { refresh: true }).catch(() => ({})),
       ])
       // 请求期间换号时，过期结果不得写进新账号的状态与快照
       if (rid !== _requestId || scope !== libraryScope()) return
@@ -315,7 +316,8 @@
       const sub = rec(subR?.data) || subR || {}
       const detailR = rec(detailRes)
       const detail = rec(detailR?.data) || detailR || {}
-      const profile = rec(detail.profile) || {}
+      const freshProfile = rec(detail.profile) ?? rec(detailR?.profile)
+      const profile = freshProfile ?? {}
       const identify = rec(detailR?.identify) || rec(detail.identify) || {}
       const mainAuth = rec(profile.mainAuthType) || {}
       const createdCount = count(sub.createdPlaylistCount)
@@ -335,7 +337,9 @@
         profile: {
           nickname: String(profile.nickname ?? auth.user?.nickname ?? ''),
           avatarUrl: String(profile.avatarUrl ?? auth.user?.avatarUrl ?? ''),
-          backgroundUrl: String(profile.backgroundUrl ?? profile.backgroundImageUrl ?? previous?.profile.backgroundUrl ?? ''),
+          backgroundUrl: freshProfile
+            ? normalizeImageUrl(profile.backgroundUrl) || normalizeImageUrl(profile.backgroundImageUrl)
+            : previous?.profile.backgroundUrl ?? '',
           identityLabel: String(mainAuth.desc ?? identify.imageDesc ?? profile.detailDescription ?? previous?.profile.identityLabel ?? ''),
           signature: String(profile.signature ?? previous?.profile.signature ?? ''),
           level: count(detail.level ?? profile.level) ?? previous?.profile.level ?? null,
@@ -454,33 +458,17 @@
     {#if notice}<div class="library-notice" role="status">{notice}</div>{/if}
 
     <div class="library-unified">
-      <header class="library-identity">
-        {#if !$responsive.isMobile && data.profile.backgroundUrl}<div class="library-identity__background" aria-hidden="true" style={`background-image: url(${JSON.stringify(coverUrl(data.profile.backgroundUrl, 800))})`}></div>{/if}
-        <div class="library-identity__person">
-          {#if data.profile.avatarUrl || auth.user?.avatarUrl}
-            <img src={coverUrl(data.profile.avatarUrl || String(auth.user?.avatarUrl), 160)} alt="" referrerpolicy="no-referrer" />
-          {:else}<span class="library-identity__avatar"><Icon name="user" size={28} /></span>{/if}
-          <div>
-            <div class="library-identity__name">
-              <h1>{data.profile.nickname || auth.user?.nickname || '我的资料库'}</h1>
-              {#if data.profile.level && data.profile.level > 0}<span>Lv.{data.profile.level}</span>{/if}
-              {#if data.profile.identityLabel}<span class="library-identity__role">{data.profile.identityLabel}</span>{/if}
-            </div>
-            {#if data.profile.signature || !$responsive.isMobile}<p>{data.profile.signature || '你的音乐，都在这里'}</p>{/if}
-            <div class="library-identity__social"><span>关注 <strong>{displayCount(data.stats.follow)}</strong></span><span>粉丝 <strong>{displayCount(data.stats.fans)}</strong></span></div>
-          </div>
-        </div>
-        <div class="library-identity__stats" aria-label="账号数据">
-          <div><strong>{displayCount(data.profile.listenSongs)}</strong><span>累计听歌</span></div>
-          <div><strong>{likedPlaylist ? displayCount(likedPlaylist.trackCount) : '—'}</strong><span>喜欢歌曲</span></div>
-          {#if $responsive.isMobile}
-            <div><strong>{library ? displayCount(createdPlaylists.length + otherSavedPlaylists.length) : '—'}</strong><span>我的歌单</span></div>
-          {:else}
-            <div><strong>{library ? displayCount(createdPlaylists.length) : '—'}</strong><span>创建歌单</span></div>
-            <div><strong>{library ? displayCount(otherSavedPlaylists.length) : '—'}</strong><span>收藏歌单</span></div>
-          {/if}
-        </div>
-      </header>
+      <LibraryAccountCard
+        profile={{ ...data.profile, nickname: data.profile.nickname || auth.user?.nickname || '我的资料库',
+          avatarUrl: data.profile.avatarUrl || auth.user?.avatarUrl || '' }}
+        follow={displayCount(data.stats.follow)}
+        fans={displayCount(data.stats.fans)}
+        stats={[
+          { label: '累计听歌', value: displayCount(data.profile.listenSongs) },
+          { label: '喜欢歌曲', value: displayCount(likedPlaylist?.trackCount) },
+          { label: '我的歌单', value: displayCount(library ? createdPlaylists.length + otherSavedPlaylists.length : null) },
+        ]}
+      />
 
       {#if $responsive.isMobile}
       <section class="library-mobile-music" aria-label="我的音乐">
@@ -664,24 +652,6 @@
 
 <style>
   .library-unified { display: grid; gap: 28px; }
-  .library-identity { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 20px; padding: 26px 30px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--text) 12%, var(--border)); border-radius: var(--radius-xl); background: var(--bg-surface); }
-  .library-identity__background { position: absolute; inset: 0; z-index: -1; background-position: center; background-size: cover; opacity: .05; }
-  .library-identity::after { content: ''; position: absolute; z-index: -1; right: -38px; top: 50%; width: 220px; aspect-ratio: 1; border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 20px, color-mix(in srgb, var(--accent) 10%, transparent) 21px 22px, transparent 23px 34px); transform: translateY(-50%); pointer-events: none; }
-  .library-identity__person { display: flex; align-items: center; min-width: 0; gap: 18px; }
-  .library-identity__person img, .library-identity__avatar { flex: none; width: 84px; height: 84px; border: 2px solid color-mix(in srgb, var(--accent) 38%, var(--bg-surface)); border-radius: 50%; object-fit: cover; background: var(--bg-elevated); }
-  .library-identity__avatar { display: grid; place-items: center; color: var(--text-secondary); }
-  .library-identity__person > div { min-width: 0; }
-  .library-identity h1 { overflow: hidden; margin: 0; font-size: 24px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
-  .library-identity__name { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .library-identity__name > span { flex: none; padding: 3px 7px; border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); border-radius: 999px; color: var(--accent); background: var(--accent-bg); font-size: 11px; font-weight: 700; }
-  .library-identity__name > .library-identity__role { padding: 0; border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 500; }
-  .library-identity p { overflow: hidden; margin: 8px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
-  .library-identity__stats { width: min(100%, 520px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding-top: 16px; border-top: 1px solid var(--border); }
-  .library-identity__stats > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .library-identity__stats strong { overflow: hidden; font-size: 20px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-  .library-identity__stats span { overflow: hidden; color: var(--text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-  .library-identity__social { display: flex; gap: 20px; margin-top: 10px; color: var(--text-secondary); font-size: 12px; }
-  .library-identity__social strong { margin-left: 4px; color: var(--text); font-weight: 500; }
   .library-highlights { display: grid; grid-template-columns: minmax(0, min(50%, 280px)) minmax(0, 1fr); align-items: start; gap: 12px 16px; }
   .library-favorite { position: relative; isolation: isolate; overflow: hidden; width: 100%; aspect-ratio: 1; border: 2px solid color-mix(in srgb, var(--text) 35%, var(--border)); border-radius: var(--radius-xl); background: var(--bg-layer); color: white; }
   .library-favorite__art { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
@@ -746,7 +716,6 @@
   .collection-error button { padding: 4px 8px; color: var(--accent); }
   @media (max-width: 700px) { .library-highlights { grid-template-columns: minmax(0, 1fr); } .collection-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; } .collection-group__grid { height: 130px; } .collection-group:not(.expanded) .collection-item { width: min(55%, 108px); transform: translateX(var(--cover-offset-mobile)); } .collection-group.expanded .collection-group__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
   .library-management-portal { display: contents; }
-  @media (max-width: 800px) { .library-identity { grid-template-columns: minmax(0, 1fr); gap: 18px; } .library-identity__stats { padding-top: 16px; border-top: 1px solid var(--border); } .library-identity::after { width: 150px; right: -60px; opacity: .45; } }
   :global(html.mobile-runtime) .library-page { max-width: 560px; }
   :global(html.mobile-runtime) .collection-group:not(.expanded) .collection-item { width: min(68%, 112px); margin-top: 6px; }
   :global(html.mobile-runtime) .collection-group:not(.expanded) .collection-group__grid { height: clamp(118px, 34vw, 132px); }
@@ -757,18 +726,6 @@
     :global(html.mobile-runtime .collection-group:has(> .collection-group__trigger[data-mobile-pressed])) .collection-item__cover { scale: 1; }
   }
   :global(html.mobile-runtime) .library-unified { gap: 18px; }
-  :global(html.mobile-runtime) .library-identity { width: 100%; gap: 16px; padding: 0 0 16px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
-  :global(html.mobile-runtime) .library-identity::after { display: none; }
-  :global(html.mobile-runtime) .library-identity__person { width: 100%; gap: 14px; }
-  :global(html.mobile-runtime) .library-identity__person img, :global(html.mobile-runtime) .library-identity__avatar { width: 68px; height: 68px; border: 1px solid var(--border); }
-  :global(html.mobile-runtime) .library-identity h1 { max-width: 100%; font-size: 21px; }
-  :global(html.mobile-runtime) .library-identity__name { gap: 4px 7px; }
-  :global(html.mobile-runtime) .library-identity p { display: -webkit-box; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-  :global(html.mobile-runtime) .library-identity__social { gap: 12px; margin-top: 5px; font-size: 11px; }
-  :global(html.mobile-runtime) .library-identity__stats { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; border: 0; }
-  :global(html.mobile-runtime) .library-identity__stats > div { align-items: center; gap: 4px; text-align: center; }
-  :global(html.mobile-runtime) .library-identity__stats strong { max-width: 100%; font-size: 23px; font-variant-numeric: tabular-nums; }
-  :global(html.mobile-runtime) .library-identity__stats span { font-size: 11px; }
   .library-mobile-music { display: grid; gap: 12px; }
   .library-mobile-music h2 { margin: 0; font-size: 20px; line-height: 1.3; }
   .library-mobile-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

@@ -38,6 +38,7 @@ class Node extends EventTarget {
   nodes = new Map()
   constructor(rect = { left: 24, top: 120, width: 320, height: 320 }) { super(); this.rect = rect }
   getBoundingClientRect() { return this.rect }
+  closest() { return null }
   querySelector(selector) { return this.nodes.get(selector) || null }
   querySelectorAll(selector) { return selector.startsWith('.am-track-info') ? [this.nodes.get('.content')].filter(Boolean) : [] }
   cloneNode() { return new Node(this.rect) }
@@ -76,8 +77,8 @@ surface.sheetProgress.set(.5)
 processFrame(16)
 assert.equal(nav.style.getPropertyValue('transform'), 'translateY(50%)')
 assert.equal(backdrop.style.getPropertyValue('opacity'), '0.5')
-assert.equal(content.style.getPropertyValue('opacity'), '0.4')
-assert.equal(container.style.getPropertyValue('clip-path'), 'inset(350px 8px 40px 8px round 0px)')
+assert.ok(Math.abs(Number(content.style.getPropertyValue('opacity')) - .8 * (.2 / .55)) < .0001)
+assert.equal(container.style.getPropertyValue('clip-path'), 'inset(350px 8px 40px 8px round 12px)')
 const shared = root.children[1]
 assert.equal(shared.style.transform, 'translate(24px, 415px) scale(0.56875)')
 const midpoint = shared.style.transform
@@ -96,11 +97,11 @@ nav.getBoundingClientRect = () => ({ ...nav.rect, top: nav.rect.top + (classes.h
 root.children = []
 surface.close()
 assert.equal(nav.style.getPropertyValue('transform'), 'translateY(72px)', 'closing starts at the current offscreen dock position')
-assert.equal(root.children.length, 1, 'closing clones the cover only and reveals the actual mini player')
-assert.equal(miniNode.style.getPropertyValue('opacity'), '0')
+assert.equal(root.children.length, 2, 'closing uses the same mini and artwork layers as opening')
+assert.equal(root.children[0].style.opacity, '0')
 surface.sheetProgress.set(.09)
 processFrame(24)
-assert.ok(Number(miniNode.style.getPropertyValue('opacity')) > 0, 'the original mini player appears before the endpoint')
+assert.ok(Number(root.children[0].style.opacity) > 0, 'the mini player visual appears before the endpoint')
 assert.equal(miniNode.nodes.get('.mini-player-artwork').style.getPropertyValue('visibility'), 'hidden', 'the in-flight cover has a single visual owner')
 assert.match(container.style.getPropertyValue('background-color'), /transparent\)/, 'the departing surface fades away instead of concealing the mini player')
 runs.at(-1).complete()
@@ -151,7 +152,7 @@ assert.equal(container.style.getPropertyValue('clip-path'), 'inset(760px 4px 24p
 integratedSurface.sheetProgress.set(.5)
 processFrame(48)
 assert.equal(nav.style.getPropertyValue('transform'), 'translateY(42px)', 'floating bar travels completely below the viewport')
-assert.equal(container.style.getPropertyValue('clip-path'), 'inset(380px 2px 12px 2px round 15px)')
+assert.equal(container.style.getPropertyValue('clip-path'), 'inset(380px 2px 12px 2px round 27px)')
 assert.equal(root.children[0].style.transform, 'translate(89px, 448px) scale(0.55625)', 'cover moves from its own position, not the whole bar')
 const integratedMidpoint = root.children[0].style.transform
 integratedSurface.close()

@@ -88,7 +88,7 @@
 /* Music discovery page */
 .music-discovery {
   display: grid;
-  gap: 18px;
+  gap: 24px;
   max-width: 1420px;
   margin: 0 auto;
   padding-bottom: 34px;
@@ -149,8 +149,8 @@
 
 .music-discovery-feature {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(240px, 0.7fr);
+  gap: 12px;
 }
 
 .music-feature-stack {
@@ -171,11 +171,11 @@
 }
 
 .music-feature-card.primary {
-  min-height: 326px;
+  min-height: 264px;
 }
 
 .music-feature-card.compact {
-  min-height: 102px;
+  min-height: 80px;
 }
 
 .music-feature-card img {
@@ -229,8 +229,8 @@
 }
 
 .music-feature-card.primary .music-feature-copy strong {
-  font-size: clamp(30px, 3.2vw, 48px);
-  line-height: 1.02;
+  font-size: clamp(24px, 2.4vw, 34px);
+  line-height: 1.15;
   letter-spacing: 0;
 }
 
@@ -254,8 +254,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 2px;
 }
 
 .music-section-head h2 {
@@ -309,10 +308,10 @@
   aspect-ratio: 1;
   height: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   object-fit: cover;
   margin-bottom: 9px;
-  box-shadow: var(--shadow-md);
+  box-shadow: none;
   transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
 

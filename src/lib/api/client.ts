@@ -339,8 +339,9 @@ export const ncm = {
     const { limit, offset, ...requestOptions } = options
     return request('/user/playlist', { uid, limit, offset }, 'GET', null, requestOptions)
   },
-  userDetail(uid: SongId) {
-    return request('/user/detail', { uid })
+  userDetail(uid: SongId, { refresh = false }: { refresh?: boolean } = {}) {
+    const params = refresh ? { uid, timestamp: Date.now() } : { uid }
+    return request('/user/detail', params, 'GET', null, { cache: !refresh })
   },
   userLevel() {
     return request('/user/level')

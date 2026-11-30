@@ -579,26 +579,6 @@ html.mobile-runtime .player-bar.mobile-mini-player {
 }
 html.mobile-runtime .mobile-mini-player::before,
 html.mobile-runtime .mobile-mini-player::after { display: none; }
-html.mobile-runtime .mini-player-open { display: flex; align-items: center; min-width: 0; height: 52px; padding: 0; border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--text); text-align: left; touch-action: none; transform: translateX(var(--mini-track-x, 0)); opacity: 1; transition: transform 180ms var(--ease-out), opacity 110ms linear; }
-html.mobile-runtime .mini-player-open.dragging { transition: none; }
-html.mobile-runtime .mini-player-open.switching { opacity: .08; }
-html.mobile-runtime .mini-player-track { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; }
-html.mobile-runtime .mini-player-artwork { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: var(--radius-sm); background: var(--md-primary-container); color: var(--md-primary); overflow: hidden; }
-html.mobile-runtime .mini-player-artwork img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-html.mobile-runtime .mini-player-info { display: grid; gap: 1px; flex: 1; min-width: 0; padding-right: 2px; }
-html.mobile-runtime .mini-player-info strong { font-size: 15px; line-height: 20px; font-weight: 500; }
-html.mobile-runtime .mini-player-info small { font-size: 13px; line-height: 18px; color: var(--text-secondary); }
-html.mobile-runtime .mini-player-info :is(strong, small) { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-html.mobile-runtime .mini-player-info small.error { color: var(--danger); }
-html.mobile-runtime :is(.mini-player-play, .mini-player-queue) { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; }
-html.mobile-runtime .mini-player-play { background: var(--md-primary); color: var(--md-on-primary); transition: border-radius 240ms var(--ease-out); }
-html.mobile-runtime .mini-player-play.playing { border-radius: var(--radius-lg); }
-html.mobile-runtime .mini-player-play > span { grid-area: 1 / 1; transition: opacity 180ms var(--ease-out), transform 240ms var(--ease-out); }
-html.mobile-runtime .mini-player-pause-icon,
-html.mobile-runtime .mini-player-play.playing .mini-player-play-icon { opacity: 0; transform: scale(.5) rotate(-60deg); }
-html.mobile-runtime .mini-player-play.playing .mini-player-pause-icon { opacity: 1; transform: none; }
-html.mobile-runtime .mini-player-queue { background: transparent; color: var(--text-secondary); }
-html.mobile-runtime .mini-player-queue.active { background: var(--md-primary-container); color: var(--md-primary); }
 html.mobile-runtime .mini-player-progress { position: absolute; bottom: 0; left: 24px; right: 24px; height: 2px; background: var(--border); pointer-events: none; }
 html.mobile-runtime .mini-player-progress span { display: block; height: 100%; background: var(--md-primary); }
 
@@ -730,6 +710,14 @@ html.mobile-runtime .mobile-page-content__inner { padding-top: 12px; }
 html.mobile-runtime .mobile-tab { border-radius: 0; font-weight: 400; }
 html.mobile-runtime .mobile-tab__label { font-size: 11px; }
 html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--border); background: var(--bg); box-shadow: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+  html.mobile-runtime .mobile-tab-bar:not(.floating),
+  html.mobile-runtime .player-bar-wrap:not(.floating-dock) > .player-bar.mobile-mini-player {
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+}
 html.mobile-runtime .mini-player-open { height: 62px; border-radius: 0; }
 html.mobile-runtime .mini-player-info strong { font-size: 16px; font-weight: 400; }
 html.mobile-runtime .mini-player-info strong.error { color: var(--danger); }
@@ -745,16 +733,16 @@ html.mobile-runtime .mobile-discovery-section h2 { margin: 0 0 14px; font-size: 
 html.mobile-runtime :is(.mobile-feature-rail, .mobile-cover-rail, .mobile-song-rail) { display: grid; grid-auto-flow: column; grid-auto-columns: 92%; gap: 16px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding-bottom: 4px; }
 html.mobile-runtime :is(.mobile-feature-rail, .mobile-cover-rail, .mobile-song-rail)::-webkit-scrollbar { display: none; }
 html.mobile-runtime :is(.mobile-feature-item, .mobile-cover-item) { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; color: var(--text); scroll-snap-align: start; }
-html.mobile-runtime .mobile-feature-item small { color: var(--text-secondary); font-size: 13px; }
-html.mobile-runtime .mobile-feature-item strong { font-size: 20px; line-height: 28px; font-weight: 400; }
-html.mobile-runtime .mobile-feature-image { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; margin-top: 8px; border-radius: var(--radius-md); overflow: hidden; background: var(--bg-surface); }
+html.mobile-runtime .mobile-feature-caption { display: grid; gap: 4px; padding: 8px 2px 0; }
+html.mobile-runtime .mobile-feature-item small { color: var(--text-secondary); font-size: 12px; }
+html.mobile-runtime .mobile-feature-item strong { font-size: 16px; line-height: 22px; font-weight: 500; }
+html.mobile-runtime .mobile-feature-image { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); }
 html.mobile-runtime :is(.mobile-feature-image, .mobile-cover-image, .mobile-song-cover) img { width: 100%; height: 100%; object-fit: cover; }
-html.mobile-runtime .mobile-cover-rail { grid-auto-columns: 40%; gap: 12px; }
+html.mobile-runtime .mobile-cover-rail { grid-auto-columns: 36%; gap: 14px; }
 html.mobile-runtime .mobile-cover-image { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: var(--radius-sm); background: var(--bg-surface); overflow: hidden; margin-bottom: 4px; }
 html.mobile-runtime .mobile-cover-rail--single-row { grid-template-rows: auto; align-items: start; padding: 2px 2px 8px; }
-html.mobile-runtime .mobile-cover-rail--single-row .mobile-cover-image { position: relative; border-radius: var(--radius-md); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 12%, transparent); }
-html.mobile-runtime .mobile-cover-rail--single-row .mobile-cover-image::after { content: ''; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); border-radius: inherit; box-shadow: inset 0 0 5px rgb(255 255 255 / .25); pointer-events: none; }
-html.mobile-runtime .mobile-cover-item strong { min-height: 40px; font-size: 15px; font-weight: 400; line-height: 20px; }
+html.mobile-runtime .mobile-cover-rail--single-row .mobile-cover-image { border-radius: var(--radius-md); }
+html.mobile-runtime .mobile-cover-item strong { min-height: 40px; font-size: 14px; font-weight: 500; line-height: 20px; }
 html.mobile-runtime .mobile-cover-item small { font-size: 13px; color: var(--text-secondary); line-height: 18px; }
 html.mobile-runtime .mobile-cover-item :is(strong, small) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 html.mobile-runtime .mobile-song-group { min-width: 0; scroll-snap-align: start; }

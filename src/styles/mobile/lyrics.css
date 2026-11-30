@@ -9,15 +9,20 @@ html.desktop-titlebar.mobile-runtime .ly-fullscreen { --player-titlebar-offset: 
 html.mobile-runtime .ly-fullscreen .ly-container { position: relative; display: block; width: 100%; height: 100%; padding: 0; margin: 0; max-width: none; transform: none; scale: 1; transition: none; opacity: 1; overflow: hidden; background: var(--bg); }
 html.mobile-runtime .ly-container .apple-music-player {
   --radius-artwork: 8%;
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto 176px 48px; align-content: stretch;
-  gap: 24px; padding: calc(56px + var(--player-titlebar-offset, 0px) + env(safe-area-inset-top)) max(24px, calc((100vw - 480px) / 2)) calc(20px + env(safe-area-inset-bottom));
+  --player-layout-gap: clamp(10px, 2.85dvh, 24px);
+  --player-layout-top: clamp(36px, 6.64dvh, 56px);
+  --player-layout-bottom: clamp(8px, 2.37dvh, 20px);
+  --player-controls-height: clamp(160px, 21dvh, 176px);
+  --player-cover-height: max(0px, calc(100dvh - var(--player-layout-top) - var(--player-layout-bottom) - 3 * var(--player-layout-gap) - var(--player-controls-height) - 132px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto var(--player-controls-height) 48px; align-content: stretch;
+  gap: var(--player-layout-gap); padding: calc(var(--player-layout-top) + var(--player-titlebar-offset, 0px) + env(safe-area-inset-top)) max(24px, calc((100vw - 480px) / 2)) calc(var(--player-layout-bottom) + env(safe-area-inset-bottom));
   font-family: var(--font); overflow: hidden; transform: none; opacity: 1;
 }
 html.mobile-runtime .ly-container .am-bg-overlay { background: linear-gradient(180deg, rgba(12,8,12,.08), rgba(12,8,12,.2)); }
 html.mobile-runtime .ly-container .am-bg-cover { width: 50%; height: 50%; opacity: .16; filter: blur(24px) saturate(1.4); transform: scale(2.2); transform-origin: top left; transition: none; }
 html.mobile-runtime .ly-container .am-flying-cover { box-shadow: 0 12px 24px rgb(0 0 0 / .16);
   position: relative; inset: auto; grid-row: 1; grid-column: 1; align-self: end; justify-self: center;
-  width: min(100%, max(0px, calc(100dvh - 440px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 380px); height: auto; aspect-ratio: 1;
+  width: min(88%, var(--player-cover-height), 340px); height: auto; aspect-ratio: 1;
   border-radius: var(--radius-artwork); transform: none; transform-origin: top left; touch-action: none; transition: none; z-index: 10;
 }
 html.mobile-runtime .ly-container .am-flying-cover-img { transform: translateX(var(--cover-drag-x, 0px)); width: 100%; height: 100%; object-fit: cover; transition: filter 150ms ease-out; }
@@ -33,17 +38,17 @@ html.mobile-runtime .ly-fullscreen:not(.surface-transitioning) .am-flying-cover[
 html.mobile-runtime .ly-container .am-track-info {
   position: relative; inset: auto; grid-row: 2; grid-column: 1; width: 100%; min-width: 0; max-width: none; margin: 0; padding-right: 100px; opacity: 1; transform: none; text-align: left;
 }
-html.mobile-runtime .ly-container .am-track-title { font-size: 22px; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
-html.mobile-runtime .ly-container .am-track-artist { color: rgba(255,255,255,.75); font-size: 18px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.mobile-runtime .ly-container .am-track-title { font-size: clamp(18px, 4.8vw, 20px); font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
+html.mobile-runtime .ly-container .am-track-artist { color: rgba(255,255,255,.75); font-size: clamp(14px, 3.8vw, 16px); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.mobile-runtime .ly-container .am-bottom-controls {
   position: relative; inset: auto; grid-row: 3; grid-column: 1; width: 100%; margin: 0; opacity: 1; transform: none; pointer-events: auto; transition: none;
 }
-html.mobile-runtime .ly-container .am-play-row { justify-content: space-around; gap: 16px; padding-top: 24px; }
+html.mobile-runtime .ly-container .am-play-row { justify-content: space-around; gap: 16px; padding-top: clamp(12px, 2.8dvh, 20px); }
 html.mobile-runtime .ly-container .am-ctrl-btn { width: 48px; height: 48px; color: #f8eff4; background: transparent; border-radius: var(--radius-md); }
-html.mobile-runtime .ly-container .am-ctrl-btn .am-icon { width: 44px; height: 44px; }
+html.mobile-runtime .ly-container .am-ctrl-btn .am-icon { width: clamp(32px, 9vw, 38px); height: clamp(32px, 9vw, 38px); }
 html.mobile-runtime .ly-container .am-ctrl-btn:is(:active, :focus-visible) { background: rgba(255,255,255,.12); }
 html.mobile-runtime .ly-container .am-ctrl-btn.active { color: #28151e; background: color-mix(in srgb, var(--accent) 25%, #ffffff); }
-html.mobile-runtime .ly-container .am-play-btn { display: grid; place-items: center; width: 72px; height: 72px; color: white; background: transparent; border-radius: 50%; }
+html.mobile-runtime .ly-container .am-play-btn { display: grid; place-items: center; width: clamp(60px, 16vw, 68px); height: clamp(60px, 16vw, 68px); color: white; background: transparent; border-radius: 50%; }
 html.mobile-runtime .ly-container .am-play-btn.playing { border-radius: var(--radius-xl); }
 html.mobile-runtime .ly-container .am-play-btn .am-icon--play { display: block; grid-area: 1 / 1; transition: opacity 180ms var(--ease-out), transform 240ms var(--ease-out); }
 html.mobile-runtime .ly-container .am-play-btn .am-pause-symbol,
@@ -90,7 +95,7 @@ html.mobile-runtime .m-player-dismiss:focus-visible { outline: 2px solid white; 
   html.mobile-runtime .m-player-dismiss::before { transform: none; transition: none; }
 }
 html.mobile-runtime .ly-container .vinyl-theme:not(.lyrics-mode) .am-flying-cover {
-  width: min(78%, max(0px, calc(100dvh - 440px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 320px);
+  width: min(78%, var(--player-cover-height), 320px);
   justify-self: start; margin-left: 2%;
 }
 html.mobile-runtime .ly-container .vinyl-theme:not(.lyrics-mode) .am-flying-cover-img { border-radius: var(--radius-artwork); }
@@ -118,20 +123,12 @@ html.mobile-runtime .ly-container .vinyl-theme .am-record::after { content: ''; 
 @keyframes mobile-record-change { 0% { opacity: 0; translate: -25% 0; } 45% { opacity: .8; translate: -16% 0; } 100% { opacity: 1; translate: 0 0; } }
 html.mobile-runtime .ly-container .lyrics-mode.vinyl-theme .am-record-change { display: none; }
 html.mobile-runtime .ly-container .lyrics-mode.vinyl-theme .am-flying-cover::before { display: none; }
-@media (max-height: 700px) and (orientation: portrait) {
-  html.mobile-runtime .ly-container .apple-music-player { gap: 12px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
-  html.mobile-runtime .ly-container .am-flying-cover { width: min(100%, max(0px, calc(100dvh - 400px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 380px); }
-  html.mobile-runtime .ly-container .lyrics-mode .am-flying-cover { width: 48px; }
-  html.mobile-runtime .ly-container .vinyl-theme:not(.lyrics-mode) .am-flying-cover { width: min(78%, max(0px, calc(100dvh - 400px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 320px); }
-  html.mobile-runtime .ly-container .am-track-title { font-size: 21px; }
-}
-
 html.mobile-runtime .ly-container .am-bg { background: color-mix(in srgb, var(--player-surface) 65%, #101920); transition: background-color 480ms ease; }
 html.mobile-runtime .ly-container .am-progress-container { width: 100%; }
 html.mobile-runtime .ly-container .am-progress-fill { background: rgba(255,255,255,.8); }
 html.mobile-runtime .ly-container .am-play-row > :first-child,
 html.mobile-runtime .ly-container .am-play-row > :last-child { display: none; }
-html.mobile-runtime .ly-container .am-play-btn .am-icon--play { width: 60px; height: 60px; }
+html.mobile-runtime .ly-container .am-play-btn .am-icon--play { width: clamp(44px, 12vw, 52px); height: clamp(44px, 12vw, 52px); }
 html.mobile-runtime .ly-container .am-mobile-like { position: relative; grid-row: 2; grid-column: 1; justify-self: end; align-self: center; margin-right: 50px; display: grid; place-items: center; width: 44px; height: 44px; color: white; background: rgb(255 255 255 / .14); border-radius: 50%; z-index: 11; }
 html.mobile-runtime .ly-container .am-mobile-footer { position: relative; grid-row: 4; grid-column: 1; display: flex; align-items: center; justify-content: space-around; z-index: 11; }
 html.mobile-runtime .ly-container .am-mobile-footer button { width: 48px; height: 48px; display: grid; place-items: center; color: rgb(255 255 255 / .75); background: transparent; border-radius: var(--radius-sm); }
@@ -147,26 +144,34 @@ html.mobile-runtime .ly-container :is(.am-mobile-like, .am-mobile-footer button)
 
 @media (orientation: landscape) and (max-height: 720px) {
   html.mobile-runtime .ly-container .apple-music-player {
-    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto 48px;
-    column-gap: 24px; row-gap: 4px;
-    padding: calc(36px + var(--player-titlebar-offset, 0px) + env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+    grid-template-columns: minmax(0, 340px) minmax(0, 520px);
+    grid-template-rows: minmax(0, 1fr) auto auto 48px minmax(0, 1fr);
+    justify-content: center;
+    column-gap: clamp(24px, 4vw, 48px); row-gap: clamp(4px, 1dvh, 10px);
+    padding: calc(24px + var(--player-titlebar-offset, 0px) + env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   }
   html.mobile-runtime .ly-container .am-flying-cover,
   html.mobile-runtime .ly-container .vinyl-theme:not(.lyrics-mode) .am-flying-cover {
-    grid-column: 1; grid-row: 1 / 4; align-self: center; justify-self: center;
-    width: min(100%, max(0px, calc(100dvh - 90px - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 300px); margin: 0;
+    grid-column: 1; grid-row: 1 / 6; align-self: center; justify-self: center;
+    width: min(100%, max(0px, calc(100dvh - 72px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 320px); margin: 0;
   }
-  html.mobile-runtime .ly-container .am-track-info { grid-column: 2; grid-row: 1; align-self: end; }
-  html.mobile-runtime .ly-container .am-bottom-controls { grid-column: 2; grid-row: 2; }
+  html.mobile-runtime .ly-container .am-track-info { grid-column: 2; grid-row: 2; align-self: center; }
+  html.mobile-runtime .ly-container .am-bottom-controls { grid-column: 2; grid-row: 3; }
   html.mobile-runtime .ly-container .am-play-row { padding-top: 0; }
-  html.mobile-runtime .ly-container .am-mobile-footer { grid-column: 2; grid-row: 3; }
+  html.mobile-runtime .ly-container .am-mobile-footer { grid-column: 2; grid-row: 4; }
   html.mobile-runtime .ly-container .am-mobile-like,
-  html.mobile-runtime .ly-container .am-more-shell { grid-column: 2; grid-row: 1; align-self: end; }
-  html.mobile-runtime .ly-container .lyrics-mode { grid-template-rows: minmax(0, 1fr) auto 48px; }
-  html.mobile-runtime .ly-container .lyrics-mode .am-flying-cover { grid-column: 1; grid-row: 1; width: min(100%, max(0px, calc(100dvh - 170px - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 220px); height: auto; }
+  html.mobile-runtime .ly-container .am-more-shell { grid-column: 2; grid-row: 2; align-self: center; }
+  html.mobile-runtime .ly-container .lyrics-mode {
+    grid-template-columns: minmax(0, 280px) minmax(0, 620px);
+    grid-template-rows: minmax(0, 1fr) auto 48px;
+    column-gap: clamp(28px, 4vw, 48px);
+  }
+  html.mobile-runtime .ly-container .lyrics-mode .am-flying-cover { grid-column: 1; grid-row: 1; align-self: end; justify-self: start; width: min(100%, max(0px, calc(100dvh - 170px - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 210px); height: auto; }
   html.mobile-runtime .ly-container .lyrics-mode .am-corner-info { grid-column: 1; grid-row: 2; margin: 0; padding: 0; }
   html.mobile-runtime .ly-container .lyrics-mode .am-lyrics-area { grid-column: 2; grid-row: 1 / 4; }
+  html.mobile-runtime .ly-container .lyrics-mode .am-lyric-line { min-height: 44px; padding-block: 8px; }
+  html.mobile-runtime .ly-container .lyrics-mode :is(.am-lyric-text, .am-lyric-line.active .am-lyric-text) { font-size: clamp(19px, 2.8vw, 24px); }
+  html.mobile-runtime .ly-container .lyrics-mode :is(.am-lyric-trans, .am-lyric-line.active .am-lyric-trans) { font-size: clamp(14px, 1.9vw, 17px); }
   html.mobile-runtime .ly-container .lyrics-mode :is(.am-mobile-like, .am-more-shell) { grid-column: 1; grid-row: 3; align-self: center; }
 }
 

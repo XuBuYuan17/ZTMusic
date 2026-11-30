@@ -16,13 +16,14 @@ globalThis.localStorage = {
 } as unknown as Storage
 
 let fetches: string[] = []
+let backgroundUrl = 'https://images.test/old.jpg'
 const originalFetch = globalThis.fetch
 globalThis.fetch = (async (url: unknown) => {
   fetches.push(String(url))
   return {
     ok: true,
     status: 200,
-    json: async () => ({ code: 200, profile: { nickname: 'n', avatarUrl: '' } }),
+    json: async () => ({ code: 200, profile: { nickname: 'n', avatarUrl: '', backgroundUrl } }),
   } as unknown as Response
 }) as typeof fetch
 
@@ -37,6 +38,13 @@ fetches = []
 await ncm.userDetail(42)
 await ncm.userDetail(42)
 assert.equal(fetches.length, 1, 'userDetail must be served from cache on the second call')
+
+fetches = []
+backgroundUrl = 'https://images.test/new.jpg'
+const fresh = await ncm.userDetail(42, { refresh: true })
+assert.deepEqual(fresh, { code: 200, profile: { nickname: 'n', avatarUrl: '', backgroundUrl } })
+assert.equal(fetches.length, 1, 'explicit profile refresh must bypass the cached background')
+assert.match(new URL(fetches[0]!).searchParams.get('timestamp') ?? '', /^\d+$/, 'the backend also receives a cache-busting timestamp')
 
 fetches = []
 await ncm.userPlaylist(42)

@@ -35,6 +35,7 @@ const searchOverlayCss = await readFile(new URL('../../styles/search-overlay.css
 const queuePanel = await readFile(new URL('../components/QueuePanel.svelte', import.meta.url), 'utf8')
 const homePage = await readFile(new URL('../pages/pc/Home.svelte', import.meta.url), 'utf8')
 const librarySource = await readFile(new URL('../pages/pc/Library.svelte', import.meta.url), 'utf8')
+const libraryAccountCard = await readFile(new URL('../components/LibraryAccountCard.svelte', import.meta.url), 'utf8')
 const recentModule = await readFile(new URL('../components/RecentTracksModule.svelte', import.meta.url), 'utf8')
 const weeklyModule = await readFile(new URL('../components/WeeklyListenModule.svelte', import.meta.url), 'utf8')
 const explorePage = await readFile(new URL('../pages/pc/Explore.svelte', import.meta.url), 'utf8')
@@ -156,7 +157,8 @@ assert.ok(homePage.includes('userId: auth.user?.userId'), '主页快照必须写
 assert.ok(!librarySource.includes('Home.svelte'), '资料库不得再渲染整页主页')
 assert.ok(!homePage.includes('profileOnly'), '主页不再提供裁切式的 profileOnly 模式')
 assert.ok(librarySource.includes('LikedCoverFalls'), '资料库的喜欢入口复用封面瀑布流')
-assert.ok(librarySource.includes('library-identity'), '资料库包含个人身份信息')
+assert.ok(librarySource.includes('<LibraryAccountCard') && libraryAccountCard.includes('profile.nickname'), '资料库通过共用卡片展示个人身份信息')
+assert.match(libraryAccountCard, /<dl[^>]+aria-label="账号数据"/, '账号统计应使用语义化的标签和值')
 assert.ok(!homePage.includes('likedPlaylist?.trackCount ?? 0} 首'), '入口文案不得在页面里各自硬编码')
 // D03：最近播放模块
 assert.ok(homePage.includes('RecentTracksModule') && librarySource.includes('RecentTracksModule'), '两端复用同一个最近播放模块')

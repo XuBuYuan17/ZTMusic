@@ -72,7 +72,7 @@
   let sourceColor = $state<[number, number, number]>([15, 15, 17])
   $effect(() => {
     if (!playerMorph.active) return
-    const el = document.querySelector('.lcd-meta__title')
+    const el = document.querySelector('.mini-player-title')
     if (el) sourceColor = parseRgb(getComputedStyle(el).color)
   })
 
@@ -128,8 +128,8 @@
             {showLocalQueue} {toggleLocalQueue}
           />
         </div>
-        {#if c && targetCover}
-          <div class="pm-fcover" class:vinyl-theme={playerPresentation.theme === 'vinyl'} style="left:0;top:0;width:{targetCover.width}px;height:{targetCover.height}px;transform:translate({c.left}px, {c.top}px) scale({c.scale});border-radius:{c.radius}px">
+        {#if c && sourceCover && targetCover}
+          <div class="pm-fcover" class:vinyl-theme={playerPresentation.theme === 'vinyl'} style="left:0;top:0;width:{targetCover.width}px;height:{targetCover.height}px;transform:translate({lerp(sourceCover.left, targetCover.left, playerMorph.horizontalProgress)}px, {c.top}px) scale({c.scale});border-radius:{c.radius}px">
             {#if fcoverSrc}<img src={fcoverSrc} alt="" referrerpolicy="no-referrer">{/if}
           </div>
         {/if}

@@ -1,8 +1,10 @@
 import { AXIS_RATIO, SLOP } from '../app/morph-geometry.ts'
 import type { PlayerSurfaceController } from './controller.ts'
 
+export type PlayerGestureController = Pick<PlayerSurfaceController, 'beginDrag' | 'dragTo' | 'release' | 'cancelDrag'> & { readonly phase: string }
+
 interface GestureOptions {
-  controller?: PlayerSurfaceController
+  controller?: PlayerGestureController
   opening?: boolean
   blocked?: () => boolean
   horizontal?: (x: number) => void
