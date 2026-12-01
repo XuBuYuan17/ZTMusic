@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = (file) => readFile(new URL(file, import.meta.url), 'utf8')
-const [app, sidebar, mobileApp, miniPlayer, queuePanel, responsiveCss, loadingCss] = await Promise.all([
+const [app, sidebar, mobileApp, miniPlayer, queuePanel, responsiveCss, loadingCss, dockConfig, mobileCss] = await Promise.all([
   read('../../App.svelte'),
   read('./Sidebar.svelte'),
   read('./MobileApp.svelte'),
@@ -11,12 +11,14 @@ const [app, sidebar, mobileApp, miniPlayer, queuePanel, responsiveCss, loadingCs
   read('./QueuePanel.svelte'),
   read('../../styles/mobile/responsive.css'),
   read('../../styles/loading.css'),
+  read('../settings/mobile-dock.ts'),
+  read('../../app-mobile.css'),
 ])
 
 for (const page of ['Explore', 'Library']) {
   assert.ok(mobileApp.includes(`../pages/pc/${page}.svelte`), `mobile must render the PC ${page} page`)
 }
-assert.ok(mobileApp.includes('../pages/mobile/Settings.svelte'), 'mobile settings must use the dedicated restrained settings page')
+assert.ok(mobileApp.includes('../pages/Settings.svelte'), 'mobile settings must use the shared categorized settings page')
 assert.ok(!mobileApp.includes('../pages/pc/Settings.svelte'), 'mobile shell must not fall back to the desktop settings hierarchy')
 
 const navTargets = [...sidebar.matchAll(/nav\('([^']+)'\)/g)].map((match) => match[1])
@@ -34,10 +36,13 @@ assert.ok(miniPlayer.includes('player.next()') && miniPlayer.includes('player.pr
 assert.ok(queuePanel.includes('class:pending=') && queuePanel.includes('aria-busy={pendingIndex'), 'queue selection must expose a pending playback state')
 assert.ok(responsiveCss.includes('.queue-item:has(.queue-item-open:focus-visible)') && responsiveCss.includes('.queue-item.pending'), 'queue focus and pending states must use row-level mobile feedback')
 assert.ok(mobileApp.includes('class="mobile-tab-bar"'), 'the bottom tab bar must be present')
-for (const view of ['explore', 'search', 'library', 'settings']) {
-  assert.ok(mobileApp.includes(`view: '${view}'`), `bottom tab bar is missing the ${view} entry`)
-}
-assert.ok(!mobileApp.includes('use:scrollChrome'), 'bottom navigation must stay visible while scrolling')
+for (const view of ['explore', 'search', 'library', 'settings']) assert.ok(dockConfig.includes(`id: '${view}'`), `bottom tab bar is missing the ${view} entry`)
+assert.ok(sidebar.includes("nav('search')") && sidebar.includes("nav('explore')") && sidebar.includes("nav('library')"), 'primary destinations remain reachable through navigation menu')
+assert.ok(mobileApp.includes("classList.toggle('mobile-chrome-hidden', chromeHidden && chromeCanHide)") && mobileApp.includes('use:swipeChrome'), 'floating player and navigation share the same hide state')
+assert.match(mobileCss, /:is\(\.player-bar-wrap\.floating-dock, \.mobile-tab-bar\.floating\)\s*\{[^}]*left:[^}]*right:/, 'both capsules use the same horizontal safe-area insets')
+assert.match(mobileCss, /:is\(\.player-bar-wrap\.floating-dock, \.mobile-tab-bar\.floating\)\s*\{[^}]*max-width:\s*var\(--mobile-floating-max-width\);[^}]*margin-inline:\s*auto/, 'the floating bars share a centered width cap')
+assert.match(mobileCss, /@media \(orientation: landscape\) and \(max-height: 720px\)[\s\S]*?\.mobile-tab-bar:not\(\.floating\)\s*\{[^}]*inset:/, 'the landscape navigation rail applies to classic mode')
+assert.ok(mobileCss.includes('transition: translate var(--mobile-floating-motion)') && mobileCss.includes('transition: transform var(--mobile-floating-motion)'), 'the two rows move on the same timing curve')
 assert.ok(mobileApp.includes('onOpenPlaylist={(id, push, preview)'), 'playlist callbacks must preserve push and preview arguments')
 assert.ok(!app.includes('aria-label="正在加载移动端界面"'), 'mobile shell must not render the ZT loading placeholder')
 assert.ok(!loadingCss.includes("content: 'ZT'"), 'shared loading styles must not recreate the removed ZT animation')

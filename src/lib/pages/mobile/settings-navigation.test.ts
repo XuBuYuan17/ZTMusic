@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { settingsCategory, settingsCategories, settingsSummaries } from './settings-navigation.ts'
+import { settingsCategory, settingsCategories, settingsSummaries } from '../settings-navigation.ts'
 
 assert.equal(settingsCategories(true).length, 8)
 assert.equal(settingsCategories(false).length, 7)
 assert.ok(!settingsCategories(false).some(item => item.id === 'android'))
 for (const item of settingsCategories(true)) assert.equal(settingsCategory(`settings-${item.id}`), item.id)
+assert.equal(settingsCategory('settings-dock'), 'dock', 'the bottom bar uses a settings subpage route')
 for (const view of ['settings', 'about', 'settings-invalid', 'settings-appearance-extra']) assert.equal(settingsCategory(view), null)
 const initial = settingsSummaries({ theme: 'dark', quality: '无损', pluginCount: 0, locale: 'zh', loggedIn: false, version: '1.4.1' })
 assert.equal(initial.appearance, '深色')

@@ -14,6 +14,7 @@
     disabled?: boolean;
     keepOpen?: boolean;
     checked?: boolean;
+    group?: string;
   }
 
   let {
@@ -31,6 +32,7 @@
     onDismiss,
     showItems = true,
     children,
+    nested,
   }: {
     open?: boolean
     onToggle?: () => void
@@ -46,7 +48,17 @@
     onDismiss?: () => void
     showItems?: boolean
     children?: Snippet
+    nested?: Snippet
   } = $props();
+
+  const groups = $derived.by(() => {
+    const result: { label: string; items: MoreMenuItem[] }[] = [];
+    for (const item of items) {
+      if (!result.length || item.group) result.push({ label: item.group || '', items: [] });
+      result[result.length - 1]!.items.push(item);
+    }
+    return result;
+  });
 
   function handleItem(item: MoreMenuItem): void {
     if (!item.keepOpen) onClose?.();
@@ -82,29 +94,34 @@
     {#if !desktopAnchor}
     <button class="m-sheet-handle" aria-label="关闭面板" onclick={() => onClose?.()} use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
     {/if}
-      <header class="mobile-more-header"><h2>更多操作</h2><button type="button" aria-label="关闭更多操作" onclick={() => onClose?.()}><Icon name="close" size={20} /></button></header>
-      <div class="am-more-body">
-      <div class="am-more-track" aria-hidden="true">
+      <header class="am-more-track">
         {#if cover}<img src={cover} alt="" referrerpolicy="no-referrer" />{/if}
         <span><strong>{title}</strong><small>{artist}</small></span>
-      </div>
-      {#if showItems}{#each items as item}
-        <button class="am-more-item" type="button" role={$responsive.isMobile ? undefined : item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} onclick={() => handleItem(item)} disabled={item.disabled}>
+      </header>
+      <div class="am-more-body">
+      {#if showItems}{#each groups as group}
+        <div class="am-more-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
+        {#each group.items as item}
+        <button class="am-more-item" type="button" role={$responsive.isMobile ? undefined : item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-label={item.label} aria-checked={$responsive.isMobile ? undefined : item.checked} aria-pressed={$responsive.isMobile ? item.checked : undefined} onclick={() => handleItem(item)} disabled={item.disabled}>
           <Icon name={item.icon} size={18} strokeWidth={1.8} />
           <span>{item.label}</span>
+          {#if item.checked}<Icon name="check" size={16} class="am-more-check" aria-hidden="true" />{/if}
         </button>
+        {/each}
+        </div>
       {/each}{/if}
       {@render children?.()}
       {#if message}
         <div class="am-more-message" aria-live="polite">{message}</div>
       {/if}
       </div>
+      {@render nested?.()}
     </div>
   {/if}
 </div>
 
 <style>
-  .mobile-more-header { display: none; }
+  .am-more-item :global(.am-more-check) { margin-inline-start: auto; }
   .am-more-body { display: contents; }
   .am-more-shell {
     position: absolute;
@@ -203,6 +220,8 @@
   .am-more-track small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .am-more-track strong { font-size: 15px; font-weight: 700; }
   .am-more-track small { color: var(--text-secondary); font-size: 12px; }
+
+  .am-more-group { display: contents; }
 
   .am-more-item {
     min-height: 44px;

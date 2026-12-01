@@ -29,14 +29,24 @@ html.mobile-runtime body :is(
   width: auto;
   max-width: 620px;
   margin-inline: auto;
-  border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  background: var(--md-container);
-  box-shadow: 0 18px 48px rgb(0 0 0 / .2);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+html.mobile-runtime body :is(
+  .mobile-choice-sheet,
+  .am-more-menu[data-bottom-panel],
+  .am-secondary-sheet[data-bottom-panel],
+  .song-menu,
+  .queue-panel.queue-panel-mobile-visible,
+  .nested-action-sheet
+) {
+  border: 1px solid var(--border);
+  background: var(--md-container);
+  box-shadow: 0 18px 48px rgb(0 0 0 / .2);
 }
 
 html.mobile-runtime body :is(
@@ -54,20 +64,22 @@ html.mobile-runtime body .queue-panel.queue-panel-mobile-visible {
   max-height: min(64dvh, 540px);
 }
 
-html.mobile-runtime body .song-menu {
+html.mobile-runtime body :is(.song-menu, .am-more-menu[data-bottom-panel]:not(.desktop-lyrics), .playlist-action-sheet.mobile-choice-sheet) {
   top: auto !important;
+  display: flex;
+  flex-direction: column;
   left: max(var(--mobile-action-panel-gap), env(safe-area-inset-left)) !important;
   right: max(var(--mobile-action-panel-gap), env(safe-area-inset-right)) !important;
-  bottom: var(--mobile-action-panel-bottom) !important;
+  bottom: max(0px, calc(100dvh - var(--mobile-viewport-height, 100dvh) - var(--mobile-viewport-top, 0px))) !important;
   width: auto !important;
   max-width: 620px;
-  padding: 0;
+  padding: 0 0 max(8px, env(safe-area-inset-bottom));
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
 }
 
 html.mobile-runtime body :is(
   .mobile-choice-sheet,
   .playlist-action-sheet.mobile-choice-sheet,
-  .am-more-menu[data-bottom-panel],
   .am-secondary-sheet[data-bottom-panel]
 ) {
   padding-bottom: 8px;
@@ -101,7 +113,6 @@ html.mobile-runtime body .m-sheet-handle::before {
 
 html.mobile-runtime body :is(
   .mobile-choice-sheet > header,
-  .mobile-more-header,
   .am-secondary-header,
   .queue-header
 ) {
@@ -113,7 +124,6 @@ html.mobile-runtime body :is(
 
 html.mobile-runtime body :is(
   .mobile-choice-sheet h2,
-  .mobile-more-header h2,
   .am-secondary-title,
   .queue-title
 ) {
@@ -125,10 +135,8 @@ html.mobile-runtime body :is(
 
 html.mobile-runtime body :is(
   .mobile-choice-done,
-  .mobile-more-header button,
   .am-secondary-close,
-  .queue-close-btn,
-  .song-menu__close
+  .queue-close-btn
 ) {
   display: grid;
   place-items: center;
@@ -173,7 +181,6 @@ html.mobile-runtime body :is(
 }
 
 html.mobile-runtime body :is(
-  .am-more-item,
   .am-secondary-row,
   .library-option
 ) > svg {
@@ -186,38 +193,27 @@ html.mobile-runtime body :is(
   background: var(--md-primary-container);
 }
 
+html.mobile-runtime body .am-more-body .am-more-item > svg {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  flex: 0 0 22px;
+  color: inherit;
+  background: transparent;
+}
+
 html.mobile-runtime body .mobile-choice-option.active,
-html.mobile-runtime body .am-secondary-row.active,
-html.mobile-runtime body .song-menu__item.primary {
+html.mobile-runtime body .am-secondary-row.active {
   color: var(--md-primary);
   background: var(--md-primary-container);
 }
 
-/* Player “more” menu: compact metadata header instead of a large card. */
-html.mobile-runtime body .mobile-more-header {
-  display: flex;
-}
-
-html.mobile-runtime body .am-more-track {
-  min-height: 54px;
-  grid-template-columns: 42px minmax(0, 1fr);
-  gap: 10px;
-  margin: 0 10px 2px;
-  padding: 4px 4px 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--text-secondary) 12%, transparent);
-}
-
 html.mobile-runtime body .am-more-track img {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-sm);
 }
-
-html.mobile-runtime body .am-more-track strong {
-  font-size: 14px;
-  line-height: 19px;
-  font-weight: 700;
-}
+html.mobile-runtime body .am-more-track > span:only-child { grid-column: 1 / -1; }
 
 html.mobile-runtime body .am-more-track small,
 html.mobile-runtime body .am-more-message {
@@ -231,15 +227,18 @@ html.mobile-runtime body .am-more-message {
   padding: 2px 12px 0;
 }
 
-/* Song context menu follows the same floating card rhythm. */
-html.mobile-runtime body .song-menu__header {
+html.mobile-runtime body :is(.song-menu__header, .am-more-track, .playlist-action-sheet.mobile-choice-sheet .library-options-header) {
+  flex: none;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 36px;
+  grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
-  min-height: 58px;
-  padding: 7px 8px 7px 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--text-secondary) 14%, transparent);
+  min-height: 0;
+  margin: 0 14px;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
 }
 
 html.mobile-runtime body .song-menu__cover {
@@ -259,14 +258,16 @@ html.mobile-runtime body .song-menu__title {
   min-width: 0;
 }
 
-html.mobile-runtime body .song-menu__title strong {
-  display: block;
+html.mobile-runtime body :is(.song-menu__title, .am-more-track) strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   font-size: 14px;
   line-height: 19px;
   font-weight: 700;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 html.mobile-runtime body .song-menu__title span {
@@ -280,59 +281,64 @@ html.mobile-runtime body .song-menu__title span {
   text-overflow: ellipsis;
 }
 
-html.mobile-runtime body .song-menu__body {
-  min-height: 0;
-  padding: 4px 8px 8px;
-  overflow-y: auto;
-}
-
-html.mobile-runtime body .song-menu__group {
+html.mobile-runtime body :is(.song-menu__body, .am-more-body, .playlist-action-sheet .mobile-choice-body) {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 4px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--text-secondary) 10%, transparent);
+  flex: 1 1 auto;
+  gap: 0;
+  min-height: 0;
+  padding: 4px 14px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-html.mobile-runtime body .song-menu__group:last-child {
-  border-bottom: 0;
+html.mobile-runtime body :is(.song-menu__group, .am-more-group) {
+  display: grid;
+  flex: none;
+  gap: 0;
+  margin: 0;
+  padding: 3px 0;
+  border: 0;
+}
+
+html.mobile-runtime body :is(.song-menu__group + .song-menu__group, .am-more-group + .am-more-group) {
+  border-top: 1px solid var(--border);
+}
+
+html.mobile-runtime body :is(.song-menu__group, .am-more-group) > button + button,
+html.mobile-runtime body .playlist-action-sheet .mobile-choice-body > button + button,
+html.mobile-runtime body .nested-action-body :is(.song-menu__playlist, .am-secondary-row) + :is(.song-menu__playlist, .am-secondary-row) {
+  border-top: 1px solid var(--border);
+}
+
+html.mobile-runtime body :is(.song-menu, .am-more-menu[data-bottom-panel]:not(.desktop-lyrics), .nested-action-sheet, .playlist-action-sheet)
+  :is(.song-menu__item, .am-more-item, .song-menu__playlist, .am-secondary-row, .library-option):is(:active, :focus-visible):not(:disabled) {
+  background: color-mix(in srgb, var(--md-primary) 6%, var(--md-container));
 }
 
 html.mobile-runtime body .song-menu__icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border-radius: var(--radius-md);
-  color: var(--md-primary);
-  background: var(--md-primary-container);
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  color: inherit;
+  background: transparent;
 }
 
 html.mobile-runtime body .song-menu__item em {
   margin-left: auto;
   color: var(--text-secondary);
-  font-size: 11px;
+  max-width: 50%;
+  font-size: 12px;
   line-height: 16px;
   font-style: normal;
   font-weight: 400;
 }
 
-/* Playlist/album actions: keep cover context, but shrink it to toolbar scale. */
-html.mobile-runtime body .playlist-action-sheet.mobile-choice-sheet .library-options-header {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 36px;
-  align-items: center;
-  gap: 10px;
-  min-height: 60px;
-  padding: 5px 8px 8px 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--text-secondary) 14%, transparent);
-}
-
 html.mobile-runtime body .playlist-action-sheet .library-options-cover {
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-sm);
 }
 
@@ -342,12 +348,7 @@ html.mobile-runtime body .playlist-action-sheet h2 {
   font-weight: 700;
 }
 
-html.mobile-runtime body .playlist-action-sheet .mobile-choice-done {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  min-height: 36px;
-}
+html.mobile-runtime body .playlist-action-sheet .mobile-choice-done { display: none; }
 
 html.mobile-runtime body .playlist-action-sheet .playlist-sheet-play {
   left: calc(50% - 15px);
@@ -387,14 +388,39 @@ html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-list {
 html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item {
   min-height: 52px;
   gap: 9px;
-  padding: 6px 8px;
+  padding: 6px var(--queue-actions-width) 6px 8px;
   border-radius: var(--radius-md);
+  transition: background-color 140ms var(--ease-out), opacity 150ms var(--ease-out);
 }
 
-html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item.active {
+html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item:is(.active, .pending) {
   width: 100%;
   margin: 0;
-  border-radius: var(--radius-md);
+  border-bottom: 1px solid transparent;
+  box-shadow: none;
+}
+
+html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item:has(.queue-item-open[data-mobile-pressed]) {
+  background: color-mix(in srgb, var(--md-primary) 13%, var(--md-container));
+  transition-duration: 70ms, 150ms;
+}
+
+html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item:has(.queue-item-open[data-mobile-pressed]).active {
+  background: color-mix(in srgb, var(--md-primary) 14%, var(--md-primary-container));
+}
+
+html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item :is(.queue-item-open, .queue-item-playnext, .queue-item-remove, .queue-drag-handle)[data-mobile-pressed] {
+  scale: 1;
+  transform: none;
+  opacity: 1;
+}
+
+html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item :is(.queue-item-playnext, .queue-item-remove, .queue-drag-handle)[data-mobile-pressed] {
+  background: var(--bg-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item { transition: none; }
 }
 
 html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item-cover {
@@ -412,13 +438,6 @@ html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item-art
 html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item-duration {
   font-size: 11px;
   line-height: 15px;
-}
-
-html.mobile-runtime body .queue-panel.queue-panel-mobile-visible :is(.queue-item-playnext, .queue-item-remove) {
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
 }
 
 /* Secondary player sheets share the same compact controls; detail content gets a little more room. */
@@ -465,4 +484,103 @@ html.mobile-runtime body .am-secondary-context :is(.ly-context-detail-playlist i
   ) {
     max-height: min(64dvh, 500px);
   }
+}
+
+/* ===== 统一菜单视觉：以播放器「更多操作」面板为基准 =====
+   同一套语言：每组一张圆角卡片 → 行间发丝线 → 图标裸色（主题色、无底板）。
+   覆盖歌单操作、歌曲右键菜单、排序、歌单选择等面板。 */
+
+/* 1. 图标：去掉彩色底板，只留 22px 主题色图标 */
+html.mobile-runtime body :is(
+  .am-secondary-row,
+  .library-option,
+  .mobile-choice-option,
+  .sort-sheet-option,
+  .song-menu__item
+) > svg {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  flex: 0 0 22px;
+  border-radius: 0;
+  color: var(--md-primary);
+  background: transparent;
+}
+
+html.mobile-runtime body .song-menu__icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+html.mobile-runtime body .playlist-action-sheet .library-option {
+  min-height: 44px;
+  padding: 7px 10px;
+  border-radius: 0;
+  font-size: 14px;
+}
+
+html.mobile-runtime body .playlist-action-sheet .library-option > svg { color: inherit; }
+html.mobile-runtime body .playlist-action-sheet .library-option--danger {
+  color: color-mix(in srgb, var(--danger) 72%, var(--text));
+}
+
+html.mobile-runtime body .sort-sheet-options {
+  display: grid;
+  gap: 0;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  background: var(--md-container-high);
+}
+
+html.mobile-runtime body .sort-sheet-option {
+  border-radius: 0;
+  min-height: 50px;
+}
+
+html.mobile-runtime body .sort-sheet-option:not(:last-child) {
+  box-shadow: inset 0 -1px var(--border);
+}
+
+/* 3. 选中的行沿用主题色容器，不额外加边框 */
+html.mobile-runtime body .sort-sheet-option.active,
+html.mobile-runtime body .mobile-choice-option.active {
+  border-radius: var(--radius-xs);
+  background: var(--md-primary-container);
+}
+
+html.mobile-runtime body :is(.song-menu, .am-more-menu[data-bottom-panel]:not(.desktop-lyrics), .playlist-action-sheet.mobile-choice-sheet) {
+  max-height: min(78dvh, calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))));
+}
+
+html.mobile-runtime body .song-menu.panel .song-menu__body { overflow: hidden; }
+html.mobile-runtime body .song-menu .song-menu__item.primary { color: var(--md-primary); }
+html.mobile-runtime body .am-more-menu .am-more-item[aria-checked="true"] { color: var(--md-primary); }
+html.mobile-runtime body .song-menu .song-menu__item--danger { color: color-mix(in srgb, var(--danger) 72%, var(--text)); }
+
+html.mobile-runtime body .sort-sheet-direction {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 10px;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  background: var(--md-container-high);
+}
+
+html.mobile-runtime body .sort-sheet-direction > button {
+  min-height: 50px;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+html.mobile-runtime body .sort-sheet-direction > button.active {
+  color: var(--md-primary);
+}
+
+html.mobile-runtime body .sort-sheet-direction > button + button {
+  box-shadow: inset 1px 0 var(--border);
 }

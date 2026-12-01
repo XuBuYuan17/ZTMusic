@@ -1,5 +1,6 @@
 <script lang="ts">
   import PreviewCard from './PreviewCard.svelte'
+  import MobileCoverRows from './MobileCoverRows.svelte'
 
   // 榜单：沿用页面的 toplists 数据与缓存，失败只在本模块内提示。
   interface ChartItem {
@@ -30,7 +31,7 @@
   } = $props()
 
   let expanded = $state(false)
-  const visible = $derived(expanded ? toplists : toplists.slice(0, limit))
+  const visible = $derived(mobile || expanded ? toplists : toplists.slice(0, limit))
   const truncated = $derived(toplists.length > limit)
   const failed = $derived(Boolean(error) && !toplists.length)
 </script>
@@ -45,16 +46,11 @@
           {#if onRetry}<button type="button" onclick={() => onRetry?.()}>重试</button>{/if}
         </div>
       {:else}
-        <div class="mobile-cover-rail">
-          {#if loading && !toplists.length}
-            {#each Array(4) as _, index (index)}<div class="mobile-cover-item"><span class="mobile-cover-image skeleton-block"></span><span class="skeleton-line"></span></div>{/each}
-          {:else}
-            {#each visible as chart (chart.id)}
-              <PreviewCard mobile title={String(chart.name ?? '')} meta={String(chart.updateFrequency ?? '') || '持续更新'} cover={String(chart.coverImgUrl ?? '')} onSelect={() => onOpenPlaylist?.(chart)} />
-            {/each}
-          {/if}
-        </div>
-        {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${toplists.length} 个`}</button>{/if}
+        <MobileCoverRows items={visible} loading={loading && !toplists.length}>
+          {#snippet children(chart)}
+            <PreviewCard mobile title={String(chart.name ?? '')} meta={String(chart.updateFrequency ?? '') || '持续更新'} cover={String(chart.coverImgUrl ?? '')} onSelect={() => onOpenPlaylist?.(chart)} />
+          {/snippet}
+        </MobileCoverRows>
       {/if}
     </section>
   {:else}

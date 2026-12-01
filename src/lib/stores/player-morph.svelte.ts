@@ -8,7 +8,7 @@
 
 import { stepSpring } from '../app/spring.ts'
 import {
-  rectLerp, panToProgress, sampleVelocity, decideSnap, travelRange,
+  lerp, rectLerp, panToProgress, sampleVelocity, decideSnap, travelRange,
   type Rect, type Sample,
 } from '../app/morph-geometry.ts'
 import { reducedMotion } from '../app/desktop-motion.ts'
@@ -24,7 +24,7 @@ export function elementRect(el: Element, radius: number): Rect {
     bottom: window.innerHeight - r.bottom,
     width: r.width,
     height: r.height,
-    radius,
+    radius: Math.min(radius, r.width / 2, r.height / 2),
   }
 }
 
@@ -55,14 +55,24 @@ class PlayerMorphState {
   get active(): boolean { return this.phase !== 'closed' }
   get isOpen(): boolean { return this.phase === 'open' }
 
-  // 外轮廓：源条 rect → 视口（inset 全 0、尺寸为视口、半径 0）
+  // 两个方向共用同一进度，两端无偏移，拖拽反向时沿同一条路径返回。
+  private get stretch(): number { return 0.84 * this.p * (1 - this.p) }
+  get horizontalProgress(): number { return this.p - this.stretch }
+
   get surfaceRect(): Rect {
     const src = this.sourceBar
     if (!src) return { top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0, radius: 0 }
-    return rectLerp(src, {
-      top: 0, right: 0, bottom: 0, left: 0,
-      width: this.viewport.width, height: this.viewport.height, radius: 0,
-    }, this.p)
+    const horizontal = this.horizontalProgress
+    const vertical = this.p + this.stretch
+    return {
+      top: lerp(src.top, 0, vertical),
+      right: lerp(src.right, 0, horizontal),
+      bottom: lerp(src.bottom, 0, vertical),
+      left: lerp(src.left, 0, horizontal),
+      width: lerp(src.width, this.viewport.width, horizontal),
+      height: lerp(src.height, this.viewport.height, vertical),
+      radius: lerp(src.radius, 0, this.p),
+    }
   }
 
   // 共享封面：源 48px → 槽位大封面；目标未测到前恒驻源
@@ -74,7 +84,10 @@ class PlayerMorphState {
   // 共享标题同理
   get titleRect(): Rect | null {
     if (!this.sourceTitle) return null
-    return rectLerp(this.sourceTitle, this.targetTitle ?? this.sourceTitle, this.p)
+    const target = this.targetTitle ?? this.sourceTitle
+    const rect = rectLerp(this.sourceTitle, target, this.p)
+    const left = lerp(this.sourceTitle.left, target.left, this.horizontalProgress)
+    return { ...rect, left, right: rect.right + rect.left - left }
   }
 
   private measureSources(): void {
@@ -83,7 +96,7 @@ class PlayerMorphState {
     this.sourceBar = elementRect(bar, parseFloat(getComputedStyle(bar).borderRadius) || 0)
     const cover = bar.querySelector('.lcd-artwork__img, .lcd-artwork--empty')
     this.sourceCover = cover ? elementRect(cover, parseFloat(getComputedStyle(cover).borderRadius) || 0) : null
-    const title = bar.querySelector('.lcd-meta__title')
+    const title = bar.querySelector('.mini-player-title')
     this.sourceTitle = title ? elementRect(title, 0) : null
     if (title) {
       const style = getComputedStyle(title)
@@ -98,7 +111,7 @@ class PlayerMorphState {
   beginDrag(startY: number): void {
     this.measureSources()
     if (!this.sourceBar) return
-    document.querySelector<HTMLElement>('.player-bar__open-hit')?.focus({ preventScroll: true })
+    document.querySelector<HTMLElement>('.mini-player-open')?.focus({ preventScroll: true })
     this.cancelRaf()
     this.phase = 'dragging'
     this.p0 = this.p
@@ -141,7 +154,7 @@ class PlayerMorphState {
     if (this.phase === 'open') return
     this.measureSources()
     if (!this.sourceBar) return
-    document.querySelector<HTMLElement>('.player-bar__open-hit')?.focus({ preventScroll: true })
+    document.querySelector<HTMLElement>('.mini-player-open')?.focus({ preventScroll: true })
     this.launch(1, this.phase === 'animating' ? this.springV : 0)
   }
 

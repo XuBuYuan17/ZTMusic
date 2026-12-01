@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { compactTrack, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
 import { createFallbackController } from './fallback.ts'
-import { PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS } from '../utils/constants.ts'
+import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
   src = ''
@@ -39,6 +39,7 @@ function harness() {
   const errors = []
   const errorMessages = []
   const notices = []
+  const warnings = []
   const storage = new Map()
   const invalidated = []
   const timers = []
@@ -74,7 +75,7 @@ function harness() {
     runWebLxSource() {},
     getOriginalPlayableUrls: (...args) => originalResolver(...args),
     LX_TRACK_MISMATCH: '音源重新搜索的结果不包含当前歌曲，已阻止播放其他歌曲',
-    toast: { info: message => notices.push(message), warning: message => notices.push(message) },
+    toast: { info: message => notices.push(message), warning: message => { notices.push(message); warnings.push(message) } },
     getPlayableUrls: (...args) => resolveUrls(...args),
     fillFallbackUrls: (...args) => fillUrls(...args),
     invalidatePlayableUrl: async (id, url) => { invalidated.push({ id, url }) },
@@ -100,7 +101,7 @@ function harness() {
     _setNoUrlError: () => { errors.push('NoUrl'); player.error = 'NoUrl' },
     _prefetchNextTrack() {}, _fillFallbackInBackground() {},
   })
-  return { player, engine, errors, errorMessages, notices, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads }
+  return { player, engine, errors, errorMessages, notices, warnings, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads }
 }
 
 let passed = 0
@@ -472,6 +473,38 @@ await test('background queue append preserves current playback, progress and nat
   assert.equal(player.queueRevision, 1)
   assert.deepEqual(commands, [{ index: 0, start: false }])
   assert.equal(storage.get(STORAGE_KEYS.PLAYER_QUEUE).length, 5)
+})
+
+await test('recent playback appends and plays one track without replacing the queue or duplicating it', async () => {
+  const { player } = harness()
+  player.playInQueue(track(4))
+  assert.deepEqual(player.queue.map(item => item.id), [1, 2, 3, 4])
+  assert.equal(player.id, 4)
+  assert.equal(player.queueIndex, 3)
+
+  player.playInQueue(track('2'))
+  assert.deepEqual(player.queue.map(item => item.id), [1, 2, 3, 4])
+  assert.equal(player.id, 2)
+  assert.equal(player.queueIndex, 1)
+  await settle()
+})
+
+await test('recent playback starts an empty queue and preserves a full queue', async () => {
+  const { player, warnings } = harness()
+  player.queue = []
+  player.queueIndex = -1
+  player.playInQueue(track(4))
+  assert.deepEqual(player.queue.map(item => item.id), [4])
+  assert.equal(player.queueIndex, 0)
+  assert.equal(player.id, 4)
+  await settle()
+
+  player.queue = Array.from({ length: LIMITS.MAX_QUEUE }, (_, i) => track(i + 4))
+  const queue = player.queue
+  player.playInQueue(track(1))
+  assert.equal(player.queue, queue)
+  assert.equal(player.id, 4)
+  assert.deepEqual(warnings, ['播放队列已满'])
 })
 
 await test('next reuses the decoded buffer before prefetching the following track', async () => {

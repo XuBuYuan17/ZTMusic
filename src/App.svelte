@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { flushSync, onDestroy, tick, untrack } from 'svelte'
+  import { flushSync, onDestroy, onMount, tick, untrack } from 'svelte'
+  import { mobileDock } from './lib/stores/mobile-dock.svelte.ts'
   import { desktopFeedback, reducedMotion, rememberCardOrigin, dismissTopDialog } from './lib/app/desktop-motion.ts'
   import { configureBackNavigation, registerBackLayers, requestBack } from './lib/app/back-navigation.ts'
-  import { initialAndroidTheme, syncAndroidTheme, announceAndroidFrame } from './lib/app/android-startup.ts'
+  import { initialAndroidTheme, syncAndroidTheme, useLightStatusIcons } from './lib/app/android-startup.ts'
   import { getStartupTrack } from './lib/app/startup-track.ts'
   import { loadCachedExploreData } from './lib/services/explore.ts'
   import { ncm } from './lib/api/client.ts'
+  import { apiSession, API_SESSION_CHANGE } from './lib/api/session.ts'
+  import { androidCommand } from './lib/player/android-engine.ts'
   import { subscribeAndroidBack } from './lib/app/android-back.ts'
   import { isAndroidRuntime } from './lib/utils/runtime.ts'
   import { canViewTransition, shouldAnimateLayoutFlip, startLayoutTransition } from './lib/app/layout-transition.ts'
@@ -19,6 +22,7 @@
   import { wallpaper } from './lib/stores/wallpaper.svelte.ts'
   import { getStorage, setStorage } from './lib/utils/storage.ts'
   import { getSetting, migrateSettings, setSetting } from './lib/utils/settings.ts'
+  import { SETTING_DEFINITIONS, settingValueForLayout } from './lib/settings/definitions.ts'
   import { countUnreadMessages, getInitialMessageReadState, loadMessageReadState } from './lib/services/message-read-state.ts'
   import { extractMessageList, loadPrivateMessageResponse } from './lib/services/message-data.ts'
   import { coverUrl, preloadCover } from './lib/utils/image.ts'
@@ -37,6 +41,7 @@
   import PlayerBar from './lib/components/PlayerBar.svelte'
   import MobileMiniPlayer from './lib/components/MobileMiniPlayer.svelte'
   import { mobileFeedback } from './lib/app/mobile-feedback.ts'
+  import { mobileSheetTiming } from './lib/app/mobile-interaction.ts'
   import QueuePanel from './lib/components/QueuePanel.svelte'
   import FollowDialog from './lib/components/FollowDialog.svelte'
   import LyricsPageV2 from './lib/components/LyricsPageV2.svelte'
@@ -53,6 +58,10 @@
   type MessageTargetUser = { userId: SongId; nickname?: unknown; avatarUrl?: unknown }
 
   const isMobileRuntime = (): boolean => isMobileDevice()
+  let { onReady }: { onReady?: () => void } = $props()
+  const notifyShellReady = (_node?: HTMLElement) => { onReady?.() }
+  onMount(() => { if (!isMobileRuntime()) notifyShellReady() })
+
   const hasCustomTitlebar = isTauriDesktop()
   // 同步打标（不能等 $effect，否则首帧内容会顶到标题栏下）；供 fixed overlay 避让
   if (hasCustomTitlebar) document.documentElement.classList.add('desktop-titlebar')
@@ -62,9 +71,18 @@
   // ── UI 状态 ──
   let sidebarCollapsed = $state(isMobileRuntime())
   let showSheet = $state(false)
+  let pendingOverlayArtist: number | null = null
+  let artistNavigationTimer: ReturnType<typeof setTimeout> | undefined
   const mobileSurface = createPlayerSurfaceController()
-  const unsubscribeSurface = mobileSurface.subscribe(({ phase }) => { showSheet = phase !== 'closed' })
-  onDestroy(() => { unsubscribeSurface(); mobileSurface.destroy() })
+  const unsubscribeSurface = mobileSurface.subscribe(({ phase }) => {
+    showSheet = phase !== 'closed'
+    if (phase === 'closed' && pendingOverlayArtist !== null) {
+      const id = pendingOverlayArtist
+      pendingOverlayArtist = null
+      void tick().then(() => { if (!showSheet) router.goArtist(id) })
+    }
+  })
+  onDestroy(() => { if (artistNavigationTimer) clearTimeout(artistNavigationTimer); unsubscribeSurface(); mobileSurface.destroy() })
   let showLogin = $state(false)
   let showFollowDialog = $state(false)
   let showQueuePanel = $state(false)
@@ -145,7 +163,6 @@
   function syncSystemTheme(value: string): void {
     const nextTheme = normalizeTheme(value)
     const dark = nextTheme === 'dark'
-    syncAndroidTheme(nextTheme)
     if (isMobileRuntime()) document.body.style.backgroundColor = dark ? '#111113' : '#ffffff'
     document.documentElement.setAttribute('data-theme', nextTheme)
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
@@ -164,6 +181,17 @@
   }
 
   auth.init()
+  $effect(() => {
+    if (!isAndroidRuntime()) return
+    const sync = () => {
+      const cookie = auth.isLoggedIn && auth.cookieOk ? apiSession.getCookie() : ''
+      void androidCommand('listeningAccount', { base: apiSession.getBase(), cookie })
+        .catch(() => console.warn('[Listening] Android account sync unavailable'))
+    }
+    sync()
+    window.addEventListener(API_SESSION_CHANGE, sync)
+    return () => window.removeEventListener(API_SESSION_CHANGE, sync)
+  })
   $effect(() => {
     const owner = auth.isLoggedIn && auth.cookieOk ? auth.user : null
     let cancelled = false
@@ -276,6 +304,10 @@
   $effect(() => { document.documentElement.style.backgroundColor = isMobile ? (normalizeTheme(theme) === 'dark' ? '#111113' : '#ffffff') : router.heroColor })
   $effect(() => { const nextTheme = normalizeTheme(theme); if (nextTheme !== theme) theme = nextTheme; syncSystemTheme(nextTheme); setStorage('zheting-theme', nextTheme) })
   $effect(() => {
+    const nextTheme = normalizeTheme(theme)
+    syncAndroidTheme(nextTheme, useLightStatusIcons(nextTheme, isMobile, showSheet))
+  })
+  $effect(() => {
     document.documentElement.classList.toggle('custom-wallpaper', wallpaper.active)
     return () => document.documentElement.classList.remove('custom-wallpaper')
   })
@@ -313,9 +345,25 @@
   // ── UI 函数 ──
   function openSheet(_originEl?: Element | null): void {
     if (!isMobile) { playerMorph.open(); return }
+    pendingOverlayArtist = null
+    if (artistNavigationTimer) clearTimeout(artistNavigationTimer)
     mobileSurface.open()
   }
   function closeSheet(): void { mobileSurface.close() }
+  function openArtistFromMobileOverlay(id: number | null): void {
+    if (!id) return
+    if (artistNavigationTimer) clearTimeout(artistNavigationTimer)
+    if (showQueuePanel) showQueuePanel = false
+    if (showSheet) {
+      pendingOverlayArtist = id
+      closeSheet()
+    } else {
+      artistNavigationTimer = setTimeout(() => {
+        artistNavigationTimer = undefined
+        if (!showSheet && !showQueuePanel) router.goArtist(id)
+      }, reducedMotion() ? 0 : mobileSheetTiming.exit)
+    }
+  }
   function toggleQueue(): void { showQueuePanel = !showQueuePanel }
   function closeQueue(): void { showQueuePanel = false }
   function openMobileDrawer(trigger: HTMLButtonElement): void {
@@ -350,12 +398,8 @@
 
   const toggleTheme = createThemeTransition({ getTheme: () => theme, setTheme: (value) => theme = value, tick })
 
-  const defaultPage = getSetting('default_page', 'home')
-  if (isMobileRuntime()) { router.handleNav(defaultPage === 'library' || defaultPage === 'home' ? 'library' : 'explore') }
-  else if (defaultPage === 'library') { router.handleNav('library') }
-  else if (defaultPage === 'explore') { router.activeView = 'explore' }
-  else if (defaultPage === 'browse') { router.activeView = 'explore' }
-  else { router.handleNav('home') }
+  const defaultPage = settingValueForLayout(SETTING_DEFINITIONS.default_page, getSetting('default_page'), isMobileRuntime())
+  router.handleNav(defaultPage)
 </script>
 
 <WallpaperLayer />
@@ -389,6 +433,7 @@
       {#await loadMobileApp() then module}
         <module.default
           activeView={router.activeView}
+          onReady={notifyShellReady}
           {theme}
           onNavigate={router.handleNav}
           onOpenPlaylist={openPlaylistRef}
@@ -406,7 +451,7 @@
           onUnreadChange={(count: unknown) => { notificationUnread = count as number }}
         />
       {:catch}
-        <div class="loading-state" role="alert" use:announceAndroidFrame>移动端界面加载失败，请重启应用</div>
+        <div class="loading-state" role="alert" use:notifyShellReady>移动端界面加载失败，请重启应用</div>
       {/await}
     {:else}
       <DesktopPageHost
@@ -424,16 +469,16 @@
 </main>
 
 {#if !isMobile || player.id || getStartupTrack(player)}
-  <div class="player-bar-wrap" class:queue-open={showQueuePanel} class:sidebar-collapsed={sidebarCollapsed}>
+  <div class="player-bar-wrap" class:floating-dock={isMobile && mobileDock.config.layout === 'floating'} class:queue-open={showQueuePanel} class:sidebar-collapsed={sidebarCollapsed}>
     {#if isMobile}
       <MobileMiniPlayer controller={mobileSurface} onOpenSheet={openSheet} onToggleQueue={toggleQueue} {showQueuePanel} />
     {:else}
-      <PlayerBar onOpenSheet={openSheet} onToggleQueue={toggleQueue} {showQueuePanel} onOpenArtist={openArtistRef} />
+      <PlayerBar onOpenSheet={openSheet} onToggleQueue={toggleQueue} {showQueuePanel} />
     {/if}
   </div>
 {/if}
 
-<LyricsPageV2 show={showSheet} controller={mobileSurface} onClose={closeSheet} onOpenArtist={router.goArtist} onOpenAlbum={router.goAlbum} onOpenPlaylist={router.goPlaylist} onToggleTheme={toggleTheme} />
+<LyricsPageV2 show={showSheet} controller={mobileSurface} onClose={closeSheet} onOpenArtist={openArtistFromMobileOverlay} onOpenAlbum={router.goAlbum} onOpenPlaylist={router.goPlaylist} onToggleTheme={toggleTheme} />
 {#if !isMobile}
   <PlayerMorph
     onOpenArtist={router.goArtist}
@@ -445,6 +490,6 @@
 {/if}
 <LoginOverlay showLogin={showLogin} onClose={() => showLogin = false} />
 <FollowDialog show={showFollowDialog} user={auth.user} onClose={() => showFollowDialog = false} onOpenMessage={openMessageWithUser} />
-<QueuePanel show={showQueuePanel} onClose={closeQueue} onOpenArtist={router.goArtist} mobileVisible={isMobile} />
+<QueuePanel show={showQueuePanel} onClose={closeQueue} onOpenArtist={isMobile ? openArtistFromMobileOverlay : router.goArtist} mobileVisible={isMobile} />
 <Toast />
 <PlayerHud />

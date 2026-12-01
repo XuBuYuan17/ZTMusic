@@ -32,12 +32,16 @@ export function prepareAndroidStartup(): void {
   applyStartupTheme(theme)
 }
 
-export function syncAndroidTheme(theme: string): void {
-  if (!android()) return
-  void invoke('plugin:zt-player|execute', { payload: { action: 'appTheme', data: { theme } } }).catch(() => {})
+export function useLightStatusIcons(theme: string, mobile: boolean, playerOpen: boolean): boolean {
+  return theme === 'dark' || (mobile && playerOpen)
 }
 
-/** Called once the mounted mobile shell can draw; this immediately releases Android's system launch screen. */
+export function syncAndroidTheme(theme: string, lightStatusIcons = theme === 'dark'): void {
+  if (!android()) return
+  void invoke('plugin:zt-player|execute', { payload: { action: 'appTheme', data: { theme, lightStatusIcons } } }).catch(() => {})
+}
+
+/** Called once the first WebView surface can draw; this immediately releases Android's system launch screen. */
 export function announceAndroidFrame(_node?: HTMLElement): void {
   if (!android() || frameAnnounced) return
   frameAnnounced = true

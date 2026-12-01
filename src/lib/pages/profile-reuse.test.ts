@@ -14,8 +14,8 @@ const shells = await Promise.all([
 ])
 
 // ── 1) 按真实重复点复用 ──
-assert.ok(artist.includes("import SongList from '../components/SongList.svelte'"), 'artist songs use the shared list')
-assert.ok(artist.includes('toSongRows(visibleSongs)'), 'artist normalizes its own songs')
+assert.ok(artist.includes("import PlaylistTrackTable from '../components/PlaylistTrackTable.svelte'"), 'artist songs use the playlist track adapter')
+assert.ok(artist.includes('showHeader={false}') && artist.includes('tracks={visibleSongs}'), 'artist keeps the headerless layout and its own hot-song selection')
 assert.ok(artist.includes('rowActions={songActions?.bindRow ?? null}'), 'artist keeps the shared row menu')
 assert.ok(!artist.includes('<table class="track-table">'), 'artist no longer renders its own table')
 
@@ -30,6 +30,7 @@ assert.ok(!user.includes('user-page__social'), 'no local social markup left')
 assert.ok(artist.includes('onToggleFollow'), 'artist follow stays on the page')
 assert.ok(artist.includes('artist.followed'), 'follow state still drives the button')
 assert.ok(artist.includes('onOpenUser?.(artist.accountUserId)'), 'the linked user profile entry is kept')
+assert.ok(artist.includes('网易云账号') && artist.includes('artist-profile-link'), 'the linked account is clearly named and secondary on mobile')
 assert.ok(artist.includes('artist-albums'), 'albums section is page specific and kept')
 assert.ok(artist.includes('showAllSongs'), 'the show-all toggle for songs is kept')
 

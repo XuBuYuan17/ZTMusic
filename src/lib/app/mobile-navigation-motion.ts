@@ -2,8 +2,11 @@ import { takeCoverOrigin } from './desktop-motion.ts'
 import { dampedOut, mobileSheetTiming } from './mobile-interaction.ts'
 
 export type MobileNavigationKind = 'tab' | 'push' | 'pop'
+export function isDetailSheetView(view: string | undefined): boolean {
+  return view === 'playlist' || view === 'album' || view === 'recommendation' || view === 'artist' || view === 'dailyHistory'
+}
 export const mobileMotion = {
-  tab: 220,
+  tab: 260,
   page: 360,
   expand: 460,
   dismiss: 400,
@@ -37,6 +40,10 @@ export function playlistDismissProgress(distance: number, travel: number): numbe
   return travel > 0 ? Math.max(0, Math.min(1, distance / travel)) : 0
 }
 
+export function outgoingViewportClipTop(viewportTop: number, pageTop: number): number {
+  return Math.max(0, viewportTop - pageTop)
+}
+
 export function finishPlaylistDismiss(progress: number, velocity: number, distance: number, cancelled = false): boolean {
   return !cancelled && (progress >= .25 || (velocity >= .5 && distance >= 48))
 }
@@ -60,6 +67,7 @@ export function mobilePageFrames(
   surface = false,
   surfaceClip?: string | null,
   bottomEntrance = false,
+  tabDirection: -1 | 1 = 1,
 ): [Keyframe, Keyframe, ...Keyframe[]] {
   if (surface) {
     const fullSurface = { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0 0 round 0px)' }
@@ -81,8 +89,8 @@ export function mobilePageFrames(
 
   if (kind === 'tab') {
     return entering
-      ? [{ opacity: .18, transform: 'translate3d(14px,0,0)' }, { opacity: 1, transform: 'none' }]
-      : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(-8px,0,0)' }]
+      ? [{ opacity: .55, transform: `translate3d(${tabDirection * 12}px,0,0)` }, { opacity: 1, transform: 'none' }]
+      : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(${tabDirection * -8}px,0,0)` }]
   }
 
   const offset = kind === 'pop' ? 'translate3d(-24px,0,0)' : 'translate3d(24px,0,0)'
@@ -298,6 +306,21 @@ export function createMobileNavigationMotion() {
     backdrop = null
   }
 
+  function armDismiss(page: HTMLElement, rect: RectLike, radius: string, sheet: boolean): void {
+    dismissCleanup = attachPlaylistDismiss(page, {
+      rect: copyRect(rect), radius, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+    }, async () => {
+      skipNextInteractivePop = true
+      try {
+        const { router } = await import('../stores/router.svelte.ts')
+        router.goBack()
+      } catch (error) {
+        skipNextInteractivePop = false
+        throw error
+      }
+    }, sheet)
+  }
+
   return {
     cancel,
     capture(outgoing: HTMLElement | null) {
@@ -315,13 +338,15 @@ export function createMobileNavigationMotion() {
       hero: HTMLImageElement | null
       heroRect: RectLike | null
       heroRadius: string
-    }) {
+    }, tabDirection: -1 | 1 = 1) {
       cancel()
       const current = generation
+      const incomingSheet = isDetailSheetView(incoming.dataset?.routeKey?.split(':', 1)[0])
 
       if (surface && kind === 'pop' && skipNextInteractivePop) {
         skipNextInteractivePop = false
         clearSharedCoverReturn()
+        if (incomingSheet && !reduced) armDismiss(incoming, incoming.getBoundingClientRect(), '22px', true)
         done()
         if (outgoing) queueMicrotask(() => {
           outgoing.style.removeProperty('clip-path')
@@ -339,16 +364,18 @@ export function createMobileNavigationMotion() {
       const incomingClip = sourceRect ? clipToRect(incoming, sourceRect, sourceRadius) : null
       const outgoingClip = outgoing && sourceRect ? clipToRect(outgoing, sourceRect, sourceRadius) : null
       const playlistView = (kind === 'pop' ? outgoing : incoming)?.dataset?.routeKey?.split(':', 1)[0]
-      const playlistTransition = playlistView === 'playlist' || playlistView === 'recommendation'
+      const playlistTransition = isDetailSheetView(playlistView)
       const duration = surface
         ? playlistTransition ? kind === 'pop' ? mobileMotion.playlistExit : mobileMotion.playlistEnter
           : kind === 'pop' ? mobileMotion.dismiss : mobileMotion.expand
         : kind === 'tab' ? mobileMotion.tab : mobileMotion.page
       const hasSharedGeometry = Boolean(sourceRect && (kind === 'pop' ? outgoingClip : incomingClip))
       const easing = surface && playlistTransition ? mobileMotion.playlistEasing : surface && hasSharedGeometry ? mobileMotion.shared : surface && kind === 'pop' ? mobileMotion.exit : mobileMotion.standard
-      const returnGeometry: SharedReturnGeometry | null = surface && kind === 'push' && sourceRect && incoming.querySelector('.playlist-detail-page')
-        ? { rect: copyRect(sourceRect), radius: sourceRadius, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }
-        : null
+      const returnRect = kind === 'pop' && incomingSheet
+        ? incoming.getBoundingClientRect()
+        : kind === 'push' && surface && (incomingSheet || incoming.querySelector('.playlist-detail-page'))
+          ? sourceRect ?? (incomingSheet ? incoming.getBoundingClientRect() : null)
+          : null
 
       const sharedPending: Promise<unknown>[] = []
       const bottomEntrance = playlistTransition || (kind === 'push' && Boolean(incoming.querySelector('.playlist-detail-page')))
@@ -420,10 +447,11 @@ export function createMobileNavigationMotion() {
         const entering = index === 0
         if (surface && playlistTransition && ((kind === 'pop' && entering) || (kind === 'push' && bottomEntrance && !entering))) return Promise.resolve()
         const clip = entering ? incomingClip : outgoingClip
-        const frames = playlistTransition && surface ? playlistSheetFrames(kind !== 'pop') : mobilePageFrames(kind, entering, sharedCover, surface, clip, bottomEntrance)
+        const frames = playlistTransition && surface ? playlistSheetFrames(kind !== 'pop') : mobilePageFrames(kind, entering, sharedCover, surface, clip, bottomEntrance, tabDirection)
         const animation = node.animate(frames, {
           duration,
           easing,
+          fill: playlistTransition && surface ? 'both' : 'none',
         })
         animations.add(animation)
         return animation.finished.catch(() => {})
@@ -438,18 +466,7 @@ export function createMobileNavigationMotion() {
         backdrop?.remove()
         backdrop = null
         if (surface && kind === 'pop') clearSharedCoverReturn()
-        if (returnGeometry) {
-          dismissCleanup = attachPlaylistDismiss(incoming, returnGeometry, async () => {
-            skipNextInteractivePop = true
-            try {
-              const { router } = await import('../stores/router.svelte.ts')
-              router.goBack()
-            } catch (error) {
-              skipNextInteractivePop = false
-              throw error
-            }
-          }, playlistTransition)
-        }
+        if (returnRect) armDismiss(incoming, returnRect, sourceRadius, incomingSheet)
         done()
       })
     },

@@ -36,6 +36,10 @@ for (const native of [false, true]) {
     }
     runInNewContext(script, context)
     context.prepareAndroidStartup()
+    assert.equal(context.useLightStatusIcons('dark', true, false), true, 'dark pages use light status icons')
+    assert.equal(context.useLightStatusIcons('light', true, false), false, 'light pages use dark status icons')
+    assert.equal(context.useLightStatusIcons('light', true, true), true, 'the fullscreen player uses light status icons')
+    assert.equal(context.useLightStatusIcons('light', false, false), false, 'desktop layout does not force light icons')
     const expected = saved || 'dark'
     assert.equal(root.dataset.theme, expected)
     assert.equal(root.style.colorScheme, expected)
@@ -50,6 +54,8 @@ for (const native of [false, true]) {
       assert.equal(calls[0][1].payload.action, 'startupReady')
       context.syncAndroidTheme('light')
       assert.equal(calls.at(-1)[1].payload.action, 'appTheme')
+      context.syncAndroidTheme('light', true)
+      assert.equal(calls.at(-1)[1].payload.data.lightStatusIcons, true, 'immersive surfaces request light status icons')
     }
   }
 }
@@ -86,6 +92,7 @@ assert.match(app, /if \(isMobileRuntime\(\)\) void loadMobileApp\(\)/, 'mobile s
 
 const activity = await read('src-tauri/android/MainActivity.kt')
 assert.ok(activity.indexOf('installSplashScreen()') < activity.indexOf('super.onCreate(savedInstanceState)'))
+assert.match(activity, /isAppearanceLightStatusBars\s*=\s*!\(lightStatusIcons\s*\?:\s*\(currentTheme\s*==\s*"dark"\)\)/, 'status bar icons follow the requested appearance with a theme fallback')
 assert.match(activity, /setKeepOnScreenCondition \{ !uiFrameSubmitted \}/)
 assert.match(activity, /setOnExitAnimationListener \{ provider -> provider\.remove\(\) \}/)
 assert.ok(!/postVisualStateCallback|ViewTreeObserver|FastOutSlowInInterpolator|ValueAnimator/.test(activity), 'custom first-frame/exit animation machinery is removed')
@@ -122,6 +129,8 @@ try {
   assert.equal(gradle.match(/core-splashscreen/g).length, 1)
   assert.equal(manifest.match(/Theme.ZTMusic.Starting/g).length, 1)
   assert.equal(manifest.match(/<activity /g).length, 1)
+  assert.equal(manifest.match(/android\.permission\.CAMERA/g).length, 1, 'the optional pairing camera permission is declared once')
+  assert.match(manifest, /android\.hardware\.camera" android:required="false"/)
   const generatedMain = await readFile(join(project, 'app/src/main/java/com/zheting/music/androidtest/MainActivity.kt'), 'utf8')
   assert.ok(generatedMain.startsWith('package com.zheting.music.androidtest'))
   assert.ok(!generatedMain.includes('__PACKAGE__'))

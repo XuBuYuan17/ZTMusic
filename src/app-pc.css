@@ -28,7 +28,7 @@ html:not(.mobile-runtime) .ly-left {
   overflow: hidden;
   padding-top: 0;
   min-width: 0;
-  --cover-size: min(100%, 440px, max(160px, calc(100vh - 340px - var(--titlebar-h, 0px))));
+  --cover-size: min(100%, 440px, max(160px, calc(100dvh - 366px - var(--titlebar-h, 0px))));
   padding-right: 0;
   min-height: 0;
 }
@@ -177,7 +177,7 @@ html:not(.mobile-runtime) .ly-left-controls {
   gap: clamp(8px, 0.9vw, 16px);
   flex-shrink: 0;
   padding: clamp(4px, 0.4vw, 8px) 0;
-  width: var(--cover-size);
+  width: min(100%, 440px);
 }
 
 html:not(.mobile-runtime) .ly-progress-row {
@@ -288,6 +288,44 @@ html:not(.mobile-runtime) .ly-play-btn:hover {
 
 html:not(.mobile-runtime) .ly-play-btn:active {
   transform: scale(0.9);
+}
+
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row {
+  gap: clamp(4px, 1vw, 12px);
+}
+
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row > button {
+  flex: 0 1 50px;
+  min-width: 0;
+  height: 50px;
+  border-radius: var(--radius-md);
+}
+
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-ctrl-btn:not(.active, :hover) {
+  color: rgb(255 255 255 / 76%);
+}
+
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn {
+  flex-basis: 68px;
+  height: 68px;
+  border-radius: var(--radius-lg);
+  background: rgb(255 255 255 / 14%);
+}
+
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn:hover {
+  background: rgb(255 255 255 / 22%);
+}
+
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row svg {
+  width: 32px;
+  height: 32px;
+  max-width: 100%;
+  transform: none;
+}
+
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn svg {
+  width: 42px;
+  height: 42px;
 }
 
 html:not(.mobile-runtime) .ly-volume-row {
