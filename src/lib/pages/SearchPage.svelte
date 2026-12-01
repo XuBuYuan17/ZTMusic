@@ -1,7 +1,8 @@
 <script module lang="ts">
   import type { SearchResult } from '../types/music.ts'
+  import type { BiliSearchResult } from '../player/bilibili-search.ts'
   type CategoryKey = 'all' | 'songs' | 'artists' | 'playlists'
-  interface SearchSnapshot { keyword: string; results: SearchResult; activeCategory: CategoryKey; scrollTop: number; loading: boolean; searchError: string }
+  interface SearchSnapshot { keyword: string; results: SearchResult; biliResults: BiliSearchResult[]; activeCategory: CategoryKey; scrollTop: number; loading: boolean; searchError: string }
   let searchSnapshot: SearchSnapshot | null = null
   let searchSnapshotOwner = 0
 </script>
@@ -20,7 +21,7 @@
   import SongList from '../components/SongList.svelte'
   import { toSongRows } from '../components/song-row.ts'
   import Icon from '../components/ui/Icon.svelte'
-  import { searchBilibili, type BiliSearchResult } from '../player/bilibili-search.ts'
+  import { searchBilibili } from '../player/bilibili-search.ts'
   import { isTauriRuntime } from '../utils/runtime.ts'
   import { openExternal } from '../utils/open-external.ts'
 
@@ -41,7 +42,7 @@
   let keyword = $state(initial?.keyword || '')
   let loading = $state(false)
   let searchError = $state(initial?.searchError || '')
-  let biliResults = $state<BiliSearchResult[]>([])
+  let biliResults = $state<BiliSearchResult[]>(initial?.biliResults || [])
   let results = $state<SearchResult>(initial?.results || { songs: [], artists: [], playlists: [] })
   let hotList = $state<HotSearchItem[]>([])
   let hotSongs = $state<Song[]>([])
@@ -54,13 +55,13 @@
 
   function saveSnapshot(): void {
     if (!active || snapshotOwner !== searchSnapshotOwner) return
-    searchSnapshot = { keyword, results: $state.snapshot(results), activeCategory,
+    searchSnapshot = { keyword, results: $state.snapshot(results), biliResults: $state.snapshot(biliResults), activeCategory,
       scrollTop: scrollViewport?.element()?.scrollTop ?? searchSnapshot?.scrollTop ?? 0, loading, searchError }
   }
 
   // 外壳可能先创建接替实例，再销毁旧实例；会话不能只在销毁时交接。
   $effect(() => {
-    keyword; results; activeCategory; loading; searchError
+    keyword; results; biliResults; activeCategory; loading; searchError
     if (active) untrack(saveSnapshot)
   })
   $effect(() => {
@@ -380,7 +381,7 @@
   .bili-result:hover { background: var(--bg-hover); }
   .bili-cover { position: relative; flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--radius-sm); background: var(--bg-surface); }
   .bili-cover img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-  .bili-badge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 19px; height: 19px; color: white; background: #e65c8b; border: 2px solid var(--bg); border-radius: 6px; }
+  .bili-badge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 19px; height: 19px; color: white; background: #e65c8b; border: 2px solid var(--bg); border-radius: var(--radius-sm); }
   .bili-badge svg { width: 13px; height: 13px; }
   .bili-result-copy { display: grid; gap: 3px; flex: 1; min-width: 0; }
   .bili-result-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }

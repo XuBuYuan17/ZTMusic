@@ -14,7 +14,8 @@ async function check(name: string, run: () => void | Promise<void>) {
 }
 
 function harness() {
-  let mobile = false, calls = 0, initializing = false
+  let mobile = false, calls = 0, initializing = false, tauri = false
+  let biliSearch = async (_query: string): Promise<Array<{ bvid: string }>> => []
   let mounted: Array<() => unknown> = [], destroyed: Array<() => unknown> = []
   const scroller = { scrollTop: 0 }
   let search = async () => ({ songs: [{ id: 42, name: 'Result' }], artists: [], playlists: [] })
@@ -22,7 +23,7 @@ function harness() {
     $state: Object.assign((value: unknown) => value, { snapshot: (value: unknown) => structuredClone(value) }),
     $derived: (value: unknown) => value, $props: () => ({}), $effect: () => {},
     onMount: (callback: () => unknown) => mounted.push(callback), onDestroy: (callback: () => unknown) => destroyed.push(callback),
-    tick: async () => {}, isMobileDevice: () => mobile, isTauriRuntime: () => false,
+    tick: async () => {}, isMobileDevice: () => mobile, isTauriRuntime: () => tauri, searchBilibili: (query: string) => biliSearch(query),
     document: { querySelector: () => scroller },
     getScrollViewport: () => {
       assert.ok(initializing, 'context must only be read during initialization')
@@ -42,10 +43,10 @@ function harness() {
     initializing = true
     const page = runInContext(stripTypeScriptTypes(`(() => { ${withoutImports(instanceScript)}
       return { setQuery: value => keyword = value, setCategory: value => activeCategory = value, search: doSearch, save: saveSnapshot,
-        view: () => JSON.parse(JSON.stringify({ keyword, activeCategory, results, loading, searchError })) }
+        view: () => JSON.parse(JSON.stringify({ keyword, activeCategory, results, biliResults, loading, searchError })) }
     })()`), context) as {
       setQuery: (value: string) => void; setCategory: (value: string) => void; search: () => Promise<void>; save: () => void
-      view: () => { keyword: string; activeCategory: string; results: { songs: Array<{ id: number }> }; loading: boolean; searchError: string }
+      view: () => { keyword: string; activeCategory: string; results: { songs: Array<{ id: number }> }; biliResults: Array<{ bvid: string }>; loading: boolean; searchError: string }
     }
     initializing = false
     const mounts = mounted, destroys = destroyed
@@ -54,9 +55,23 @@ function harness() {
       destroy: () => { for (const callback of destroys) callback() },
     }
   }
-  return { mountPage, scroller, calls: () => calls, mobile: (value: boolean) => { mobile = value },
+  return { mountPage, scroller, calls: () => calls, mobile: (value: boolean) => { mobile = value }, native: () => { tauri = true }, bili: (fn: typeof biliSearch) => { biliSearch = fn },
     search: (callback: typeof search) => { search = callback } }
 }
+
+await check('Bilibili results follow the latest search and do not duplicate identities', async () => {
+  const runtime = harness()
+  runtime.native()
+  let finishOld!: (value: Array<{ bvid: string }>) => void
+  runtime.bili(query => query === 'old' ? new Promise(resolve => { finishOld = resolve }) : Promise.resolve([{ bvid: 'BV1B7411m7LV' }, { bvid: 'BV1B7411m7LV' }]))
+  const page = runtime.mountPage()
+  page.setQuery('old'); await page.search()
+  page.setQuery('new'); await page.search()
+  await new Promise<void>(resolve => setImmediate(resolve))
+  finishOld([{ bvid: 'BV1ptxuzjEM7' }])
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.deepEqual(Array.from(page.view().biliResults, item => item.bvid), ['BV1B7411m7LV'])
+})
 
 await check('a replacement can mount before old teardown without losing or overwriting the search session', async () => {
   const runtime = harness()
