@@ -37,7 +37,7 @@
 
 {#if loading || toplists.length || error}
   {#if mobile}
-    <section class="mobile-discovery-section" aria-label="榜单">
+    <section class="mobile-discovery-section" data-journal="charts" aria-label="榜单">
       <h2>{title}</h2>
       {#if failed}
         <div class="toplist-state" role="status">
@@ -58,7 +58,7 @@
       {/if}
     </section>
   {:else}
-    <section class="music-discovery-section music-toplist-panel">
+    <section class="music-discovery-section music-toplist-panel" data-journal="charts">
       <div class="music-section-head">
         <h2>{title}</h2>
         {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${toplists.length} 个`}</button>{/if}

@@ -32,7 +32,7 @@
 
 {#if loading || albums.length}
 {#if mobile}
-  <section class="mobile-discovery-section" aria-label="新专辑">
+  <section class="mobile-discovery-section" data-journal="albums" aria-label="新专辑">
     <h2>{title}</h2>
     <div class="mobile-cover-rail">
       {#if loading && !albums.length}
@@ -46,7 +46,7 @@
     {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${albums.length} 张`}</button>{/if}
   </section>
 {:else}
-  <section class="music-discovery-section music-new-albums-panel">
+  <section class="music-discovery-section music-new-albums-panel" data-journal="albums">
     <div class="music-section-head">
       <h2>{title}</h2>
       {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${albums.length} 张`}</button>{/if}

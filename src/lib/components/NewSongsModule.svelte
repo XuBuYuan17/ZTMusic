@@ -53,7 +53,7 @@
 
 {#if loading || songs.length}
 {#if mobile}
-  <section class="mobile-discovery-section" aria-label="新歌精选">
+  <section class="mobile-discovery-section" data-journal="tracks" aria-label="新歌精选">
     <h2>{title}</h2>
     <div class="mobile-song-rail">
       {#if loading && !songs.length}
@@ -77,7 +77,7 @@
     {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${songs.length} 首`}</button>{/if}
   </section>
 {:else}
-  <section class="music-discovery-section music-new-songs-section">
+  <section class="music-discovery-section music-new-songs-section" data-journal="tracks">
     <div class="music-section-head">
       <h2>{title}</h2>
       {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${songs.length} 首`}</button>{/if}

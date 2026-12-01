@@ -32,7 +32,7 @@
     {:else}
       {#each banners as banner, index (`${String(banner.id)}:${index}`)}
         <button class="mobile-feature-item" type="button" onclick={() => onSelect?.(banner)}>
-          <small>精选推荐</small><strong>{String(banner.title ?? '') || '今日推荐'}</strong>
+          <small>精选推荐 / FEATURED</small><strong>{String(banner.title ?? '') || '今日推荐'}</strong>
           <span class="mobile-feature-image">{#if banner.pic}<img src={coverRectUrl(String(banner.pic), 900, 600)} alt="" onerror={hideBrokenImage} referrerpolicy="no-referrer" loading={index ? 'lazy' : 'eager'} />{:else}<Icon name="music" size={44} />{/if}</span>
         </button>
       {/each}
@@ -45,11 +45,11 @@
     {:else if banners.length}
       {@const hero = banners[0]!}
       <button class="music-feature-card primary" data-motion="card" onclick={() => onSelect?.(hero)}>
-        {#if hero.pic}<img src={coverRectUrl(String(hero.pic), 1200, 680)} alt={String(hero.title ?? '')} loading="lazy" referrerpolicy="no-referrer" onerror={hideBrokenImage} />{/if}
+        <span class="journal-feature-image">{#if hero.pic}<img src={coverRectUrl(String(hero.pic), 1200, 680)} alt="" loading="eager" referrerpolicy="no-referrer" onerror={hideBrokenImage} />{:else}<Icon name="music" size={44} />{/if}</span>
         <span class="music-feature-copy">
-          <small>编辑精选 · 今日置顶</small>
+          <small>精选推荐 / FEATURED</small>
           <strong>{String(hero.title ?? '') || '今日推荐'}</strong>
-          <em>从这里开始今天的播放</em>
+          <em>探索此刻的音乐 →</em>
         </span>
       </button>
     {/if}
@@ -64,9 +64,9 @@
       <div class="music-feature-stack">
         {#each editorials as item (item.id)}
           <button class="music-feature-card compact" data-motion="card" onclick={() => onSelect?.(item)}>
-            {#if item.pic}<img src={coverRectUrl(String(item.pic), 520, 300)} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={hideBrokenImage} />{/if}
+            <span class="journal-feature-image">{#if item.pic}<img src={coverRectUrl(String(item.pic), 520, 300)} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={hideBrokenImage} />{:else}<Icon name="music" size={24} />{/if}</span>
             <span class="music-feature-copy">
-              <small>推荐 · 更新中</small>
+              <small>更多精选</small>
               <strong>{String(item.title ?? '') || '编辑推荐'}</strong>
             </span>
           </button>
