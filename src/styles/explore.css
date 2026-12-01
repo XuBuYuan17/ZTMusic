@@ -531,7 +531,7 @@ html.mobile-runtime .music-preview-more { width: 100%; min-height: 44px; margin-
   min-height: 0;
   border: 0;
   border-radius: 0;
-  background: transparent;
+  background-color: transparent;
   color: var(--text);
   isolation: auto;
   overflow: visible;
@@ -560,7 +560,7 @@ html.mobile-runtime .music-preview-more { width: 100%; min-height: 44px; margin-
   min-height: 0;
   aspect-ratio: 1.55;
   border-radius: var(--radius-xs);
-  background: var(--bg-layer);
+  background-color: var(--bg-layer);
 }
 .music-discovery .music-feature-card .music-feature-copy {
   position: static;
@@ -607,7 +607,7 @@ html.mobile-runtime .music-preview-more { width: 100%; min-height: 44px; margin-
   min-height: 80px;
   margin: 6px 0;
   border-radius: var(--radius-xs);
-  background: var(--bg-layer);
+  background-color: var(--bg-layer);
 }
 .music-discovery :is(.music-discovery-section, .mobile-discovery-section) {
   gap: 14px;
@@ -719,7 +719,6 @@ html.mobile-runtime .music-discovery .mobile-feature-rail {
   grid-auto-columns: 92%;
   gap: 14px;
   scroll-snap-type: x proximity;
-  touch-action: pan-x pan-y;
 }
 html.mobile-runtime .music-discovery .mobile-feature-item {
   border-top: 1px solid var(--journal-rule);
