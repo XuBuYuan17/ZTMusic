@@ -1,4 +1,5 @@
 mod api;
+mod bilibili;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 mod media_metadata;
@@ -171,6 +172,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_zt_player::init());
     builder
         .manage(AppState { client })
+        .manage(bilibili::BiliState::default())
         .plugin(native_media_plugin())
         .setup(|app| {
             #[cfg(target_os = "windows")]
@@ -210,6 +212,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             api::api_request,
+            bilibili::bili_qr_start,
+            bilibili::bili_qr_poll,
+            bilibili::bili_qr_cancel,
+            bilibili::bili_session,
+            bilibili::bili_logout,
             media_metadata::updateMetadata,
             media_playback::updatePlaybackState,
             pending_action::pollPendingAction,

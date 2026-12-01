@@ -17,6 +17,7 @@
   import AndroidPlayerSettings from '../components/AndroidPlayerSettings.svelte'
   import SourcePluginSettings from '../components/SourcePluginSettings.svelte'
   import LxSourceSettings from '../components/LxSourceSettings.svelte'
+  import BilibiliSettings from '../components/BilibiliSettings.svelte'
   import { isTauriRuntime } from '../utils/runtime.ts'
   import PlaylistGroupsSettings from '../components/PlaylistGroupsSettings.svelte'
   import AboutPage from './AboutPage.svelte'
@@ -220,6 +221,7 @@
 
 
           {:else if category === 'sources'}
+            <BilibiliSettings />
             {#if !isTauriRuntime()}<LxSourceSettings />{/if}
             <SourcePluginSettings mobile={$responsive.isMobile} />
           {:else if category === 'data'}
