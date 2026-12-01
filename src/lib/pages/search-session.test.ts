@@ -22,7 +22,7 @@ function harness() {
     $state: Object.assign((value: unknown) => value, { snapshot: (value: unknown) => structuredClone(value) }),
     $derived: (value: unknown) => value, $props: () => ({}), $effect: () => {},
     onMount: (callback: () => unknown) => mounted.push(callback), onDestroy: (callback: () => unknown) => destroyed.push(callback),
-    tick: async () => {}, isMobileDevice: () => mobile,
+    tick: async () => {}, isMobileDevice: () => mobile, isTauriRuntime: () => false,
     document: { querySelector: () => scroller },
     getScrollViewport: () => {
       assert.ok(initializing, 'context must only be read during initialization')

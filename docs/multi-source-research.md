@@ -11,4 +11,4 @@
 - [BBPlayer](https://github.com/bbplayer-app/BBPlayer)，检视提交 `5e058189748d654caca8b97fe16a11edbe33e870`，仓库根目录许可证为 MIT。`apps/mobile/src/app/settings/bilibili-account/qrcode-login.tsx` 管理二维码和轮询状态；`apps/mobile/src/lib/api/bilibili/api.ts` 使用 B 站网页登录二维码端点并处理登录 Cookie。`apps/mobile/src/lib/services/externalPlaylistService.ts` 的现行匹配逻辑逐首搜索，排除黑名单分区与时长相差超过 20 秒的结果，然后选择首个候选；这个策略不能保证原唱与版本一致。它依赖 React Native 平台网络和存储设施，不能直接套用为哲听的跨端授权方案。
 - [Bili Music](https://github.com/Jmiao11/bili-music)，检视提交 `4ba24178dd8626fc1322cf38a296b731ecf650a0`，该提交根目录许可证为 MIT。`src-tauri/src/search.rs` 通过 WBI 搜索；`src-tauri/src/guest_playurl.rs` 获取视频分 P 和游客音频资源，使用专门的请求头及媒体探测。当前版本主要是游客路径，并不能证明这些接口已获得哲听所需的平台授权。
 
-以上只做代码研究，未复制上游代码。MIT 许可不等于 B 站接口和内容授权。官方开放平台文档列出账号授权及客户端 SDK，但创建应用需要平台认证；目前没有证明已获准使用的搜索与音频播放接口。Web 端还需独立解决浏览器跨域与会话隔离，不能把用户 Cookie 发给公共代理。实现双登录前须确认可用的授权方式、凭据存储、跨端能力及退出行为；网易云会话不可被 B 站会话覆盖。
+WBI 参数置换和测试向量参考 Bili Music 的上述 MIT 代码，版权及许可见 `THIRD_PARTY_NOTICES.md`。MIT 许可不等于 B 站接口和内容授权。Web 端还需独立解决浏览器跨域与会话隔离，不能把用户 Cookie 发给公共代理。B 站账号当前只保存在原生进程内；需要实现受保护的持久化并验证各端会话与退出行为，网易云会话不可被 B 站会话覆盖。

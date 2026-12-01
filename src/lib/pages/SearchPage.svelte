@@ -20,6 +20,9 @@
   import SongList from '../components/SongList.svelte'
   import { toSongRows } from '../components/song-row.ts'
   import Icon from '../components/ui/Icon.svelte'
+  import { searchBilibili, type BiliSearchResult } from '../player/bilibili-search.ts'
+  import { isTauriRuntime } from '../utils/runtime.ts'
+  import { openExternal } from '../utils/open-external.ts'
 
   interface ArtistRefish { id?: SongId; name: string }
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
@@ -38,6 +41,7 @@
   let keyword = $state(initial?.keyword || '')
   let loading = $state(false)
   let searchError = $state(initial?.searchError || '')
+  let biliResults = $state<BiliSearchResult[]>([])
   let results = $state<SearchResult>(initial?.results || { songs: [], artists: [], playlists: [] })
   let hotList = $state<HotSearchItem[]>([])
   let hotSongs = $state<Song[]>([])
@@ -93,6 +97,7 @@
 
   function resetResults(): void {
     results = { songs: [], artists: [], playlists: [] }
+    biliResults = []
     activeCategory = 'all'
   }
 
@@ -113,6 +118,13 @@
     loading = true
     searchError = ''
     resetResults()
+    if (isTauriRuntime()) {
+      void searchBilibili(kw).then(items => {
+        if (currentRequest !== requestId) return
+        const seen = new Set<string>()
+        biliResults = items.filter(item => /^BV[0-9A-Za-z]{10}$/.test(item.bvid) && !seen.has(item.bvid) && !!seen.add(item.bvid))
+      }).catch(() => {})
+    }
     try {
       const searchResults = await musicService.search(kw, { songLimit: 30, artistLimit: 16, playlistLimit: 16 })
       if (currentRequest !== requestId) return
@@ -149,6 +161,13 @@
 
   function prefetchPlaylist(id: SongId): void {
     router.prefetchPlaylist(Number(id))
+  }
+
+  function biliCover(raw: string): string {
+    try {
+      const url = new URL(raw.startsWith('//') ? `https:${raw}` : raw)
+      return url.protocol === 'https:' && (url.hostname === 'hdslb.com' || url.hostname.endsWith('.hdslb.com')) ? url.href : ''
+    } catch { return '' }
   }
 
   const searchCategories = $derived<Array<{ key: CategoryKey; label: string; count: number }>>([
@@ -244,7 +263,7 @@
         </div>
       </section>
     </div>
-  {:else if results.songs.length === 0 && results.artists.length === 0 && results.playlists.length === 0}
+  {:else if results.songs.length === 0 && results.artists.length === 0 && results.playlists.length === 0 && biliResults.length === 0}
     <div class="search-empty">
       <Icon name="search" size={42} strokeWidth={1.2} />
       <p>未找到相关结果</p>
@@ -340,10 +359,32 @@
       {/if}
     </div>
   {/if}
+  {#if keyword.trim() && biliResults.length && (activeCategory === 'all' || activeCategory === 'songs')}
+    <section class="bili-results" aria-label="B 站搜索结果">
+      <div class="search-section-header"><h2>B 站</h2><span>暂在 B 站打开</span></div>
+      {#each biliResults as item (item.bvid)}
+        <button type="button" class="bili-result" onclick={() => void openExternal(`https://www.bilibili.com/video/${item.bvid}`)}>
+          <span class="bili-cover">{#if biliCover(item.cover || '')}<img src={biliCover(item.cover)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}♫{/if}<span class="bili-badge" aria-label="Bilibili"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3l3 3m5-3l-3 3M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm4 5v3m6-3v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span></span>
+          <span class="bili-result-copy"><strong>{String(item.title || '').replace(/<[^>]*>/g, '')}</strong><small>{item.uploader} · {item.duration}</small></span>
+          <span class="bili-result-action">在 B 站查看</span>
+        </button>
+      {/each}
+    </section>
+  {/if}
   <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} onBindRow={(fn) => { songActions = { bindRow: fn } }} />
 </div>
 
 <style>
+  .bili-results { display: grid; gap: 4px; }
+  .bili-result { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px; border-radius: var(--radius-md); text-align: left; color: var(--text); background: transparent; }
+  .bili-result:hover { background: var(--bg-hover); }
+  .bili-cover { position: relative; flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--radius-sm); background: var(--bg-surface); }
+  .bili-cover img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+  .bili-badge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 19px; height: 19px; color: white; background: #e65c8b; border: 2px solid var(--bg); border-radius: 6px; }
+  .bili-badge svg { width: 13px; height: 13px; }
+  .bili-result-copy { display: grid; gap: 3px; flex: 1; min-width: 0; }
+  .bili-result-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .bili-result-copy small, .bili-result-action { color: var(--text-secondary); font-size: 12px; }
   .search-page { --search-line: color-mix(in srgb, var(--border) 72%, transparent); width: min(100%, 880px); display: grid; gap: 28px; margin: 0 auto; padding-bottom: 24px; }
   .search-chart-cover { display: none; }
   .search-toolbar { position: sticky; top: 0; z-index: 14; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; margin: -4px -4px -8px; padding: 8px 4px 10px; border: 0; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }

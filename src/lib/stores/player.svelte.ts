@@ -82,7 +82,7 @@ function parseStoredTrackId(value: unknown): SongId {
 let lxConfigWarningShown = false
 
 function getWebLxConfig(): LxSourceConfig | null {
-  if (typeof window === 'undefined' || isTauriRuntime()) return null
+  if (typeof window === 'undefined' || isTauriRuntime() || !getBooleanSetting('lx_sources_enabled', 'false')) return null
   try {
     const config = loadLxSources()
     lxConfigWarningShown = false
@@ -112,7 +112,7 @@ async function getTrackPlayableUrls(
   const initial = track ? getWebLxConfig() : null
   if (track && initial?.selectedId) {
     const selected = initial.sources.find(source => source.id === initial.selectedId && source.enabled)
-    const sourceIsCurrent = () => !!selected && isSelectedLxSourceCurrent(selected)
+    const sourceIsCurrent = () => !!selected && getBooleanSetting('lx_sources_enabled', 'false') && isSelectedLxSourceCurrent(selected)
     try {
       const result = await resolveLxPlayback({
         id: track.id, providerId: 'netease', sourceId: track.id, name: track.name,

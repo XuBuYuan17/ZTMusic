@@ -2,6 +2,7 @@
   import { loadLxSources, removeLxSource, saveLxSource, selectLxSource, setLxSourceEnabled, setLxSourceHosts, type LxSourceConfig, type LxSourceRecord } from '../player/lx-sources.ts'
   import { downloadLxScript, initializeWebLxSource, parseAllowedLxHosts } from '../player/lx-web-runtime.ts'
   import { parseLxScriptInfo } from '../player/lx-protocol.ts'
+  import { getBooleanSetting } from '../utils/settings.ts'
 
   let config = $state<LxSourceConfig>({ sources: [], selectedId: null })
   let sourceUrl = $state('')
@@ -10,6 +11,7 @@
   let busy = $state(false)
   let editingId = $state<string | null>(null)
   let editedDomains = $state('')
+  let enabled = $state(getBooleanSetting('lx_sources_enabled', 'false'))
   try { config = loadLxSources() } catch (error) { status = error instanceof Error ? error.message : '读取音源失败' }
 
   async function importSource(existing?: LxSourceRecord): Promise<void> {
@@ -34,10 +36,19 @@
     status = ''
     try { config = operation() } catch (error) { status = error instanceof Error ? error.message : '操作失败' }
   }
+
+  function toggle(): void {
+    try {
+      localStorage.setItem('lx_sources_enabled', enabled ? 'false' : 'true')
+      enabled = !enabled
+      status = ''
+    } catch { status = '开关保存失败，请检查存储空间' }
+  }
 </script>
 
 <section class="lx-sources" aria-labelledby="lx-source-heading">
-  <h3 id="lx-source-heading">LX 自定义音源</h3>
+  <div class="lx-heading"><div><h3 id="lx-source-heading">落雪自定义音源</h3><small>默认关闭，仅在网页端可用</small></div><button class="lx-toggle" type="button" role="switch" aria-label="启用落雪自定义音源" aria-checked={enabled} onclick={toggle}>{enabled ? '已开启' : '已关闭'}</button></div>
+  {#if enabled}
   <p>选择当前音源后，网易云在线播放会优先使用该源；解析失败时会尝试网易云原曲。网页需要音源脚本和接口允许跨域访问。</p>
   <form onsubmit={(event) => { event.preventDefault(); void importSource() }}>
     <label>音源脚本 URL<input type="url" required bind:value={sourceUrl} placeholder="https://example.com/source.js" /></label>
@@ -67,11 +78,14 @@
       {/if}
     </div>
   {/each}
+  {/if}
   {#if status}<p role="status" aria-live="polite">{status}</p>{/if}
 </section>
 
 <style>
   .lx-sources { display: grid; gap: 10px; padding: 14px; color: var(--text); }
+  .lx-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .lx-toggle { flex: none; }
   h3, p { margin: 0; }
   h3 { font-size: 14px; }
   p, small, .lx-copy span { color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }

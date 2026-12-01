@@ -14,6 +14,7 @@ struct Session {
     pending_key: Option<String>,
     cookie: Option<String>,
     name: Option<String>,
+    mid: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -77,10 +78,12 @@ pub async fn bili_qr_poll(state: State<'_, AppState>, bili: State<'_, BiliState>
     let nav = json(request(&state.client, "https://api.bilibili.com/x/web-interface/nav").header(COOKIE, &cookie).send().await.map_err(|_| "验证 B 站账号失败")?).await?;
     if nav["code"].as_i64() != Some(0) || nav["data"]["isLogin"].as_bool() != Some(true) { return Err("B 站账号验证失败".into()); }
     let name = nav["data"]["uname"].as_str().filter(|name| !name.is_empty()).ok_or("B 站账号信息不完整")?.to_owned();
+    let mid = nav["data"]["mid"].as_u64().filter(|id| *id > 0).ok_or("B 站账号信息不完整")?;
     let mut session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
     if session.generation != generation || session.pending_key.as_deref() != Some(key.as_str()) { return Err("二维码请求已取消".into()); }
     session.cookie = Some(cookie);
     session.name = Some(name.clone());
+    session.mid = Some(mid);
     session.pending_key = None;
     Ok(BiliStatus { status, name: Some(name) })
 }
@@ -108,5 +111,60 @@ pub fn bili_logout(bili: State<'_, BiliState>) -> Result<(), String> {
     session.pending_key = None;
     session.cookie = None;
     session.name = None;
+    session.mid = None;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn bili_favorites(state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<Value, String> {
+    let (cookie, mid, generation) = {
+        let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+        (session.cookie.clone().ok_or("请先登录 B 站")?, session.mid.ok_or("B 站账号信息不完整")?, session.generation)
+    };
+    let data = json(request(&state.client, "https://api.bilibili.com/x/v3/fav/folder/created/list-all").header(COOKIE, cookie).query(&[("up_mid", mid.to_string())]).send().await.map_err(|_| "获取 B 站收藏夹失败")?).await?;
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    if data["code"].as_i64() != Some(0) { return Err(format!("获取收藏夹失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    let Some(items) = data["data"]["list"].as_array() else { return Ok(Value::Array(Vec::new())); };
+    Ok(Value::Array(items.iter().take(100).map(|item| serde_json::json!({ "id": item["id"], "title": item["title"], "count": item["media_count"] })).collect()))
+}
+
+#[tauri::command]
+pub async fn bili_favorite_items(state: State<'_, AppState>, bili: State<'_, BiliState>, folder: u64, page: u32) -> Result<Value, String> {
+    if folder == 0 || !(1..=1000).contains(&page) { return Err("收藏夹参数无效".into()); }
+    let (cookie, generation) = { let session = bili.0.lock().map_err(|_| "B 站会话不可用")?; (session.cookie.clone().ok_or("请先登录 B 站")?, session.generation) };
+    let data = json(request(&state.client, "https://api.bilibili.com/x/v3/fav/resource/list").header(COOKIE, cookie).query(&[("media_id", folder.to_string()), ("pn", page.to_string()), ("ps", "40".to_string())]).send().await.map_err(|_| "获取收藏夹内容失败")?).await?;
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    if data["code"].as_i64() != Some(0) { return Err(format!("获取收藏夹内容失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    let items = data["data"]["medias"].as_array().map(|items| items.iter().take(40).map(|item| serde_json::json!({ "bvid": item["bvid"], "title": item["title"], "uploader": item["upper"]["name"], "duration": item["duration"] })).collect::<Vec<_>>()).unwrap_or_default();
+    Ok(serde_json::json!({ "items": items, "hasMore": data["data"]["has_more"].as_bool().unwrap_or(false) }))
+}
+
+#[tauri::command]
+pub async fn bili_wbi_keys(state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<Value, String> {
+    let (cookie, generation) = { let session = bili.0.lock().map_err(|_| "B 站会话不可用")?; (session.cookie.clone().ok_or("请先登录 B 站")?, session.generation) };
+    let result = json(request(&state.client, "https://api.bilibili.com/x/web-interface/nav").header(COOKIE, cookie).send().await.map_err(|_| "获取 B 站搜索信息失败")?).await?;
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    let image = result["data"]["wbi_img"]["img_url"].as_str().ok_or("缺少搜索参数")?;
+    let sub = result["data"]["wbi_img"]["sub_url"].as_str().ok_or("缺少搜索参数")?;
+    Ok(serde_json::json!({ "image": image, "sub": sub }))
+}
+
+#[tauri::command]
+pub async fn bili_search(state: State<'_, AppState>, bili: State<'_, BiliState>, query: String) -> Result<Value, String> {
+    if query.len() > 2048 || query.chars().any(|c| !(c.is_ascii_alphanumeric() || "-_.~%=&".contains(c))) { return Err("搜索参数无效".into()); }
+    let (cookie, generation) = { let session = bili.0.lock().map_err(|_| "B 站会话不可用")?; (session.cookie.clone().ok_or("请先登录 B 站")?, session.generation) };
+    let mut url = reqwest::Url::parse("https://api.bilibili.com/x/web-interface/wbi/search/type").map_err(|_| "搜索地址无效")?;
+    url.set_query(Some(&query));
+    let pairs: Vec<(String, String)> = url.query_pairs().map(|(key, value)| (key.into_owned(), value.into_owned())).collect();
+    if pairs.len() != 5 || ["keyword", "page", "search_type", "wts", "w_rid"].iter().any(|name| pairs.iter().filter(|(key, _)| key.as_str() == *name).count() != 1) ||
+        !pairs.iter().any(|(key, value)| key == "search_type" && value == "video") || !pairs.iter().any(|(key, value)| key == "page" && value == "1") {
+        return Err("搜索参数无效".into());
+    }
+    let data = json(state.client.get(url).header(USER_AGENT, APP_USER_AGENT).header(REFERER, "https://www.bilibili.com/").header(COOKIE, cookie).send().await.map_err(|_| "B 站搜索请求失败")?).await?;
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    if data["code"].as_i64() != Some(0) { return Err(format!("B 站搜索失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    let items = data["data"]["result"].as_array().ok_or("B 站搜索响应不完整")?;
+    Ok(Value::Array(items.iter().take(20).map(|item| serde_json::json!({
+        "bvid": item["bvid"], "title": item["title"], "uploader": item["author"], "duration": item["duration"], "cover": item["pic"]
+    })).collect()))
 }

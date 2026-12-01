@@ -46,6 +46,7 @@ function harness() {
   let fillUrls = async (_id, _revision, options) => options.currentUrls
   let lxResolver = async () => null
   let lxSelected = false
+  let lxEnabled = true
   let lxReadError = false
   let lxReads = 0
   let originalResolver = async () => null
@@ -82,7 +83,7 @@ function harness() {
     swallowError() {},
     getLocalPlayableUrl: async () => 'https://audio.test/local',
     getWebDavPlayableUrl: async () => 'https://audio.test/webdav',
-    getBooleanSetting: () => true,
+    getBooleanSetting: key => key === 'lx_sources_enabled' ? lxEnabled : true,
     getStorage: (key, fallback) => storage.get(key) ?? fallback,
     getStorageJson: (key, fallback) => storage.get(key) ?? fallback,
     replaceQueueState: (queue, queueIndex) => ({ queue, queueIndex }),
@@ -101,7 +102,7 @@ function harness() {
     _setNoUrlError: () => { errors.push('NoUrl'); player.error = 'NoUrl' },
     _prefetchNextTrack() {}, _fillFallbackInBackground() {},
   })
-  return { player, engine, errors, errorMessages, notices, warnings, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads }
+  return { player, engine, errors, errorMessages, notices, warnings, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, setLxEnabled: enabled => { lxEnabled = enabled }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads }
 }
 
 let passed = 0
@@ -110,6 +111,15 @@ async function test(name, run) {
   passed++
   console.log(`PASS: ${name}`)
 }
+
+await test('disabled LX switch uses the normal source even with a selected LX source', async () => {
+  const { player, engine, useLx, setLxEnabled } = harness()
+  useLx(async () => { throw new Error('disabled LX must not run') })
+  setLxEnabled(false)
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/1')
+})
 
 await test('selected LX source loads the engine without official fallback', async () => {
   const { player, engine, useLx, resolveWith } = harness()
