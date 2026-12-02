@@ -21,11 +21,15 @@
 
 ## 能干什么
 
+**多音源播放**：支持网易云音乐、B 站音频、本地音乐库，自动回退解决版权问题。
+
 **登录**：二维码 / 手机号 / 邮箱，登录态持久化。
 
 **浏览**：发现页、歌单、歌手主页、资料库、最近播放、历史日推。
 
 **播放**：全屏歌词、播放队列、多音质切换（VIP/试听自动回退）、下一首预加载、IndexedDB 缓存、歌曲收藏。桌面端还接了系统媒体控制（Windows SMTC / Linux MPRIS）。
+
+**本地音乐**：导入本地文件、WebDAV 同步（桌面端），解析 ID3v2 元数据。
 
 **外观**：深色 / 浅色，中文 / 英文，桌面端窗口状态记忆、单实例运行。
 
@@ -41,6 +45,17 @@
 
 ## 快速开始
 
+### 用户安装
+
+前往 [GitHub Releases](https://github.com/XuBuYuan17/ZTMusic/releases) 下载最新版本：
+
+- **Windows**：`.exe` 安装包（NSIS）
+- **Linux**：`.deb`（Debian/Ubuntu）或 `.rpm`（Fedora/RHEL）
+
+详细使用指南见 [快速开始文档](docs/getting-started.md)。
+
+### 开发者快速开始
+
 本地 UI 开发需要 Node.js 22+ 和 pnpm；安装包由 GitHub 构建，本机无需 Rust 工具链。
 
 ```bash
@@ -52,7 +67,9 @@ pnpm test                 # 在隔离的 Node.js 进程中运行全部自检脚�
 
 浏览器开发时，`/ncm-api` 会被 Vite 代理到后端，不用操心跨域。桌面端走 Tauri IPC 直接发请求。
 
-跑单个测试：`node --experimental-strip-types src/lib/player/fallback.test.ts`，退出码 0 = 过，1 = 挂。
+跑单个测试：`node src/lib/player/fallback.test.ts`，退出码 0 = 过，1 = 挂。
+
+详细开发指南见 [架构文档](docs/development/architecture.md) 和 [构建文档](docs/development/build-and-release.md)。
 
 ## 技术栈
 
@@ -119,7 +136,13 @@ ZTmusic/
 3. **Tag Prepared Release** 为合入提交创建正式标签并显式触发安装包构建；正式标签必须属于 `main` 且与版本号一致。
 4. Windows/Linux 安装包构建完成后发布 GitHub Release。仓库需允许 GitHub Actions 创建 PR；发版后将 `main` 的版本更新通过 PR 同步回 `dev`。
 
-详细的架构说明、API 链路、调试技巧见 [`docs/development.md`](docs/development.md)。
+## 文档
+
+- **[快速开始](docs/getting-started.md)** — 5 分钟上手指南
+- **[文档导航](docs/README.md)** — 完整文档索引
+- **[多音源使用](docs/guides/multi-source.md)** — 网易云 + B 站 + 本地音乐
+- **[本地音乐库](docs/guides/local-music.md)** — 导入文件、WebDAV 同步
+- **[开发指南](docs/development/architecture.md)** — 架构、API 链路、调试技巧
 
 提交约定与目录说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。`pnpm test` 包含仓库内容检查，会拦截被跟踪的本机配置、临时产物和常见密钥格式；只显示文件与行号，不回显疑似密钥。
 

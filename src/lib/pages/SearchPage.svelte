@@ -55,7 +55,7 @@
 
   function saveSnapshot(): void {
     if (!active || snapshotOwner !== searchSnapshotOwner) return
-    searchSnapshot = { keyword, results: $state.snapshot(results), biliResults: $state.snapshot(biliResults), activeCategory,
+    searchSnapshot = { keyword, results: $state.snapshot(results), activeCategory, biliResults: $state.snapshot(biliResults),
       scrollTop: scrollViewport?.element()?.scrollTop ?? searchSnapshot?.scrollTop ?? 0, loading, searchError }
   }
 
@@ -172,8 +172,8 @@
   }
 
   const searchCategories = $derived<Array<{ key: CategoryKey; label: string; count: number }>>([
-    { key: 'all', label: '综合', count: results.songs.length + results.artists.length + results.playlists.length },
-    { key: 'songs', label: '歌曲', count: results.songs.length },
+    { key: 'all', label: '综合', count: results.songs.length + biliResults.length + results.artists.length + results.playlists.length },
+    { key: 'songs', label: '歌曲', count: results.songs.length + biliResults.length },
     { key: 'artists', label: '歌手', count: results.artists.length },
     { key: 'playlists', label: '歌单', count: results.playlists.length },
   ])

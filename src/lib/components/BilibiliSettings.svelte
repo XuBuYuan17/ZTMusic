@@ -65,6 +65,7 @@
   async function start(): Promise<void> {
     await cancel()
     favoriteId++
+    favoriteBusy = false
     folders = []
     favoriteItems = []
     const id = ++requestId
@@ -87,6 +88,7 @@
 
   async function logout(): Promise<void> {
     favoriteId++
+    favoriteBusy = false
     await cancel()
     await invoke('bili_logout')
     account = ''
