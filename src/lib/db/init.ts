@@ -127,6 +127,10 @@ export async function initDB(): Promise<boolean> {
       await db.sql(`CREATE INDEX IF NOT EXISTS idx_history_played_at ON play_history(played_at DESC)`)
       await db.sql(`CREATE INDEX IF NOT EXISTS idx_api_cache_expires ON api_cache(expires_at)`)
 
+      // 初始化音源映射表
+      const { initSourceMappingsTable } = await import('./mappings.ts')
+      await initSourceMappingsTable()
+
       const legacySettings: Record<string, string> = {}
       const messageReadState = getStorage(LEGACY_MESSAGE_READ_STATE_KEY, '') || null
       if (messageReadState != null) legacySettings[LEGACY_MESSAGE_READ_STATE_KEY] = messageReadState
