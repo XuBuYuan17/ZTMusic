@@ -1,4 +1,5 @@
 mod api;
+mod bilibili;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 mod media_metadata;
