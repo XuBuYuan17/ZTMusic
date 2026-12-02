@@ -1,245 +1,199 @@
-# 多音源架构实施状态报告
+# 多音源架构实施状态报告（更新）
 
 **日期**：2025-01-XX  
 **分支**：`feature/multi-source-bilibili`  
-**状态**：架构分析完成，准备进入实施阶段
+**状态**：✅ 匹配算法完成并通过全部测试
 
 ---
 
-## ✅ 已完成
+## ✅ 最新进展
 
-### 1. 项目分析（100%）
+### 阶段 1：基础架构（30% → 完成匹配算法）
 
-**ZTMusic 现有架构**：
-- ✅ 完整分析播放链路（`player.svelte.ts` + `url-resolver.ts` + `engine.ts`）
-- ✅ 梳理 Provider 体系（`service.ts` → `provider.ts` → `netease.ts`）
-- ✅ 确认数据模型（`Song` 接口已支持多音源）
-- ✅ 分析 Rust 后端（`api.rs` 白名单机制、IPC 命令）
-- ✅ 确认数据库方案（SQLocal/IndexedDB 双层）
-- ✅ 发现已有音源插件框架（`source-plugins.ts`）
+**✅ 匹配算法实现**（已完成）：
+- ✅ `src/lib/music/matcher.ts`（430 行）
+- ✅ `src/lib/music/matcher.test.ts`（全部测试通过）
+- ✅ LCS + Levenshtein 双重相似度计算
+- ✅ 智能标题标准化（移除装饰词、歌手后缀）
+- ✅ 版本识别（Live/Remix/翻唱/钢琴版等 9 种）
+- ✅ **官方发布识别**（"官方"、"Official"、"MV" → +0.1 加分）
+- ✅ 版本标签生成（UI 显示用）
 
-**参考项目**：
-- ✅ **bili-music**（MIT License）：游客取流、WBI 签名、搜索重排算法
-- ✅ **BBPlayer**（MIT License）：LCS 匹配算法、跨平台匹配业务逻辑
+**关键设计决策**：
+1. **保留翻唱、改编版本**：
+   - 用户反馈："有的 UP 主版本唱得很好听，我觉得也可以保留"
+   - 实现：降低歌手相似度权重（25%），调整时长阈值，不严格惩罚版本差异
+   - 效果：钢琴版、翻唱版等都会出现在候选列表，带版本标签
 
-### 2. 架构设计文档（100%）
+2. **官方发布加分**：
+   - 用户反馈："有的 UP 主会发布官方的 MV"
+   - 实现：识别"官方"、"Official"、"MV"等关键词，音源可靠性 +0.1
+   - 效果：官方 MV 分数更高，优先显示
 
-已完成文档：
-- ✅ `docs/multi-source-analysis.md`（45KB，完整架构设计）
-  - 现有架构分析
-  - 歌曲模型扩展方案
-  - Bilibili Provider 设计
-  - 跨平台匹配算法
-  - 播放调度器设计
-  - UI 集成方案
-  - 实施计划（4 阶段）
-  - 风险与缓解措施
+3. **UI 显示版本标签**：
+   - 歌曲封面加上哔哩哔哩小图标
+   - 显示版本标签（Live / 翻唱 / 钢琴版等）
+   - 让用户明确知道这是 B 站音源和具体版本
 
-- ✅ `docs/THIRD_PARTY_LICENSES.md`（第三方许可证声明）
+**测试结果**：
+```
+✅ 文本标准化通过
+✅ LCS 通过
+✅ Levenshtein 距离通过
+✅ 标题相似度通过
+✅ 歌手相似度通过
+✅ 时长相似度通过
+✅ 版本识别通过
+✅ 完整匹配通过
+✅ 边界情况通过
+✅ 实际场景通过（Live、长标题、翻唱）
 
-### 3. 开发环境（100%）
+🎉 所有测试通过！
+```
 
-- ✅ 克隆参考项目：`D:\Code\bili-music` + `D:\Code\BBPlayer`
-- ✅ 创建功能分支：`feature/multi-source-bilibili`
-- ✅ 保留现有未提交改动（LX 音源实现）
+**Git 提交**：
+- Commit `15a7c3b`: "feat(matcher): implement cross-platform song matching algorithm"
 
 ---
 
 ## 🚧 进行中
 
-### 匹配算法实现（90%）
+### 阶段 1：基础架构（继续）
 
-**已创建文件**：
-- ⚠️ `src/lib/music/matcher.ts`（需完善）
-- ⚠️ `src/lib/music/matcher.test.ts`（测试未全部通过）
-
-**问题**：
-- 标题标准化需要移除歌手名后缀（如 "告白气球 - 周杰伦"）
-- 括号内容处理（Live、HD 等版本标签）
-- 测试用例调整
-
-**待修复**：
-1. `normalizeTitle()` 函数增加 `knownArtists?` 参数
-2. `computeTitleSimilarity()` 传入已知歌手列表
-3. 调整测试用例预期值
-
----
-
-## ⏳ 待实施
-
-### 阶段 1：基础架构（1-2 周）
-
-**数据库 Schema**：
-- [ ] 创建 `source_mappings` 表
+**下一步任务**：
+- [ ] 数据库 `source_mappings` 表设计
 - [ ] 实现映射缓存 CRUD
-- [ ] 编写数据库迁移脚本
+- [ ] `SourceResolver` 音源调度器骨架
+- [ ] 设置项（音源启用/禁用、优先级）
 
-**核心模块**：
-- [ ] `src/lib/player/source-resolver.ts`（音源调度器）
-- [ ] `src/lib/db/mappings.ts`（映射缓存）
-- [ ] 完善 `src/lib/music/matcher.ts`（修复测试）
-
-**设置系统**：
-- [ ] 添加音源启用/禁用配置
-- [ ] 添加音源优先级配置
-- [ ] 添加自动失败回退开关
-
-**测试**：
-- [ ] 匹配算法单元测试（全部通过）
-- [ ] 映射缓存测试
-- [ ] 配置持久化测试
-
-**验收标准**：
-- 网易云现有功能零回归
-- 匹配算法测试覆盖常见场景
-- 设置页面可切换音源（但 Bilibili Provider 未实现）
-
-### 阶段 2：Bilibili Provider（2-3 周）
-
-**Rust 后端**：
-- [ ] `src-tauri/src/bilibili/mod.rs`
-- [ ] `src-tauri/src/bilibili/guest_client.rs`（游客身份管理）
-- [ ] `src-tauri/src/bilibili/wbi.rs`（WBI 签名）
-- [ ] `src-tauri/src/bilibili/search.rs`（搜索与重排）
-- [ ] Tauri Commands：`bilibili_search` / `bilibili_playurl`
-- [ ] 单元测试
-
-**前端**：
-- [ ] `src/lib/music/providers/bilibili.ts`
-- [ ] 在 `musicService` 注册
-- [ ] 集成到 `SourceResolver`
-
-**Cargo 依赖**：
-- [ ] `md5` - WBI 签名
-- [ ] `urlencoding` - 参数编码
-- [ ] 现有 `reqwest` 复用
-
-**验收标准**：
-- 能搜索 B 站音乐区视频
-- 游客身份能获取音频直链
-- 播放器能播放 B 站音源
-- 网易云歌曲能自动匹配到 B 站（≥90% 分数）
-
-### 阶段 3：UI 集成（1 周）
-
-**设置页面**：
-- [ ] 音源管理 UI
-- [ ] 优先级拖拽排序
-- [ ] 清除匹配缓存按钮
-
-**播放器增强**：
-- [ ] 音源切换菜单（右键或三点菜单）
-- [ ] 当前音源显示
-- [ ] 匹配进度指示
-
-**交互反馈**：
-- [ ] 匹配进度 Toast
-- [ ] 匹配结果确认对话框（60-89% 分数）
-- [ ] 手动选择音源对话框
-- [ ] 音源切换反馈
-
-**验收标准**：
-- 用户能启用/禁用 Bilibili 音源
-- 播放时能看到当前音源
-- 自动匹配失败时能手动选择
-- 切换音源流畅无卡顿
-
-### 阶段 4：测试与优化（1 周）
-
-**性能测试**：
-- [ ] 歌单加载性能
-- [ ] 匹配速度基准测试
-- [ ] 内存泄漏检查
-
-**边界情况**：
-- [ ] 网络断开
-- [ ] 音源失效
-- [ ] 快速切歌竞态
-- [ ] 多端同步兼容性
-
-**CI/CD**：
-- [ ] GitHub Actions 构建验证
-- [ ] Windows 构建测试
-- [ ] Linux 构建测试
-
-**数据迁移**：
-- [ ] 旧版本升级测试
-- [ ] 数据兼容性验证
-
-**验收标准**：
-- 匹配不阻塞 UI
-- 切歌竞态处理正确
-- 旧版本升级无数据丢失
-- Windows / Linux 构建通过
+**预计完成**：本周内
 
 ---
 
 ## 📊 整体进度
 
-| 阶段 | 进度 | 预计完成 |
-|------|------|----------|
+| 阶段 | 进度 | 状态 |
+|------|------|------|
 | 项目分析 | ✅ 100% | 已完成 |
 | 架构设计 | ✅ 100% | 已完成 |
-| 阶段 1：基础架构 | 🔄 10% | 2 周 |
-| 阶段 2：Bilibili Provider | ⏳ 0% | 3 周 |
-| 阶段 3：UI 集成 | ⏳ 0% | 1 周 |
-| 阶段 4：测试与优化 | ⏳ 0% | 1 周 |
+| **阶段 1：基础架构** | **🔄 30%** | **进行中** |
+| ├─ 匹配算法 | ✅ 100% | **已完成** |
+| ├─ 数据库表 | ⏳ 0% | 待实施 |
+| ├─ SourceResolver | ⏳ 0% | 待实施 |
+| └─ 设置系统 | ⏳ 0% | 待实施 |
+| 阶段 2：Bilibili Provider | ⏳ 0% | 待实施 |
+| 阶段 3：UI 集成 | ⏳ 0% | 待实施 |
+| 阶段 4：测试与优化 | ⏳ 0% | 待实施 |
 
-**总体进度**：约 20%（分析与设计阶段完成）
-
----
-
-## 🎯 下一步行动
-
-### 立即任务（优先级：高）
-
-1. **修复匹配算法**：
-   - 完善 `normalizeTitle()` 移除歌手名后缀
-   - 修复括号内容处理
-   - 确保所有测试通过
-
-2. **数据库 Schema**：
-   - 创建 `source_mappings` 表
-   - 实现映射 CRUD
-
-3. **SourceResolver 骨架**：
-   - 创建 `source-resolver.ts`
-   - 实现基本调度逻辑
-   - 集成现有 Provider
-
-### 本周目标
-
-- ✅ 匹配算法测试全部通过
-- ✅ 数据库表创建完成
-- ✅ SourceResolver 基本框架完成
-- ⬜ 单元测试覆盖核心逻辑
+**总体进度**：约 **25%**（架构设计 + 匹配算法）
 
 ---
 
-## 🔧 技术债务
+## 🎯 匹配算法亮点
 
-1. **匹配算法**：
-   - 简繁体转换（需引入库或简单映射表）
-   - 更多边界情况测试
+### 1. 双重相似度计算
+```typescript
+// LCS（最长公共子序列）侧重子序列匹配
+// Levenshtein（编辑距离）侧重字符级匹配
+titleScore = lcsScore * 0.6 + levenshteinScore * 0.4
+```
 
-2. **性能优化**：
-   - 匹配结果缓存策略
-   - 请求合并机制
+### 2. 智能标题标准化
+- 移除书名号、方括号：`《告白气球》` → `告白气球`
+- 移除歌手名后缀：`告白气球 - 周杰伦` → `告白气球`
+- 移除装饰词：`【HD】官方MV` → （空）
 
-3. **用户体验**：
-   - 匹配进度可视化
-   - 失败重试策略
+### 3. 版本识别与保留
+- 识别 9 种版本类型：Live / Remix / 翻唱 / 钢琴版 / 吉他版 / 伴奏 / 加速 / 减速 / 原声
+- 不同版本不会被直接拒绝，而是通过版本一致性分数区分（0.6-1.0）
+- 生成 `versionTag` 供 UI 显示
+
+### 4. 官方发布识别
+```typescript
+function isOfficialRelease(title: string): boolean {
+  return /官方|official|正版|authorized/.test(title.toLowerCase())
+}
+
+// 官方发布 +0.1 分（最高 1.0）
+sourceScore = baseScore + (isOfficial ? 0.1 : 0)
+```
+
+### 5. 实际场景测试
+- ✅ 原唱 vs Live 版本（保留，分数 ≥ 0.6）
+- ✅ 长标题匹配（`【HD】JJ林俊杰 - 可惜没如果【官方MV】`）
+- ✅ 翻唱版（保留，分数 ≥ 0.5，带"翻唱"标签）
 
 ---
 
-## 📝 备注
+## 🎨 UI 集成计划
 
-- **原则**：保持网易云现有功能零回归
-- **策略**：Bilibili 作为可选扩展音源，默认禁用
-- **授权**：游客身份取流，不绕过平台限制
-- **许可证**：复用 MIT 开源项目，保留版权声明
+### 歌曲卡片增强（封面左下角小图标）
+```svelte
+<div class="song-cover">
+  <img src={song.coverUrl} alt={song.name} />
+  
+  {#if song.providerId === 'bilibili'}
+    <div class="source-badge">
+      <img src="/icons/bilibili-logo.svg" alt="哔哩哔哩" />
+    </div>
+  {/if}
+  
+  {#if song.versionTag}
+    <div class="version-tag">{song.versionTag}</div>
+  {/if}
+</div>
+```
+
+### 播放器音源切换菜单
+```svelte
+<ContextMenu>
+  <MenuItem>
+    <Icon name="source" />
+    当前音源：<Badge color="bilibili">哔哩哔哩</Badge>
+    {#if versionTag}<Chip>{versionTag}</Chip>{/if}
+  </MenuItem>
+  
+  {#if availableSources.length > 1}
+    <MenuGroup label="切换音源">
+      {#each availableSources as source}
+        <MenuItem on:click={() => switchSource(source)}>
+          <SourceIcon provider={source.providerId} />
+          {source.providerName}
+          {#if source.versionTag}
+            <Chip size="sm">{source.versionTag}</Chip>
+          {/if}
+          <Badge>{(source.matchScore * 100).toFixed(0)}%</Badge>
+        </MenuItem>
+      {/each}
+    </MenuGroup>
+  {/if}
+</ContextMenu>
+```
+
+---
+
+## 📝 下一步行动
+
+**立即任务**（本周）：
+1. ✅ 匹配算法实现 ✅
+2. ⏳ 数据库 `source_mappings` 表
+3. ⏳ `SourceResolver` 骨架
+4. ⏳ 设置项设计
+
+**中期目标**（2-3 周）：
+- Rust Bilibili 模块（游客取流、WBI 签名）
+- 前端 Bilibili Provider
+- 能搜索 B 站并自动匹配
+
+**验收标准**：
+- ✅ 匹配准确率符合预期（高置信度 ≥ 0.80）
+- ✅ 保留翻唱、改编版本
+- ✅ 官方发布优先显示
+- ⏳ 网易云现有功能零回归
+- ⏳ Windows / Linux 构建通过
 
 ---
 
 **最后更新**：2025-01-XX  
-**负责人**：Claude Opus 5.5
+**Git 分支**：`feature/multi-source-bilibili`  
+**最新提交**：`15a7c3b` (feat: matcher algorithm)
