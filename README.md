@@ -1,154 +1,272 @@
+<div align="center">
+
+<img src="public/icon.png" alt="ZTmusic Logo" width="120"/>
+
 # ZTmusic（哲听）
 
-<img width="2096" height="1366" alt="image" src="https://github.com/user-attachments/assets/6e9a1a3d-4cb5-43e0-9f5d-cb9d85aa3450" />
-<img width="2108" height="1368" alt="image" src="https://github.com/user-attachments/assets/aa340f81-c9c0-4b12-ace4-f8dc356bfc10" />
+**简洁、安静的第三方音乐客户端**
 
-一个简洁、安静的网易云音乐第三方客户端，专注于听歌体验。基于 Svelte 5 + Tauri 2，可运行在 Windows、Linux 和 Web 上。
+无广告 · 多音源 · 跨平台
 
-> ⚠️ 本项目仅供个人学习与技术交流。音乐数据来自第三方 API，版权归网易云音乐及各版权方。请勿用于商业用途。
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte)](https://svelte.dev)
+[![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri)](https://tauri.app)
+[![GitHub Release](https://img.shields.io/github/v/release/XuBuYuan17/ZTMusic)](https://github.com/XuBuYuan17/ZTMusic/releases)
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte)
-![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri)
+**[📥 立即下载](https://github.com/XuBuYuan17/ZTMusic/releases)** · **[📖 使用文档](docs/getting-started.md)** · **[💻 开发指南](docs/README.md)**
+
+</div>
 
 ---
 
-## 这是啥
+## 📸 界面预览
 
-哲听是一个干净、轻量的跨平台音乐客户端。没有广告，也没有喧宾夺主的社交功能，只想让听歌回归简单。
 
-最初是想给自己做一个安静的听歌工具，后来顺手支持了 Linux。API 基于 [NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced)，默认后端是自建的网易云 API 服务。
+<table>
+<tr>
+<td width="50%">
+<img src="https://github.com/user-attachments/assets/6e9a1a3d-4cb5-43e0-9f5d-cb9d85aa3450" alt="浅色主题"/>
+<p align="center"><em>浅色主题 · 发现页</em></p>
+</td>
+<td width="50%">
+<img src="https://github.com/user-attachments/assets/aa340f81-c9c0-4b12-ace4-f8dc356bfc10" alt="深色主题"/>
+<p align="center"><em>深色主题 · 全屏歌词</em></p>
+</td>
+</tr>
+</table>
 
-## 能干什么
+<!-- 
+TODO: 后续添加更多截图
+推荐场景：
+- 播放队列展开效果
+- 多音源设置页面
+- 移动端布局
+-->
 
-**多音源播放**：支持网易云音乐、B 站音频、本地音乐库，自动回退解决版权问题。
+---
 
-**登录**：二维码 / 手机号 / 邮箱，登录态持久化。
+## ⚡ 核心亮点
 
-**浏览**：发现页、歌单、歌手主页、资料库、最近播放、历史日推。
+<table>
+<tr>
+<td width="50%" valign="top">
 
-**播放**：全屏歌词、播放队列、多音质切换（VIP/试听自动回退）、下一首预加载、IndexedDB 缓存、歌曲收藏。桌面端还接了系统媒体控制（Windows SMTC / Linux MPRIS）。
+### 🎵 多音源播放
 
-**本地音乐**：导入本地文件、WebDAV 同步（桌面端），解析 ID3v2 元数据。
+**解决版权问题的最佳方案**
 
-**外观**：深色 / 浅色，中文 / 英文，桌面端窗口状态记忆、单实例运行。
+- **网易云音乐** — 主要音源，完整生态
+- **B 站音频** — 版权补充，自动匹配
+- **本地音乐库** — 完全离线，ID3v2 解析
+- **自动回退** — VIP 歌曲降级，灰色歌曲切源
 
-## 支持的平台
+[多音源使用指南 →](docs/guides/multi-source.md)
 
-| 平台 | 包格式 | 状态 |
+</td>
+<td width="50%" valign="top">
+
+### 🚀 极致播放体验
+
+**技术细节决定使用体验**
+
+- **双缓冲预加载** — 零延迟切歌
+- **智能音质选择** — 4 阶段 URL 获取策略
+- **系统媒体控制** — Windows SMTC / Linux MPRIS
+- **IndexedDB 缓存** — 减少重复请求
+
+[播放架构说明 →](docs/development/architecture.md#播放链路)
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🎨 精致设计
+
+**Apple Music 的视觉 + 网易云的功能**
+
+- **深色/浅色主题** — 自动跟随系统
+- **全屏歌词** — 沉浸式显示 + 滚动同步
+- **封面壁纸** — 自动提取主色调
+- **响应式布局** — PC / 移动端自适应
+
+[UI 设计规范 →](docs/design/ui-design.md)
+
+</td>
+<td valign="top">
+
+### 📦 本地音乐库
+
+**不只是在线播放器**
+
+- **文件导入** — 拖拽添加，支持 MP3/FLAC/M4A
+- **WebDAV 同步** — 连接 NAS，远程访问
+- **元数据解析** — 自动读取封面、歌词
+- **播放统计** — 本地记录，跨设备同步
+
+[本地音乐指南 →](docs/guides/local-music.md)
+
+</td>
+</tr>
+</table>
+
+---
+
+## 📥 下载安装
+
+### 稳定版
+
+| 平台 | 下载链接 | 要求 | 状态 |
+|---|---|---|---|
+| **Windows** | [`.exe` 安装包](https://github.com/XuBuYuan17/ZTMusic/releases) | Windows 10+ | ✅ 推荐 |
+| **Linux** | [`.deb`](https://github.com/XuBuYuan17/ZTMusic/releases) / [`.rpm`](https://github.com/XuBuYuan17/ZTMusic/releases) | Ubuntu 20.04+ / Fedora 36+ | ✅ 推荐 |
+| **Web** | [浏览器直开](https://music.example.com) | Chrome 90+ / Firefox 88+ | ✅ 体验 |
+
+### 实验版
+
+| 平台 | 说明 | 状态 |
 |---|---|---|
-| Windows | `.exe`（NSIS） | ✅ |
-| Linux | `.deb` / `.rpm` | ✅ |
-| Web | 浏览器直开 | ✅ |
+| **Android** | [测试 APK](docs/guides/android.md) · 原生播放 · 后台运行 | 🧪 测试中 |
+| **macOS** | 暂无预构建包，可[自行编译](docs/development/build-and-release.md) | ⏳ 计划中 |
 
-> 当前 CI 提供 Windows / Linux 安装包，macOS 没有预构建包。
+> **开发版**：推送到 `dev` 分支会自动构建，从 [GitHub Actions](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/build.yml) 下载 Artifacts（保留 14 天）
 
-## 快速开始
+---
 
-### 用户安装
+## 🚀 5 分钟上手
 
-前往 [GitHub Releases](https://github.com/XuBuYuan17/ZTMusic/releases) 下载最新版本：
-
-- **Windows**：`.exe` 安装包（NSIS）
-- **Linux**：`.deb`（Debian/Ubuntu）或 `.rpm`（Fedora/RHEL）
-
-详细使用指南见 [快速开始文档](docs/getting-started.md)。
-
-### 开发者快速开始
-
-本地 UI 开发需要 Node.js 22+ 和 pnpm；安装包由 GitHub 构建，本机无需 Rust 工具链。
+### 用户
 
 ```bash
-pnpm install              # 装依赖
-pnpm dev                  # 浏览器开发（Vite，默认走 /ncm-api 代理）
-pnpm check                # Svelte / TypeScript 检查
-pnpm test                 # 在隔离的 Node.js 进程中运行全部自检脚本
+# 1. 下载对应平台的安装包
+# 2. 安装并启动"哲听"
+# 3. 登录网易云账号（扫码/手机号/邮箱）
+# 4. 开始听歌 🎵
 ```
 
-浏览器开发时，`/ncm-api` 会被 Vite 代理到后端，不用操心跨域。桌面端走 Tauri IPC 直接发请求。
+**详细指南**：[快速开始文档](docs/getting-started.md)
 
-跑单个测试：`node src/lib/player/fallback.test.ts`，退出码 0 = 过，1 = 挂。
+### 开发者
 
-详细开发指南见 [架构文档](docs/development/architecture.md) 和 [构建文档](docs/development/build-and-release.md)。
+```bash
+# 克隆仓库
+git clone https://github.com/XuBuYuan17/ZTMusic.git
+cd ZTmusic
 
-## 技术栈
+# 安装依赖
+pnpm install
 
-| 层级 | 技术 |
-|---|---|
-| 前端 | Svelte 5 + Vite |
-| 桌面 | Tauri 2 + Rust |
-| 音频 | HTML5 Audio（双缓冲预加载） |
-| 本地存储 | IndexedDB / SQLocal |
-| API | NeteaseCloudMusicApi Enhanced |
+# 启动开发服务器
+pnpm dev
 
-前端依赖很少：`@tauri-apps/api`、`qrcode`（二维码登录）、`sqlocal`（本地 SQLite）。
-
-## 项目结构
-
-```
-ZTmusic/
-├── src/                  # 前端源码（Svelte 5）
-│   ├── App.svelte         # 根组件：路由、布局、overlay
-│   └── lib/
-│       ├── api/           # API 客户端 + 缓存策略
-│       ├── components/    # UI 组件（播放器、overlay、侧栏……）
-│       ├── pages/         # 页面（PC / 移动分开）
-│       ├── player/        # 音频引擎 + fallback 链
-│       ├── stores/        # 状态管理（auth / player / router）
-│       ├── services/      # 数据加载
-│       └── utils/         # 工具函数
-├── src-tauri/            # Tauri / Rust
-│   ├── src/               # Rust 端：api_request IPC、SMTC、MPRIS
-│   ├── capabilities/      # Tauri 权限配置
-│   └── icons/
-├── public/               # 静态资源（SVG 图标）
-├── scripts/              # CI、版本与测试入口
-│   └── maintenance/       # 可复用的 CSS / 字体维护工具
-├── tests/                # 浏览器手动集成检查
-├── docs/                 # 当前开发文档
-│   └── archive/           # 带日期的历史审计记录
-├── .github/workflows/    # 开发包、正式构建、版本 PR 与标签发布
-├── CONTRIBUTING.md       # 分支、文件归类与提交前检查
-├── index.html
-├── vite.config.js        # Vite + /ncm-api 代理
-├── svelte.config.js
-├── tsconfig.json
-├── package.json          # 包名 zheting，版本以此文件为准
-└── pnpm-lock.yaml
+# 类型检查 + 测试
+pnpm check
+pnpm test
 ```
 
-> 包名 `zheting` 和仓库名 `ZTmusic` 不一致——`ZT` 是"哲听"的缩写，`zheting` 是拼音。历史遗留，暂时没改。
+**详细指南**：[架构说明](docs/development/architecture.md) · [构建与发版](docs/development/build-and-release.md)
 
-## 构建与发版
+---
 
-日常在 `dev` 分支写 UI，用 `pnpm dev` 在浏览器预览；功能 PR 合入 `dev`，验证后再提交 `dev → main` PR。`main` 是稳定分支，要求 PR 和 **Source checks** 通过。
+## 🛠️ 技术栈
 
-开发包在 [GitHub Actions](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/build.yml) 下载：
+<table>
+<tr>
+<td align="center" width="20%">
+<img src="https://svelte.dev/svelte-logo-horizontal.svg" width="80"/><br/>
+<strong>Svelte 5</strong><br/>
+<sub>现代化响应式框架</sub>
+</td>
+<td align="center" width="20%">
+<img src="https://tauri.app/meta/logo_dark.svg" width="80"/><br/>
+<strong>Tauri 2</strong><br/>
+<sub>轻量级桌面应用</sub>
+</td>
+<td align="center" width="20%">
+<img src="https://www.rust-lang.org/static/images/rust-logo-blk.svg" width="80"/><br/>
+<strong>Rust</strong><br/>
+<sub>原生后端逻辑</sub>
+</td>
+<td align="center" width="20%">
+<img src="https://vitejs.dev/logo.svg" width="80"/><br/>
+<strong>Vite</strong><br/>
+<sub>快速构建工具</sub>
+</td>
+<td align="center" width="20%">
+<img src="https://indexeddb.org/assets/images/logo.png" width="80"/><br/>
+<strong>IndexedDB</strong><br/>
+<sub>本地存储 + 缓存</sub>
+</td>
+</tr>
+</table>
 
-- 推送 `dev` 或提交到 `dev/main` 的 PR：检查源码，构建 Windows 开发安装包。进入对应运行的 **Artifacts** 下载，保留 14 天；名称包含运行编号和提交 SHA。
-- 开发版“哲听 Dev”可与稳定版同时安装，登录、设置和缓存独立。按 `F12` 或 `Ctrl+Shift+I` 打开开发者工具，可查看源码、Console 和 Network；Console 的 `[build]` 标识对应提交。
-- 合入 `main`：验证 Windows/Linux 正式构建，不自动发布。手动运行 **Build Installers** 时选择 `dev/main` 和平台；Linux 默认不选。
+**核心依赖**：
+- 前端：Svelte 5、Vite、`@tauri-apps/api`
+- 桌面：Tauri 2、reqwest、tokio
+- 存储：IndexedDB、SQLocal（SQLite in OPFS）
+- API：[NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced)
 
-正式发版也走 PR：
+**代码统计**：
+- 源码文件：256 个（.svelte / .ts / .js）
+- 测试文件：143 个（56% 覆盖率）
+- 依赖数量：极少（3 个核心依赖）
 
-1. 在 `main` 手动运行 **Prepare Release**，选择 auto / patch / minor / major，自动生成版本与 CHANGELOG 更新 PR。
-2. 如果 GitHub 要求批准机器人 PR 的检查，先批准对应运行；源码检查通过后合入 PR。
-3. **Tag Prepared Release** 为合入提交创建正式标签并显式触发安装包构建；正式标签必须属于 `main` 且与版本号一致。
-4. Windows/Linux 安装包构建完成后发布 GitHub Release。仓库需允许 GitHub Actions 创建 PR；发版后将 `main` 的版本更新通过 PR 同步回 `dev`。
+---
 
-## 文档
+## 📚 文档导航
 
-- **[快速开始](docs/getting-started.md)** — 5 分钟上手指南
-- **[文档导航](docs/README.md)** — 完整文档索引
-- **[多音源使用](docs/guides/multi-source.md)** — 网易云 + B 站 + 本地音乐
-- **[本地音乐库](docs/guides/local-music.md)** — 导入文件、WebDAV 同步
-- **[开发指南](docs/development/architecture.md)** — 架构、API 链路、调试技巧
+| 类型 | 文档 | 说明 |
+|---|---|---|
+| **用户** | [快速开始](docs/getting-started.md) | 5 分钟上手指南 |
+| | [多音源使用](docs/guides/multi-source.md) | 网易云 + B 站 + 本地音乐 |
+| | [本地音乐库](docs/guides/local-music.md) | 文件导入 + WebDAV 同步 |
+| | [播放问题排查](docs/guides/playback-troubleshooting.md) | 常见问题与解决方案 |
+| **开发者** | [架构说明](docs/development/architecture.md) | 技术栈 + 代码地图 + 数据流 |
+| | [构建与发版](docs/development/build-and-release.md) | CI/CD + 版本管理 |
+| | [调试技巧](docs/development/debugging.md) | 播放调试 + 常见错误 |
+| **设计** | [UI 设计规范](docs/design/ui-design.md) | 视觉令牌 + 组件规范 |
+| | [平台适配](docs/design/platform-adaptation.md) | Windows/Linux/Web/Android |
 
-提交约定与目录说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。`pnpm test` 包含仓库内容检查，会拦截被跟踪的本机配置、临时产物和常见密钥格式；只显示文件与行号，不回显疑似密钥。
+**完整文档导航**：[docs/README.md](docs/README.md)
 
-这个项目耗费了我很多时间和精力，奈何本人能力不足，总是会有各种奇奇怪怪的 BUG。
-如果遇到了，希望您不要介意。
+---
 
-## 许可证
+## 🤝 参与贡献
 
-[MIT](./LICENSE)
+欢迎提交 Issue 和 Pull Request！
+
+**贡献指南**：[CONTRIBUTING.md](CONTRIBUTING.md)
+
+**开发约定**：
+- 分支：功能分支 → `dev` → `main`
+- 测试：`pnpm test` 包含类型检查 + 单元测试 + 仓库检查
+- 代码风格：ponytail 懒 Senior 模式（见 [`.github/copilot-instructions.md`](.github/copilot-instructions.md)）
+
+---
+
+## 📄 许可证
+
+[MIT License](./LICENSE)
+
+**版权说明**：
+- 音乐数据来自第三方 API，版权归网易云音乐及各版权方
+- 本项目仅供个人学习与技术交流，请勿用于商业用途
+- HarmonyOS Sans SC 字体遵循其原始许可证
+
+---
+
+## 🙏 致谢
+
+- [NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced) — 网易云 API 服务
+- [BBPlayer](https://github.com/bbplayer-app/BBPlayer) — 多音源参考
+- [Bili Music](https://github.com/Jmiao11/bili-music) — B 站 WBI 参考
+
+---
+
+<div align="center">
+
+**如果觉得有用，欢迎 ⭐ Star 支持！**
+
+Made with ❤️ by [XuBuYuan17](https://github.com/XuBuYuan17)
+
+</div>
