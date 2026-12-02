@@ -15,6 +15,8 @@
 pub mod wbi;
 pub mod guest_client;
 pub mod search;
+pub mod commands;
 
-pub use guest_client::BilibiliGuestClient;
-pub use search::SearchClient;
+pub use guest_client::{BilibiliGuestClient, VideoInfo, AudioQuality};
+pub use search::{SearchVideo, rerank_search_results};
+pub use commands::BilibiliState;

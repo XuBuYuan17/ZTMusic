@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::Manager;
 
+// 导入 Bilibili 模块
+use bilibili::commands::BilibiliState;
+
 pub(crate) const API_TIMEOUT_SECS: u64 = 15;
 // 版本号从 Cargo.toml 取，别再手写：这里曾是第 5 处版本号，早就漂到 0.1.0 了，
 // 而 check:versions 只守 package.json / tauri.conf.json / Cargo.toml / Cargo.lock 四处。
@@ -185,6 +188,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             api::api_request,
+            bilibili::commands::bilibili_video_info,
+            bilibili::commands::bilibili_playurl,
+            bilibili::commands::bilibili_search,
             media_metadata::updateMetadata,
             media_playback::updatePlaybackState,
             pending_action::pollPendingAction,

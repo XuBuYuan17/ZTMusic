@@ -13,9 +13,20 @@ import type {
   StreamOptions,
 } from '../types/music.ts'
 import { createNeteaseProvider } from './providers/netease.ts'
+import { createBilibiliProvider } from './providers/bilibili.ts'
+import { isTauriRuntime } from '../utils/runtime.ts'
 
 export const musicProviders = new MusicProviderRegistry()
 musicProviders.register(createNeteaseProvider())
+
+// 在 Tauri 环境下注册 Bilibili Provider
+if (isTauriRuntime()) {
+  try {
+    musicProviders.register(createBilibiliProvider())
+  } catch (error) {
+    console.warn('Failed to register Bilibili provider:', error)
+  }
+}
 
 export function registerMusicProvider(provider: MusicProviderDefinition, options?: RegisterOptions) {
   return musicProviders.register(provider, options)
