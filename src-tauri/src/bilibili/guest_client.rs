@@ -15,12 +15,12 @@
  * - 30216: AAC 64k
  */
 
-use reqwest::header::{HeaderMap, HeaderValue, COOKIE, REFERER, USER_AGENT};
+use reqwest::header::{COOKIE, REFERER, USER_AGENT};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::RwLock;
+use std::sync::Mutex;
 
 use super::wbi;
 
@@ -103,8 +103,8 @@ impl CachedWbiKey {
 #[derive(Clone)]
 pub struct BilibiliGuestClient {
     client: reqwest::Client,
-    guest_identity: Arc<RwLock<Option<GuestIdentity>>>,
-    wbi_cache: Arc<RwLock<Option<CachedWbiKey>>>,
+    guest_identity: Arc<Mutex<Option<GuestIdentity>>>,
+    wbi_cache: Arc<Mutex<Option<CachedWbiKey>>>,
 }
 
 impl BilibiliGuestClient {
@@ -118,8 +118,8 @@ impl BilibiliGuestClient {
 
         Self {
             client,
-            guest_identity: Arc::new(RwLock::new(None)),
-            wbi_cache: Arc::new(RwLock::new(None)),
+            guest_identity: Arc::new(Mutex::new(None)),
+            wbi_cache: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -127,7 +127,7 @@ impl BilibiliGuestClient {
     async fn ensure_guest_identity(&self) -> Result<GuestIdentity, String> {
         // 检查缓存
         {
-            let cached = self.guest_identity.read().await;
+            let cached = self.guest_identity.lock().unwrap();
             if let Some(ref identity) = *cached {
                 if identity.is_valid() {
                     return Ok(identity.clone());
@@ -140,7 +140,7 @@ impl BilibiliGuestClient {
 
         // 更新缓存
         {
-            let mut cache = self.guest_identity.write().await;
+            let mut cache = self.guest_identity.lock().unwrap();
             *cache = Some(identity.clone());
         }
 
@@ -201,7 +201,7 @@ impl BilibiliGuestClient {
     async fn get_wbi_key(&self, cookie_header: &str) -> Result<String, String> {
         // 检查缓存
         {
-            let cached = self.wbi_cache.read().await;
+            let cached = self.wbi_cache.lock().unwrap();
             if let Some(ref key) = *cached {
                 if key.is_valid() {
                     return Ok(key.mixin_key.clone());
