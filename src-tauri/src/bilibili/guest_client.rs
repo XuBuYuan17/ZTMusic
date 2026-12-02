@@ -248,7 +248,7 @@ impl BilibiliGuestClient {
 
         // 更新缓存
         {
-            let mut cache = self.wbi_cache.write().await;
+            let mut cache = self.wbi_cache.lock().unwrap();
             *cache = Some(CachedWbiKey {
                 mixin_key: mixin_key.clone(),
                 fetched_at: Instant::now(),

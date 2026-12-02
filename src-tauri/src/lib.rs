@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::Manager;
 
-// 导入 Bilibili 模块
 use bilibili::commands::BilibiliState;
 
 pub(crate) const API_TIMEOUT_SECS: u64 = 15;

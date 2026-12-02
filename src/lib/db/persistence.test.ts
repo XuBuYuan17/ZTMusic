@@ -14,7 +14,8 @@ import type { dbHistory as History } from './history.ts'
 
 const script = async (file: string) => stripTypeScriptTypes((await readFile(new URL(file, import.meta.url), 'utf8'))
   .replace(/^import .*\r?\n/gm, '').replace(/^export /gm, '')
-  .replace("await import('sqlocal')", '({ SQLocal: TestSQLocal })'))
+  .replace("await import('sqlocal')", '({ SQLocal: TestSQLocal })')
+  .replace("await import('./mappings.ts')", '({ initSourceMappingsTable: async () => {} })'))
 const source = `${await script('./init.ts')}\n${await script('./history.ts')}`
 
 function harness({

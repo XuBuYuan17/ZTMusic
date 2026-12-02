@@ -18,5 +18,3 @@ pub mod search;
 pub mod commands;
 
 pub use guest_client::{BilibiliGuestClient, VideoInfo, AudioQuality};
-pub use search::{SearchVideo, rerank_search_results};
-pub use commands::BilibiliState;
