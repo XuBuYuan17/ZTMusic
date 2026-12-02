@@ -133,10 +133,16 @@ localStorage.setItem('debug_playback', 'true')  // Console 输出 [play-url:*] /
 
 发版走 GitHub Actions：在 `main` 手动运行 **Prepare Release** → 生成版本和 CHANGELOG 更新 PR → 检查通过后合入 → **Tag Prepared Release** 校验并创建正式标签 → 显式 dispatch **Build Installers**。不直接向 `main` 写入版本更新，也不依赖 `GITHUB_TOKEN` 推送标签的隐式触发。
 
-`dev` 推送与 `dev/main` PR 构建 Windows 开发包，**Artifacts** 保留 14 天。开发包使用独立标识 `com.zheting.music.dev` 和 `zheting-dev.exe`，按 `F12` / `Ctrl+Shift+I` 打开 DevTools；正式标签构建 Windows/Linux 并发布 Release。详细流程以 [开发指南](docs/development.md) 为准。
+`dev` 推送与 `dev/main` PR 构建 Windows 开发包，**Artifacts** 保留 14 天。开发包使用独立标识 `com.zheting.music.dev` 和 `zheting-dev.exe`，按 `F12` / `Ctrl+Shift+I` 打开 DevTools；正式标签构建 Windows/Linux 并发布 Release。详细流程见 [构建与发版](docs/development/build-and-release.md)。
 
 ## 延伸文档
 
-- [`docs/development.md`](docs/development.md) —— 最详尽的架构、API 链路、构建陷阱、UI 规范
-- [`docs/ui-design.md`](docs/ui-design.md) —— 全局 UI 设计规范与视觉令牌
-- [`docs/platform-adaptation.md`](docs/platform-adaptation.md) —— 各平台适配现状与待办
+- [`docs/README.md`](docs/README.md) —— 文档导航入口
+- [`docs/getting-started.md`](docs/getting-started.md) —— 5 分钟快速开始
+- [`docs/development/architecture.md`](docs/development/architecture.md) —— 架构说明（代码地图、数据流、播放链路）
+- [`docs/development/build-and-release.md`](docs/development/build-and-release.md) —— 构建与发版流程
+- [`docs/development/debugging.md`](docs/development/debugging.md) —— 调试技巧
+- [`docs/design/ui-design.md`](docs/design/ui-design.md) —— 全局 UI 设计规范与视觉令牌
+- [`docs/design/platform-adaptation.md`](docs/design/platform-adaptation.md) —— 各平台适配现状
+- [`docs/guides/multi-source.md`](docs/guides/multi-source.md) —— 多音源使用指南（网易云 + B 站 + 本地）
+- [`docs/guides/android.md`](docs/guides/android.md) —— Android 安装与使用
