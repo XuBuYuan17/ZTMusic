@@ -43,7 +43,7 @@
 
 {#if loading || playlists.length}
 {#if mobile}
-  <section class="mobile-discovery-section" aria-label={label}>
+  <section class="mobile-discovery-section" data-journal={label === '更多推荐歌单' ? 'more' : 'playlists'} aria-label={label}>
     <h2>{title}</h2>
     <div class="mobile-cover-rail">
       {#if loading && !playlists.length}
@@ -57,7 +57,7 @@
     {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${playlists.length} 个`}</button>{/if}
   </section>
 {:else}
-  <section class="music-discovery-section">
+  <section class="music-discovery-section" data-journal={label === '更多推荐歌单' ? 'more' : 'playlists'} aria-label={label}>
     <div class="music-section-head">
       <h2>{title}</h2>
       {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${playlists.length} 个`}</button>{/if}

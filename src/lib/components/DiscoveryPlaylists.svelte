@@ -26,7 +26,7 @@
 </script>
 
 {#if mobile}
-  <section class="mobile-discovery-section discovery-playlists" aria-label="专属歌单">
+  <section class="mobile-discovery-section discovery-playlists" data-journal="personal" aria-label="专属歌单">
     <h2>专属歌单</h2>
     <div class="mobile-cover-rail">
       {#each discoveryPlaylists as playlist (playlist.key)}
@@ -39,7 +39,7 @@
     {#if message}<p role="status">{message}</p>{/if}
   </section>
 {:else}
-  <section class="music-discovery-section discovery-playlists" aria-label="专属歌单">
+  <section class="music-discovery-section discovery-playlists" data-journal="personal" aria-label="专属歌单">
     <div class="music-section-head"><h2>专属歌单</h2></div>
     <div class="music-card-rail">
       {#each discoveryPlaylists as playlist (playlist.key)}

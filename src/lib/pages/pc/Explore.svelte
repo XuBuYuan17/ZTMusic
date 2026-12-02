@@ -151,8 +151,9 @@
 <div class="music-discovery">
   <header class="music-discovery-header">
     <div>
-      <span>ZTmusic</span>
+      <span class="journal-masthead">ZT MUSIC / LISTENING JOURNAL</span>
       <h1>发现</h1>
+      <p class="journal-subtitle">在熟悉与未知之间，找到下一首歌。</p>
     </div>
     <button class="music-search-field" onclick={() => onSearch?.()} aria-label="搜索音乐">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.5"/><line x1="21" y1="21" x2="15.8" y2="15.8"/></svg>
