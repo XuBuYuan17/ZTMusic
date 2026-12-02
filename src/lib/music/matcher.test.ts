@@ -213,14 +213,14 @@ const candidates = [
 const results = matchSong(reference, candidates)
 
 assert(results.length === 3, '返回全部候选')
-assert(results[0].candidate.sourceId === 'BV1xx411', '第一个候选分数最高')
-assert(results[0].score > 0.9, '最佳匹配分数 > 0.9')
+assert(results[0]?.candidate.sourceId === 'BV1xx411', '第一个候选分数最高')
+assert((results[0]?.score ?? 0) > 0.9, '最佳匹配分数 > 0.9')
 
 // 找到钢琴版候选
 const pianoResult = results.find(r => r.candidate.sourceId === 'BV1yy411')
 assert(pianoResult !== undefined, '找到钢琴版候选')
-assert(pianoResult.versionTag === '钢琴版', '钢琴版带版本标签')
-assert(pianoResult.score >= 0.5, '钢琴版保留（分数 >= 0.5）')
+assert(pianoResult!.versionTag === '钢琴版', '钢琴版带版本标签')
+assert(pianoResult!.score >= 0.5, '钢琴版保留（分数 >= 0.5）')
 
 assert(getMatchStrategy(0.85) === 'high', '高分高置信度')
 assert(getMatchStrategy(0.70) === 'medium', '中分中等置信度')
@@ -248,7 +248,7 @@ const lowQualityCand = [{
   durationMs: 180000,
 }]
 const lowResults = matchSong(reference, lowQualityCand)
-assert(lowResults[0].score < 0.4, '低质量候选分数 < 0.4（应被拒绝）')
+assert((lowResults[0]?.score ?? 1) < 0.4, '低质量候选分数 < 0.4（应被拒绝）')
 
 console.log('✅ 边界情况通过')
 
@@ -274,8 +274,8 @@ const liveCands = [
 ]
 
 const liveMatch = matchSong(liveRef, liveCands)
-assert(liveMatch[0].score >= 0.6, 'Live 版本保留（分数 >= 0.6）')
-assert(liveMatch[0].versionTag === 'Live', 'Live 版本带标签')
+assert((liveMatch[0]?.score ?? 0) >= 0.6, 'Live 版本保留（分数 >= 0.6）')
+assert(liveMatch[0]?.versionTag === 'Live', 'Live 版本带标签')
 
 // 场景 2：长标题匹配
 const longRef = {
@@ -296,7 +296,7 @@ const longCands = [
 
 const longMatch = matchSong(longRef, longCands)
 // 由于标题包含大量装饰词，分数会较低，但歌手+时长完全匹配，整体仍可接受
-assert(longMatch[0].score > 0.70, '长标题匹配（官方MV加分，分数 > 0.70）')
+assert((longMatch[0]?.score ?? 0) > 0.70, '长标题匹配（官方MV加分，分数 > 0.70）')
 
 // 场景 3：翻唱版（应该保留）
 const coverRef = {
@@ -316,8 +316,8 @@ const coverCands = [
 ]
 
 const coverMatch = matchSong(coverRef, coverCands)
-assert(coverMatch[0].score >= 0.5, '翻唱版保留（分数 >= 0.5）')
-assert(coverMatch[0].versionTag === '翻唱', '翻唱版带标签')
+assert((coverMatch[0]?.score ?? 0) >= 0.5, '翻唱版保留（分数 >= 0.5）')
+assert(coverMatch[0]?.versionTag === '翻唱', '翻唱版带标签')
 
 console.log('✅ 实际场景通过')
 

@@ -196,6 +196,8 @@ export async function getSourceMappingByProvider(
     if (rows.length === 0) return null
 
     const row = rows[0]
+    if (!row) return null
+
     return {
       ncmId: Number(row.ncm_id),
       providerId: String(row.provider_id),

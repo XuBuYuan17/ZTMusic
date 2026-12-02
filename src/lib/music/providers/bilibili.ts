@@ -110,13 +110,13 @@ function mapVideoToSong(video: BilibiliVideoInfo): Song {
 
   // 尝试提取 "歌名 - 歌手" 格式
   const dashMatch = video.title.match(/^(.+?)\s*[-—]\s*(.+)$/)
-  if (dashMatch) {
+  if (dashMatch && dashMatch[1] && dashMatch[2]) {
     songName = dashMatch[1].trim()
     artistName = dashMatch[2].trim()
   } else {
     // 尝试提取 "【歌手】歌名" 格式
     const bracketMatch = video.title.match(/^【(.+?)】(.+)$/)
-    if (bracketMatch) {
+    if (bracketMatch && bracketMatch[1] && bracketMatch[2]) {
       artistName = bracketMatch[1].trim()
       songName = bracketMatch[2].trim()
     }
@@ -185,7 +185,7 @@ export function createBilibiliProvider() {
      */
     async search(query: string, options?: SearchOptions): Promise<SearchResult> {
       if (!isTauriRuntime()) {
-        return { songs: [], playlists: [], albums: [], artists: [] }
+        return { songs: [], playlists: [], artists: [] }
       }
 
       try {
@@ -205,7 +205,6 @@ export function createBilibiliProvider() {
         return {
           songs,
           playlists: [],
-          albums: [],
           artists: [],
         }
       } catch (error) {
@@ -241,7 +240,6 @@ export function createBilibiliProvider() {
         return {
           url: result.url,
           level: quality,
-          id: bvid,
         }
       } catch (error) {
         debugLog('bilibili', 'getStream error', { error })
