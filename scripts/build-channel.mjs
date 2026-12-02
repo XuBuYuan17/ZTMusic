@@ -13,8 +13,8 @@ export function selectBuildContext({ event, ref, sha, buildWindows, buildLinux }
   const manualBranch = manual && /^refs\/heads\/.+$/.test(ref)
   const channel = event === 'pull_request' || ref === 'refs/heads/dev' || (manualBranch && ref !== 'refs/heads/main') ? 'dev' : 'stable'
 
-  if (event !== 'pull_request' && !publish && !manualBranch && !['refs/heads/main', 'refs/heads/dev'].includes(ref)) {
-    throw new Error('Only main, dev, manually selected branches and official version tags can be built')
+  if (event !== 'pull_request' && !publish && !manualBranch && !['refs/heads/main', 'refs/heads/dev'].includes(ref) && !ref.startsWith('refs/heads/feature/')) {
+    throw new Error('Only main, dev, feature/**, manually selected branches and official version tags can be built')
   }
 
   return {
