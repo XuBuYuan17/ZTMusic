@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict'
-import { miniLyricMotion, createMobilePlayerMotion, sheetCoverTransform, mobilePlayerTiming } from './mobile-player-motion.ts'
+import { miniLyricMotion, createMobilePlayerMotion, sheetCoverTransform, lyricRevealDistance, mobilePlayerTiming } from './mobile-player-motion.ts'
 import { rememberCardOrigin, hasCoverOrigin, flyCover, takeCoverOrigin } from './desktop-motion.ts'
 
 let reduce = false
 globalThis.window = { matchMedia: () => ({ matches: reduce }) }
 const calls = []
+const operations = []
 const element = (rect) => {
   const node = {
     style: { cssText: '' }, isConnected: true, rect,
-    getBoundingClientRect() { return this.rect },
+    getBoundingClientRect() { operations.push('measure'); return this.rect },
     getAnimations() { return [] },
     removeAttribute() {},
     setAttribute() {},
     remove() { this.removed = true },
     cloneNode() { return element({ ...this.rect }) },
     animate(frames, options) {
+      operations.push('animate')
       let finish
       const animation = { finished: new Promise(resolve => { finish = resolve }), cancel() { this.cancelled = true }, pause() { this.paused = true }, play() { this.paused = false } }
       calls.push({ node: this, frames, options, animation, finish })
@@ -47,23 +49,33 @@ const mini = { left: 20, top: 708, width: 44, height: 44 }
 assert.equal(sheetCoverTransform(large, mini, 700), 'translate(-4px, -142px) scale(0.14666666666666667, 0.14666666666666667)', 'opening compensates for the moving sheet so artwork starts at the mini player')
 assert.equal(sheetCoverTransform({ ...large, top: 270 }, mini, 580), sheetCoverTransform(large, mini, 700), 'a dragged sheet still closes to the same artwork position')
 assert.equal(sheetCoverTransform({ ...large, width: 0 }, mini), 'none', 'unmeasurable artwork never generates an infinite transform')
+assert.equal(lyricRevealDistance(large, 170), 160, 'the reveal rises from beneath the old artwork with a safe cap')
+assert.equal(lyricRevealDistance(small, 120), 28, 'the reveal has a minimum travel distance')
+assert.equal(lyricRevealDistance(large, undefined), 96, 'a missing lyric rect keeps a stable fallback')
+assert.match(mobilePlayerTiming.easing, /^cubic-bezier\(/, 'artwork and title share a compositor easing curve')
 const cover = element(large), title = element({ left: 24, top: 470, width: 300, height: 56 }), lyrics = element()
 let mode = false
 const root = { isConnected: true, classList: { contains: () => mode }, querySelector: selector => selector.includes('cover') ? cover : selector.includes('info') ? title : lyrics }
-globalThis.getComputedStyle = () => ({ borderRadius: '12px' })
+globalThis.getComputedStyle = () => { operations.push('measure'); return { borderRadius: '12px' } }
 const controller = createMobilePlayerMotion()
 const change = () => { mode = !mode; cover.rect = mode ? small : large }
 calls.length = 0
+operations.length = 0
 await controller.change(root, change)
 assert.equal(mode, true)
 assert.match(calls[0].frames[0].transform, /translate\(0px,86px\) scale\(6.25,6.25\)/, 'cover starts at its previous size and position')
+assert.ok(calls[0].frames.every(frame => !('borderRadius' in frame)), 'cover motion avoids animating rounded clipping on Android WebView')
 assert.equal(calls.length, 3, 'cover, title and lyrics animate together')
-assert.equal(calls[0].options.duration, mobilePlayerTiming.enterDuration, 'cover snaps into lyrics mode without a half-second drift')
+assert.equal(calls[0].options.duration, mobilePlayerTiming.enterDuration, 'cover uses the full lyrics transition duration')
 assert.equal(calls[1].options.duration, mobilePlayerTiming.enterDuration, 'title follows the cover timing')
 assert.equal(calls[2].options.duration, mobilePlayerTiming.contentDuration, 'lyrics content takes over faster than the cover morph')
 assert.equal(calls[2].options.delay, mobilePlayerTiming.contentDelay, 'lyrics takeover follows the initial cover response')
+assert.equal(calls[2].frames[0].transform, 'translateY(96px)', 'lyrics rise from below the artwork rather than just fading in')
+assert.equal('clipPath' in calls[2].frames[0], false, 'animated lyrics remain compositor-only without clipped scrolling layers')
 assert.equal(calls[0].options.easing, mobilePlayerTiming.easing)
 assert.equal(calls[2].options.easing, mobilePlayerTiming.contentEasing)
+assert.equal(operations.slice(operations.indexOf('animate') + 1).includes('measure'), false, 'all layout measurements precede animation writes')
+assert.ok(calls[2].frames.every(frame => !('clipPath' in frame)), 'lyrics entrance avoids animating a large clip path')
 assert.equal(cover.style.transition, 'none', 'CSS layout transitions are frozen while FLIP owns the cover motion')
 controller.suspend()
 assert.ok(calls.every(call => call.animation.paused), 'sheet takeover freezes the current mode animations')

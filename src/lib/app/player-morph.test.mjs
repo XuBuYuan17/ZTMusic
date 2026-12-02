@@ -18,6 +18,7 @@ let now = 0
 let nextId = 0
 let reduce = false
 let barX = 300
+let barRadius = '12px'
 const frames = new Map()
 const element = (rect) => ({ getBoundingClientRect: rect, focus() {} })
 const cover = element(() => ({ top: 700, left: barX, right: barX + 48, bottom: 748, width: 48, height: 48 }))
@@ -25,7 +26,7 @@ const title = element(() => ({ top: 710, left: barX + 60, right: barX + 200, bot
 const bar = { ...element(() => ({ top: 690, left: barX, right: barX + 600, bottom: 754, width: 600, height: 64 })), querySelector: selector => selector.includes('artwork') ? cover : title }
 globalThis.window = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, matchMedia: () => ({ matches: reduce }) }
 globalThis.document = { querySelector: selector => selector === '.player-bar' ? bar : title, addEventListener() {} }
-globalThis.getComputedStyle = () => ({ borderRadius: '12px', fontSize: '14px', lineHeight: '20px', fontWeight: '500' })
+globalThis.getComputedStyle = () => ({ borderRadius: barRadius, fontSize: '14px', lineHeight: '20px', fontWeight: '500' })
 Object.defineProperty(globalThis, 'performance', { value: { now: () => now }, configurable: true })
 globalThis.requestAnimationFrame = fn => { frames.set(++nextId, fn); return nextId }
 globalThis.cancelAnimationFrame = id => frames.delete(id)
@@ -48,6 +49,20 @@ assert.ok(Math.abs(morph.p - 9 / 360) < 1e-8, 'opening retains lock-axis displac
 morph.cancelDrag()
 settle()
 assert.equal(morph.phase, 'closed')
+barRadius = '999px'
+morph.beginDrag(700)
+assert.equal(morph.surfaceRect.radius, 32, 'a capsule starts with its rendered half-height radius')
+morph.dragTo(520)
+assert.equal(morph.surfaceRect.radius, 16, 'the capsule radius shrinks rather than growing into an ellipse')
+assert.ok(morph.surfaceRect.height > 570, 'the surface has already stretched toward full height')
+assert.ok(morph.surfaceRect.width < 810, 'the surface is still close to its starting width')
+const middle = morph.surfaceRect
+morph.dragTo(550)
+morph.dragTo(520)
+assert.deepEqual(morph.surfaceRect, middle, 'reversing a drag restores the same shape at the same progress')
+morph.cancelDrag()
+settle()
+barRadius = '12px'
 morph.open()
 for (let i = 0; i < 8; i++) frame()
 const before = morph.p

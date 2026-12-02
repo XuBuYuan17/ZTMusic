@@ -79,12 +79,12 @@
   <nav class="sidebar-nav">
     <div class="nav-group-label">资料库</div>
 
-    <button class="nav-item" class:active={activeView === 'home'} aria-current={activeView === 'home' ? 'page' : undefined} title="主页" onclick={() => nav('home')}>
+    <button class="nav-item" class:active={activeView === 'library'} aria-current={activeView === 'library' ? 'page' : undefined} title="资料库" onclick={() => nav('library')}>
       <span class="nav-icon">
         <Icon name="home" size={22} strokeWidth={1.5}/>
       </span>
       <span class="nav-label">
-        <span class="nav-title">主页</span>
+        <span class="nav-title">资料库</span>
       </span>
     </button>
 
@@ -102,13 +102,6 @@
       <span class="nav-label">搜索</span>
     </button>
 
-    <button class="nav-item" class:active={activeView === 'library'} aria-current={activeView === 'library' ? 'page' : undefined} title="我的收藏" onclick={() => nav('library')}>
-      <span class="nav-icon">
-        <Icon name="liked" size={22} strokeWidth={1.5}/>
-      </span>
-      <span class="nav-label">我的收藏</span>
-    </button>
-
     <button class="nav-item" class:active={activeView === 'recent'} aria-current={activeView === 'recent' ? 'page' : undefined} title="最近播放" onclick={() => nav('recent')}>
       <span class="nav-icon">
         <Icon name="clock" size={22} strokeWidth={1.5}/>
@@ -123,13 +116,13 @@
       <span class="nav-label">本地音乐</span>
     </button>
 
-    <button class="nav-item" class:active={activeView === 'messages'} aria-current={activeView === 'messages' ? 'page' : undefined} title="提醒" onclick={() => nav('messages')}>
+    <button class="nav-item" class:active={activeView === 'messages'} aria-current={activeView === 'messages' ? 'page' : undefined} title="通知" onclick={() => nav('messages')}>
       <span class="nav-icon">
         <Icon name="messages" size={22} strokeWidth={1.5}/>
-        {#if notificationUnread > 0}<span class="nav-badge" aria-label={`${notificationUnread} 条未读提醒`}>{notificationUnread > 99 ? '99+' : notificationUnread}</span>{/if}
+        {#if notificationUnread > 0}<span class="nav-badge" aria-label={`${notificationUnread} 条未读通知`}>{notificationUnread > 99 ? '99+' : notificationUnread}</span>{/if}
       </span>
       <span class="nav-label">
-        <span class="nav-title">提醒</span>
+        <span class="nav-title">通知</span>
         <span class="nav-subtitle">新歌与音乐分享</span>
       </span>
     </button>

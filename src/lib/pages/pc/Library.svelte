@@ -1,5 +1,5 @@
 <script module lang="ts">
-  let librarySnapshot: { userId: unknown; library: unknown; likedCovers: string[] } | null = null
+  let libraryReturn: { userId: unknown; group: string; playlistId: string; scrollTop: number } | null = null
 </script>
 
 <script lang="ts">
@@ -7,39 +7,38 @@
   import type { NormalizedPlaylist } from '../../utils/normalize.ts'
   import { auth } from '../../stores/auth.svelte.ts'
   import { ncm } from '../../api/client.ts'
-  import { musicService } from '../../music/service.ts'
-  import { player } from '../../stores/player.svelte.ts'
-  import type { CompactTrackInput } from '../../player/queue.ts'
+  import { apiSession } from '../../api/session.ts'
+  import { readPageSnapshot, savePageSnapshot } from '../../utils/storage.ts'
   import { normalizePlaylist } from '../../utils/normalize.ts'
   import ErrorBlock from '../../components/ui/ErrorBlock.svelte'
   import ConfirmDialog from '../../components/ConfirmDialog.svelte'
   import CreatePlaylistModal from '../../components/CreatePlaylistModal.svelte'
   import PlaylistEditModal from '../../components/PlaylistEditModal.svelte'
-  import LibraryPlaylistCard from '../../components/LibraryPlaylistCard.svelte'
-  import { PLAYLIST_CHANGE, notifyPlaylistChange } from '../../stores/router.svelte.ts'
-  import { tick } from 'svelte'
-  import { responsive } from '../../utils/responsive.ts'
+  import PlaylistGroupPicker from '../../components/PlaylistGroupPicker.svelte'
+  import { PLAYLIST_CHANGE, notifyPlaylistChange, router } from '../../stores/router.svelte.ts'
+  import { onDestroy, onMount, tick } from 'svelte'
+  import { getScrollViewport } from '../../app/scroll-viewport.ts'
+  import { isTouchDevice, responsive } from '../../utils/responsive.ts'
   import Icon from '../../components/ui/Icon.svelte'
   import PlaylistActionSheet, { queuePlaylist, sharePlaylist, playlistPortal, type PlaylistAction } from '../../components/PlaylistActionSheet.svelte'
-  import UserProfileHero from '../../components/UserProfileHero.svelte'
-  import ProfileQuickEntries from '../../components/ProfileQuickEntries.svelte'
+  import LikedCoverFalls from '../../components/LikedCoverFalls.svelte'
+  import LibraryAccountCard from '../../components/LibraryAccountCard.svelte'
   import RecentTracksModule from '../../components/RecentTracksModule.svelte'
-  import PlaylistSection from '../../components/PlaylistSection.svelte'
-  import SocialPreviewSection from '../../components/SocialPreviewSection.svelte'
   import { libraryPlaylistActions, runLibraryPlaylistAction } from '../../components/library-playlist-actions.ts'
-  import { buildProfileQuickEntries } from '../../components/profile-quick-entries.ts'
-  import { loadListeningReport } from '../../services/listening-report-store.ts'
-  import { summarizeReport, listeningTime } from '../../services/listening-report.ts'
-  import { loadLocalRecentTracks } from '../../services/home.ts'
-  import type { UserProfileData } from '../../services/user-profile.ts'
+  import { coverUrl, normalizeImageUrl } from '../../utils/image.ts'
+  import { formatPlayCount } from '../../format.ts'
+  import { reducedMotion, flyReturnCover } from '../../app/desktop-motion.ts'
+  import { mobileLongPress } from '../../app/mobile-interaction.ts'
+  import { readPlaylistGroups, PLAYLIST_GROUPS_CHANGE, type PlaylistGroup } from '../../services/playlist-groups.ts'
+  import { loadLibraryPlaylists } from '../../services/library-playlists.ts'
 
   interface LibraryData {
-    stats: { follow: number; fans: number; playlist: number }
+    stats: { follow: number | null; fans: number | null; playlist: number | null }
     createdPlaylists: NormalizedPlaylist[]
     savedPlaylists: NormalizedPlaylist[]
     likedPlaylist: NormalizedPlaylist | null
     /** 资料概览用的最小身份信息；预告/周排行为空，由主页负责 */
-    profile: { nickname: string; avatarUrl: string; signature: string; level: number; listenSongs: number }
+    profile: { nickname: string; avatarUrl: string; backgroundUrl: string; identityLabel: string; signature: string; level: number | null; listenSongs: number | null }
   }
   interface RawPlaylist {
     specialType?: number
@@ -53,11 +52,102 @@
     onNavigate?: (view: string) => void
   } = $props()
 
-  const initial = librarySnapshot?.userId === auth.user?.userId ? librarySnapshot : null
-  let library = $state<LibraryData | null>((initial?.library as LibraryData | undefined) ?? null)
+  const initialScope = libraryScope()
+  const initial = readLibrarySnapshot(initialScope)
+  let library = $state<LibraryData | null>(initial?.library ?? null)
   let loading = $state(false)
   let error = $state('')
   let _requestId = 0
+  let ownerScope = initialScope
+  const returning = router.routeTransition === 'back' && router.previousView === 'playlist' && libraryReturn?.userId === auth.user?.userId ? libraryReturn : null
+  let expandedCollection = $state<string | null>(returning?.group ?? null)
+  const scrollViewport = getScrollViewport()
+  onMount(() => {
+    if (!returning || scrollViewport?.restoresScroll) return
+    const frame = requestAnimationFrame(() => {
+      const viewport = scrollViewport?.element()
+      if (viewport) viewport.scrollTop = returning.scrollTop
+      flyReturnCover(collectionRoot?.querySelector<HTMLImageElement>('img[data-shared-cover-return="true"]') ?? null)
+    })
+    return () => cancelAnimationFrame(frame)
+  })
+  let customGroups = $state<PlaylistGroup[]>([])
+  let groupLoadError = $state('')
+  let collectionRoot = $state<HTMLElement | null>(null)
+  let collectionAnimations: Animation[] = []
+  let collectionMotionVersion = 0
+  function cancelCollectionMotion(): void {
+    collectionMotionVersion++
+    collectionAnimations.forEach(animation => animation.cancel())
+    collectionAnimations = []
+  }
+  async function setExpandedCollection(id: string | null): Promise<void> {
+    const affected = new Set([expandedCollection, id].filter((value): value is string => value !== null))
+    const covers = [...(collectionRoot?.querySelectorAll<HTMLElement>('.collection-group') ?? [])]
+      .filter(group => group.dataset.groupId && affected.has(group.dataset.groupId))
+      .flatMap(group => [...group.querySelectorAll<HTMLElement>('.collection-item__cover')].slice(0, 3))
+    const before = new Map(covers.filter(node => getComputedStyle(node).visibility !== 'hidden').map(node => {
+      const rect = node.getBoundingClientRect()
+      const transform = getComputedStyle(node).transform
+      const match = transform.match(/^matrix\(\s*([^,]+),\s*([^,]+)/)
+      const angle = match ? Math.atan2(Number(match[2]), Number(match[1])) : 0
+      const rotatedWidth = Math.abs(Math.cos(angle)) * node.offsetWidth + Math.abs(Math.sin(angle)) * node.offsetHeight
+      return [node, { rect, angle, width: rotatedWidth ? node.offsetWidth * rect.width / rotatedWidth : 0 }]
+    }))
+    cancelCollectionMotion()
+    const version = collectionMotionVersion
+    expandedCollection = id
+    await tick()
+    if (version !== collectionMotionVersion || reducedMotion()) return
+    for (const [node, source] of before) {
+      if (!node.isConnected || getComputedStyle(node).visibility === 'hidden') continue
+      const target = node.getBoundingClientRect()
+      if (!source.width || !target.width || !target.height) continue
+      const transform = getComputedStyle(node).transform
+      const match = transform.match(/^matrix\(\s*([^,]+),\s*([^,]+)/)
+      const targetAngle = match ? Math.atan2(Number(match[2]), Number(match[1])) : 0
+      const rotatedWidth = Math.abs(Math.cos(targetAngle)) * node.offsetWidth + Math.abs(Math.sin(targetAngle)) * node.offsetHeight
+      const targetWidth = rotatedWidth ? node.offsetWidth * target.width / rotatedWidth : 0
+      if (!targetWidth) continue
+      const x = source.rect.left + source.rect.width / 2 - target.left - target.width / 2
+      const y = source.rect.top + source.rect.height / 2 - target.top - target.height / 2
+      const scale = source.width / targetWidth
+      const index = Number(node.closest<HTMLElement>('.collection-item')?.dataset.index ?? 0)
+      try {
+        const animation = node.animate([
+          { transform: `translate(${x}px, ${y}px) rotate(${source.angle}rad) scale(${scale})` },
+          { transform: `translate(0, 0) rotate(${targetAngle}rad) scale(1)` },
+        ], { duration: 400, delay: Math.min(index, 3) * 35, easing: 'cubic-bezier(.22,.7,.2,1)', fill: 'backwards' })
+        collectionAnimations.push(animation)
+      } catch (error) { console.warn('[collection] 封面过渡不可用', error) }
+    }
+  }
+  function dismissPlaylistManager(): void { void setExpandedCollection(null) }
+  function openCollection(id: string): void { void setExpandedCollection(expandedCollection === id ? null : id) }
+  function openGroupPlaylist(pl: NormalizedPlaylist): void {
+    if (expandedCollection) libraryReturn = { userId: auth.user?.userId, group: expandedCollection, playlistId: String(pl.id), scrollTop: scrollViewport?.element()?.scrollTop ?? 0 }
+    onOpenPlaylist?.(pl.id as SongId, true, pl)
+  }
+  onDestroy(cancelCollectionMotion)
+  function dismissOnOutside(event: MouseEvent): void {
+    if (router.activeView !== 'library' || !expandedCollection || !(event.target instanceof Element)) return
+    if (event.target.closest('.collection-item, .library-options-portal, .library-management-portal, [role="dialog"], button, a, input, select, textarea, [role="button"]')) return
+    dismissPlaylistManager()
+  }
+  function dismissOnEscape(event: KeyboardEvent): void {
+    if (router.activeView === 'library' && event.key === 'Escape' && expandedCollection && !optionsTarget && !showCreateModal && !editTarget && !groupTarget && !deleteTarget && !unsubscribeTarget) dismissPlaylistManager()
+  }
+  function refreshGroups(): void {
+    if (!auth.user?.userId) { customGroups = []; groupLoadError = ''; return }
+    try { customGroups = readPlaylistGroups(auth.user.userId); groupLoadError = '' }
+    catch (error) { customGroups = []; groupLoadError = error instanceof Error ? error.message : '读取分组失败' }
+  }
+  $effect(() => {
+    auth.user?.userId
+    refreshGroups()
+    window.addEventListener(PLAYLIST_GROUPS_CHANGE, refreshGroups)
+    return () => window.removeEventListener(PLAYLIST_GROUPS_CHANGE, refreshGroups)
+  })
 
   // 创建歌单
   let showCreateModal = $state(false)
@@ -68,6 +158,8 @@
 
   // 自建歌单：编辑 / 删除
   let editTarget = $state<NormalizedPlaylist | null>(null)
+  let editBusy = $state(false)
+  let groupTarget = $state<NormalizedPlaylist | null>(null)
   let deleteTarget = $state<NormalizedPlaylist | null>(null)
   let deleting = $state(false)
   type PlaylistKind = 'liked' | 'owned' | 'saved'
@@ -81,7 +173,23 @@
     pendingAction = null
     optionsTarget = { pl, kind }
   }
-  function closeOptions(action: (() => void) | null = null) { pendingAction = action; if (optionsTarget) optionsClosing = true }
+  function groupLongPress(node: HTMLElement, item: { pl: NormalizedPlaylist; kind: 'owned' | 'saved' }) {
+    let current = item
+    const action = mobileLongPress(node, { enabled: () => isTouchDevice(), open: () => openOptions(current.pl, current.kind, node) })
+    return { update(next: typeof item) { current = next }, destroy() { action.destroy() } }
+  }
+  function closeOptions(action: (() => void) | null = null) {
+    pendingAction = action
+    if (optionsTarget) {
+      if ($responsive.isMobile) { editTarget = null; groupTarget = null }
+      optionsClosing = true
+    }
+  }
+  function dismissOptions(): void {
+    if ($responsive.isMobile && editTarget) { if (!editBusy) editTarget = null }
+    else if ($responsive.isMobile && groupTarget) groupTarget = null
+    else closeOptions()
+  }
   function finishOptions() {
     optionsTarget = null
     const action = pendingAction
@@ -94,11 +202,11 @@
   let notice = $state('')
 
   const emptyLibrary: LibraryData = {
-    stats: { follow: 0, fans: 0, playlist: 0 },
+    stats: { follow: null, fans: null, playlist: null },
     createdPlaylists: [],
     savedPlaylists: [],
     likedPlaylist: null,
-    profile: { nickname: '', avatarUrl: '', signature: '', level: 0, listenSongs: 0 },
+    profile: { nickname: '', avatarUrl: '', backgroundUrl: '', identityLabel: '', signature: '', level: null, listenSongs: null },
   }
 
   let data = $derived(library || emptyLibrary)
@@ -109,148 +217,119 @@
   let otherSavedPlaylists = $derived(
     likedPlaylist ? savedPlaylists.filter(p => p.id !== likedPlaylist.id) : savedPlaylists,
   )
+  const allGroupPlaylists = $derived([...createdPlaylists.map(pl => ({ pl, kind: 'owned' as const })), ...otherSavedPlaylists.map(pl => ({ pl, kind: 'saved' as const }))])
+  const collectionGroups = $derived([
+    { id: 'owned', title: '我创建的', items: allGroupPlaylists.filter(item => item.kind === 'owned') },
+    { id: 'saved', title: '我收藏的', items: allGroupPlaylists.filter(item => item.kind === 'saved') },
+    ...customGroups.map(group => ({ id: `custom:${group.id}`, title: group.name, items: allGroupPlaylists.filter(item => group.playlistIds.includes(String(item.pl.id))) })),
+  ])
+  const displayGroups = $derived([...collectionGroups].sort((a, b) => Number(b.id === expandedCollection) - Number(a.id === expandedCollection)))
 
-  // 我喜欢的音乐：直接拉取歌单曲目播放
-  let playingLiked = $state(false)
   // 喜爱歌曲卡封面瀑布流：只取前 8 首的封面
   let likedCovers = $state<string[]>(initial?.likedCovers ?? [])
+  const mobileLikedCovers = $derived(likedCovers.length ? likedCovers : likedPlaylist?.picUrl ? [likedPlaylist.picUrl] : [])
 
-  function save(): void {
-    librarySnapshot = { userId: auth.user?.userId, library, likedCovers: [...likedCovers] }
+  function openLikedPlaylist(): void {
+    if (!likedPlaylist) { onNavigate?.('liked'); return }
+    onOpenPlaylist?.(likedPlaylist.id as SongId, true, { ...likedPlaylist, specialType: 5, coverTiles: [...likedCovers] })
   }
 
-  // 资料概览里的「本地听歌统计 / 最近播放」读的是本机数据，不走网络
-  let quickStats = $state({ statsError: false, plays: 0, milliseconds: 0, recentCount: 0 })
-
-  async function loadQuickStats(): Promise<void> {
-    const [stats, recent] = await Promise.allSettled([loadListeningReport(), loadLocalRecentTracks(8)])
-    const summary = stats.status === 'fulfilled' ? summarizeReport(stats.value.records) : null
-    quickStats = {
-      statsError: stats.status === 'rejected',
-      plays: summary?.plays ?? 0,
-      milliseconds: summary?.milliseconds ?? 0,
-      recentCount: recent.status === 'fulfilled' ? recent.value.length : 0,
-    }
+  function libraryScope(): string | null {
+    const uid = auth.user?.userId
+    return auth.isLoggedIn && uid ? JSON.stringify([apiSession.getBase(), String(uid)]) : null
   }
 
-  // 资料概览：复用 UserProfileHero，只喂身份与四个统计，不渲染完整主页
-  const overviewProfile = $derived<UserProfileData | null>(auth.user ? {
-    userId: auth.user.userId,
-    nickname: data.profile.nickname || String(auth.user.nickname ?? ''),
-    avatarUrl: data.profile.avatarUrl || String(auth.user.avatarUrl ?? ''),
-    backgroundUrl: '',
-    signature: data.profile.signature,
-    level: data.profile.level,
-    listenSongs: data.profile.listenSongs,
-    follows: data.stats.follow,
-    followeds: data.stats.fans,
-    playlistCount: data.stats.playlist,
-    followed: false,
-    artistId: null,
-    artistName: '',
-    identityLabel: '',
-    createdPlaylists: [],
-    likedPlaylist: null,
-    weeklyTracks: [],
-    // 资料库概览不展示周榜，这里不是「请求失败」
-    weeklyTracksFailed: false,
-    followsPreview: [],
-    followersPreview: [],
-  } : null)
+  function readLibrarySnapshot(scope: string | null) {
+    if (!scope) return null
+    const snapshot = readPageSnapshot<{ library: LibraryData; likedCovers: string[] }>('startup-library-v1', scope)
+    return snapshot?.library?.profile && snapshot.library.stats &&
+      Array.isArray(snapshot.library.createdPlaylists) && Array.isArray(snapshot.library.savedPlaylists) &&
+      Array.isArray(snapshot.likedCovers) ? snapshot : null
+  }
 
-  const overviewEntries = $derived(buildProfileQuickEntries({
-    likedCount: data.likedPlaylist?.trackCount ?? 0,
-    statsText: quickStats.milliseconds ? `${quickStats.plays} 次 · ${listeningTime(quickStats.milliseconds)}` : '',
-    statsError: quickStats.statsError,
-    recentCount: quickStats.recentCount,
-    onOpenFavorites: () => data.likedPlaylist
-      ? onOpenPlaylist?.(data.likedPlaylist.id as SongId, true, data.likedPlaylist)
-      : onNavigate?.('liked'),
-    onOpenStats: () => onNavigate?.('listeningStats'),
-    onOpenRecent: () => onNavigate?.('recent'),
-    onOpenDaily: () => onNavigate?.('dailyHistory'),
-  }))
+  function save(scope: string): void {
+    savePageSnapshot('startup-library-v1', scope, { library, likedCovers })
+  }
 
-  async function loadLikedCovers(liked: NormalizedPlaylist | null, rid: number): Promise<void> {
+  async function loadLikedCovers(liked: NormalizedPlaylist | null, rid: number, scope: string): Promise<void> {
     const id = liked?.id
     if (!id) { likedCovers = []; return }
     try {
       const res = await ncm.playlistTracks(id as SongId, 8, 0)
-      if (rid !== _requestId) return
+      if (rid !== _requestId || scope !== libraryScope()) return
       const r = rec(res)
       const songs = Array.isArray(r?.songs) ? r.songs : []
-      likedCovers = songs.map((s) => {
+      likedCovers = [...new Set(songs.map((s) => {
         const x = rec(s)
         const pic = rec(x?.al)?.picUrl ?? rec(x?.album)?.picUrl
         return typeof pic === 'string' ? pic : ''
-      }).filter(Boolean)
-      save()
+      }).filter(Boolean))]
+      save(scope)
     } catch {
       // 拉不到就回退灰底红星
     }
   }
 
 
-  async function playLiked(): Promise<void> {
-    if (!likedPlaylist?.id || playingLiked) return
-    playingLiked = true
-    try {
-      const detail = await musicService.getPlaylist(likedPlaylist.id as SongId)
-      const tracks = detail?.tracks ?? []
-      if (!tracks.length) { showNotice('歌单为空'); return }
-      player.playQueue(tracks as unknown as CompactTrackInput[], 0)
-    } catch (e) {
-      showNotice(((e as { message?: unknown } | null | undefined)?.message || '播放失败') as string)
-    } finally {
-      playingLiked = false
-    }
-  }
-
   function rec(v: unknown): Record<string, unknown> | null {
     return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null
   }
 
+  function count(v: unknown): number | null {
+    if (v === null || v === undefined || v === '') return null
+    const n = Number(v)
+    return Number.isFinite(n) && n >= 0 ? n : null
+  }
+
+  function displayCount(value: number | null | undefined): string {
+    return value == null ? '—' : formatPlayCount(value) || '0'
+  }
+
   function isOwnPlaylist(p: unknown, uid: SongId): boolean {
     const r = rec(p) as RawPlaylist | null
-    return r?.creator?.userId === uid && r.specialType !== 5
+    return String(r?.creator?.userId ?? '') === String(uid) && r?.specialType !== 5
   }
 
   async function load(): Promise<void> {
     const rid = ++_requestId; loading = true; error = ''
-    if (!auth.isLoggedIn) { loading = false; library = null; return }
+    const scope = libraryScope()
+    if (!scope) { loading = false; library = null; return }
     try {
       const rawUid: unknown = auth.user?.userId || auth.user?.id
       const uid: SongId = typeof rawUid === 'number' || typeof rawUid === 'string' ? rawUid : 0
-      const owner: unknown = rawUid
-      const [plRes, subRes, detailRes] = await Promise.all([
-        ncm.userPlaylist(uid).catch(() => ({ playlist: [] })),
+      const [all, subRes, detailRes] = await Promise.all([
+        loadLibraryPlaylists(ncm.userPlaylist, uid, () => rid === _requestId && scope === libraryScope()),
         ncm.userSubcount().catch(() => ({})),
-        ncm.userDetail(uid).catch(() => ({})),
+        ncm.userDetail(uid, { refresh: true }).catch(() => ({})),
       ])
       // 请求期间换号时，过期结果不得写进新账号的状态与快照
-      if (rid !== _requestId || (auth.user?.userId || auth.user?.id) !== owner) return
+      if (rid !== _requestId || scope !== libraryScope()) return
 
-      const rawList = rec(plRes)?.playlist
-      const all: unknown[] = Array.isArray(rawList) ? rawList.slice(0, 100) : []
-      const normalized = all.map(normalizePlaylist).filter((p): p is NormalizedPlaylist => p !== null)
       const saved = all.filter(p => !isOwnPlaylist(p, uid)).map(normalizePlaylist).filter((p): p is NormalizedPlaylist => p !== null)
       const created = all.filter(p => isOwnPlaylist(p, uid)).map(normalizePlaylist).filter((p): p is NormalizedPlaylist => p !== null)
       const liked = normalizePlaylist(all.find(p => {
         const r = rec(p) as RawPlaylist | null
-        return r?.creator?.userId === uid && r.specialType === 5
+        return String(r?.creator?.userId ?? '') === String(uid) && r?.specialType === 5
       }))
 
       const subR = rec(subRes)
       const sub = rec(subR?.data) || subR || {}
       const detailR = rec(detailRes)
       const detail = rec(detailR?.data) || detailR || {}
-      const profile = rec(detail.profile) || {}
+      const freshProfile = rec(detail.profile) ?? rec(detailR?.profile)
+      const profile = freshProfile ?? {}
+      const identify = rec(detailR?.identify) || rec(detail.identify) || {}
+      const mainAuth = rec(profile.mainAuthType) || {}
+      const createdCount = count(sub.createdPlaylistCount)
+      const savedCount = count(sub.subPlaylistCount)
 
+      const previous = library
+      if (!liked || String(liked.id) !== String(previous?.likedPlaylist?.id)) likedCovers = []
       library = {
         stats: {
-          follow: (sub.artistCount || sub.followCount || 0) as number,
-          fans: (profile.followeds || detail.followeds || 0) as number,
-          playlist: ((sub.createdPlaylistCount || 0) as number) + ((sub.subPlaylistCount || 0) as number) || normalized.length,
+          follow: count(profile.follows ?? detail.follows ?? sub.followCount) ?? previous?.stats.follow ?? null,
+          fans: count(profile.followeds ?? detail.followeds ?? sub.followedCount) ?? previous?.stats.fans ?? null,
+          playlist: createdCount !== null && savedCount !== null ? createdCount + savedCount : count(profile.playlistCount ?? detail.playlistCount) ?? previous?.stats.playlist ?? null,
         },
         createdPlaylists: created,
         savedPlaylists: saved,
@@ -258,13 +337,17 @@
         profile: {
           nickname: String(profile.nickname ?? auth.user?.nickname ?? ''),
           avatarUrl: String(profile.avatarUrl ?? auth.user?.avatarUrl ?? ''),
-          signature: String(profile.signature ?? ''),
-          level: Number(profile.level) || 0,
-          listenSongs: Number(profile.listenSongs) || 0,
+          backgroundUrl: freshProfile
+            ? normalizeImageUrl(profile.backgroundUrl) || normalizeImageUrl(profile.backgroundImageUrl)
+            : previous?.profile.backgroundUrl ?? '',
+          identityLabel: String(mainAuth.desc ?? identify.imageDesc ?? profile.detailDescription ?? previous?.profile.identityLabel ?? ''),
+          signature: String(profile.signature ?? previous?.profile.signature ?? ''),
+          level: count(detail.level ?? profile.level) ?? previous?.profile.level ?? null,
+          listenSongs: count(detail.listenSongs ?? profile.listenSongs) ?? previous?.profile.listenSongs ?? null,
         },
       }
-      save()
-      void loadLikedCovers(liked, rid)
+      save(scope)
+      void loadLikedCovers(liked, rid, scope)
     } catch (e) {
       if (rid === _requestId) error = ((e as { message?: unknown } | null | undefined)?.message || '加载失败') as string
     } finally {
@@ -334,124 +417,158 @@
   }
 
   $effect(() => {
-    if (auth.isLoggedIn && auth.user) load()
-    if (auth.isLoggedIn) void loadQuickStats()
+    const uid = auth.user?.userId ?? null
+    const scope = libraryScope()
+    if (scope !== ownerScope) {
+      const snapshot = readLibrarySnapshot(scope)
+      _requestId++; library = snapshot?.library ?? null; likedCovers = snapshot?.likedCovers ?? []; ownerScope = scope
+      libraryReturn = null
+      dismissPlaylistManager(); closeOptions(); showCreateModal = false; editTarget = null; groupTarget = null; deleteTarget = null; unsubscribeTarget = null
+    }
+    if (auth.isLoggedIn && uid) { void load() }
     // 歌单在别处被改名 / 删除 / 取消收藏时跟着刷新。不监听的话这份列表会一直拿着旧名字
     const reload = () => { void load() }
     window.addEventListener(PLAYLIST_CHANGE, reload)
     return () => {
+      _requestId++
       window.removeEventListener(PLAYLIST_CHANGE, reload)
       timers.forEach(id => clearTimeout(id))
     }
   })
 </script>
 
-{#snippet playlistCard(pl: NormalizedPlaylist, kind: PlaylistKind, index: number)}
-  <LibraryPlaylistCard {pl} {index} liked={kind === 'liked'} owned={libraryPlaylistActions(kind).some(action => action.id === 'edit')} managed={libraryPlaylistActions(kind).some(action => action.id === 'unsubscribe')}
-    covers={kind === 'liked' ? likedCovers : []} busy={kind === 'liked' && playingLiked}
-    onOpen={(p) => onOpenPlaylist?.(p.id as SongId, true, p)}
-    onPlay={kind === 'liked' ? () => playLiked() : undefined}
-    onEdit={(p) => editTarget = p} onDelete={confirmDelete} onUnsubscribe={confirmUnsubscribe}
-    onOptions={(p, origin) => openOptions(p, kind, origin)} />
-{/snippet}
+<svelte:window onclick={dismissOnOutside} onkeydown={dismissOnEscape} />
 
 <div class="library-page fade-in">
   {#if !auth.isLoggedIn}
     <div class="library-logged-out">
-      <div class="library-hero-icon">
-        <svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+      <div class="library-guest-login">
+        <div><h2>登录查看你的收藏</h2><p>歌单和喜欢的音乐都在这里</p></div>
+        <button class="library-login-btn" type="button" onclick={onOpenLogin}>登录</button>
       </div>
-      <h2>登录后查看收藏</h2>
-      <p>你收藏的歌单都会在这里显示</p>
-      <button class="library-login-btn" onclick={onOpenLogin}>立即登录</button>
+      <div class="library-guest-content">
+        <div class="library-guest-recent"><RecentTracksModule limit={$responsive.isMobile ? 3 : 4} onOpenAll={() => onNavigate?.('recent')} /></div>
+        <div class="library-guest-links">
+          <button type="button" onclick={() => onNavigate?.('localMusic')}><span><strong>本地音乐</strong><small>管理本机音乐</small></span></button>
+          <button type="button" onclick={() => onNavigate?.('listeningStats')}><span><strong>听歌统计</strong><small>查看聆听记录</small></span></button>
+        </div>
+      </div>
     </div>
   {:else}
     {#if notice}<div class="library-notice" role="status">{notice}</div>{/if}
 
-    {#if $responsive.isMobile}
-      {#if overviewProfile}
-        <UserProfileHero profile={overviewProfile} isOwn />
-        <button class="library-home-link" type="button" onclick={() => onNavigate?.('home')}>
-          查看完整个人主页
-          <Icon name="chevron-right" size={16} />
-        </button>
-        <ProfileQuickEntries entries={overviewEntries} loading={!library} />
-        <RecentTracksModule onOpenAll={() => onNavigate?.('recent')} />
-        <SocialPreviewSection follows={data.stats.follow} followeds={data.stats.fans} loadFor={auth.user?.userId} />
-      {/if}
-      <div class="library-mobile-tools"><span>点按打开，长按管理</span><button type="button" onclick={() => showCreateModal = true}><Icon name="add" size={20} />创建歌单</button></div>
-    {:else}
-    <div class="library-header">
-      <h1 class="library-title">我的播放列表</h1>
-      <div class="library-stats">
-        <div class="library-stat">
-          <span class="library-stat-value">{data.stats.follow}</span>
-          <span class="library-stat-label">关注</span>
-        </div>
-        <div class="library-stat">
-          <span class="library-stat-value">{data.stats.fans}</span>
-          <span class="library-stat-label">粉丝</span>
-        </div>
-        <div class="library-stat">
-          <span class="library-stat-value">{data.stats.playlist}</span>
-          <span class="library-stat-label">歌单</span>
-        </div>
-      </div>
-      {#if $responsive.isMobile}<p class="library-manage-hint">点按打开，长按管理</p>{/if}
-    </div>
+    <div class="library-unified">
+      <LibraryAccountCard
+        profile={{ ...data.profile, nickname: data.profile.nickname || auth.user?.nickname || '我的资料库',
+          avatarUrl: data.profile.avatarUrl || auth.user?.avatarUrl || '' }}
+        follow={displayCount(data.stats.follow)}
+        fans={displayCount(data.stats.fans)}
+        stats={[
+          { label: '累计听歌', value: displayCount(data.profile.listenSongs) },
+          { label: '喜欢歌曲', value: displayCount(likedPlaylist?.trackCount) },
+          { label: '我的歌单', value: displayCount(library ? createdPlaylists.length + otherSavedPlaylists.length : null) },
+        ]}
+      />
 
-    <!-- 快速入口：弱化的胶囊行，不抢封面网格的视觉 -->
-    <div class="library-quick-row">
-      <button class="library-quick-chip" type="button" onclick={() => onNavigate?.('recent')}>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-        最近播放
-      </button>
-      <button class="library-quick-chip" type="button" onclick={() => onNavigate?.('dailyHistory')}>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        历史日推
-      </button>
-      <button class="library-quick-chip" type="button" onclick={() => showCreateModal = true}>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        创建歌单
-      </button>
-    </div>
-
-    {/if}
-
-    {#if error && !library}
-      <ErrorBlock message={error} onRetry={load} />
-    {:else if loading && !library}
-      <div class="library-grid" aria-label="加载收藏歌单">
-        {#each Array(10) as _, i}
-          <div class="library-card library-card-skeleton" style={`--card-i:${i}`}>
-            <div class="library-card-cover skeleton-block"></div>
-            <div class="library-card-info">
-              <div class="library-card-name skeleton-line"></div>
-              <div class="library-card-meta skeleton-line narrow"></div>
-            </div>
-          </div>
-        {/each}
-      </div>
-    {:else if likedPlaylist || createdPlaylists.length || savedPlaylists.length}
       {#if $responsive.isMobile}
-        {#each [{ title: '我创建的歌单', kind: 'owned' as const, playlists: createdPlaylists }, { title: '我收藏的歌单', kind: 'saved' as const, playlists: otherSavedPlaylists }] as section}
-          <PlaylistSection variant="group" title={section.title} count={section.playlists.length}>
-            {#if section.playlists.length}
-              <div class="library-grid">{#each section.playlists as pl, i (pl.id as SongId)}{@render playlistCard(pl, section.kind, i)}{/each}</div>
-            {:else}<div class="library-section-empty">{section.kind === 'owned' ? '创建一张歌单，收好喜欢的音乐' : '还没有收藏的歌单'}</div>{/if}
-          </PlaylistSection>
-        {/each}
-      {:else}
-        <div class="library-grid">
-          {#if likedPlaylist}{@render playlistCard(likedPlaylist, 'liked', 0)}{/if}
-          {#each createdPlaylists as pl, i (pl.id as SongId)}{@render playlistCard(pl, 'owned', i + (likedPlaylist ? 1 : 0))}{/each}
-          {#each otherSavedPlaylists as pl, i (pl.id as SongId)}{@render playlistCard(pl, 'saved', i + createdPlaylists.length + (likedPlaylist ? 1 : 0))}{/each}
+      <section class="library-mobile-music" aria-label="我的音乐">
+        <h2>我的音乐</h2>
+        <div class="library-mobile-cards">
+          <button class="library-mobile-card" type="button" onclick={openLikedPlaylist}>
+            <span class="library-mobile-card__art" aria-hidden="true">
+              {#if mobileLikedCovers.length}
+                <LikedCoverFalls covers={mobileLikedCovers} />
+              {:else}
+                <Icon name="liked" size={34} />
+              {/if}
+            </span>
+            <strong>我喜欢的音乐</strong><small>{likedPlaylist ? displayCount(likedPlaylist.trackCount) : library ? '0' : '—'} 首歌曲</small>
+          </button>
+          <button class="library-mobile-card" type="button" onclick={() => onNavigate?.('dailyHistory')}>
+            <span class="library-mobile-card__art library-mobile-card__art--daily" aria-hidden="true">
+              <span class="library-daily-calendar">
+                <span class="library-daily-calendar__heading"><Icon name="calendar" size={18} fill="none" strokeWidth={1.7} /></span>
+                <span class="library-daily-calendar__days">
+                  {#each [0, 1, 2, 3, 4, 5] as day (day)}<i class:highlight={day === 4}></i>{/each}
+                </span>
+              </span>
+            </span>
+            <strong>历史日推</strong><small>回看每日推荐</small>
+          </button>
         </div>
+        <button class="library-mobile-report" type="button" onclick={() => onNavigate?.('listeningStats')}>
+          <span class="library-mobile-report__icon" aria-hidden="true"><Icon name="audio-quality" size={20} /></span>
+          <span class="library-mobile-report__copy"><strong>我的听歌报告</strong><small>回顾每一段聆听</small></span>
+        </button>
+      </section>
+      <div class="library-mobile-recent"><RecentTracksModule limit={3} onOpenAll={() => onNavigate?.('recent')} /></div>
+      {:else}
+      <div class="library-highlights">
+        <div class="library-favorite">
+          <div class="library-favorite__art" aria-hidden="true"><LikedCoverFalls covers={likedCovers} threeColumns /></div>
+          <button class="library-favorite__open" type="button" onclick={openLikedPlaylist}>
+            <strong>我喜欢的音乐</strong><em>{likedPlaylist?.trackCount ?? 0} 首歌曲</em>
+          </button>
+        </div>
+        <div class="library-activity">
+          <RecentTracksModule limit={4} onOpenAll={() => onNavigate?.('recent')} />
+        </div>
+        <div class="library-shortcuts" aria-label="音乐记录">
+            <button class="library-shortcut library-shortcut--daily" type="button" onclick={() => onNavigate?.('dailyHistory')}>
+              <span class="library-shortcut__icon" aria-hidden="true"><Icon name="calendar" size={20} fill="none" strokeWidth={1.5} /></span>
+              <span class="library-shortcut__copy"><strong>历史日推</strong><em>回看每日推荐</em></span>
+            </button>
+            <button class="library-shortcut library-shortcut--stats" type="button" onclick={() => onNavigate?.('listeningStats')}>
+              <span class="library-shortcut__icon" aria-hidden="true"><Icon name="music" size={20} fill="none" strokeWidth={1.5} /></span>
+              <span class="library-shortcut__copy"><strong>听歌统计</strong><em>查看聆听报告</em></span>
+            </button>
+        </div>
+      </div>
       {/if}
-    {:else}
-      <div class="library-section-empty">还没有收藏的歌单</div>
-    {/if}
+
+      <section class="library-playlists" aria-label="我的歌单">
+        <div class="library-playlists__heading"><div><h2>我的歌单</h2></div><button type="button" class="library-create" onclick={() => showCreateModal = true}><Icon name="add" size={18} />创建歌单</button></div>
+        {#if error && !library}<ErrorBlock message={error} onRetry={load} />
+        {:else if loading && !library}<p class="library-section-empty">正在整理歌单…</p>
+        {:else}
+          {#if error}<div class="collection-error" role="alert">歌单更新失败，仍显示上次的数据：{error} <button type="button" onclick={() => void load()}>重试</button></div>{/if}
+          {#if groupLoadError}<p class="collection-error" role="alert">{groupLoadError}</p>{/if}
+          <div class="collection-groups" bind:this={collectionRoot}>
+            {#each displayGroups as group (group.id)}
+              {@const expanded = expandedCollection === group.id}
+              <section class="collection-group" class:expanded data-group-id={group.id} aria-label={group.title}>
+                {#if expanded}
+                  <header class="collection-group__header"><div><strong>{group.title}</strong><span>{group.items.length} 张歌单</span></div><button type="button" aria-label={`收起${group.title}分组`} aria-expanded="true" onclick={() => openCollection(group.id)}>收起歌单</button></header>
+                {/if}
+                <div class="collection-group__grid">
+                  {#each (expanded ? group.items : group.items.slice(0, 3)) as item, i (item.pl.id as SongId)}
+                    <div class="collection-item" data-index={i} data-playlist-id={String(item.pl.id)} inert={!expanded} style={`--cover-offset:${(i - (Math.min(group.items.length, 3) - 1) / 2) * 30}px; --cover-offset-mobile:${(i - (Math.min(group.items.length, 3) - 1) / 2) * 12}px; --cover-angle:${(i - (Math.min(group.items.length, 3) - 1) / 2) * 8}deg`}>
+                      <div class="collection-item__open" data-motion="card" role="button" tabindex="0" aria-label={`打开歌单 ${item.pl.name}`} aria-haspopup="dialog" use:groupLongPress={item}
+                        onclick={() => openGroupPlaylist(item.pl)}
+                        oncontextmenu={(event) => { event.preventDefault(); openOptions(item.pl, item.kind, event.currentTarget) }}
+                        onkeydown={(event) => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); openOptions(item.pl, item.kind, event.currentTarget) } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openGroupPlaylist(item.pl) } }}>
+                        <span class="collection-item__cover">{#if item.pl.picUrl}<img src={coverUrl(item.pl.picUrl, 300)} alt="" data-shared-cover-return={returning?.group === group.id && returning?.playlistId === String(item.pl.id) ? 'true' : undefined} loading="lazy" referrerpolicy="no-referrer" onerror={(event) => { (event.currentTarget as HTMLImageElement).hidden = true }} />{:else}<Icon name="music" size={28} />{/if}</span>
+                        <span class="collection-item__info"><strong>{item.pl.name}</strong><small>{item.pl.trackCount ?? 0} 首</small></span>
+                      </div>
+                      <button class="collection-item__menu" type="button" title="歌单管理" aria-label={`更多操作 ${item.pl.name}`} onclick={(event) => openOptions(item.pl, item.kind, event.currentTarget)}><Icon name="more" size={18} aria-hidden="true" /></button>
+                    </div>
+                  {:else}<p class="collection-group__message">{expanded ? '还没有歌单，可以在歌单操作中选择本地分组。' : '暂无歌单'}</p>{/each}
+                </div>
+                {#if !expanded}
+                  <button type="button" class="collection-group__trigger" aria-expanded="false" aria-label={`展开${group.title}分组`} onclick={() => openCollection(group.id)}>
+                    <span class="collection-group__copy"><strong>{group.title}</strong><small>{group.items.length} 张歌单</small></span>
+                  </button>
+                {/if}
+              </section>
+            {/each}
+          </div>
+        {/if}
+      </section>
+    </div>
   {/if}
+</div>
+
+<div class="library-management-portal" use:playlistPortal>
 
   <!-- 创建歌单弹窗 -->
   {#if showCreateModal}
@@ -463,8 +580,11 @@
   {/if}
 
   <!-- 编辑歌单（改名 / 改简介） -->
-  {#if editTarget}
+  {#if editTarget && !$responsive.isMobile}
     <PlaylistEditModal pl={editTarget} onClose={() => editTarget = null} onNotice={showNotice} />
+  {/if}
+  {#if groupTarget && !$responsive.isMobile}
+    <PlaylistGroupPicker playlist={groupTarget} onClose={() => groupTarget = null} onNotice={showNotice} />
   {/if}
 
   <!-- 取消收藏确认 -->
@@ -493,24 +613,163 @@
 {#if optionsTarget}
   {@const selected = optionsTarget}
   {@const actions: PlaylistAction[] = [
-    { label: '打开歌单', icon: 'folder', onSelect: () => closeOptions(() => onOpenPlaylist?.(selected.pl.id as SongId, true, selected.pl)) },
+    { label: '打开歌单', icon: 'folder', onSelect: () => closeOptions(() => openGroupPlaylist(selected.pl)) },
     { label: '加入播放队列', icon: 'add', onSelect: () => closeOptions(() => void queuePlaylist(selected.pl.id, 'append')) },
     { label: '下一首插播', icon: 'queue', onSelect: () => closeOptions(() => void queuePlaylist(selected.pl.id, 'next')) },
     { label: '分享歌单', icon: 'share', onSelect: () => closeOptions(() => void sharePlaylist(selected.pl.id, String(selected.pl.name))) },
+    { label: '整理分组', icon: 'folder', onSelect: () => {
+      if ($responsive.isMobile) groupTarget = selected.pl
+      else closeOptions(() => { groupTarget = selected.pl })
+    } },
     // 管理项由策略模块决定：非本人歌单不会出现编辑/删除
     ...libraryPlaylistActions(selected.kind).map(action => ({
       label: action.label,
       icon: action.icon,
       danger: action.danger,
-      onSelect: () => closeOptions(() => {
-        if (action.id === 'edit') editTarget = selected.pl
-        else if (action.id === 'delete') confirmDelete(selected.pl)
-        else confirmUnsubscribe(selected.pl)
-      }),
+      onSelect: () => {
+        if (action.id === 'edit' && $responsive.isMobile) { editTarget = selected.pl; return }
+        closeOptions(() => {
+          if (action.id === 'edit') editTarget = selected.pl
+          else if (action.id === 'delete') confirmDelete(selected.pl)
+          else confirmUnsubscribe(selected.pl)
+        })
+      },
     })),
   ]}
   <div class="library-options-portal" use:playlistPortal>
-  <PlaylistActionSheet show={!optionsClosing} title={String(selected.pl.name)} cover={selected.pl.picUrl || ''} {actions}
-    onPlay={() => closeOptions(() => void queuePlaylist(selected.pl.id, 'play'))} onClose={() => closeOptions()} onClosed={finishOptions} />
+  <PlaylistActionSheet show={!optionsClosing} title={String(selected.pl.name)} cover={selected.pl.picUrl || ''} {actions} bottomOnDesktop
+    onPlay={() => closeOptions(() => void queuePlaylist(selected.pl.id, 'play'))} onClose={() => closeOptions()} onDismiss={dismissOptions} onClosed={finishOptions}>
+    {#snippet nested()}
+      {#if $responsive.isMobile && editTarget}
+        <PlaylistEditModal nested pl={editTarget} bind:saving={editBusy} onClose={() => editTarget = null} onNotice={showNotice} />
+      {:else if $responsive.isMobile && groupTarget}
+        <PlaylistGroupPicker nested playlist={groupTarget} onClose={() => groupTarget = null} onNotice={showNotice} />
+      {/if}
+    {/snippet}
+  </PlaylistActionSheet>
   </div>
 {/if}
+
+<style>
+  .library-unified { display: grid; gap: 28px; }
+  .library-highlights { display: grid; grid-template-columns: minmax(0, min(50%, 280px)) minmax(0, 1fr); align-items: start; gap: 12px 16px; }
+  .library-favorite { position: relative; isolation: isolate; overflow: hidden; width: 100%; aspect-ratio: 1; border: 2px solid color-mix(in srgb, var(--text) 35%, var(--border)); border-radius: var(--radius-xl); background: var(--bg-layer); color: white; }
+  .library-favorite__art { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+  .library-favorite__art::after { position: absolute; inset: 0; content: ''; pointer-events: none; background: linear-gradient(to top, rgb(235 235 237 / .96), rgb(235 235 237 / .75) 24%, transparent 65%); }
+  .library-favorite__art :global(.liked-falls-badge) { display: none; }
+  .library-favorite__open { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: end; align-items: start; gap: 5px; padding: 24px; text-align: left; color: #202124; }
+  .library-favorite__open strong { font-size: 23px; line-height: 1.2; }
+  .library-favorite__open em { color: #505156; font-size: 13px; font-style: normal; }
+  .library-favorite__open:focus-visible { outline-offset: -4px; }
+  .library-activity { min-width: 0; display: grid; gap: 12px; }
+  .library-activity :global(.profile-home__panel) { border-color: color-mix(in srgb, var(--text) 18%, var(--border)); }
+  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__panel) { padding: 16px; }
+  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__panel > header) { margin-bottom: 8px; }
+  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__track-list) { gap: 0; }
+  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__track-list > button) { min-height: 48px; grid-template-columns: 36px minmax(0, 1fr) 20px; padding: 5px 6px; }
+  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__track-list img), :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__track-empty) { width: 36px; height: 36px; }
+  .library-shortcuts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .library-shortcut { min-width: 0; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text); text-align: left; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .library-shortcut:hover { background: var(--bg-hover); }
+  .library-shortcut__icon { flex: none; display: grid; place-items: center; color: var(--text-secondary); }
+  .library-shortcut__copy { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .library-shortcut__copy strong { overflow: hidden; font-size: 14px; line-height: 1.35; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+  .library-shortcut__copy em { overflow: hidden; color: var(--text-secondary); font-size: 12px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+  .library-playlists { min-width: 0; }
+  .library-playlists__heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .library-playlists__heading h2 { margin-top: 4px; font-size: 21px; }
+  .library-create { min-height: 42px; display: flex; align-items: center; gap: 5px; padding: 0 14px; border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-weight: 500; white-space: nowrap; }
+  .collection-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 260px)); gap: 24px; align-items: start; }
+  .collection-group { position: relative; min-width: 0; padding-bottom: 52px; }
+  .collection-group.expanded { grid-column: 1 / -1; }
+  .collection-group.expanded { padding-bottom: 0; }
+  .collection-group__trigger { position: absolute; z-index: 4; inset: 0; width: 100%; min-width: 0; display: flex; align-items: end; gap: 8px; padding: 0; border: 0; background: transparent; text-align: left; }
+  .collection-group__trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: var(--radius-md); }
+  .collection-item__cover img { width: 100%; height: 100%; object-fit: cover; }
+  .collection-item__cover :global(img[hidden]) { display: none; }
+  .collection-group__copy { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 4px; }
+  .collection-group__copy strong { max-width: 100%; overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+  .collection-group__copy small, .collection-group__header span { color: var(--text-secondary); font-size: 12px; line-height: 18px; }
+  .collection-group__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .collection-group__header > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+  .collection-group__header strong { font-size: 18px; line-height: 1.35; }
+  .collection-group__header button { min-height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-size: 13px; font-weight: 500; transition: background-color 160ms ease; }
+  .collection-group__header button:hover { background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface)); }
+  .collection-group__grid { display: grid; grid-template-columns: minmax(0, 1fr); height: 192px; }
+  .collection-group.expanded .collection-group__grid { height: auto; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 22px 18px; }
+  .collection-item { position: relative; min-width: 0; }
+  .collection-group:not(.expanded) .collection-item { grid-area: 1 / 1; justify-self: center; align-self: start; width: min(60%, 165px); margin-top: 10px; transform: translateX(var(--cover-offset)); }
+  .collection-group:not(.expanded) .collection-item__cover { border: 2px solid var(--bg-surface); box-shadow: 0 8px 18px rgb(0 0 0 / .22); transform: rotate(var(--cover-angle)); }
+  .collection-group:not(.expanded) .collection-item__info, .collection-group:not(.expanded) .collection-item__menu { display: none; }
+  .collection-item__open { width: 100%; min-width: 0; display: grid; gap: 9px; text-align: left; }
+  .collection-item__cover { position: relative; width: 100%; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-tertiary); }
+  .collection-group.expanded .collection-item__cover::after { position: absolute; inset: 0; content: ''; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent); border-radius: inherit; pointer-events: none; }
+  .collection-item__info { min-width: 0; display: grid; gap: 4px; }
+  .collection-item__info strong { overflow: hidden; min-height: 2.7em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+  .collection-item__info small { color: var(--text-secondary); font-size: 12px; }
+  .collection-item__menu { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: white; }
+  .collection-item__menu::before { position: absolute; inset: 5px; content: ''; border: 1px solid rgb(255 255 255 / .2); border-radius: 50%; background: rgb(20 20 24 / .66); transition: background-color 160ms ease, border-color 160ms ease; }
+  .collection-item__menu :global(svg) { position: relative; }
+  .collection-item__menu:hover::before, .collection-item__menu:focus-visible::before { background: rgb(20 20 24 / .88); border-color: rgb(255 255 255 / .45); }
+  .collection-group__message { padding: 20px 0; color: var(--text-secondary); font-size: 13px; }
+  .collection-error { margin-bottom: 12px; color: var(--danger); font-size: 13px; }
+  .collection-error button { padding: 4px 8px; color: var(--accent); }
+  @media (max-width: 700px) { .library-highlights { grid-template-columns: minmax(0, 1fr); } .collection-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; } .collection-group__grid { height: 130px; } .collection-group:not(.expanded) .collection-item { width: min(55%, 108px); transform: translateX(var(--cover-offset-mobile)); } .collection-group.expanded .collection-group__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
+  .library-management-portal { display: contents; }
+  :global(html.mobile-runtime) .library-page { max-width: 560px; }
+  :global(html.mobile-runtime) .collection-group:not(.expanded) .collection-item { width: min(68%, 112px); margin-top: 6px; }
+  :global(html.mobile-runtime) .collection-group:not(.expanded) .collection-group__grid { height: clamp(118px, 34vw, 132px); }
+  :global(html.mobile-runtime) .collection-group__copy { justify-items: center; text-align: center; }
+  :global(html.mobile-runtime .collection-group:has(> .collection-group__trigger[data-mobile-pressed])) .collection-item__cover { scale: .95; }
+  :global(html.mobile-runtime) .collection-group:not(.expanded) .collection-item__cover { transition: scale var(--motion-release) var(--ease-out); }
+  @media (prefers-reduced-motion: reduce) {
+    :global(html.mobile-runtime .collection-group:has(> .collection-group__trigger[data-mobile-pressed])) .collection-item__cover { scale: 1; }
+  }
+  :global(html.mobile-runtime) .library-unified { gap: 18px; }
+  .library-mobile-music { display: grid; gap: 12px; }
+  .library-mobile-music h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+  .library-mobile-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .library-mobile-card { min-width: 0; display: grid; align-content: start; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; }
+  .library-mobile-card__art { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--accent); margin-bottom: 2px; }
+  .library-mobile-card__art::after { position: absolute; inset: 0; content: ''; border: 1px solid var(--border); border-radius: inherit; pointer-events: none; }
+  .library-mobile-card__art--daily {
+    color: var(--md-primary);
+    background:
+      radial-gradient(circle at 82% 17%, color-mix(in srgb, var(--md-primary) 19%, transparent) 0 21%, transparent 22%),
+      linear-gradient(145deg, var(--md-container), var(--md-primary-container));
+  }
+  .library-daily-calendar {
+    position: relative; isolation: isolate; display: grid; align-content: center; gap: 7px;
+    width: 58%; aspect-ratio: 1; padding: 9%; border: 1px solid var(--border);
+    border-radius: var(--radius-md); background: var(--bg-surface); transform: rotate(-9deg);
+    box-shadow: 0 5px 14px color-mix(in srgb, var(--md-primary) 15%, transparent);
+  }
+  .library-daily-calendar::before {
+    position: absolute; z-index: -1; inset: 4px -7px -6px 4px; content: '';
+    border-right: 1px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
+    border-radius: inherit; background: linear-gradient(135deg, transparent 72%, var(--md-primary-container)); pointer-events: none;
+  }
+  .library-daily-calendar__heading { display: flex; align-items: center; gap: 5px; }
+  .library-daily-calendar__heading::after { content: ''; width: 37%; height: 3px; border-radius: 2px; background: currentColor; opacity: .28; }
+  .library-daily-calendar__days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .library-daily-calendar__days i { aspect-ratio: 1; border-radius: var(--radius-xs); background: var(--md-primary-container); }
+  .library-daily-calendar__days i.highlight { background: var(--md-primary); }
+  .library-mobile-card > strong { font-size: 15px; line-height: 1.4; font-weight: 500; }
+  .library-mobile-card > small { font-size: 12px; line-height: 1.4; color: var(--text-secondary); }
+  .library-mobile-report { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 13px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--accent); text-align: left; }
+  .library-mobile-report__icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--radius-sm); background: var(--accent-bg); }
+  .library-mobile-report__copy { display: grid; flex: 1; gap: 3px; min-width: 0; }
+  .library-mobile-report strong { color: var(--text); font-size: 15px; font-weight: 500; }
+  .library-mobile-report small { color: var(--text-secondary); font-size: 12px; }
+  .library-mobile-recent :global(.profile-home__panel) { padding: 0; border: 0; border-radius: 0; background: transparent; }
+  .library-mobile-recent :global(.profile-home__panel > header) { align-items: center; min-height: 44px; margin-bottom: 0; }
+  .library-mobile-recent :global(.profile-home__panel h2) { margin: 0; font-size: 20px; }
+  .library-mobile-recent :global(.profile-home__panel > header button) { min-height: 44px; }
+  .library-mobile-recent :global(.profile-home__empty) { min-height: 56px; justify-items: start; }
+  .library-mobile-recent :global(.profile-home__track-list) { gap: 0; }
+  .library-mobile-recent :global(.profile-home__track-list > button) { min-height: 68px; padding: 10px 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+  .library-mobile-card:focus-visible, .library-mobile-report:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { .library-favorite__art :global(.liked-falls-track) { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .collection-item__menu::before { transition: none; } }
+</style>

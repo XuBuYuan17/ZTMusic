@@ -1,6 +1,7 @@
 import { ncm } from '../../api/client.ts'
 import { normalizeSong } from '../../utils/normalize.ts'
 import { parseLyricResponse } from '../../utils/lyrics.ts'
+import { neteaseAttenuationDb } from '../../player/loudness.ts'
 import { defineMusicProvider, type MusicProvider } from '../provider.ts'
 import type {
   AlbumDetail,
@@ -54,6 +55,10 @@ function isSong(value: Song | null): value is Song {
   return value !== null
 }
 
+function comparableLyric(text: string): string {
+  return text.normalize('NFKC').replace(/[\s\p{P}\p{S}]/gu, '')
+}
+
 /** 网易云端点客户端：本 provider 实际用到的 ncm 方法子集 */
 export interface NeteaseApi {
   cloudsearch(keyword: string, limit: number, offset: number): Promise<unknown>
@@ -62,6 +67,7 @@ export interface NeteaseApi {
   searchHot(): Promise<unknown>
   topSongs(category: number): Promise<unknown>
   lyric(id: SongId): Promise<unknown>
+  lyricNew?(id: SongId): Promise<unknown>
   songUrl(id: SongId, level: string, unblock: boolean, signal?: AbortSignal): Promise<unknown>
   songUrlMatch(id: SongId, signal?: AbortSignal): Promise<unknown>
   songUrlOld(id: SongId, bitrate: number, signal?: AbortSignal): Promise<unknown>
@@ -200,12 +206,29 @@ export function createNeteaseProvider(api: NeteaseApi = ncm as NeteaseApi): Musi
     },
 
     async getLyrics(id: SongId): Promise<LyricLine[]> {
-      const response = checkedResponse(await api.lyric(id))
-      return parseLyricResponse(response || {}).lines.map((line: { time: number; content?: string; translation?: string; roman?: string }) => ({
+      let parsed: ReturnType<typeof parseLyricResponse> | undefined
+      if (api.lyricNew) {
+        try {
+          const candidate = parseLyricResponse(checkedResponse(await api.lyricNew(id)))
+          if (candidate.lines.length || candidate.yrcLines.some(line => line.text)) parsed = candidate
+        } catch { /* 普通歌词接口仍可用 */ }
+      }
+      parsed ??= parseLyricResponse(checkedResponse(await api.lyric(id)))
+      const lines: LyricLine[] = parsed.lines.map(line => ({
         time: line.time,
         text: line.content?.trim() || line.translation?.trim() || line.roman?.trim() || '',
         translation: line.translation?.trim() || '',
       })).filter((line: LyricLine) => line.text)
+      if (!lines.length) return parsed.yrcLines.filter(line => line.text && line.words?.length).map(line => ({ time: line.time, text: line.text, translation: '', words: line.words }))
+      for (const wordLine of parsed.yrcLines) {
+        if (!wordLine.words?.length) continue
+        const comparable = comparableLyric(wordLine.text)
+        if (!comparable) continue
+        const match = lines.filter(line => !line.words && Math.abs(line.time - wordLine.time) <= 2 && comparableLyric(line.text) === comparable)
+          .sort((a, b) => Math.abs(a.time - wordLine.time) - Math.abs(b.time - wordLine.time))[0]
+        if (match) { match.words = wordLine.words; match.time = wordLine.time }
+      }
+      return lines.sort((a, b) => a.time - b.time)
     },
 
     async getStream(id: SongId, { level = 'standard', unblock = false, signal } = {}): Promise<PlayStream> {
@@ -214,8 +237,10 @@ export function createNeteaseProvider(api: NeteaseApi = ncm as NeteaseApi): Musi
       const code = typeof item.code === 'number' ? item.code
         : typeof response.code === 'number' ? response.code
         : undefined
+      const attenuation = !unblock ? neteaseAttenuationDb(item.gain, item.peak, Boolean(item.freeTrialInfo)) : null
       return {
         url: asString(item.url),
+        ...(attenuation !== null && item.url ? { loudnessAttenuationDb: attenuation } : {}),
         code,
         message: asString(item.message) || asString(response.message) || asString(response.msg),
         isTrial: Boolean(item.freeTrialInfo),
@@ -272,41 +297,39 @@ export function createNeteaseProvider(api: NeteaseApi = ncm as NeteaseApi): Musi
       return { album, songs: songs.map(mapSong).filter(isSong) }
     },
 
-    async getArtist(id: SongId): Promise<ArtistDetail> {
-      const [detailRes, songsRes, albumsRes] = await Promise.all([
-        api.artistDetail(id).catch(() => null),
-        api.artistSongs(id, 50).catch(() => ({ songs: [] })),
-        api.artistAlbums(id, 30).catch(() => ({ hotAlbums: [] })),
-      ])
-      const detail = asRecord(detailRes)
-      const detailData = asRecord(detail.data)
-      const songsPayload = asRecord(songsRes)
-      const albumsPayload = asRecord(albumsRes)
-      const raw = asRecord(detailData.artist || detail.artist || albumsPayload.artist)
-      const baseArtist: NcmRecord = { ...raw, id: raw.id || id, name: raw.name || '未知歌手' }
-      const mappedArtist = mapArtist(baseArtist)
-      if (!mappedArtist) throw new Error('Netease artist mapping produced no result')
-      const identify = asRecord(detailData.identify)
-      const artistUser = asRecord(detailData.user)
-      const rawIdentities = asArray<string>(raw.identities)
-      const artist: ArtistDetail['artist'] = {
-        ...mappedArtist,
-        cover: asString(raw.cover) || asString(raw.picUrl),
-        avatar: asString(raw.avatar) || asString(raw.img1v1Url) || asString(raw.picUrl),
-        alias: asArray<unknown>(raw.alias || raw.transNames),
-        identities: rawIdentities.length
-          ? rawIdentities
-          : typeof identify.imageDesc === 'string' ? identify.imageDesc.split('、') : [],
-        briefDesc: asString(raw.briefDesc),
-        followed: Boolean(raw.followed || artistUser.followed),
-        accountUserId: artistUser.userId as SongId | undefined,
-        identityLabel: asString(identify.imageDesc),
+    async getArtist(id: SongId, onProgress?: (partial: Partial<ArtistDetail>) => void): Promise<ArtistDetail> {
+      function artistFrom(detailRes: unknown, albumsRes: unknown): ArtistDetail['artist'] {
+        const detail = asRecord(detailRes)
+        const detailData = asRecord(detail.data)
+        const raw = asRecord(detailData.artist || detail.artist || asRecord(albumsRes).artist)
+        const mapped = mapArtist({ ...raw, id: raw.id || id, name: raw.name || '未知歌手' })
+        if (!mapped) throw new Error('Netease artist mapping produced no result')
+        const identify = asRecord(detailData.identify)
+        const artistUser = asRecord(detailData.user)
+        const identities = asArray<string>(raw.identities)
+        return { ...mapped, cover: asString(raw.cover) || asString(raw.picUrl), avatar: asString(raw.avatar) || asString(raw.img1v1Url) || asString(raw.picUrl),
+          alias: asArray<unknown>(raw.alias || raw.transNames), identities: identities.length ? identities : typeof identify.imageDesc === 'string' ? identify.imageDesc.split('、') : [],
+          briefDesc: asString(raw.briefDesc), followed: Boolean(raw.followed || artistUser.followed), accountUserId: artistUser.userId as SongId | undefined, identityLabel: asString(identify.imageDesc) }
       }
-      return {
-        artist,
-        songs: asArray<unknown>(songsPayload.songs || asRecord(songsPayload.data).songs).map(mapSong).filter(isSong),
-        albums: asArray<unknown>(albumsPayload.hotAlbums || asRecord(albumsPayload.album).albums).map(mapAlbum).filter((a): a is ProviderAlbum => a !== null),
-      }
+      const detailPromise = api.artistDetail(id).catch(() => null).then(detail => {
+        const record = asRecord(detail)
+        if (asRecord(record.data).artist || record.artist) onProgress?.({ artist: artistFrom(detail, null) })
+        return detail
+      })
+      const songsPromise = api.artistSongs(id, 50).catch(() => ({ songs: [] })).then(response => {
+        const data = asRecord(response)
+        const songs = asArray<unknown>(data.songs || asRecord(data.data).songs).map(mapSong).filter(isSong)
+        onProgress?.({ songs })
+        return songs
+      })
+      const albumsPromise = api.artistAlbums(id, 30).catch(() => ({ hotAlbums: [] })).then(response => {
+        const data = asRecord(response)
+        const albums = asArray<unknown>(data.hotAlbums || asRecord(data.album).albums).map(mapAlbum).filter((a): a is ProviderAlbum => a !== null)
+        onProgress?.({ albums })
+        return { response, albums }
+      })
+      const [detail, songs, { response, albums }] = await Promise.all([detailPromise, songsPromise, albumsPromise])
+      return { artist: artistFrom(detail, response), songs, albums }
     },
   } satisfies Omit<MusicProvider, 'capabilities'>)
 }

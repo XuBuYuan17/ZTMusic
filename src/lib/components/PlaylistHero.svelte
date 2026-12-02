@@ -3,12 +3,12 @@
   import { flyCover } from '../app/desktop-motion.ts'
   import { responsive } from '../utils/responsive.ts'
   import { player } from '../stores/player.svelte.ts'
-  import CoverPreview from './CoverPreview.svelte'
   import { tick } from 'svelte'
   import type { SongId } from '../types/music.ts'
   import PlaylistActionSheet, { playlistPortal, type PlaylistAction } from './PlaylistActionSheet.svelte'
   import { heroCreatorName, heroMetaText, heroPlayback } from './playlist-hero-content.ts'
   import Icon from './ui/Icon.svelte'
+  import LikedCoverFalls from './LikedCoverFalls.svelte'
 
   interface HeroDetail {
     id?: SongId
@@ -28,6 +28,8 @@
     heroColor = '#141414',
     detailType = '歌单',
     coverIsBundled = false,
+    coverTiles,
+    showPlayingRecord = true,
     totalCount = 0,
     visibleCount = 0,
     totalDuration = 0,
@@ -40,6 +42,10 @@
     onMore,
     onShare,
     onTools,
+    favorite = false,
+    favoriteDisabled = false,
+    favoriteLabel = '收藏歌单',
+    onFavorite,
   }: {
     detail?: HeroDetail | null
     loading?: boolean
@@ -47,6 +53,8 @@
     heroColor?: string
     detailType?: string
     coverIsBundled?: boolean
+    coverTiles?: string[]
+    showPlayingRecord?: boolean
     totalCount?: number
     visibleCount?: number
     totalDuration?: number
@@ -61,9 +69,14 @@
     /** 由页面统一提供的分享入口 */
     onShare?: () => void
     onTools?: () => void
+    favorite?: boolean
+    favoriteDisabled?: boolean
+    favoriteLabel?: string
+    onFavorite?: () => void
   } = $props()
 
   const cover = $derived(detail?.coverImgUrl || detail?.picUrl || '')
+  const useCoverFalls = $derived($responsive.isMobile && coverTiles !== undefined)
   // 固定推荐封面来自打包资源；API 图片仍使用原来的 URL 校验和渐进加载。
   const resolvedCover = (size: number) => coverIsBundled ? cover : coverUrl(cover, size)
   function loadCover(node: HTMLImageElement, options: { source: string; size: number; bundled: boolean }) {
@@ -106,11 +119,9 @@
     ...(detail?.description ? [{ label: `${detailType}简介`, icon: 'info', onSelect: () => closeMenu(() => descriptionExpanded = true) }] : []),
   ])
   const creatorName = $derived(heroCreatorName(detail?.creator))
-  let previewOpen = $state(false)
   let descriptionExpanded = $state(false)
   let coverFailed = $state(false)
-  $effect(() => { detail; previewOpen = false; descriptionExpanded = false; coverFailed = false })
-  $effect(() => { if (!$responsive.isMobile) previewOpen = false })
+  $effect(() => { detail; descriptionExpanded = false; coverFailed = false })
 
   function trackIdOf(value: unknown): SongId | null {
     if (typeof value === 'string' || typeof value === 'number') return value
@@ -129,10 +140,10 @@
     <div class="playlist-cover skeleton-block"></div>
     <div class="playlist-hero-copy">
       <div class="playlist-hero-topline">
-        <button class="playlist-back-btn" onclick={onBack} aria-label="返回">
+        {#if onBack}<button class="playlist-back-btn" onclick={onBack} aria-label="返回">
           <Icon name="chevron-left" size={18} strokeWidth={2.2} />
           <span>返回</span>
-        </button>
+        </button>{/if}
         <div class="skeleton-line short"></div>
       </div>
       <div class="skeleton-line medium" style="height:52px;margin-bottom:12px"></div>
@@ -142,25 +153,36 @@
   </div>
 {:else}
   <div class="playlist-detail-hero" class:is-syncing={loading} style={`--playlist-hero-color:${heroColor}`}>
-    {#if cover}<div class="playlist-hero-backdrop" style={`background-image:url("${resolvedCover(320)}")`} aria-hidden="true"></div>{/if}
-    <div class="playlist-hero-wash" aria-hidden="true"></div>
-    {#if cover && $responsive.isMobile}
-      <button class="playlist-cover-open" type="button" aria-label={`查看${detail.name}的封面`} aria-haspopup="dialog" aria-expanded={previewOpen} onclick={event => { event.currentTarget.focus({ preventScroll: true }); previewOpen = true }}>
-        {#if coverFailed}<span class="playlist-cover playlist-cover--empty"><Icon name="music" size={36} /></span>{:else}<img class="playlist-cover" use:loadCover={{ source: cover, size: 640, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover onerror={() => coverFailed = true} />{/if}
-      </button>
+    {#if useCoverFalls}
+      <div class="playlist-hero-backdrop playlist-hero-backdrop--falls" aria-hidden="true"><LikedCoverFalls covers={coverTiles} threeColumns /></div>
     {:else if cover}
+      <div class="playlist-hero-backdrop" style={`background-image:url("${resolvedCover($responsive.isMobile ? 720 : 320)}")`} aria-hidden="true"></div>
+    {/if}
+    <div class="playlist-hero-wash" aria-hidden="true"></div>
+    {#if !useCoverFalls && cover && $responsive.isMobile}
+      <div class="playlist-cover-open">
+        {#if coverFailed}<span class="playlist-cover playlist-cover--empty"><Icon name="music" size={36} /></span>{:else}<img class="playlist-cover" use:loadCover={{ source: cover, size: 640, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover onerror={() => coverFailed = true} />{/if}
+      </div>
+    {:else if !useCoverFalls && cover}
       <img class="playlist-cover" use:loadCover={{ source: cover, size: 320, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover />
-    {:else}
+    {:else if !useCoverFalls}
       <div class="playlist-cover playlist-cover--empty">
         <Icon name="music" size={42} strokeWidth={1.3} />
       </div>
     {/if}
+    {#if $responsive.isMobile && showPlayingRecord && !useCoverFalls}
+      <div class="playlist-playing-record" class:visible={containsCurrentTrack && player.playing} aria-hidden="true">
+        <div class="playlist-playing-record__disc">
+          {#if player.cover}<img src={coverUrl(player.cover, 200)} alt="" referrerpolicy="no-referrer" />{/if}
+        </div>
+      </div>
+    {/if}
     <div class="playlist-hero-copy">
       <div class="playlist-hero-topline">
-        <button class="playlist-back-btn" onclick={onBack} aria-label="返回">
+        {#if onBack}<button class="playlist-back-btn" onclick={onBack} aria-label="返回">
           <Icon name="chevron-left" size={18} strokeWidth={2.2} />
           <span>返回</span>
-        </button>
+        </button>{/if}
         <div class="playlist-kicker">{detailType}</div>
       </div>
       <h1>{detail.name}</h1>
@@ -171,7 +193,7 @@
       </div>
       {#if detail.description && (!$responsive.isMobile || descriptionExpanded)}
         {#if $responsive.isMobile}
-          <div class="playlist-desc-wrap"><div class="playlist-desc" class:is-expanded={descriptionExpanded}>{detail.description}</div><button class="playlist-desc-toggle" type="button" aria-label={descriptionExpanded ? '收起简介' : '展开简介'} aria-expanded={descriptionExpanded} onclick={() => descriptionExpanded = !descriptionExpanded}>{descriptionExpanded ? '收起' : '展开'}<Icon name="chevron-down" size={16} /></button></div>
+          <div class="playlist-desc-wrap"><div class="playlist-desc" class:is-expanded={descriptionExpanded}>{detail.description}</div><button class="playlist-desc-toggle" type="button" aria-label={descriptionExpanded ? '收起简介' : '展开简介'} aria-expanded={descriptionExpanded} onclick={() => descriptionExpanded = !descriptionExpanded}>{descriptionExpanded ? '收起' : '展开'}</button></div>
         {:else}
           <div class="playlist-desc" title={detail.description}>{detail.description}</div>
         {/if}
@@ -187,24 +209,25 @@
             <span>随机播放</span>
           </button>
         {/if}
-        <button class="playlist-more-btn" type="button" aria-label={`${detailType}操作`} aria-haspopup="dialog" aria-expanded={showMenu} onclick={() => onMore?.()}><Icon name="more" size={24} /></button>
+        {#if onFavorite}<button class="playlist-favorite-btn" type="button" aria-label={favoriteLabel} title={favoriteLabel} aria-pressed={favorite} disabled={favoriteDisabled} onclick={onFavorite}><Icon name={favorite ? 'heart-filled' : 'heart'} size={21} fill={favorite ? 'currentColor' : 'none'} /></button>{/if}
+        {#if onMore}<button class="playlist-more-btn" type="button" aria-label={`${detailType}操作`} aria-haspopup="dialog" aria-expanded={showMenu} onclick={() => onMore?.()}><Icon name="more" size={24} /></button>{/if}
       </div>
     </div>
   </div>
 {/if}
 
-{#if previewOpen && detail}<CoverPreview src={resolvedCover(1200)} title={detail.name} onClose={() => previewOpen = false} />{/if}
-
 {#if showMenu && detail}
   <div class="library-options-portal" use:playlistPortal>
-  <PlaylistActionSheet show={!menuClosing} title={detail.name} cover={cover} {coverIsBundled} actions={menuActions} label={`${detailType}操作`}
+  <PlaylistActionSheet show={!menuClosing} title={detail.name} cover={cover} {coverIsBundled} actions={menuActions} label={`${detailType}操作`} bottomOnDesktop
     onPlay={visibleCount || containsCurrentTrack ? () => closeMenu(toggleHeroPlayback) : undefined} onClose={() => closeMenu()} onClosed={finishMenu} />
   </div>
 {/if}
 
 <style>
+  .playlist-hero-backdrop--falls :global(.liked-falls-badge) { display: none; }
   /* 操作入口常驻声明，显隐交给布局：窄布局（下一段 :global 规则）把它显示出来 */
   .playlist-more-btn { display: none; }
+  .playlist-favorite-btn { display: none; }
   .playlist-mobile-creator { display: none; }
   .playlist-detail-hero {
     position: relative;
@@ -409,7 +432,6 @@
   :global(html.mobile-runtime) .playlist-desc { font-size: 14px; }
   :global(html.mobile-runtime) .playlist-desc.is-expanded { display: block; overflow: visible; white-space: pre-line; }
   :global(html.mobile-runtime) .playlist-desc-toggle { min-width: 48px; min-height: 48px; border: 0; color: var(--md-primary); background: transparent; font-size: 13px; }
-  :global(html.mobile-runtime) .playlist-desc-toggle[aria-expanded="true"] :global(svg) { transform: rotate(180deg); }
   :global(html.mobile-runtime) .playlist-hero-actions { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 16px; width: 100%; margin-top: 12px; }
   :global(html.mobile-runtime) .playlist-play-btn { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 12px; border-radius: 999px; font-size: 18px; background: var(--text); color: var(--bg); box-shadow: none; }
   :global(html.mobile-runtime) .playlist-shuffle-btn, :global(html.mobile-runtime) .playlist-more-btn { display: grid; place-items: center; width: 48px; height: 48px; align-self: center; padding: 0; border: 0; border-radius: 999px; background: var(--bg-surface); color: var(--text); }
@@ -459,17 +481,17 @@
     display: none;
   }
 
-  /* 桌面：沉浸式模糊封面背景；--hero-p（0→1）由 PlaylistPage 按滚动写入，驱动视差与收缩 */
+  /* 桌面保留宽屏并排布局，控件与移动端使用同一层级。 */
   :global(html:not(.mobile-runtime)) .playlist-detail-hero {
-    grid-template-columns: 208px minmax(0, 1fr);
-    gap: 32px;
-    min-height: 272px;
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 24px;
+    min-height: 0;
     margin: 0;
-    padding: 32px;
-    border: 0;
+    padding: 24px;
+    border: 1px solid var(--border);
     border-radius: var(--radius-xl);
-    color: white;
-    background: var(--playlist-hero-color, #141414);
+    color: var(--text);
+    background: var(--bg-surface);
     isolation: isolate;
     animation: playlistHeroFade var(--motion-panel) var(--ease-out) backwards;
   }
@@ -485,14 +507,13 @@
 
   :global(html:not(.mobile-runtime)) .playlist-hero-backdrop {
     position: absolute;
-    inset: -40px;
+    inset: -24px;
     z-index: -2;
     display: block;
     background-position: center;
     background-size: cover;
-    filter: blur(40px) saturate(1.2);
-    transform: translateY(calc(var(--hero-p, 0) * 48px)) scale(1.2);
-    will-change: transform;
+    filter: blur(18px) saturate(.9);
+    opacity: .12;
   }
 
   :global(html:not(.mobile-runtime)) .playlist-hero-wash {
@@ -500,26 +521,23 @@
     inset: 0;
     z-index: -1;
     display: block;
-    background:
-      linear-gradient(90deg, color-mix(in srgb, var(--playlist-hero-color, #141414) 78%, rgba(0, 0, 0, .3)) 0%, color-mix(in srgb, var(--playlist-hero-color, #141414) 36%, transparent) 100%),
-      linear-gradient(0deg, rgba(0, 0, 0, .32), transparent 64%);
+    background: color-mix(in srgb, var(--bg-surface) 72%, transparent);
   }
 
   :global(html:not(.mobile-runtime)) .playlist-cover {
-    width: 208px;
-    height: 208px;
+    width: 160px;
+    height: 160px;
     border-radius: var(--radius-lg);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, .32);
-    transform-origin: 0 100%;
-    transform: scale(calc(1 - var(--hero-p, 0) * .12));
-    opacity: calc(1 - var(--hero-p, 0) * .6);
+    box-shadow: var(--shadow-md);
+    transform: none;
+    opacity: 1;
     animation: none;
   }
 
   :global(html:not(.mobile-runtime)) .playlist-hero-copy {
     gap: 8px;
     padding-right: 0;
-    opacity: calc(1 - var(--hero-p, 0) * .7);
+    opacity: 1;
     animation: playlistHeroFade var(--motion-panel) var(--ease-out) 60ms backwards;
   }
 
@@ -540,7 +558,7 @@
   }
 
   :global(html:not(.mobile-runtime)) .playlist-hero-copy h1 {
-    font-size: clamp(32px, 4vw, 52px);
+    font-size: clamp(24px, 3vw, 36px);
     font-weight: 700;
     line-height: 1.08;
   }
@@ -550,7 +568,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    color: color-mix(in srgb, currentColor 80%, transparent);
+    color: var(--text-secondary);
   }
 
   :global(html:not(.mobile-runtime)) .playlist-meta-avatar {
@@ -562,7 +580,7 @@
   }
 
   :global(html:not(.mobile-runtime)) .playlist-desc {
-    color: color-mix(in srgb, currentColor 62%, transparent);
+    color: var(--text-secondary);
     line-clamp: 1;
     -webkit-line-clamp: 1;
   }
@@ -577,7 +595,7 @@
 
   :global(html:not(.mobile-runtime)) .playlist-play-btn,
   :global(html:not(.mobile-runtime)) .playlist-shuffle-btn {
-    min-height: 40px;
+    min-height: 44px;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -590,14 +608,18 @@
   }
 
   :global(html:not(.mobile-runtime)) .playlist-shuffle-btn {
-    color: inherit;
-    background: rgba(255, 255, 255, .16);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    color: var(--text);
+    background: var(--bg-layer);
   }
 
+  :global(html:not(.mobile-runtime)) .playlist-more-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); background: var(--bg-layer); }
+  :global(html:not(.mobile-runtime)) .playlist-favorite-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); background: var(--bg-layer); }
+  :global(html:not(.mobile-runtime)) .playlist-favorite-btn[aria-pressed="true"] { color: var(--accent); }
+  :global(html:not(.mobile-runtime)) .playlist-favorite-btn:disabled { opacity: .4; cursor: not-allowed; }
+  :global(html:not(.mobile-runtime)) .playlist-more-btn :global(svg) { rotate: 90deg; }
+
   :global(html:not(.mobile-runtime)) .playlist-play-btn:hover:not(:disabled) { filter: brightness(1.08); }
-  :global(html:not(.mobile-runtime)) .playlist-shuffle-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .24); }
+  :global(html:not(.mobile-runtime)) .playlist-shuffle-btn:hover:not(:disabled), :global(html:not(.mobile-runtime)) .playlist-more-btn:hover, :global(html:not(.mobile-runtime)) .playlist-favorite-btn:hover:not(:disabled) { background: var(--bg-hover); }
   :global(html:not(.mobile-runtime)) .playlist-shuffle-btn:disabled { opacity: .48; cursor: default; }
 
   @media (max-width: 860px) {

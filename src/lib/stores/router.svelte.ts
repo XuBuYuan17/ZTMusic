@@ -28,6 +28,10 @@ import { isMobileDevice } from '../utils/responsive.ts'
 import { createLruCache } from '../utils/lru-cache.ts'
 import { normalizeImageUrl, preloadCover } from '../utils/image.ts'
 import { LIMITS } from '../utils/constants.ts'
+import { bannerDestination } from '../app/banner-target.ts'
+import { musicService } from '../music/service.ts'
+import { openExternal } from '../utils/open-external.ts'
+import { toast } from './toast.svelte.ts'
 
 // 详情曲目兼容播放器队列输入，另带歌单内的附加字段
 interface DetailTrack extends CompactTrackInput {
@@ -42,6 +46,9 @@ interface PlaylistDetail {
   coverImgUrl: string
   picUrl: string
   creator?: unknown
+  subscribed?: boolean
+  specialType?: unknown
+  coverTiles?: string[]
   trackCount: number
   description: string
   tracks: DetailTrack[]
@@ -56,6 +63,8 @@ interface PlaylistPreviewInput {
   coverImgUrl?: string
   picUrl?: string
   cover?: string
+  specialType?: unknown
+  coverTiles?: string[]
   creator?: unknown
   trackCount?: number
   size?: number
@@ -97,6 +106,7 @@ interface RouteEntry {
 interface BannerTarget {
   targetId?: number
   targetType?: number
+  url?: string
 }
 
 function pickErrorMessage(error: unknown, fallback: string): string {
@@ -115,8 +125,8 @@ const PLAYLIST_PREFETCH_CONCURRENCY = 2
 const PLAYLIST_PREFETCH_BURST = 4
 
 // ── 导航状态 ──
-let _activeView = $state('home')
-let _previousView = $state('home')
+let _activeView = $state('library')
+let _previousView = $state('library')
 let _selectedId = $state<number | null>(null)
 let _routeStack = $state<RouteEntry[]>([])
 let _routeTransition = $state('soft')
@@ -244,6 +254,14 @@ function invalidatePlaylist(id: SongId): void {
   if (_playlistDetail && String(_playlistDetail.id) === String(id)) _playlistDetail = null
 }
 
+function setPlaylistSubscribed(id: SongId, subscribed: boolean): void {
+  detailCache.clear('playlist:' + id)
+  if (_activeView === 'playlist' && _playlistDetail && String(_playlistDetail.id) === String(id)) {
+    _playlistDetail = { ..._playlistDetail, subscribed }
+  }
+  window.dispatchEvent(new CustomEvent(PLAYLIST_CHANGE, { detail: { id } }))
+}
+
 function createPlaylistPreview(p: PlaylistPreviewInput | null, id: number): PlaylistDetail | null {
   if (!p) return null
   return {
@@ -251,6 +269,8 @@ function createPlaylistPreview(p: PlaylistPreviewInput | null, id: number): Play
     name: p.name || '加载中',
     coverImgUrl: p.coverImgUrl || p.picUrl || p.cover || '',
     picUrl: p.picUrl || p.coverImgUrl || p.cover || '',
+    specialType: p.specialType,
+    coverTiles: p.coverTiles,
     creator: typeof p.creator === 'string' ? { nickname: p.creator } : p.creator,
     trackCount: p.trackCount || p.size || 0,
     description: p.description || p.copywriter || p.updateFrequency || '',
@@ -471,17 +491,28 @@ async function goArtist(id: number | null, shouldPushRoute = true): Promise<void
   }
 
   let data: ArtistResult
-  try { data = await loadArtistDetail(id) as unknown as ArtistResult } catch (e) {
-    if (rid !== _artistRequestId) return
+  try { data = await loadArtistDetail(id, partial => {
+    if (rid !== _artistRequestId || _activeView !== 'artist' || _selectedId !== id) return
+    if (partial.artist) _artistDetail = partial.artist as ArtistInfo
+    if (partial.songs) _artistSongs = partial.songs as DetailTrack[]
+    if (partial.albums) _artistAlbums = partial.albums
+  }) as unknown as ArtistResult } catch (e) {
+    if (rid !== _artistRequestId || _activeView !== 'artist' || _selectedId !== id) return
     data = { artist: null, songs: [], albums: [] }; _artistError = pickErrorMessage(e, '加载失败')
   }
-  if (rid !== _artistRequestId) return
+  if (rid !== _artistRequestId || _activeView !== 'artist' || _selectedId !== id) return
+  const displayedArtist = _artistDetail as ArtistInfo | null
+  if (data.artist && displayedArtist?.id === id) data.artist = { ...data.artist, followed: displayedArtist.followed }
   _artistDetail = data.artist; _artistSongs = data.songs; _artistAlbums = data.albums; _artistLoading = false
   if (data.artist) detailCache.set(cacheKey, data)
 }
 
 function goUser(id: number | null, shouldPushRoute = true): void {
   if (!id || id <= 0) return
+  if (auth.isLoggedIn && auth.user?.userId && String(id) === String(auth.user.userId)) {
+    if (_activeView !== 'library') handleNav('library')
+    return
+  }
   if (shouldPushRoute) pushRoute()
   _routeTransition = shouldPushRoute ? 'forward' : 'back'
   _previousView = _activeView
@@ -502,7 +533,18 @@ function goDailyHistory(): void {
 }
 
 function handleBannerClick(banner: BannerTarget): void {
-  const t = banner.targetId || 0; if (banner.targetType === 10 && t > 0) goAlbum(t); else if (banner.targetType === 1000 && t > 0) goPlaylist(t)
+  const target = bannerDestination(banner)
+  if (!target) { toast.info('该内容暂不支持打开'); return }
+  if (target.kind === 'album') { goAlbum(target.id); return }
+  if (target.kind === 'playlist') { goPlaylist(target.id); return }
+  if (target.kind === 'song') {
+    void musicService.getTracks([target.id]).then(tracks => {
+      if (tracks[0]) player.playTrack(tracks[0], 0)
+      else toast.info('未找到这首歌曲')
+    }).catch(() => toast.error('歌曲加载失败'))
+    return
+  }
+  void openExternal(target.url).catch(() => toast.error('无法打开活动链接'))
 }
 
 async function toggleArtistFollow(): Promise<void> {
@@ -518,8 +560,9 @@ async function toggleArtistFollow(): Promise<void> {
   try { await ncm.artistSub(artist.id, next) } catch { result = artist }
   if (artistFollowRequests.get(artist.id) !== token) return
   artistFollowRequests.delete(artist.id)
-  if (rid === _artistRequestId && _activeView === 'artist' && _artistDetail === target) _artistDetail = result
-  detailCache.set('artist:' + artist.id, { artist: result, songs, albums })
+  if (rid === _artistRequestId && _activeView === 'artist' && _artistDetail?.id === artist.id && _artistDetail.followed === next) _artistDetail = { ..._artistDetail, followed: result.followed }
+  const cached = detailCache.get('artist:' + artist.id) as ArtistResult | null
+  detailCache.set('artist:' + artist.id, { artist: cached?.artist ? { ...cached.artist, followed: result.followed } : result, songs: cached?.songs ?? songs, albums: cached?.albums ?? albums })
 }
 
 // ── 详情视图播放 wrapper（共享数据） ──
@@ -636,7 +679,7 @@ function playExploreSong(t: DetailTrack | null | undefined): void { if (t) playe
 
 function handleNav(view: string, extra?: number | null, preserveSource = false): void {
   invalidateDetailRequests()
-  if (view === 'profile') view = 'home'
+  if (view === 'home' || view === 'profile') view = 'library'
   if (view === 'playlist' && extra) { goPlaylist(extra); return }
   if (view === 'album' && extra) { goAlbum(extra); return }
   if (view === 'artist' && extra) { goArtist(extra); return }
@@ -686,7 +729,7 @@ function goBack(): void {
   if (prev.view === 'album') { goAlbum(prev.id, false); return }
   if (prev.view === 'artist') { goArtist(prev.id, false); return }
   if (prev.view === 'user') { goUser(prev.id, false); return }
-  const bv = prev.view || 'home'; _routeTransition = 'back'; _previousView = _activeView; _activeView = bv
+  const bv = !prev.view || prev.view === 'home' || prev.view === 'profile' ? 'library' : prev.view; _routeTransition = 'back'; _previousView = _activeView; _activeView = bv
   _selectedId = null; _heroColor = '#141414'; _playlistDetail = null; _artistDetail = null; _artistSongs = []; _artistAlbums = []
 }
 
@@ -716,7 +759,7 @@ export const router = {
   get artistAlbums() { return _artistAlbums }, get artistLoading() { return _artistLoading }, get artistError() { return _artistError },
 
   // 导航
-  handleNav, goBack, retryDetail, goSettingsHome, goRecommendation, syncRecommendationAccount, prefetchRecommendations, goPlaylist, goAlbum, goArtist, goUser, handleBannerClick, prefetchPlaylist, prefetchPlaylists, invalidatePlaylist,
+  handleNav, goBack, retryDetail, goSettingsHome, goRecommendation, syncRecommendationAccount, prefetchRecommendations, goPlaylist, goAlbum, goArtist, goUser, handleBannerClick, prefetchPlaylist, prefetchPlaylists, invalidatePlaylist, setPlaylistSubscribed,
 
   // 详情播放 wrapper
   playAll, playTrack, playArtistAll, playArtistTrack, playExploreSong, toggleArtistFollow,

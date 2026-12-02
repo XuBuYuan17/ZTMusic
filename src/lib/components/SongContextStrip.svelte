@@ -47,7 +47,10 @@
     onClose?: () => void
   } = $props()
 
-  let loading = $state(false)
+  let loading = $state(Boolean(player.id))
+  let commentsLoading = $state(Boolean(player.id))
+  let playlistsLoading = $state(Boolean(player.id))
+  let extrasRequest = 0
   let songComments = $state<SongComment[]>([])
   let similarSongs = $state<NormalizedTrack[]>([])
   let similarPlaylists = $state<SimilarPlaylist[]>([])
@@ -64,7 +67,7 @@
   let selectedPlaylistTracks = $state<NormalizedTrack[]>([])
   let selectedPlaylistLoading = $state(false)
 
-  const hasExtras = $derived(loading || similarSongs.length > 0 || similarPlaylists.length > 0 || songComments.length > 0)
+  const hasExtras = $derived(loading || !!activePanel || !!contextPanel || similarSongs.length > 0 || similarPlaylists.length > 0 || songComments.length > 0)
 
   function rec(value: unknown): Record<string, unknown> | null {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -101,30 +104,34 @@
   }
 
   async function fetchExtras(): Promise<void> {
-    if (!player.id) return
-    loading = true
-    try {
-      const [cr, sr, pr] = await Promise.all([
-        ncm.commentMusic(player.id, 8).catch(() => ({ hotComments: [] as unknown[], comments: [] as unknown[] })),
-        ncm.simiSong(player.id).catch(() => ({ songs: [] as unknown[] })),
-        ncm.simiPlaylist(player.id).catch(() => ({ playlists: [] as unknown[] })),
-      ])
+    const id = player.id
+    if (!id) return
+    const request = ++extrasRequest
+    loading = true; commentsLoading = true; playlistsLoading = true
+    songComments = []; similarSongs = []; similarPlaylists = []
+    const current = () => request === extrasRequest && player.id === id
+    await Promise.all([
+      ncm.commentMusic(id, 8).then(cr => {
+        if (!current()) return
       const crRec = rec(cr)
       const hotComments = crRec?.hotComments
       songComments = ((Array.isArray(hotComments) && hotComments.length
         ? hotComments
         : crRec?.comments || []) as unknown[]).slice(0, 6) as unknown as SongComment[]
+      }).catch(() => {}).finally(() => { if (current()) commentsLoading = false }),
+      ncm.simiSong(id).then(sr => {
+        if (!current()) return
       similarSongs = arr(rec(sr)?.songs)
         .map(normalizeTrack)
         .filter((t): t is NormalizedTrack => t !== null)
         .slice(0, 6)
+      }).catch(() => {}),
+      ncm.simiPlaylist(id).then(pr => {
+        if (!current()) return
       similarPlaylists = arr(rec(pr)?.playlists).slice(0, 6) as unknown as SimilarPlaylist[]
-    } catch {
-      songComments = []
-      similarSongs = []
-      similarPlaylists = []
-    }
-    loading = false
+      }).catch(() => {}).finally(() => { if (current()) playlistsLoading = false }),
+    ])
+    if (current()) loading = false
   }
 
   function playSimilarSong(track: NormalizedTrack): void {
@@ -250,13 +257,15 @@
   $effect(() => {
     const id = player.id
     if (!id) {
+      extrasRequest++; loading = false; commentsLoading = false; playlistsLoading = false
       songComments = []
       similarSongs = []
       similarPlaylists = []
       closeContextPanel()
       return
     }
-    fetchExtras()
+    void fetchExtras()
+    return () => { extrasRequest++ }
   })
 
   $effect(() => {
@@ -325,7 +334,29 @@
 
         <div class="ly-context-detail-body">
           {#if contextPanel === 'songs'}
-            {#if similarSongs.length > 0}
+            {#if similarSongs.length > 0 && variant === 'mobile'}
+              <div class="similar-song-list">
+                {#each similarSongs as track (track.id)}
+                  {@const name = String(track.name || '未知歌曲')}
+                  <div class="similar-song-row">
+                    <span class="similar-song-cover" aria-hidden="true">
+                      {#if track.picUrl}
+                        <img src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                      {:else}
+                        <Icon name="music-note" size={19} />
+                      {/if}
+                    </span>
+                    <div class="similar-song-copy">
+                      <strong>{name}</strong>
+                      <span class="similar-song-artists"><ArtistNames artists={track.ar || []} onOpenArtist={openArtist} /></span>
+                    </div>
+                    <button class="similar-song-play" type="button" aria-label={'播放 ' + name} onclick={() => playSimilarSong(track)}>
+                      <Icon name="play" size={17} />
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {:else if similarSongs.length > 0}
               <div class="ly-context-detail-list">
                 {#each similarSongs as track, i (track.id)}
                   <button class="ly-context-detail-row" onclick={() => playSimilarSong(track)}>
@@ -339,6 +370,7 @@
                   </button>
                 {/each}
               </div>
+            {:else if loading}<div class="ly-context-empty" role="status">正在加载相似歌曲…</div>
             {:else}<div class="ly-context-empty">暂时没有找到相似歌曲</div>{/if}
           {:else if contextPanel === 'playlists'}
             {#if selectedSimilarPlaylist}
@@ -358,12 +390,12 @@
                 {/each}
               </div>
               {:else}<div class="ly-context-empty">这个歌单暂时没有可预览的歌曲</div>{/if}
+            {:else if playlistsLoading}<div class="ly-context-empty" role="status">正在加载相似歌单…</div>
             {:else if similarPlaylists.length > 0}<div class="ly-context-detail-grid">
               {#each similarPlaylists as pl (pl.id)}
                 <button class="ly-context-detail-playlist" onclick={() => loadSimilarPlaylist(pl)}>
                   <span class="ly-context-playlist-art">
                     {#if pl.coverImgUrl}<img src={coverUrl(pl.coverImgUrl, 240)} alt="" loading="lazy" referrerpolicy="no-referrer"/>{:else}<span class="ly-context-cover-ph">♫</span>{/if}
-                    <span><Icon name="chevron-right" size={15}/></span>
                   </span>
                   <strong>{pl.name}</strong>
                   <em>{pl.creator?.nickname || (pl.trackCount ? `${pl.trackCount} 首歌曲` : '为你推荐')}</em>
@@ -373,7 +405,8 @@
             {:else}<div class="ly-context-empty">暂时没有找到相似歌单</div>{/if}
           {:else if contextPanel === 'comments'}
             <div class="ly-context-comments">
-              {#if songComments.length > 0}<div class="ly-context-comment-list">
+              {#if commentsLoading}<div class="ly-context-empty" role="status">正在加载热评…</div>
+              {:else if songComments.length > 0}<div class="ly-context-comment-list">
                 {#each songComments as c, i (c.commentId || i)}
                   <article class="ly-context-comment-row">
                     <div class="ly-context-comment-avatar">
@@ -415,3 +448,69 @@
     {/if}
   {/if}
 {/if}
+
+<style>
+  .similar-song-list {
+    height: 100%;
+    padding: 4px 6px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .similar-song-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    align-items: center;
+    gap: 10px;
+    min-height: 60px;
+    padding: 8px 6px;
+    color: var(--text);
+  }
+
+  .similar-song-row + .similar-song-row::before {
+    content: '';
+    position: absolute;
+    inset: 0 6px auto 56px;
+    height: 1px;
+    background: var(--border);
+    pointer-events: none;
+  }
+
+  .similar-song-cover {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+  }
+
+  .similar-song-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .similar-song-copy { min-width: 0; display: grid; gap: 2px; }
+  .similar-song-copy strong, .similar-song-artists { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .similar-song-copy strong { font-size: 15px; line-height: 20px; font-weight: 500; }
+  .similar-song-artists { position: relative; z-index: 1; pointer-events: none; font-size: 12px; line-height: 18px; color: var(--text-secondary); }
+  .similar-song-artists :global(.artist-link) { pointer-events: auto; color: inherit; }
+  .similar-song-artists :global(.artist-link:focus-visible) { outline-offset: -2px; }
+
+  .similar-song-play {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline: 16px;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    background: transparent;
+  }
+
+  .similar-song-play:focus-visible { outline-offset: -2px; }
+  .similar-song-row:has(.similar-song-play:active) { background: var(--bg-hover); }
+
+  @media (hover: hover) {
+    .similar-song-row:has(.similar-song-play:hover) { background: var(--bg-hover); }
+  }
+</style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { createMobilePlayerMotion } from '../app/mobile-player-motion.ts';
   import { responsive } from '../utils/responsive.ts';
   import { playerSurfaceGesture } from '../player-motion/gesture.ts';
@@ -8,6 +8,7 @@
   import type { SongId } from '../types/music.ts';
   import type { CompactTrack, CompactAlbum } from '../player/queue.ts';
   import { player } from '../stores/player.svelte.ts';
+  import { auth } from '../stores/auth.svelte.ts';
   import { ncm } from '../api/client.ts';
   import { coverUrl, progressiveCover } from '../utils/image.ts';
   import { extractColor } from '../player/colors.ts';
@@ -15,11 +16,15 @@
   import { QUALITY_LABELS } from '../player/quality.ts';
   import { shareSong } from '../share/song-share.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
+  import { useLyrics } from '../composables/useLyrics.svelte.ts';
+  import { playerPresentation, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
   import AppleMusicControls from './AppleMusicControls.svelte';
   import AppleMusicProgressBar from './AppleMusicProgressBar.svelte';
   import ArtistNames from './ArtistNames.svelte';
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
+  import SongPlaylistPanel from './SongPlaylistPanel.svelte';
+  import NestedActionSheet from './NestedActionSheet.svelte';
   import PlayerSecondarySheet, { type Panel, type StripPanel } from './PlayerSecondarySheet.svelte';
   import PlayerLyrics from './PlayerLyrics.svelte';
   import StartupArtwork from './StartupArtwork.svelte';
@@ -30,12 +35,16 @@
     icon: string;
     action?: () => void;
     disabled?: boolean;
+    keepOpen?: boolean;
+    checked?: boolean;
+    group?: string;
   }
 
   type SafeTimer = ReturnType<typeof setTimeout>;
 
   let {
     surfaceController,
+    initialLyrics = false,
     onClose,
     onOpenArtist,
     onOpenAlbum,
@@ -45,6 +54,7 @@
     toggleLocalQueue,
   }: {
     surfaceController?: PlayerSurfaceController;
+    initialLyrics?: boolean;
     onClose?: () => void;
     onOpenArtist?: (id: number | null) => void;
     onOpenAlbum?: (id: number | null) => void;
@@ -59,7 +69,7 @@
   let displayCover = $derived(player.cover || initialTrack?.picUrl || '');
   let displayTitle = $derived(player.title || initialTrack?.name || '未在播放');
   let displayDuration = $derived(player.duration || (initialTrack?.dt || 0) / 1000);
-  let lyricsMode = $state(false);
+  let lyricsMode = $state(untrack(() => initialLyrics));
   let surfaceColor = $state('#37505e');
   $effect(() => {
     if (!$responsive.isMobile) return;
@@ -85,11 +95,13 @@
     };
   });
   let showMoreMenu = $state(false);
+  let moreMenuElement = $state<HTMLDivElement | null>(null);
+  let playlistTrack = $state<{ id: SongId; title: string; cover: string; artist: string; mode: 'add' | 'remove' } | null>(null);
   let menuMessage = $state('');
   let actionBusy = $state('');
   let contextPanelRequest = $state<StripPanel | null>(null);
   let secondaryPanel = $state<Panel | null>(null);
-  let playerTheme = $state('card');
+  const lyricState = useLyrics();
   let entered = $state(false);
   let closing = $state(false);
   let swipeStartX = 0;
@@ -107,16 +119,21 @@
   );
   let firstArtist = $derived(currentArtists.find(artist => artist?.id));
   const qualityLabels = QUALITY_LABELS;
+  const canAddToPlaylist = $derived(Boolean(player.currentTrack && (!player.currentTrack.source || player.currentTrack.source === 'online') && /^[1-9]\d*$/.test(String(player.id))));
   let moreMenuItems = $derived<MenuItem[]>([
-    { label: like.liked ? '取消收藏' : '收藏', icon: like.liked ? 'heart-filled' : 'heart', action: like.toggle, disabled: !player.id || like.busy },
-    { label: '播放队列', icon: 'list', action: handleToggleLocalQueue, disabled: !player.id },
+    { label: like.liked ? '取消收藏' : '收藏', icon: like.liked ? 'heart-filled' : 'heart', action: like.toggle, disabled: !player.id || like.busy, group: '播放与收藏' },
+    { label: '添加到歌单', icon: 'add', action: () => openPlaylistPicker('add'), disabled: !canAddToPlaylist, keepOpen: true },
+    { label: '从歌单移除', icon: 'trash', action: () => openPlaylistPicker('remove'), disabled: !canAddToPlaylist, keepOpen: true },
+    { label: '播放队列', icon: 'queue-music', action: handleToggleLocalQueue, disabled: !player.id },
     { label: '分享', icon: 'share', action: shareTrack, disabled: !player.id || actionBusy === 'share' },
-    { label: '专辑', icon: 'music', action: openAlbum, disabled: !album?.id },
+    { label: '专辑', icon: 'disc', action: openAlbum, disabled: !album?.id, group: '歌曲内容' },
     { label: '歌手', icon: 'user', action: openArtist, disabled: !firstArtist?.id },
-    { label: `音质：${qualityLabels[player.preferredLevel] || '标准'}`, icon: 'settings', action: () => openSecondaryPanel('quality') },
-    { label: '热评', icon: 'messages', action: () => openSecondaryPanel('comments'), disabled: !player.id },
-    { label: '相似歌单', icon: 'list', action: () => openSecondaryPanel('playlists'), disabled: !player.id },
-    { label: '播放器主题', icon: 'sun', action: () => openSecondaryPanel('theme') },
+    { label: '热评', icon: 'messages', action: () => openSecondaryPanel('comments'), disabled: !player.id, keepOpen: $responsive.isMobile },
+    { label: '相似歌曲', icon: 'music', action: () => openSecondaryPanel('songs'), disabled: !player.id, keepOpen: $responsive.isMobile },
+    { label: '相似歌单', icon: 'library-music', action: () => openSecondaryPanel('playlists'), disabled: !player.id, keepOpen: $responsive.isMobile },
+    { label: `音质：${qualityLabels[player.preferredLevel] || '标准'}`, icon: 'audio-quality', action: () => openSecondaryPanel('quality'), group: '播放与外观', keepOpen: $responsive.isMobile },
+    ...(lyricState.lyrics.some(line => line.translation) ? [{ label: '显示译文', icon: 'lyrics', action: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation }, keepOpen: true, checked: playerPresentation.showTranslation }] : []),
+    { label: '播放器主题', icon: 'palette', action: () => openSecondaryPanel('theme'), keepOpen: $responsive.isMobile },
     { label: '切换应用外观', icon: 'moon', action: toggleTheme },
   ]);
 
@@ -178,17 +195,44 @@
   }
 
   function toggleMoreMenu(): void {
-    showMoreMenu = !showMoreMenu;
+    if (showMoreMenu) closeMoreMenu();
+    else {
+      playlistTrack = null;
+      showMoreMenu = true;
+    }
   }
 
   function closeMoreMenu(): void {
     showMoreMenu = false;
+    closeSecondaryPanel();
+  }
+
+  function dismissMoreMenu(): void {
+    if (playlistTrack) closePlaylistPicker();
+    else if (secondaryPanel) closeSecondaryPanel();
+    else closeMoreMenu();
+  }
+
+  async function openPlaylistPicker(mode: 'add' | 'remove'): Promise<void> {
+    if (!auth.isLoggedIn || !auth.cookieOk) { showMenuMessage('请先登录'); return; }
+    const id = player.id;
+    if (!id || !canAddToPlaylist) return;
+    playlistTrack = { id, title: displayTitle, cover: displayCover, artist: player.artist || '', mode };
+    if ($responsive.isMobile) return;
+    await tick();
+    moreMenuElement?.querySelector<HTMLElement>('.song-menu__panel-head button')?.focus({ preventScroll: true });
+  }
+
+  function closePlaylistPicker(): void {
+    const label = playlistTrack?.mode === 'remove' ? '从歌单移除' : '添加到歌单';
+    playlistTrack = null;
+    if (!$responsive.isMobile) void tick().then(() => moreMenuElement?.querySelector<HTMLElement>('.am-more-item[aria-label="' + label + '"]')?.focus({ preventScroll: true }));
   }
 
   function openSecondaryPanel(panel: Panel): void {
-    showMoreMenu = false;
+    if (!$responsive.isMobile) showMoreMenu = false;
     secondaryPanel = panel;
-    if (panel === 'comments' || panel === 'playlists') contextPanelRequest = panel;
+    if (panel === 'comments' || panel === 'playlists' || panel === 'songs') contextPanelRequest = panel;
   }
 
   function closeSecondaryPanel(): void {
@@ -294,13 +338,13 @@
     onToggleTheme?.();
   }
 
-  function setPlayerTheme(theme: string): void {
-    playerTheme = theme;
+  function setPlayerTheme(theme: PlayerTheme): void {
+    playerPresentation.theme = theme;
   }
 
 </script>
 
-<div class="apple-music-player" style:--player-surface={surfaceColor} bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:closing={closing} class:vinyl-theme={playerTheme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
+<div class="apple-music-player" style:--player-surface={surfaceColor} bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:closing={closing} class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
 
   <!-- Blurred background -->
   <div class="am-bg">
@@ -311,17 +355,42 @@
   <PlayerMoreMenu
     open={showMoreMenu}
     onToggle={toggleMoreMenu}
-    onClose={closeMoreMenu}
+    onClose={dismissMoreMenu}
+    onDismiss={$responsive.isMobile ? closeMoreMenu : dismissMoreMenu}
+    bind:menuElement={moreMenuElement}
     items={moreMenuItems}
+    showItems={$responsive.isMobile || !playlistTrack}
     message={menuMessage}
-    cover={displayCover ? coverUrl(displayCover, 96) : ''}
-    title={displayTitle}
-    artist={player.artist || ''}
-  />
+    cover={coverUrl(playlistTrack?.cover ?? displayCover, 96)}
+    title={playlistTrack?.title ?? displayTitle}
+    artist={playlistTrack?.artist ?? (player.artist || '')}
+  >
+    {#if playlistTrack && !$responsive.isMobile}
+      <div class="song-menu__playlist-page">
+        <SongPlaylistPanel active mode={playlistTrack.mode} trackId={playlistTrack.id} trackName={playlistTrack.title} onBack={closePlaylistPicker} onToast={showMenuMessage} />
+      </div>
+    {/if}
+    {#snippet nested()}
+      {#if $responsive.isMobile}
+        {#if playlistTrack}
+          <NestedActionSheet title={playlistTrack.mode === 'remove' ? '从歌单移除' : '添加到歌单'} onBack={closePlaylistPicker} fill>
+            <SongPlaylistPanel active mode={playlistTrack.mode} showHeader={false} trackId={playlistTrack.id} onBack={closePlaylistPicker} onToast={showMenuMessage} />
+          </NestedActionSheet>
+        {:else}
+          {@render playerSecondary(true)}
+        {/if}
+      {/if}
+    {/snippet}
+  </PlayerMoreMenu>
 
   {#snippet coverArtwork()}
-    <StartupArtwork />
+    {#if !displayCover}<StartupArtwork />{/if}
     {#if displayCover}
+      {#if $responsive.isMobile && playerPresentation.theme === 'vinyl'}
+        {#key displayTrack?.id ?? displayCover}
+          <div class="am-record-change" aria-hidden="true"><div class="am-record"><img src={coverUrl(displayCover, 300)} alt="" draggable="false" referrerpolicy="no-referrer" /></div></div>
+        {/key}
+      {/if}
       <img draggable="false" class="am-vinyl-label" src={coverUrl(displayCover, 300)} alt="" referrerpolicy="no-referrer" onerror={(event) => event.currentTarget.setAttribute('hidden', '')} onload={(event) => event.currentTarget.removeAttribute('hidden')} />
       <img draggable="false" class="am-flying-cover-img" use:progressiveCover={{ source: displayCover, size: 400 }} alt="" referrerpolicy="no-referrer" onerror={(event) => event.currentTarget.setAttribute('hidden', '')} onload={(event) => event.currentTarget.removeAttribute('hidden')} />
     {/if}
@@ -366,10 +435,14 @@
     <AppleMusicControls {initialTrack} onqueue={handleToggleLocalQueue} showQueue={showLocalQueue} />
   </div>
 
+  {#if !$responsive.isMobile}{@render playerSecondary(false)}{/if}
+
+  {#snippet playerSecondary(nested: boolean)}
   <PlayerSecondarySheet
     panel={secondaryPanel}
+    {nested}
     onClose={closeSecondaryPanel}
-    {playerTheme}
+    playerTheme={playerPresentation.theme}
     onSetPlayerTheme={setPlayerTheme}
     onToggleTheme={toggleTheme}
     onSetQuality={setQuality}
@@ -377,8 +450,9 @@
     onContextPanelChange={(value) => { contextPanelRequest = value }}
     onOpenArtist={handleOpenArtist}
   />
+  {/snippet}
 
-  <PlayerLyrics active={lyricsMode} />
+  <PlayerLyrics active={lyricsMode} {lyricState} />
 
   {#if $responsive.isMobile}
     <button class="am-mobile-like" aria-label={like.liked ? '取消收藏' : '收藏'} aria-pressed={like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>

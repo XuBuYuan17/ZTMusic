@@ -316,11 +316,66 @@ html.mobile-runtime[data-theme="dark"] .player-bar-wrap::before {
   background: linear-gradient(to top, rgb(255 255 255 / .08), transparent);
 }
 
-/* 底部导航常驻，兼容旧布局切换时残留的 class。 */
-html.mobile-runtime.mobile-chrome-hidden .mobile-tab-bar { opacity: 1; pointer-events: auto; }
+html.mobile-runtime.mobile-floating-dock {
+  --mobile-floating-edge: 8px;
+  --mobile-floating-max-width: 520px;
+  --mobile-floating-height: 60px;
+  --mobile-floating-step: calc(var(--mobile-floating-height) + 8px);
+  --mobile-floating-bottom: calc(var(--app-bottom-inset) + var(--mobile-floating-edge));
+  --mobile-floating-motion: 420ms cubic-bezier(.22, .72, .26, 1);
+  --mobile-tabs-space: calc(var(--mobile-floating-height) + var(--mobile-floating-bottom));
+  --mobile-dock-space-player: calc(var(--mobile-tabs-space) + var(--mobile-floating-step));
+}
 
-html.mobile-runtime.mobile-chrome-hidden .player-bar-wrap,
-html.mobile-runtime.mobile-chrome-hidden .player-bar-wrap.sidebar-collapsed { transform: none; }
+html.mobile-runtime :is(.player-bar-wrap.floating-dock, .mobile-tab-bar.floating) {
+  left: max(var(--mobile-floating-edge), env(safe-area-inset-left));
+  right: max(var(--mobile-floating-edge), env(safe-area-inset-right));
+  max-width: var(--mobile-floating-max-width);
+  margin-inline: auto;
+  bottom: var(--mobile-floating-bottom);
+}
+
+html.mobile-runtime .player-bar-wrap.floating-dock {
+  z-index: 89;
+  translate: 0 calc(0px - var(--mobile-floating-step));
+  transition: translate var(--mobile-floating-motion);
+}
+
+html.mobile-runtime .player-bar-wrap.floating-dock::before { display: none; }
+
+html.mobile-runtime .player-bar-wrap.floating-dock > .player-bar.mobile-mini-player {
+  height: var(--mobile-floating-height);
+  min-height: var(--mobile-floating-height);
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 4px 18px rgb(0 0 0 / .14);
+  padding-inline: 16px 8px;
+}
+
+html.mobile-runtime .player-bar-wrap.floating-dock .mini-player-open { height: 48px; }
+
+/* 悬浮布局滚动/下滑：导航滑出屏幕，播放条落到导航原来的位置；经典底栏常驻。 */
+html.mobile-runtime.mobile-floating-dock .mobile-tab-bar.floating {
+  transition: transform var(--mobile-floating-motion), opacity 320ms ease-in-out;
+}
+
+html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .mobile-tab-bar.floating {
+  transform: translateY(var(--mobile-floating-step));
+  opacity: 0;
+  pointer-events: none;
+}
+
+html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.floating-dock {
+  translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mobile-runtime.mobile-floating-dock :is(.player-bar-wrap.floating-dock, .mobile-tab-bar.floating) { transition: none; }
+}
 
 html.mobile-runtime .player-bar-wrap > .player-bar,
 html.mobile-runtime .player-bar-wrap > .player-bar.compact,
@@ -524,35 +579,15 @@ html.mobile-runtime .player-bar.mobile-mini-player {
 }
 html.mobile-runtime .mobile-mini-player::before,
 html.mobile-runtime .mobile-mini-player::after { display: none; }
-html.mobile-runtime .mini-player-open { display: flex; align-items: center; min-width: 0; height: 52px; padding: 0; border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--text); text-align: left; touch-action: none; transform: translateX(var(--mini-track-x, 0)); opacity: 1; transition: transform 180ms var(--ease-out), opacity 110ms linear; }
-html.mobile-runtime .mini-player-open.dragging { transition: none; }
-html.mobile-runtime .mini-player-open.switching { opacity: .08; }
-html.mobile-runtime .mini-player-track { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; }
-html.mobile-runtime .mini-player-artwork { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: var(--radius-sm); background: var(--md-primary-container); color: var(--md-primary); overflow: hidden; }
-html.mobile-runtime .mini-player-artwork img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-html.mobile-runtime .mini-player-info { display: grid; gap: 1px; flex: 1; min-width: 0; padding-right: 2px; }
-html.mobile-runtime .mini-player-info strong { font-size: 15px; line-height: 20px; font-weight: 500; }
-html.mobile-runtime .mini-player-info small { font-size: 13px; line-height: 18px; color: var(--text-secondary); }
-html.mobile-runtime .mini-player-info :is(strong, small) { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-html.mobile-runtime .mini-player-info small.error { color: var(--danger); }
-html.mobile-runtime :is(.mini-player-play, .mini-player-queue) { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; }
-html.mobile-runtime .mini-player-play { background: var(--md-primary); color: var(--md-on-primary); transition: border-radius 240ms var(--ease-out); }
-html.mobile-runtime .mini-player-play.playing { border-radius: var(--radius-lg); }
-html.mobile-runtime .mini-player-play > span { grid-area: 1 / 1; transition: opacity 180ms var(--ease-out), transform 240ms var(--ease-out); }
-html.mobile-runtime .mini-player-pause-icon,
-html.mobile-runtime .mini-player-play.playing .mini-player-play-icon { opacity: 0; transform: scale(.5) rotate(-60deg); }
-html.mobile-runtime .mini-player-play.playing .mini-player-pause-icon { opacity: 1; transform: none; }
-html.mobile-runtime .mini-player-queue { background: transparent; color: var(--text-secondary); }
-html.mobile-runtime .mini-player-queue.active { background: var(--md-primary-container); color: var(--md-primary); }
 html.mobile-runtime .mini-player-progress { position: absolute; bottom: 0; left: 24px; right: 24px; height: 2px; background: var(--border); pointer-events: none; }
 html.mobile-runtime .mini-player-progress span { display: block; height: 100%; background: var(--md-primary); }
 
 html.mobile-runtime :is(button, a, summary, [role="button"], [role="radio"], [role="switch"]) {
-  transition-property: background-color, color, box-shadow, scale;
+  transition-property: background-color, color, box-shadow, scale, opacity;
   transition-duration: 180ms;
   transition-timing-function: var(--ease-out);
 }
-html.mobile-runtime [data-mobile-pressed] { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 10%, transparent); transition-duration: var(--motion-press); }
+html.mobile-runtime [data-mobile-pressed] { transition-duration: var(--motion-press); }
 html.mobile-runtime [data-mobile-pressed="control"] { scale: .97; }
 html.mobile-runtime [data-mobile-pressed="row"] { scale: 1; }
 html.mobile-runtime :is(.mobile-tab, .mobile-page-bar__button, .ctrl-btn, .action-btn, .home-song-card, .home-playlist-card, .library-card, .song-card, .ranking-card, .artist-album-card, .profile-home__quick > button, .music-cover-card, .library-quick-chip, .login-btn, .confirm-btn):active { transform: none; }
@@ -675,6 +710,14 @@ html.mobile-runtime .mobile-page-content__inner { padding-top: 12px; }
 html.mobile-runtime .mobile-tab { border-radius: 0; font-weight: 400; }
 html.mobile-runtime .mobile-tab__label { font-size: 11px; }
 html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--border); background: var(--bg); box-shadow: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+  html.mobile-runtime .mobile-tab-bar:not(.floating),
+  html.mobile-runtime .player-bar-wrap:not(.floating-dock) > .player-bar.mobile-mini-player {
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+}
 html.mobile-runtime .mini-player-open { height: 62px; border-radius: 0; }
 html.mobile-runtime .mini-player-info strong { font-size: 16px; font-weight: 400; }
 html.mobile-runtime .mini-player-info strong.error { color: var(--danger); }
@@ -687,16 +730,19 @@ html.mobile-runtime .mini-player-pause-icon, html.mobile-runtime .mini-player-pl
 html.mobile-runtime .mobile-discovery { display: grid; gap: 32px; min-width: 0; }
 html.mobile-runtime .mobile-discovery-section { min-width: 0; }
 html.mobile-runtime .mobile-discovery-section h2 { margin: 0 0 14px; font-size: 22px; line-height: 1.3; font-weight: 700; }
-html.mobile-runtime :is(.mobile-feature-rail, .mobile-cover-rail, .mobile-song-rail) { display: grid; grid-auto-flow: column; grid-auto-columns: 92%; gap: 16px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
+html.mobile-runtime :is(.mobile-feature-rail, .mobile-cover-rail, .mobile-song-rail) { display: grid; grid-auto-flow: column; grid-auto-columns: 92%; gap: 16px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding-bottom: 4px; }
 html.mobile-runtime :is(.mobile-feature-rail, .mobile-cover-rail, .mobile-song-rail)::-webkit-scrollbar { display: none; }
 html.mobile-runtime :is(.mobile-feature-item, .mobile-cover-item) { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; color: var(--text); scroll-snap-align: start; }
-html.mobile-runtime .mobile-feature-item small { color: var(--text-secondary); font-size: 13px; }
-html.mobile-runtime .mobile-feature-item strong { font-size: 20px; line-height: 28px; font-weight: 400; }
-html.mobile-runtime .mobile-feature-image { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 2; margin-top: 8px; border-radius: var(--radius-md); overflow: hidden; background: var(--bg-surface); }
+html.mobile-runtime .mobile-feature-caption { display: grid; gap: 4px; padding: 8px 2px 0; }
+html.mobile-runtime .mobile-feature-item small { color: var(--text-secondary); font-size: 12px; }
+html.mobile-runtime .mobile-feature-item strong { font-size: 16px; line-height: 22px; font-weight: 500; }
+html.mobile-runtime .mobile-feature-image { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); }
 html.mobile-runtime :is(.mobile-feature-image, .mobile-cover-image, .mobile-song-cover) img { width: 100%; height: 100%; object-fit: cover; }
-html.mobile-runtime .mobile-cover-rail { grid-auto-columns: 40%; gap: 12px; }
+html.mobile-runtime .mobile-cover-rail { grid-auto-columns: 36%; gap: 14px; }
 html.mobile-runtime .mobile-cover-image { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: var(--radius-sm); background: var(--bg-surface); overflow: hidden; margin-bottom: 4px; }
-html.mobile-runtime .mobile-cover-item strong { font-size: 15px; font-weight: 400; line-height: 20px; }
+html.mobile-runtime .mobile-cover-rail--single-row { grid-template-rows: auto; align-items: start; padding: 2px 2px 8px; }
+html.mobile-runtime .mobile-cover-rail--single-row .mobile-cover-image { border-radius: var(--radius-md); }
+html.mobile-runtime .mobile-cover-item strong { min-height: 40px; font-size: 14px; font-weight: 500; line-height: 20px; }
 html.mobile-runtime .mobile-cover-item small { font-size: 13px; color: var(--text-secondary); line-height: 18px; }
 html.mobile-runtime .mobile-cover-item :is(strong, small) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 html.mobile-runtime .mobile-song-group { min-width: 0; scroll-snap-align: start; }
@@ -736,8 +782,49 @@ html.mobile-runtime .settings-page .segmented-control button { min-height: 40px;
 html.mobile-runtime .search-page .search-input-wrap { background: var(--bg-surface); border-radius: var(--radius-sm); }
 html.mobile-runtime :is(.mobile-tab, .mobile-page-bar__button, .library-card, .mobile-cover-item, .mobile-feature-item) { transition: transform 180ms var(--ease-out), color 160ms ease; }
 html.mobile-runtime [data-mobile-pressed="control"] { scale: .97; transition-duration: 100ms; }
-html.mobile-runtime [data-mobile-pressed="row"] { background-color: var(--bg-hover); }
-@media (prefers-reduced-motion: reduce) { html.mobile-runtime [data-mobile-pressed="control"] { scale: 1; } }
+html.mobile-runtime :is(.mobile-cover-item, .mobile-feature-item)[data-mobile-pressed="control"] { scale: 1; }
+html.mobile-runtime :is(.mobile-cover-image, .mobile-feature-image) { transition: transform 240ms cubic-bezier(.22,.82,.28,1.04); }
+html.mobile-runtime :is(.mobile-cover-item, .mobile-feature-item)[data-mobile-pressed="control"] :is(.mobile-cover-image, .mobile-feature-image) { transform: scale(.97); }
+html.mobile-runtime [data-mobile-pressed="row"]:not(.am-flying-cover) { opacity: .8; }
+
+html.mobile-runtime :is(.m-settings, .mobile-choice-sheet, .source-add-dialog) .settings-button-label { display: inline-block; }
+
+html.mobile-runtime :is(.m-settings, .settings-title-row, .mobile-choice-sheet, .source-add-dialog) button[data-mobile-pressed] {
+  scale: 1;
+  opacity: 1;
+}
+
+html.mobile-runtime :is(.m-settings :is(button.m-settings-row, .about-row, .dock-settings__choice-button, .mobile-setting-select), .mobile-choice-option:not(.active))[data-mobile-pressed] {
+  background: var(--bg-hover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.mobile-runtime :is(.m-settings, .settings-title-row, .mobile-choice-sheet, .source-add-dialog) button:not(.primary-switch, .dock-settings__handle, .m-sheet-handle, .mobile-setting-select--row) > * {
+    transform-origin: left center;
+    transition: transform var(--motion-release) var(--ease-out);
+  }
+
+  html.mobile-runtime :is(.m-settings, .settings-title-row, .mobile-choice-sheet, .source-add-dialog) button:not(.primary-switch, .dock-settings__handle, .m-sheet-handle, .mobile-setting-select--row)[data-mobile-pressed] > * {
+    transform: translateY(2px) scale(.97);
+    transition-duration: var(--motion-press);
+  }
+
+  html.mobile-runtime .m-settings :is(.m-switch, .source-toggle, .mobile-interaction-rows button)::after,
+  html.mobile-runtime .m-settings .primary-switch > span::after {
+    transition: transform 160ms var(--ease-out), scale var(--motion-release) var(--ease-out);
+  }
+
+  html.mobile-runtime .m-settings :is(.m-switch, .source-toggle, .mobile-interaction-rows button)[data-mobile-pressed]::after,
+  html.mobile-runtime .m-settings .primary-switch[data-mobile-pressed] > span::after {
+    scale: .88;
+    transition-duration: 160ms, var(--motion-press);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.mobile-runtime [data-mobile-pressed="control"] { scale: 1; }
+  html.mobile-runtime :is(.mobile-cover-image, .mobile-feature-image) { transition: none; }
+  html.mobile-runtime :is(.mobile-cover-item, .mobile-feature-item)[data-mobile-pressed="control"] :is(.mobile-cover-image, .mobile-feature-image) { transform: none; }
+}
 
 html.mobile-runtime .library-page :is(.user-profile-hero__level, .user-profile-hero__identity-label) { color: var(--accent); background: var(--accent-bg); border: 0; }
 html.mobile-runtime .search-page .search-header { display: none; }
@@ -746,6 +833,25 @@ html.mobile-runtime .search-page .search-section-header h2 { font-size: 22px; }
 html.mobile-runtime .search-page .search-input { background: transparent; }
 html.mobile-runtime .mobile-page-bar.primary .mobile-page-bar__button svg, html.mobile-runtime .mobile-song-more svg { rotate: 90deg; }
 html.mobile-runtime .mobile-tab.active .mobile-tab__icon { color: var(--accent); }
+html.mobile-runtime .mobile-tab__icon {
+  transform: scale(1);
+  transition: transform 260ms cubic-bezier(.2, 1.35, .35, 1), color 160ms ease;
+}
+html.mobile-runtime .mobile-tab.active .mobile-tab__icon { transform: scale(1.1); }
+html.mobile-runtime .mobile-tab[data-mobile-pressed] .mobile-tab__icon {
+  transform: scale(.91);
+  transition-duration: 90ms;
+  transition-timing-function: ease-out;
+}
+html.mobile-runtime :is(button, a, summary, [role="button"], [role="radio"], [role="switch"]) {
+  transition-timing-function: cubic-bezier(.2, 1.2, .35, 1);
+}
+html.mobile-runtime [data-mobile-pressed] { transition-timing-function: ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  html.mobile-runtime .mobile-tab__icon { transition: none; }
+  html.mobile-runtime .mobile-tab.active .mobile-tab__icon,
+  html.mobile-runtime .mobile-tab[data-mobile-pressed] .mobile-tab__icon { transform: none; }
+}
 
 html.mobile-runtime .library-page .library-card .library-card-info { display: block; min-height: 0; margin-top: 8px; }
 html.mobile-runtime .library-card .library-card-name { font-size: 16px; line-height: 22px; font-weight: 400; }
@@ -755,19 +861,20 @@ html.mobile-runtime .mobile-detail-actions { grid-column: 2 / 4; grid-row: 1; di
 html.mobile-runtime .mobile-detail-actions button { width: 48px; height: 48px; display: grid; place-items: center; background: transparent; color: var(--text); }
 html.mobile-runtime .mobile-detail-actions button:last-child svg { rotate: 90deg; }
 html.mobile-runtime .mobile-page-bar h1.mobile-playlist-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table tbody tr { grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: 22px 18px; min-height: 64px; padding: 8px 48px 8px 0; gap: 2px 12px; }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 16px; font-weight: 400; line-height: 22px; }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table .col-artist { grid-column: 2; grid-row: 2; font-size: 14px; line-height: 18px; }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table .col-cover { grid-row: 1 / 3; }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table :is(.col-album, .col-dur) { display: none; }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table tbody tr::after { content: ''; position: absolute; left: 60px; right: 0; bottom: 0; height: 1px; background: var(--border); }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table tbody tr.active { background: transparent; }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table tbody tr.active .col-title { color: var(--md-primary); }
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table .m-track-more svg { rotate: 90deg; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr { grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 20px 16px; min-height: 58px; padding: 8px 44px 8px 8px; gap: 1px 10px; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: 400; line-height: 20px; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-artist { grid-column: 2; grid-row: 2; font-size: 12px; line-height: 16px; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-cover { grid-row: 1 / 3; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table :is(.col-album, .col-dur) { display: none; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr::after { content: ''; position: absolute; left: 60px; right: 0; bottom: 0; height: 1px; background: var(--border); }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr.active { background: transparent; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr.active .col-title { color: var(--md-primary); }
+/* 共用歌曲表：行末三点竖排 */
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .m-track-more svg { rotate: 90deg; }
 
 html.mobile-runtime .library-card > .library-card-info > .library-card-creator { display: block; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-html.mobile-runtime .mobile-page-content .playlist-detail-page .track-table .artist-link { color: var(--text-secondary); }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .artist-link { color: var(--text-secondary); }
 
 /* The native system splash and the first WebView frame share the same base surface. */
 html.mobile-runtime.android-startup-pending,
@@ -776,3 +883,26 @@ html.mobile-runtime.android-startup-pending .app-shell {
   transition: none;
 }
 html.mobile-runtime.android-startup-pending .wallpaper-layer { opacity: 0; }
+
+@media (orientation: landscape) and (max-height: 720px) {
+  html.mobile-runtime { --mobile-page-bar-h: 48px; }
+  html.mobile-runtime:not(.mobile-floating-dock) {
+    --mobile-landscape-rail: calc(72px + env(safe-area-inset-left));
+    --mobile-tabs-space: 0px;
+  }
+  html.mobile-runtime:not(.mobile-floating-dock) .mobile-app { padding-left: var(--mobile-landscape-rail); }
+  html.mobile-runtime .mobile-tab-bar:not(.floating) {
+    inset: 0 auto 0 0; width: var(--mobile-landscape-rail); height: auto;
+    grid-template-columns: 1fr; grid-template-rows: repeat(4, minmax(48px, 1fr));
+    padding: 0 0 var(--app-bottom-inset) env(safe-area-inset-left);
+    border-top: 0; border-right: 1px solid var(--border);
+  }
+  html.mobile-runtime .player-bar-wrap:not(.floating-dock) { left: var(--mobile-landscape-rail); }
+}
+
+html.android-runtime.mobile-runtime .app-shell {
+  height: var(--mobile-viewport-height, 100dvh);
+  margin-top: 0;
+}
+html.android-runtime.mobile-runtime .mobile-app { padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }
+html.android-runtime.mobile-runtime .mobile-app .primary-content { padding-top: 16px; }

@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { compactTrack, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
 import { createFallbackController } from './fallback.ts'
-import { PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS } from '../utils/constants.ts'
+import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
   src = ''
@@ -37,10 +37,20 @@ const settle = () => new Promise(resolve => setImmediate(resolve))
 function harness() {
   const engine = new AudioEngine()
   const errors = []
+  const errorMessages = []
+  const notices = []
+  const warnings = []
   const storage = new Map()
   const invalidated = []
   const timers = []
   let fillUrls = async (_id, _revision, options) => options.currentUrls
+  let lxResolver = async () => null
+  let lxSelected = false
+  let lxEnabled = true
+  let lxReadError = false
+  let lxReads = 0
+  let originalResolver = async () => null
+  const lxSource = { id: 'lx-source', enabled: true, script: 'source', url: 'https://source.example.com/', allowedHosts: [] }
   let resolveUrls = async (id, _quality, cache) => {
     const urls = cache.get(id) ?? [`https://audio.test/${id}`]
     cache.delete(id)
@@ -59,13 +69,21 @@ function harness() {
     initializeListening: async () => {}, dbHistory: { add: async () => {} },
     shouldUseWebMediaSession: () => false, debugLog() {},
     setStorage: (key, value) => storage.set(key, value),
+    isTauriRuntime: () => false,
+    loadLxSources: () => { lxReads++; if (lxReadError) throw new Error('storage unavailable'); return { selectedId: lxSelected ? 'lx-source' : null, sources: lxSelected ? [lxSource] : [] } },
+    isSelectedLxSourceCurrent: source => lxSelected && source === lxSource,
+    resolveLxPlayback: (...args) => lxResolver(...args),
+    runWebLxSource() {},
+    getOriginalPlayableUrls: (...args) => originalResolver(...args),
+    LX_TRACK_MISMATCH: '音源重新搜索的结果不包含当前歌曲，已阻止播放其他歌曲',
+    toast: { info: message => notices.push(message), warning: message => { notices.push(message); warnings.push(message) } },
     getPlayableUrls: (...args) => resolveUrls(...args),
     fillFallbackUrls: (...args) => fillUrls(...args),
     invalidatePlayableUrl: async (id, url) => { invalidated.push({ id, url }) },
     swallowError() {},
     getLocalPlayableUrl: async () => 'https://audio.test/local',
     getWebDavPlayableUrl: async () => 'https://audio.test/webdav',
-    getBooleanSetting: () => true,
+    getBooleanSetting: key => key === 'lx_sources_enabled' ? lxEnabled : true,
     getStorage: (key, fallback) => storage.get(key) ?? fallback,
     getStorageJson: (key, fallback) => storage.get(key) ?? fallback,
     replaceQueueState: (queue, queueIndex) => ({ queue, queueIndex }),
@@ -77,14 +95,14 @@ function harness() {
     queue: [track(1), track(2), track(3)], queueIndex: 0, queueRevision: 0, mode: 'list', preferredLevel: 'standard',
     playing: false, loading: false, _shouldAutoPlay: true, _restoreSeeking: false,
     _playRequestId: 1, _abortController: new AbortController(), _advanceLock: false,
-    _fallback: createFallbackController([]), _prefetchCache: new Map(), shuffleState: createShuffleState(),
+    _fallback: createFallbackController([]), _prefetchCache: new Map(), _firstUrlLevel: '', shuffleState: createShuffleState(),
     _authProvider: { isLoggedIn: () => false, checkLoginStatus: async () => true },
     _persistState() {}, _syncTimedMedia() {}, _startLoadingTimeout() {}, _clearLoadingTimer() {},
-    _setPlayerError: (...args) => { errors.push(args[0]); player.error = args[0] },
+    _setPlayerError: (...args) => { errors.push(args[0]); errorMessages.push(args[2]); player.error = args[0] },
     _setNoUrlError: () => { errors.push('NoUrl'); player.error = 'NoUrl' },
     _prefetchNextTrack() {}, _fillFallbackInBackground() {},
   })
-  return { player, engine, errors, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn } }
+  return { player, engine, errors, errorMessages, notices, warnings, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, setLxEnabled: enabled => { lxEnabled = enabled }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads }
 }
 
 let passed = 0
@@ -93,6 +111,177 @@ async function test(name, run) {
   passed++
   console.log(`PASS: ${name}`)
 }
+
+await test('disabled LX switch uses the normal source even with a selected LX source', async () => {
+  const { player, engine, useLx, setLxEnabled } = harness()
+  useLx(async () => { throw new Error('disabled LX must not run') })
+  setLxEnabled(false)
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/1')
+})
+
+await test('selected LX source loads the engine without official fallback', async () => {
+  const { player, engine, useLx, resolveWith } = harness()
+  let officialCalls = 0, fallbackCalls = 0
+  resolveWith(async () => { officialCalls++; return { urls: [], firstUrlLevel: '', isTrial: false } })
+  player._fillFallbackInBackground = () => { fallbackCalls++ }
+  useLx(async song => ({ url: `https://audio.test/lx-${song.sourceId}`, quality: '128k', sourceName: 'LX' }))
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/lx-1')
+  assert.equal(player._firstUrlLevel, 'lx:128k')
+  assert.equal(officialCalls, 0)
+  assert.equal(fallbackCalls, 0)
+})
+
+await test('selected LX source reuses the initial configuration snapshot', async () => {
+  const { player, useLx, lxReads } = harness()
+  useLx(async (_song, _level, _runner, options) => {
+    assert.equal(options.config.selectedId, 'lx-source')
+    return { url: 'https://audio.test/lx', quality: '128k', sourceName: 'LX' }
+  })
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(lxReads(), 1)
+})
+
+await test('unreadable LX configuration warns once and keeps default playback available', async () => {
+  const { player, engine, notices, breakLxStorage } = harness()
+  breakLxStorage()
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  player.playTrack(player.queue[1], 1)
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/2')
+  assert.deepEqual(notices, ['音源配置读取失败，新请求将使用默认播放链'])
+})
+
+await test('LX identity mismatch tries only the same-ID official fallback', async () => {
+  const { player, engine, notices, useLx, useOriginal } = harness()
+  let requestedId = null, backgroundCalls = 0
+  useLx(async () => { throw new Error('音源重新搜索的结果不包含当前歌曲，已阻止播放其他歌曲') })
+  useOriginal(async id => { requestedId = id; return { urls: ['https://audio.test/original'], firstUrlLevel: 'standard', isTrial: false } })
+  player._fillFallbackInBackground = () => { backgroundCalls++ }
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(requestedId, 1)
+  assert.equal(engine.src, 'https://audio.test/original')
+  assert.equal(player._firstUrlLevel, 'lx-original:standard')
+  assert.equal(backgroundCalls, 0)
+  assert.deepEqual(notices, ['音源未能解析，已切换至网易云'])
+})
+
+await test('missing LX and official original reports the limitation', async () => {
+  const { player, engine, errorMessages, useLx, useOriginal } = harness()
+  useLx(async () => { throw new Error('音源重新搜索的结果不包含当前歌曲，已阻止播放其他歌曲') })
+  useOriginal(async () => null)
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(engine.src, '')
+  assert.deepEqual(errorMessages, ['音源未找到原曲，网易云也未返回可播放地址'])
+})
+
+await test('quality fallback labels an official trial correctly', async () => {
+  const { player, engine, notices, useLx, useOriginal } = harness()
+  useLx(async () => { throw new Error('音源重新搜索的结果不包含当前歌曲，已阻止播放其他歌曲') })
+  useOriginal(async () => ({ urls: ['https://audio.test/trial'], firstUrlLevel: 'standard', isTrial: true }))
+  engine.load('https://audio.test/old')
+  player.playing = true
+  await player._reloadCurrentAtPreferredLevel()
+  assert.equal(engine.src, 'https://audio.test/trial')
+  assert.deepEqual(notices, ['音源未能解析，网易云仅提供试听'])
+})
+
+await test('disabling the LX source discards a pending original fallback', async () => {
+  const { player, engine, useLx, useOriginal, disableLx } = harness()
+  const pending = deferred()
+  useLx(async () => { throw new Error('音源重新搜索的结果不包含当前歌曲，已阻止播放其他歌曲') })
+  useOriginal(() => pending.promise)
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  disableLx()
+  pending.resolve({ urls: ['https://audio.test/stale'], firstUrlLevel: 'standard', isTrial: false })
+  await settle()
+  assert.equal(engine.src, '')
+})
+
+await test('switching tracks discards an older original fallback', async () => {
+  const { player, engine, useLx, useOriginal } = harness()
+  const pending = deferred()
+  useLx(async song => {
+    if (song.sourceId === 1) throw new Error('音源重新搜索的结果不包含当前歌曲，已阻止播放其他歌曲')
+    return { url: 'https://audio.test/new-lx', quality: '128k', sourceName: 'LX' }
+  })
+  useOriginal(() => pending.promise)
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  player.playTrack(player.queue[1], 1)
+  await settle()
+  pending.resolve({ urls: ['https://audio.test/old-original'], firstUrlLevel: 'standard', isTrial: false })
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/new-lx')
+})
+
+await test('other LX failures retain their error when the original is unavailable', async () => {
+  const { player, errors, errorMessages, useLx, useOriginal } = harness()
+  let calls = 0
+  useLx(async () => { throw new Error('音源接口请求失败') })
+  useOriginal(async () => { calls++; return null })
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(calls, 1)
+  assert.deepEqual(errors, ['ResolvePlayableUrlsFailed'])
+  assert.deepEqual(errorMessages, ['音源接口请求失败；网易云也未返回可播放地址'])
+})
+
+await test('an LX network failure can use the same-ID official stream with a notice', async () => {
+  const { player, engine, notices, useLx, useOriginal } = harness()
+  useLx(async () => { throw new Error('音源接口请求失败') })
+  useOriginal(async id => ({ urls: [`https://audio.test/official-${id}`], firstUrlLevel: 'standard', isTrial: false }))
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/official-1')
+  assert.deepEqual(notices, ['音源未能解析，已切换至网易云'])
+})
+
+await test('an aborted LX resolution does not start official fallback', async () => {
+  const { player, useLx, useOriginal } = harness()
+  let calls = 0
+  useLx(async () => { throw new DOMException('cancelled', 'AbortError') })
+  useOriginal(async () => { calls++; return null })
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(calls, 0)
+})
+
+await test('late LX resolution cannot replace a newer song', async () => {
+  const { player, engine, useLx } = harness()
+  const old = deferred()
+  let oldSignal
+  useLx(async (song, _level, _runner, options) => {
+    if (song.sourceId === 1) { oldSignal = options.signal; return old.promise }
+    return { url: 'https://audio.test/lx-new', quality: '128k', sourceName: 'LX' }
+  })
+  player.playTrack(player.queue[0], 0)
+  player.playTrack(player.queue[1], 1)
+  await settle()
+  old.resolve({ url: 'https://audio.test/lx-old', quality: '128k', sourceName: 'LX' })
+  await settle()
+  assert.equal(oldSignal.aborted, true)
+  assert.equal(engine.src, 'https://audio.test/lx-new')
+})
+
+await test('an LX audio failure is reported without requesting other sources', async () => {
+  const { player, engine, errors, useLx } = harness()
+  useLx(async () => ({ url: 'https://audio.test/lx', quality: '128k', sourceName: 'LX' }))
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  player._sourceFailed('LxAudioFailed', new Error('expired'))
+  assert.equal(engine.paused, true)
+  assert.deepEqual(errors, ['LxAudioFailed'])
+  assert.equal(player.loading, false)
+})
 
 await test('late fallback rejection cannot advance a new track', async () => {
   const { player, engine, errors } = harness()
@@ -294,6 +483,38 @@ await test('background queue append preserves current playback, progress and nat
   assert.equal(player.queueRevision, 1)
   assert.deepEqual(commands, [{ index: 0, start: false }])
   assert.equal(storage.get(STORAGE_KEYS.PLAYER_QUEUE).length, 5)
+})
+
+await test('recent playback appends and plays one track without replacing the queue or duplicating it', async () => {
+  const { player } = harness()
+  player.playInQueue(track(4))
+  assert.deepEqual(player.queue.map(item => item.id), [1, 2, 3, 4])
+  assert.equal(player.id, 4)
+  assert.equal(player.queueIndex, 3)
+
+  player.playInQueue(track('2'))
+  assert.deepEqual(player.queue.map(item => item.id), [1, 2, 3, 4])
+  assert.equal(player.id, 2)
+  assert.equal(player.queueIndex, 1)
+  await settle()
+})
+
+await test('recent playback starts an empty queue and preserves a full queue', async () => {
+  const { player, warnings } = harness()
+  player.queue = []
+  player.queueIndex = -1
+  player.playInQueue(track(4))
+  assert.deepEqual(player.queue.map(item => item.id), [4])
+  assert.equal(player.queueIndex, 0)
+  assert.equal(player.id, 4)
+  await settle()
+
+  player.queue = Array.from({ length: LIMITS.MAX_QUEUE }, (_, i) => track(i + 4))
+  const queue = player.queue
+  player.playInQueue(track(1))
+  assert.equal(player.queue, queue)
+  assert.equal(player.id, 4)
+  assert.deepEqual(warnings, ['播放队列已满'])
 })
 
 await test('next reuses the decoded buffer before prefetching the following track', async () => {

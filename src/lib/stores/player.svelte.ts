@@ -14,7 +14,12 @@
 import { engine } from '../player/engine.ts'
 import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
 import { normalizeImageUrl, coverUrl } from '../utils/image.ts'
-import { getPlayableUrls, fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
+import { getPlayableUrls, getOriginalPlayableUrls, fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
+import { resolveLxPlayback } from '../player/lx-playback.ts'
+import { runWebLxSource } from '../player/lx-web-runtime.ts'
+import { isSelectedLxSourceCurrent, loadLxSources, type LxSourceConfig } from '../player/lx-sources.ts'
+import { LX_TRACK_MISMATCH } from '../player/lx-track-match.ts'
+import { isTauriRuntime } from '../utils/runtime.ts'
 import { getTrialPlaybackMessage } from '../player/trial-message.ts'
 import {
   compactTrack,
@@ -72,6 +77,63 @@ function parseStoredTrackId(value: unknown): SongId {
   const raw = String(value || '')
   if (raw.startsWith('local:') || raw.startsWith('webdav:')) return raw
   return Number.parseInt(raw, 10) || 0
+}
+
+let lxConfigWarningShown = false
+
+function getWebLxConfig(): LxSourceConfig | null {
+  if (typeof window === 'undefined' || isTauriRuntime() || !getBooleanSetting('lx_sources_enabled', 'false')) return null
+  try {
+    const config = loadLxSources()
+    lxConfigWarningShown = false
+    return config
+  } catch (error) {
+    debugLog('player', 'lx-config-unavailable', { message: errorMessage(error, '音源配置读取失败') })
+    if (!lxConfigWarningShown) {
+      toast.warning('音源配置读取失败，新请求将使用默认播放链')
+      lxConfigWarningShown = true
+    }
+    return null
+  }
+}
+
+function usesWebLxSource(): boolean {
+  return !!getWebLxConfig()?.selectedId
+}
+
+function isLxOrOriginalLevel(level: string): boolean {
+  return level.startsWith('lx:') || level.startsWith('lx-original:')
+}
+
+async function getTrackPlayableUrls(
+  track: CompactTrack | null, id: SongId, level: string, cache: Map<SongId, string[]>, requestId: number,
+  authOpts: Parameters<typeof getPlayableUrls>[4], signal: AbortSignal, forceRefresh = false,
+): ReturnType<typeof getPlayableUrls> {
+  const initial = track ? getWebLxConfig() : null
+  if (track && initial?.selectedId) {
+    const selected = initial.sources.find(source => source.id === initial.selectedId && source.enabled)
+    const sourceIsCurrent = () => !!selected && getBooleanSetting('lx_sources_enabled', 'false') && isSelectedLxSourceCurrent(selected)
+    try {
+      const result = await resolveLxPlayback({
+        id: track.id, providerId: 'netease', sourceId: track.id, name: track.name,
+        artists: track.ar, album: { id: track.al.id ?? '', name: track.al.name },
+        durationMs: track.dt, coverUrl: track.picUrl, ar: track.ar.map(artist => ({ ...artist })), al: { ...track.al },
+        dt: track.dt, picUrl: track.picUrl,
+      }, level, runWebLxSource, { signal, config: initial })
+      if (result) return { urls: [result.url], firstUrlLevel: `lx:${result.quality}`, isTrial: false }
+    } catch (error) {
+      if (signal.aborted) throw new DOMException('播放解析已取消', 'AbortError')
+      if (!sourceIsCurrent()) throw new Error('音源已更改，请重新播放')
+      if (error && typeof error === 'object' && 'name' in error && error.name === 'AbortError') throw error
+      const original = await getOriginalPlayableUrls(id, level, authOpts, signal)
+      if (signal.aborted) throw new DOMException('播放解析已取消', 'AbortError')
+      if (!sourceIsCurrent()) throw new Error('音源已更改，请重新播放')
+      if (original) return { ...original, firstUrlLevel: `lx-original:${original.firstUrlLevel}` }
+      if (errorMessage(error, '') === LX_TRACK_MISMATCH) throw new Error('音源未找到原曲，网易云也未返回可播放地址')
+      throw new Error(`${errorMessage(error, '音源解析失败')}；网易云也未返回可播放地址`)
+    }
+  }
+  return getPlayableUrls(id, level, cache, requestId, authOpts, signal, forceRefresh)
 }
 
 class PlayerState {
@@ -225,7 +287,10 @@ class PlayerState {
       restoredQueue.queueIndex,
     )
 
-    if (!engine.native) engine.setVolume(this.volume)
+    if (!engine.native) {
+      engine.setVolume(this.volume)
+      void engine.setLoudnessEnabled?.(getBooleanSetting('loudness_normalization', 'false'))
+    }
   }
 
   _setupEngineListeners(): void {
@@ -543,6 +608,16 @@ class PlayerState {
       this._setPlayerError(context, error, ERROR_MESSAGES.PLAY_FAILED)
       return
     }
+    if (isLxOrOriginalLevel(this._firstUrlLevel)) {
+      this._fallback.removeUrl(url)
+      engine.pause()
+      this._clearLoadingTimer()
+      this.loading = false
+      this.playing = false
+      this._shouldAutoPlay = false
+      this._setPlayerError(context, error, this._firstUrlLevel.startsWith('lx-original:') ? '网易云返回的播放地址无法播放' : '音源返回的播放地址无法播放')
+      return
+    }
     debugLog('player', 'source-failed', { context, trackId: this.id, message: errorMessage(error, 'audio source failed') })
     this._fallback.removeUrl(url)
     engine.pause()
@@ -679,8 +754,8 @@ class PlayerState {
 
     // 获取可播放 URL，传入 auth 状态供 url-resolver 使用（而非 url-resolver 直接 import auth）
     const authOpts = { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() }
-    getPlayableUrls(playableTrack.id, this.preferredLevel, this._prefetchCache, requestId, authOpts, signal)
-      .then(({ urls, firstUrlLevel, isTrial }) => {
+    getTrackPlayableUrls(playableTrack, playableTrack.id, this.preferredLevel, this._prefetchCache, requestId, authOpts, signal)
+      .then(({ urls, firstUrlLevel, isTrial, loudnessAttenuationDb }) => {
         if (requestId !== this._playRequestId) return
         this._firstUrlLevel = firstUrlLevel
         this._fallback.updateUrls(urls)
@@ -693,11 +768,14 @@ class PlayerState {
             debugLog('player', 'trial-url', { trackId: this.id, title: this.title, message: trialMessage })
             toast.warning(trialMessage)
           }
-          this._fillFallbackInBackground(playableTrack.id, requestId, signal)
+          if (firstUrlLevel.startsWith('lx-original:') && this._shouldAutoPlay && !(isTrial && this._authProvider.isLoggedIn())) {
+            toast.info(isTrial ? '音源未能解析，正在使用网易云试听' : '音源未能解析，已切换至网易云')
+          }
+          if (!isLxOrOriginalLevel(firstUrlLevel)) this._fillFallbackInBackground(playableTrack.id, requestId, signal)
 
           const first = this._fallback.next()
           if (first.status === 'playing') {
-            engine.load(first.url)
+            engine.load(first.url, loudnessAttenuationDb)
             if (this._shouldAutoPlay) engine.play()
               .then(() => {
                 if (requestId === this._playRequestId && this._shouldAutoPlay) this.playing = !engine.paused
@@ -721,7 +799,7 @@ class PlayerState {
         this.loading = false
         this.playing = false
         this._shouldAutoPlay = false
-        this._setPlayerError('ResolvePlayableUrlsFailed', err, ERROR_MESSAGES.NO_URL)
+        this._setPlayerError('ResolvePlayableUrlsFailed', err, errorMessage(err, ERROR_MESSAGES.NO_URL))
       })
   }
 
@@ -770,6 +848,7 @@ class PlayerState {
   }
 
   _prefetchNextTrack(reqId: number): void {
+    if (isLxOrOriginalLevel(this._firstUrlLevel) || usesWebLxSource()) return
     if (this.queue.length < 2 || this.queueIndex < 0) return
     const queueRevision = this.queueRevision
     const preferredLevel = this.preferredLevel
@@ -841,6 +920,20 @@ class PlayerState {
     if (track) {
       this.playTrack(track, this.queueIndex)
     }
+  }
+
+  playInQueue(track: CompactTrackInput | null | undefined): void {
+    if (!track?.id) return
+    const id = String(track.id)
+    let index = this.queue.findIndex(item => String(item.id) === id)
+    if (index < 0) {
+      index = this.queue.length
+      if (this.appendQueue([track]) === 0) {
+        toast.warning('播放队列已满')
+        return
+      }
+    }
+    this.playTrack(this.queue[index], index)
   }
 
   get playbackRevision(): number { return this._playRequestId }
@@ -1067,7 +1160,8 @@ class PlayerState {
     const signal = this._abortController.signal
 
     try {
-      const { urls } = await getPlayableUrls(
+      const { urls, firstUrlLevel, isTrial, loudnessAttenuationDb } = await getTrackPlayableUrls(
+        track,
         id,
         this.preferredLevel,
         this._prefetchCache,
@@ -1078,15 +1172,20 @@ class PlayerState {
       )
       if (requestId !== this._playRequestId || urls.length === 0) return
 
-      this._firstUrlLevel = 'quality-switch'
+      this._firstUrlLevel = isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
+      if (firstUrlLevel.startsWith('lx-original:')) {
+        if (isTrial) toast.warning('音源未能解析，网易云仅提供试听')
+        else toast.info('音源未能解析，已切换至网易云')
+      }
       this._fallback.updateUrls(urls)
 
       const first = this._fallback.next()
       if (first.status !== 'playing') return
       // 新档位拿到的还是同一个 URL（该档位不可用，解析回落了）→ 不打断当前播放
       if (first.url === engine.src) {
+        engine.setSourceAttenuation?.(loudnessAttenuationDb ?? null)
         this._prefetchNextTrack(requestId)
-        void this._fillFallbackInBackground(id, requestId, signal)
+        if (!isLxOrOriginalLevel(firstUrlLevel)) void this._fillFallbackInBackground(id, requestId, signal)
         return
       }
 
@@ -1096,7 +1195,7 @@ class PlayerState {
       this._clearError()
       // 切 URL 会丢掉进度，交给 onCanPlay 里的 seek 恢复（与 _fallbackNext 同一套机制）
       if (position > 0) this._restoreSeeking = true
-      engine.load(first.url)
+      engine.load(first.url, loudnessAttenuationDb)
       if (wasPlaying) {
         engine.play().catch((err) => {
           if (requestId !== this._playRequestId || engine.src !== first.url || !this._shouldAutoPlay) return
@@ -1104,9 +1203,12 @@ class PlayerState {
         })
       }
       this._prefetchNextTrack(requestId)
-      void this._fillFallbackInBackground(id, requestId, signal)
-    } catch {
-      // 静默：换档失败不该打断正在播的旧档位
+      if (!isLxOrOriginalLevel(firstUrlLevel)) void this._fillFallbackInBackground(id, requestId, signal)
+    } catch (error) {
+      if (!signal.aborted && requestId === this._playRequestId && usesWebLxSource()) {
+        toast.warning(errorMessage(error, '音源切换音质失败'))
+      }
+      // 换档失败不打断正在播放的旧档位。
     }
   }
 
@@ -1277,18 +1379,18 @@ class PlayerState {
       return
     }
 
-    getPlayableUrls(savedId, this.preferredLevel, this._prefetchCache, requestId, {
+    getTrackPlayableUrls(restoredTrack, savedId, this.preferredLevel, this._prefetchCache, requestId, {
       isLoggedIn: this._authProvider.isLoggedIn(),
       checkLoginStatus: () => this._authProvider.checkLoginStatus(),
     }, signal, forceRefresh)
-      .then(({ urls, firstUrlLevel }) => {
+      .then(({ urls, firstUrlLevel, loudnessAttenuationDb }) => {
         if (requestId !== this._playRequestId) return
         this._firstUrlLevel = firstUrlLevel
         this._fallback.updateUrls(urls)
         if (urls.length > 0) {
           const first = this._fallback.next()
           if (first.status === 'playing') {
-            engine.load(first.url)
+            engine.load(first.url, loudnessAttenuationDb)
             if (this._shouldAutoPlay) {
               void engine.play().then(() => {
                 if (requestId === this._playRequestId && this._shouldAutoPlay) this.playing = !engine.paused
@@ -1298,7 +1400,7 @@ class PlayerState {
             }
           }
           // 后台填充更多 URL，避免恢复时第一条 URL 过期导致无 fallback
-          this._fillFallbackInBackground(savedId, requestId, signal)
+          if (!isLxOrOriginalLevel(firstUrlLevel)) this._fillFallbackInBackground(savedId, requestId, signal)
         } else {
           this._clearLoadingTimer()
           this.loading = false

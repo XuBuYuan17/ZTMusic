@@ -149,12 +149,13 @@ export class AndroidEngine implements PlayerEngine {
     if (this.syncingJournal || this.destroyed) return
     this.syncingJournal = true
     try {
-      const { importNativeListening } = await import('../services/listening-recorder.ts')
+      const { importNativeListening, reportNativeScrobble } = await import('../services/listening-recorder.ts')
       let cursor = Number(getStorage('native_listening_cursor', '0')) || 0
       while (!this.destroyed) {
-        const result = await androidCommand<{ cursor: number; rows: unknown[] }>('journal', { cursor })
+        const result = await androidCommand<{ cursor: number; rows: unknown[]; cloudSyncFailed?: boolean }>('journal', { cursor })
         if (!Number.isFinite(result.cursor) || result.cursor < cursor || !Array.isArray(result.rows)) throw new Error('Invalid native listening journal')
         await importNativeListening(result.rows)
+        reportNativeScrobble(result.cloudSyncFailed === true)
         setStorage('native_listening_cursor', result.cursor)
         if (result.rows.length < 500 || result.cursor === cursor) break
         cursor = result.cursor
@@ -175,6 +176,7 @@ export class AndroidEngine implements PlayerEngine {
   toggle(): Promise<void> { return this.command(this.paused ? 'play' : 'pause') }
   seek(position: number): void { if (Number.isFinite(position)) void this.command('seek', { position: Math.max(0, position) * 1000 }).catch(() => {}) }
   setVolume(volume: number): void { if (Number.isFinite(volume)) void this.command('volume', { volume }).catch(() => {}) }
+  setLoudnessEnabled(enabled: boolean): Promise<void> { return this.command('loudness', { enabled }) }
   setMode(mode: PlayMode): void { void this.command('mode', { mode }).catch(() => {}) }
   next(): void { void this.command('next').catch(() => {}) }
   previous(): void { void this.command('previous').catch(() => {}) }

@@ -295,6 +295,9 @@ export const ncm = {
   lyric(id: SongId) {
     return request('/lyric', { id })
   },
+  lyricNew(id: SongId) {
+    return request('/lyric/new', { id })
+  },
   songDetail(id: SongId | SongId[]) {
     const ids = Array.isArray(id) ? id.join(',') : id
     return request('/song/detail', { ids })
@@ -332,11 +335,13 @@ export const ncm = {
   playlistSubscribe(id: SongId, subscribe = true) {
     return request('/playlist/subscribe', { id, t: subscribe ? 1 : 2, timestamp: Date.now() }, 'GET', null, { cache: false, refresh: true, allowErrorBody: true })
   },
-  userPlaylist(uid: SongId, options: ApiRequestOptions = {}) {
-    return request('/user/playlist', { uid }, 'GET', null, options)
+  userPlaylist(uid: SongId, options: ApiRequestOptions & { limit?: number; offset?: number } = {}) {
+    const { limit, offset, ...requestOptions } = options
+    return request('/user/playlist', { uid, limit, offset }, 'GET', null, requestOptions)
   },
-  userDetail(uid: SongId) {
-    return request('/user/detail', { uid })
+  userDetail(uid: SongId, { refresh = false }: { refresh?: boolean } = {}) {
+    const params = refresh ? { uid, timestamp: Date.now() } : { uid }
+    return request('/user/detail', params, 'GET', null, { cache: !refresh })
   },
   userLevel() {
     return request('/user/level')
@@ -351,6 +356,9 @@ export const ncm = {
   },
   userRecordWeek(uid: SongId) {
     return request('/user/record', { uid, type: 1 })
+  },
+  recentPlayedSongs(limit = 100) {
+    return request('/record/recent/song', { limit, timestamp: Date.now() }, 'GET', null, { cache: false })
   },
   userSubcount() {
     return request('/user/subcount')
@@ -473,6 +481,12 @@ export const ncm = {
     return request('/login/status', { timestamp: Date.now(), ua: 'pc' }, 'POST', cookie ? { cookie } : {}, { randomCNIP: false })
   },
 
+  verifyPairedCookie(cookie: string, signal?: AbortSignal) {
+    return request('/login/status', { timestamp: Date.now(), ua: 'pc' }, 'POST', { cookie }, {
+      signal, noCookie: true, saveCookie: false, browserCredentials: 'omit', randomCNIP: false, cache: false,
+    })
+  },
+
   like(id: SongId, like = true, uid?: SongId) {
     const timestamp = Date.now()
     if (uid) return request('/song/like', { id, uid, like, timestamp })
@@ -485,13 +499,14 @@ export const ncm = {
     const list = Array.isArray(ids) ? ids : [ids]
     return request('/song/like/check', { ids: JSON.stringify(list), timestamp: Date.now() }, 'GET', null, { cache: false })
   },
-  /**
-   * 听歌打卡：把有效播放写进服务端，日推、听歌排行、年度报告都吃这份数据。
-   * 只用 v1——/scrobble 在本服务端稳定返回 502（网关连不上网易云），而 v1 的 sourceid
-   * 是可选的，播放来源可能是搜索或本地队列、拿不到歌单/专辑 id。
-   */
-  scrobble(id: SongId, time: number, extra: { total?: number; name?: string; artist?: string; level?: string } = {}) {
-    return request('/scrobble/v1', { timestamp: Date.now() }, 'POST', { id, time: Math.round(time), ...extra })
+  /** v1 允许上报没有歌单或专辑来源的有效播放。 */
+  async scrobble(id: SongId, time: number, extra: { total?: number; name?: string; artist?: string; level?: string } = {}): Promise<void> {
+    const body: RequestParams = { id, time: Math.round(time) }
+    for (const [key, value] of Object.entries(extra)) {
+      if (value !== undefined) body[key] = value
+    }
+    const result = await request('/scrobble/v1', { timestamp: Date.now() }, 'POST', body, { randomCNIP: false, saveCookie: false }) as { code?: unknown; data?: unknown } | null
+    if (Number(result?.code) !== 200 || typeof result?.data !== 'string') throw new Error('网易云未确认听歌记录上报')
   },
 
   // ===== 私信 & 通知 =====
