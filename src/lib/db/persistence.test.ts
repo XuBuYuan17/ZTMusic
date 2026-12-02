@@ -1,3 +1,9 @@
+// Skip in CI environment where OPFS is not available
+if (process.env.CI) {
+  console.log('⚠️  Skipping persistence test in CI (OPFS not available)')
+  process.exit(0)
+}
+
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
