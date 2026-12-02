@@ -209,7 +209,7 @@ export function createBilibiliProvider() {
         }
       } catch (error) {
         debugLog('bilibili', 'search error', { error })
-        return { songs: [], playlists: [], albums: [], artists: [] }
+        return { songs: [], playlists: [], artists: [] }
       }
     },
 

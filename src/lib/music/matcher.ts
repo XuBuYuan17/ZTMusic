@@ -106,21 +106,22 @@ export function lcs(s1: string, s2: string): number {
 
   if (m === 0 || n === 0) return 0
 
-  const dp: number[][] = Array.from({ length: m + 1 }, () =>
-    new Array<number>(n + 1).fill(0)
-  )
+  const dp: number[][] = []
+  for (let i = 0; i <= m; i++) {
+    dp[i] = new Array(n + 1).fill(0)
+  }
 
   for (let i = 1; i <= m; i++) {
     for (let j = 1; j <= n; j++) {
       if (s1[i - 1] === s2[j - 1]) {
-        dp[i][j] = dp[i - 1][j - 1] + 1
+        dp[i]![j] = (dp[i - 1]![j - 1]!) + 1
       } else {
-        dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1])
+        dp[i]![j] = Math.max(dp[i - 1]![j]!, dp[i]![j - 1]!)
       }
     }
   }
 
-  return dp[m][n]
+  return dp[m]![n]!
 }
 
 /**
@@ -144,21 +145,26 @@ export function levenshteinDistance(s1: string, s2: string): number {
   if (m === 0) return n
   if (n === 0) return m
 
-  const dp: number[][] = Array.from({ length: m + 1 }, (_, i) => [i])
-  for (let j = 1; j <= n; j++) dp[0][j] = j
+  const dp: number[][] = []
+  for (let i = 0; i <= m; i++) {
+    dp[i] = [i]
+  }
+  for (let j = 1; j <= n; j++) {
+    dp[0]![j] = j
+  }
 
   for (let i = 1; i <= m; i++) {
     for (let j = 1; j <= n; j++) {
       const cost = s1[i - 1] === s2[j - 1] ? 0 : 1
-      dp[i][j] = Math.min(
-        dp[i - 1][j] + 1,      // 删除
-        dp[i][j - 1] + 1,      // 插入
-        dp[i - 1][j - 1] + cost // 替换
+      dp[i]![j] = Math.min(
+        dp[i - 1]![j]! + 1,      // 删除
+        dp[i]![j - 1]! + 1,      // 插入
+        dp[i - 1]![j - 1]! + cost // 替换
       )
     }
   }
 
-  return dp[m][n]
+  return dp[m]![n]!
 }
 
 /**
@@ -234,6 +240,8 @@ export function computeArtistSimilarity(
       if (matched.has(i)) continue
 
       const candArt = candNormalized[i]
+      if (!candArt) continue
+
       if (refArt === candArt || levenshteinDistance(refArt, candArt) <= 2) {
         matchCount++
         matched.add(i)
