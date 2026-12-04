@@ -32,6 +32,17 @@ assert.deepEqual(calls.at(-1), [3, 10, 2])
 await loadHeartMode(api, 17, 500)
 assert.deepEqual(calls.at(-1), [1, 10, 1], 'non-liked current song cannot become the seed')
 await assert.rejects(() => loadHeartMode({ ...api, playlistTracks: async () => ({ songs: [] }) }, 17), /喜欢/)
+let heartCover = ''
+await assert.rejects(() => loadHeartMode({
+  ...api,
+  intelligenceList: async () => {
+    assert.equal(heartCover, 'https://example.com/liked.jpg', 'card cover is available before requesting heart recommendations')
+    throw new Error('API error: 301')
+  },
+}, 17, 2, (url) => { heartCover = url }), /登录验证失败/)
+assert.equal(heartCover, 'https://example.com/liked.jpg', 'recommendation failure does not hide the known cover')
+await assert.rejects(() => loadRoaming({ ...api, personalFm: async () => { throw 'API error: 302 Found' } }), /登录验证失败/)
+await assert.rejects(() => loadRoaming({ ...api, personalFm: async () => { throw new Error('network failure') } }), /network failure/)
 await assert.rejects(() => loadRoaming({ ...api, personalFm: async () => ({ code: 500, message: 'unavailable' }) }), /unavailable/)
 
 let state: RecommendationSnapshot = { account: {}, revision: 1, queue: [track(1), track(2), track(3)], index: 0, id: 1, mode: 'list' }

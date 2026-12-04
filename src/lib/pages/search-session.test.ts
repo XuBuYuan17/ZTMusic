@@ -14,8 +14,8 @@ async function check(name: string, run: () => void | Promise<void>) {
 }
 
 function harness() {
-  let mobile = false, calls = 0, initializing = false, tauri = false
-  let biliSearch = async (_query: string): Promise<Array<{ bvid: string }>> => []
+  let mobile = false, calls = 0, initializing = false, tauri = false, callsForBili = 0
+  let biliSearch = async (_query: string): Promise<Array<{ id: string }>> => []
   let mounted: Array<() => unknown> = [], destroyed: Array<() => unknown> = []
   const scroller = { scrollTop: 0 }
   let search = async () => ({ songs: [{ id: 42, name: 'Result' }], artists: [], playlists: [] })
@@ -23,7 +23,21 @@ function harness() {
     $state: Object.assign((value: unknown) => value, { snapshot: (value: unknown) => structuredClone(value) }),
     $derived: (value: unknown) => value, $props: () => ({}), $effect: () => {},
     onMount: (callback: () => unknown) => mounted.push(callback), onDestroy: (callback: () => unknown) => destroyed.push(callback),
-    tick: async () => {}, isMobileDevice: () => mobile, isTauriRuntime: () => tauri, searchBilibili: (query: string) => biliSearch(query),
+    tick: async () => {}, isMobileDevice: () => mobile, biliPreviewAvailable: () => tauri,
+    BILIBILI_PROVIDER_ID: 'bilibili',
+    parseMusicLink: () => null,
+    readSearchHistory: () => [],
+    rememberSearch: (term: string, current: string[]) => [term, ...current.filter(item => item !== term)],
+    forgetSearch: (term: string, current: string[]) => current.filter(item => item !== term),
+    clearSearchHistory: () => [],
+    bilibiliInput: (text: string) => /^BV[0-9A-Za-z]{10}$/.test(text.trim()) ? { bvid: text.trim() } : null,
+    biliTrack: (item: { bvid?: string; id?: string }) => ({ id: item.bvid ?? item.id, source: 'bilibili', name: '', ar: [], al: { name: 'B 站', picUrl: '' }, dt: 0 }),
+    // 统一入口：网易云走 musicService，B 站走注册表里同级的 provider，各自失败互不影响
+    searchProvider: async (id: string, query: string) => {
+      if (id !== 'bilibili') throw new Error('unknown provider')
+      callsForBili++
+      return { songs: await biliSearch(query), artists: [], playlists: [] }
+    },
     document: { querySelector: () => scroller },
     getScrollViewport: () => {
       assert.ok(initializing, 'context must only be read during initialization')
@@ -46,7 +60,7 @@ function harness() {
         view: () => JSON.parse(JSON.stringify({ keyword, activeCategory, results, biliResults, loading, searchError })) }
     })()`), context) as {
       setQuery: (value: string) => void; setCategory: (value: string) => void; search: () => Promise<void>; save: () => void
-      view: () => { keyword: string; activeCategory: string; results: { songs: Array<{ id: number }> }; biliResults: Array<{ bvid: string }>; loading: boolean; searchError: string }
+      view: () => { keyword: string; activeCategory: string; results: { songs: Array<{ id: number }> }; biliResults: Array<{ id: string }>; loading: boolean; searchError: string }
     }
     initializing = false
     const mounts = mounted, destroys = destroyed
@@ -62,15 +76,15 @@ function harness() {
 await check('Bilibili results follow the latest search and do not duplicate identities', async () => {
   const runtime = harness()
   runtime.native()
-  let finishOld!: (value: Array<{ bvid: string }>) => void
-  runtime.bili(query => query === 'old' ? new Promise(resolve => { finishOld = resolve }) : Promise.resolve([{ bvid: 'BV1B7411m7LV' }, { bvid: 'BV1B7411m7LV' }]))
+  let finishOld!: (value: Array<{ id: string }>) => void
+  runtime.bili(query => query === 'old' ? new Promise(resolve => { finishOld = resolve }) : Promise.resolve([{ id: 'BV1B7411m7LV' }, { id: 'BV1B7411m7LV' }]))
   const page = runtime.mountPage()
   page.setQuery('old'); await page.search()
   page.setQuery('new'); await page.search()
   await new Promise<void>(resolve => setImmediate(resolve))
-  finishOld([{ bvid: 'BV1ptxuzjEM7' }])
+  finishOld([{ id: 'BV1ptxuzjEM7' }])
   await new Promise<void>(resolve => setImmediate(resolve))
-  assert.deepEqual(Array.from(page.view().biliResults, item => item.bvid), ['BV1B7411m7LV'])
+  assert.deepEqual(Array.from(page.view().biliResults, item => item.id), ['BV1B7411m7LV'])
 })
 
 await check('a replacement can mount before old teardown without losing or overwriting the search session', async () => {

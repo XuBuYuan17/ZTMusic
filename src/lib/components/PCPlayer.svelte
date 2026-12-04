@@ -290,26 +290,25 @@
         </div>
       </div>
 
-    </div>
-
-    <div class="ly-left-controls">
-      <div class="morph-in" style="--s:0.2;--d:0.55">
-        <ProgressBar currentTime={player.currentTime} duration={player.duration} disabled={!player.id} onseek={(t) => { player.seek(t) }} />
-      </div>
-      <div class="morph-in" style="--s:0.2;--d:0.55">
-        <PlaybackControls
-          variant="lyrics"
-          mode={player.mode}
-          playing={player.playing}
-          disabled={!player.id}
-          onshuffle={() => player.setMode(player.mode === 'shuffle' ? 'list' : 'shuffle')}
-          onprev={() => player.prev()}
-          onplaypause={() => player.togglePlay()}
-          onnext={() => player.next()}
-          onrepeat={() => player.setMode(player.mode === 'repeat' ? 'list' : 'repeat')}
-          onqueue={toggleLocalQueue}
-          showQueue={showLocalQueue}
-        />
+      <div class="ly-left-controls">
+        <div class="morph-in" style="--s:0.2;--d:0.55">
+          <ProgressBar currentTime={player.currentTime} duration={player.duration} disabled={!player.id} onseek={(t) => { player.seek(t) }} />
+        </div>
+        <div class="morph-in" style="--s:0.2;--d:0.55">
+          <PlaybackControls
+            variant="lyrics"
+            mode={player.mode}
+            playing={player.playing}
+            disabled={!player.id}
+            onshuffle={() => player.setMode(player.mode === 'shuffle' ? 'list' : 'shuffle')}
+            onprev={() => player.prev()}
+            onplaypause={() => player.togglePlay()}
+            onnext={() => player.next()}
+            onrepeat={() => player.setMode(player.mode === 'repeat' ? 'list' : 'repeat')}
+            onqueue={toggleLocalQueue}
+            showQueue={showLocalQueue}
+          />
+        </div>
       </div>
     </div>
   </div>

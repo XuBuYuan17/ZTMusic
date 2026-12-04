@@ -75,6 +75,46 @@ html:not(.mobile-runtime) .segmented-control { padding: 4px; border-radius: var(
 html:not(.mobile-runtime) .segmented-control button { min-height: 32px; border-radius: var(--radius-sm); transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
 html:not(.mobile-runtime) .segmented-control button.active { background: var(--bg-elevated); box-shadow: var(--shadow-sm); }
 html:not(.mobile-runtime) :is(.skeleton-table-row, .skeleton-row) { animation-delay: 0s; }
+/* 最近播放 / 云盘：桌面也用卡片行，表头、序号、加入时间这些空列全部让位给内容 */
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table { display: block; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table thead,
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table :is(.col-num, .col-added) { display: none; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table tbody { display: grid; gap: 2px; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table tbody tr {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 56px;
+  grid-template-rows: 20px 18px 18px;
+  align-content: center;
+  align-items: center;
+  gap: 2px 12px;
+  height: auto;
+  min-height: 76px;
+  padding: 10px 48px 10px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+}
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table tbody tr:hover { background: var(--bg-hover); }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table tbody tr.active { background: var(--accent-bg); }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table tbody td { display: block; width: auto; min-width: 0; height: auto; padding: 0; border: 0; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .col-cover { grid-column: 1; grid-row: 1 / 4; width: 48px; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table :is(.track-cover-img, .track-cover-placeholder) { width: 48px; height: 48px; border-radius: var(--radius-sm); }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .col-title { grid-column: 2 / 4; grid-row: 1; overflow: hidden; font-size: 15px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .col-artist { grid-column: 2 / 4; grid-row: 2; display: flex; align-items: center; gap: 4px; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 18px; white-space: nowrap; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .col-album[data-empty="true"] { visibility: hidden; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .col-album { grid-column: 2; grid-row: 3; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .col-dur { grid-column: 3; grid-row: 3; color: var(--text-secondary); font-size: 13px; line-height: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .col-dur[data-duration-missing="true"] { visibility: hidden; }
+/* 行菜单按钮：桌面平时靠右键，这里给它一个看得见的入口 */
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .m-track-more { position: absolute; right: 2px; top: calc(50% - 18px); display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-md); color: var(--text-secondary); background: transparent; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .m-track-more:hover { background: var(--bg-elevated); color: var(--text); }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table .m-track-more svg circle { fill: currentColor; stroke: none; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table tbody tr { position: relative; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .track-table tbody tr :is(.col-title, .col-artist, .col-album, .col-dur) { min-width: 0; }
+/* 页头：标题与数量同一行；播放全部保持在正常流里，避开右上角的返回按钮 */
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .page-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .page-header .subtitle { margin: 0; }
+html:not(.mobile-runtime) :is(.recent-page, .cloud-page) .recent-actions { margin: 0 0 14px; }
+
 @keyframes desktop-panel-in {
   from { opacity: 0; translate: 0 8px; scale: .97; }
   to { opacity: 1; translate: 0 0; scale: 1; }

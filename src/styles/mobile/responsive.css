@@ -416,18 +416,18 @@ html.mobile-runtime .listening-report .report-notice button { min-height: 48px; 
   html.mobile-runtime .listening-report :is(.report-clocks, .report-rankings) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-html.mobile-runtime :is(.recent-page, .daily-page, .liked-page) { min-width: 0; }
-html.mobile-runtime .recent-page { position: relative; }
-html.mobile-runtime .recent-page .page-header { display: flex; align-items: center; min-height: 48px; padding-right: 136px; margin-bottom: 12px; }
-html.mobile-runtime .recent-page .subtitle { margin: 0; font-size: 13px; line-height: 1.5; }
-html.mobile-runtime .recent-page .recent-actions { position: absolute; top: 0; right: 0; margin: 0; }
-html.mobile-runtime :is(.recent-page .play-all-btn, .liked-page .liked-hero-play) { min-height: 48px; height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
-html.mobile-runtime :is(.recent-page .play-all-btn, .liked-page .liked-hero-play):hover { background: var(--md-primary); }
-html.mobile-runtime .recent-page .track-table tbody tr { min-height: 64px; padding: 10px 8px; border: 0; column-gap: 12px; }
-html.mobile-runtime .recent-page .track-table tbody td { min-height: 0; height: auto; padding-top: 0; padding-bottom: 0; border: 0; }
-html.mobile-runtime .recent-page .track-table .col-title { width: auto; font-size: 14px; line-height: 20px; }
-html.mobile-runtime .recent-page .track-table .col-artist { width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
-html.mobile-runtime .recent-page .track-table :is(.track-cover-img, .track-cover-placeholder) { width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm); box-shadow: none; }
+html.mobile-runtime :is(.recent-page, .cloud-page, .daily-page, .liked-page) { min-width: 0; }
+html.mobile-runtime :is(.recent-page, .cloud-page) { position: relative; }
+html.mobile-runtime :is(.recent-page, .cloud-page) .page-header { display: flex; align-items: center; min-height: 48px; padding-right: 136px; margin-bottom: 12px; }
+html.mobile-runtime :is(.recent-page, .cloud-page) .subtitle { margin: 0; font-size: 13px; line-height: 1.5; }
+html.mobile-runtime :is(.recent-page, .cloud-page) .recent-actions { position: absolute; top: 0; right: 0; margin: 0; }
+html.mobile-runtime :is(.recent-page .play-all-btn, .cloud-page .play-all-btn, .liked-page .liked-hero-play) { min-height: 48px; height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
+html.mobile-runtime :is(.recent-page .play-all-btn, .cloud-page .play-all-btn, .liked-page .liked-hero-play):hover { background: var(--md-primary); }
+html.mobile-runtime :is(.recent-page, .cloud-page) .track-table tbody tr { min-height: 64px; padding: 10px 8px; border: 0; column-gap: 12px; }
+html.mobile-runtime :is(.recent-page, .cloud-page) .track-table tbody td { min-height: 0; height: auto; padding-top: 0; padding-bottom: 0; border: 0; }
+html.mobile-runtime :is(.recent-page, .cloud-page) .track-table .col-title { width: auto; font-size: 14px; line-height: 20px; }
+html.mobile-runtime :is(.recent-page, .cloud-page) .track-table .col-artist { width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+html.mobile-runtime :is(.recent-page, .cloud-page) .track-table :is(.track-cover-img, .track-cover-placeholder) { width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm); box-shadow: none; }
 html.mobile-runtime :is(.daily-page, .liked-page) { gap: 12px; }
 html.mobile-runtime .daily-page { gap: 12px; padding: 0; }
 html.mobile-runtime .daily-page .daily-date-heading { margin-bottom: -8px; }
@@ -450,10 +450,10 @@ html.mobile-runtime :is(.daily-page .daily-song-row, .liked-page .liked-song-row
 html.mobile-runtime :is(.daily-page .daily-song-cover, .liked-page .liked-song-cover) { width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm); box-shadow: none; }
 html.mobile-runtime :is(.daily-page .daily-song-main, .liked-page .liked-song-main) strong { font-size: 14px; line-height: 20px; }
 html.mobile-runtime :is(.daily-page .daily-song-main, .liked-page .liked-song-main) em { font-size: 13px; line-height: 18px; color: var(--text-secondary); }
-html.mobile-runtime :is(.recent-page, .daily-page, .liked-page) .artist-link { color: var(--md-primary); }
-html.mobile-runtime :is(.recent-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) { min-height: 200px; padding: 28px 16px; gap: 12px; border: 0; border-radius: var(--radius-lg); background: var(--md-container); color: var(--text-secondary); box-shadow: none; }
-html.mobile-runtime :is(.recent-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) p { margin: 0; font-size: 13px; line-height: 1.6; }
-html.mobile-runtime :is(.recent-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) svg { color: var(--md-primary); }
+html.mobile-runtime :is(.recent-page, .cloud-page, .daily-page, .liked-page) .artist-link { color: var(--md-primary); }
+html.mobile-runtime :is(.recent-page .empty-state, .cloud-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) { min-height: 200px; padding: 28px 16px; gap: 12px; border: 0; border-radius: var(--radius-lg); background: var(--md-container); color: var(--text-secondary); box-shadow: none; }
+html.mobile-runtime :is(.recent-page .empty-state, .cloud-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) p { margin: 0; font-size: 13px; line-height: 1.6; }
+html.mobile-runtime :is(.recent-page .empty-state, .cloud-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) svg { color: var(--md-primary); }
 html.mobile-runtime :is(.daily-page .daily-empty, .liked-page .liked-empty) button { min-height: 48px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); }
 html.mobile-runtime .liked-page .liked-skeleton-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); min-height: 64px; gap: 12px; padding: 10px 8px; }
 html.mobile-runtime .liked-page .liked-skeleton-row > :is(:first-child, :last-child) { display: none; }

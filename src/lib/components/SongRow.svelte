@@ -1,6 +1,7 @@
 <script lang="ts">
   import { coverUrl } from '../utils/image.ts'
   import Icon from './ui/Icon.svelte'
+  import SongMoreButton from './SongMoreButton.svelte'
   import type { SongRowData } from './song-row.ts'
 
   // 共享歌曲行：只接收归一后的数据与回调。
@@ -14,6 +15,8 @@
     rowActions = null,
     /** 长按刚触发过菜单时，列表会在短时间内屏蔽这一行的点击（避免松手又播放） */
     clickBlocked,
+    /** 多音源混合列表里每行都标注来源；单音源页面只给 B 站行标注 */
+    showSource = false,
     onPlay,
     onOpenArtist,
     onOpenAlbum,
@@ -24,11 +27,13 @@
     current?: boolean
     rowActions?: RowBinder | null
     clickBlocked?: () => boolean
+    showSource?: boolean
     onPlay?: (row: SongRowData) => void
     onOpenArtist?: (id: unknown) => void
     onOpenAlbum?: (id: unknown) => void
   } = $props()
 
+  const isBilibili = $derived((row.source as { source?: string } | null)?.source === 'bilibili')
   let rowEl = $state<HTMLTableRowElement | null>(null)
   // 触摸长按由列表统一处理，这里只需要区分「鼠标右键」与「触摸合成的 contextmenu」
   let lastPointerType: string | null = null
@@ -93,13 +98,14 @@
   </td>
   <td class="col-title">
     {row.name}
-    <button
-      class="m-track-more"
-      type="button"
-      aria-label={`更多操作：${row.name}`}
-      onkeydown={(event) => event.stopPropagation()}
-      onclick={(event) => { event.stopPropagation(); openRowMenu(event) }}
-    ><Icon name="more" size={20} /></button>
+    {#if isBilibili}
+      <em class="row-source row-source--bili" title="Bilibili" aria-label="Bilibili">
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8" width="19" height="12.5" rx="3.2" /><path d="M7 3.2 9.8 6.4M17 3.2 14.2 6.4" /></svg>
+      </em>
+    {:else if showSource}
+      <em class="row-source row-source--netease" title="网易云音乐" aria-label="网易云音乐"><Icon name="music-note" size={11} strokeWidth={2} /></em>
+    {/if}
+    <SongMoreButton class="m-track-more" songName={row.name} onOpen={openRowMenu} />
   </td>
   <td class="col-artist"><div class="artist-links">
     {#if row.artists.length}
@@ -115,7 +121,7 @@
       <span class="song-row__muted">未知歌手</span>
     {/if}
   </div></td>
-  <td class="col-album">
+  <td class="col-album" data-empty={!row.album?.name}>
     {#if row.album?.id}
       {@const albumId = row.album.id}
       <button class="artist-link" onclick={(event) => { event.stopPropagation(); onOpenAlbum?.(albumId) }}>{row.album?.name}</button>
@@ -128,8 +134,11 @@
 </tr>
 
 <style>
-  /* 首屏行错峰：行本体由本组件拥有，动画与关键帧一起放在这里 */
-  .playlist-track-row {
+  /* 来源标记：多音源混排时一眼分平台，尺寸压到最小、只染色不占位 */
+  .row-source { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 6px; border-radius: 4px; background: var(--bg-elevated); color: var(--text-tertiary); font-style: normal; vertical-align: -3px; }
+  .row-source--bili { color: #00a1d6; }
+  .row-source--netease { color: var(--accent); }
+  /* 首屏行错峰：行本体由本组件拥有，动画与关键帧一起放在这里 */  .playlist-track-row {
     opacity: 0;
     animation: playlistTrackRowIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
     animation-delay: calc(0.12s + var(--playlist-row-i, 0) * 24ms);

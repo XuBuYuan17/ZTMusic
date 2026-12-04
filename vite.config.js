@@ -83,6 +83,10 @@ export default defineConfig({
       interval: 100,
     },
     proxy: {
+      '/__bili_preview': {
+        target: 'http://127.0.0.1:5715',
+        changeOrigin: false,
+      },
       '/ncm-api': {
         target: PROXY_TARGET,
         changeOrigin: true,

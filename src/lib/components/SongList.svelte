@@ -14,6 +14,7 @@
     loading = false,
     currentId = null,
     rowActions = null,
+    showSource = false,
     emptyText = '没有匹配的歌曲',
     skeletonLabel = '加载歌曲',
     showFooter = false,
@@ -39,6 +40,8 @@
     /** 与播放器当前曲目一致的行（沿用播放器状态来源） */
     currentId?: SongId | number | null
     rowActions?: ((track: unknown) => { oncontextmenu: (event: MouseEvent) => void }) | null
+    /** 多音源混合列表：每行标注来源平台（单音源页面保持只有 B 站标注） */
+    showSource?: boolean
     emptyText?: string
     skeletonLabel?: string
     /** 是否渲染底部「加载更多」行（由上层根据分页状态决定） */
@@ -180,7 +183,7 @@
         </tr>
       {/if}
       {#each keyed as { key, row }, i (key)}
-        <SongRow {row} index={i} current={currentId === row.id} {rowActions} clickBlocked={isClickBlocked}
+        <SongRow {row} index={i} current={currentId === row.id} {rowActions} {showSource} clickBlocked={isClickBlocked}
           onPlay={() => onPlay?.(row)} {onOpenArtist} {onOpenAlbum} />
       {/each}
       {#if showFooter}
@@ -356,18 +359,18 @@
     padding: 22px 0 !important;
   }
 
-  /* 列显隐同时作用于表头 th 与 SongRow 的 td */
-  @media (max-width: 1060px) and (min-width: 721px) {
-    :global(.playlist-track-table .col-album) {
+  /* 列显隐同时作用于表头 th 与 SongRow 的 td；窄窗口（含 500–720 的桌面分屏）也收列，避免挤成一团 */
+  @media (max-width: 1060px) {
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-album) {
       display: none;
     }
 
-    :global(.playlist-track-table .col-title) { width: 34%; }
-    :global(.playlist-track-table .col-artist) { width: 30%; }
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-title) { width: 34%; }
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-artist) { width: 30%; }
   }
 
-  @media (max-width: 820px) and (min-width: 721px) {
-    :global(.playlist-track-table .col-added) {
+  @media (max-width: 820px) {
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-added) {
       display: none;
     }
   }

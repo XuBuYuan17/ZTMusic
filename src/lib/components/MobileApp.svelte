@@ -30,6 +30,7 @@
   import SearchPage from '../pages/SearchPage.svelte'
   import ArtistPage from '../pages/ArtistPage.svelte'
   import LocalMusicPage from '../pages/LocalMusicPage.svelte'
+  import CloudDiskPage from '../pages/pc/CloudDisk.svelte'
   import UserProfilePage from '../pages/UserProfilePage.svelte'
   import AboutPage from '../pages/AboutPage.svelte'
 
@@ -72,7 +73,7 @@
   const titles: Record<string, string> = $derived({
     home: '我的主页', explore: '发现', library: '资料库', search: '搜索', settings: t('settings.title'),
     about: '关于哲听', liked: '喜欢的音乐', recent: '最近播放', dailyHistory: '历史日推', recommendation: '歌单',
-    messages: '通知', localMusic: '本地音乐', listeningStats: '听歌统计', playlist: '歌单', 'settings-dock': '底栏',
+    messages: '通知', localMusic: '本地音乐', cloud: '网易云云盘', listeningStats: '听歌统计', playlist: '歌单', 'settings-dock': '底栏',
     ...Object.fromEntries(SETTINGS_CATEGORIES.map(item => [settingsView(item.id), t(item.titleKey)])),
     album: '专辑', artist: '歌手', user: '个人主页',
   })
@@ -358,6 +359,8 @@
         <LikedPage {onOpenArtist} {onOpenAlbum} {onOpenLogin} />
       {:else if page.view === 'recent'}
         <RecentPage {onOpenArtist} {onOpenAlbum} />
+      {:else if page.view === 'cloud'}
+        <CloudDiskPage {onOpenArtist} {onOpenAlbum} />
       {:else if page.view === 'localMusic'}
         <LocalMusicPage mobile active={viewKey === page.key} />
       {:else if page.view === 'listeningStats'}
@@ -371,7 +374,7 @@
           hasMore={page.hasMore} error={page.error} selectedId={page.id} heroColor={page.color}
           detailType={page.view === 'album' ? '专辑' : '歌单'} onBack={onBack} onPlayAll={router.playAll} onPlayTrack={router.playTrack}
           active={viewKey === page.key}
-          onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} onRetryLoad={router.retryDetail} onLoadMore={() => { if (viewKey === page.key) void router.loadMorePlaylist() }} />
+          onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} {onOpenLogin} onRetryLoad={router.retryDetail} onLoadMore={() => { if (viewKey === page.key) void router.loadMorePlaylist() }} />
       {:else if page.view === 'artist'}
         <ArtistPage artist={page.artist} songs={page.songs} albums={page.albums} loading={page.artistLoading}
           error={page.artistError} onBack={onBack} onPlayAll={router.playArtistAll} onPlayTrack={router.playArtistTrack}
@@ -409,7 +412,7 @@
   .settings-title-row :global(.mobile-large-title) { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
   .settings-menu-button { display: grid; place-items: center; flex: none; width: 48px; height: 48px; color: var(--accent); background: transparent; }
   .settings-menu-button :global(svg) { rotate: 90deg; }
-  .cover-page-controls { position: absolute; z-index: 20; top: 16px; left: max(var(--mobile-content-gutter), env(safe-area-inset-left)); pointer-events: none; }
+  .cover-page-controls { position: absolute; z-index: 20; top: 16px; right: max(var(--mobile-content-gutter), env(safe-area-inset-right)); pointer-events: none; }
   .cover-page-controls button { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .35); color: white; pointer-events: auto; }
   .settings-view :global(.mobile-page-content) { background: var(--settings-page); }
 

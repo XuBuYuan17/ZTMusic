@@ -221,6 +221,7 @@ pub fn run() {
             bilibili::bili_search,
             bilibili::bili_favorites,
             bilibili::bili_favorite_items,
+            bilibili::bili_resolve,
             media_metadata::updateMetadata,
             media_playback::updatePlaybackState,
             pending_action::pollPendingAction,

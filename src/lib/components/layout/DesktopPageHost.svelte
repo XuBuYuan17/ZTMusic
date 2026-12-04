@@ -53,6 +53,7 @@ let scrollEl = $state<HTMLElement | null>(null)
   const loadLibraryPage = lazyModule(() => import('../../pages/pc/Library.svelte'))
   const loadRecentPage = lazyModule(() => import('../../pages/pc/Recent.svelte'))
   const loadLocalMusicPage = lazyModule(() => import('../../pages/LocalMusicPage.svelte'))
+  const loadCloudPage = lazyModule(() => import('../../pages/pc/CloudDisk.svelte'))
   const loadListeningStatsPage = lazyModule(() => import('../../pages/pc/ListeningReport.svelte'))
   const loadSettingsPage = lazyModule(() => import('../../pages/Settings.svelte'))
   const loadLikedPage = lazyModule(() => import('../../pages/pc/Liked.svelte'))
@@ -110,6 +111,7 @@ let scrollEl = $state<HTMLElement | null>(null)
             onOpenAlbum={openAlbumRef}
             onLoadMore={router.loadMorePlaylist}
             onRetryLoad={router.retryDetail}
+            {onOpenLogin}
           />
         {/await}
       {:else if router.activeView === 'search'}
@@ -165,6 +167,8 @@ let scrollEl = $state<HTMLElement | null>(null)
         {/await}
       {:else if router.activeView === 'recent'}
         {#await loadRecentPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} />{/await}
+      {:else if router.activeView === 'cloud'}
+        {#await loadCloudPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} />{/await}
       {:else if router.activeView === 'localMusic'}
         {#await loadLocalMusicPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default />{/await}
       {:else if router.activeView === 'listeningStats'}

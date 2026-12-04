@@ -30,7 +30,7 @@ html.desktop-titlebar .app-shell {
 .sidebar {
   width: var(--sidebar-w);
   flex-shrink: 0;
-  background: rgba(255,255,255,0.72);
+  background: rgba(240,242,246,0.68);
   border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
@@ -255,7 +255,7 @@ html.desktop-titlebar .app-shell {
   min-width: 0;
   height: 100%;
   position: relative;
-  background: rgba(255,255,255,0.55);
+  background: rgba(244,246,249,0.5);
   border-radius: var(--radius-lg);
   backdrop-filter: blur(40px) saturate(180%);
   -webkit-backdrop-filter: blur(40px) saturate(180%);

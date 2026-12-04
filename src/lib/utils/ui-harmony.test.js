@@ -23,6 +23,14 @@ const darkTertiary = darkTheme.match(/--text-tertiary:\s*(#[a-f\d]{6})/i)?.[1]
 assert.ok(darkSurface && darkTertiary, '暗色主题必须声明表面色和三级文字色')
 assert.ok(contrast(darkTertiary, darkSurface) >= 4.5, '暗色三级文字在表面色上至少达到 WCAG AA 对比度')
 
+// 浅色主题同样要够看：面板在浅色下更亮，三级文字最容易被冲淡
+const rootTheme = appCss.match(/:root \{([\s\S]*?)\n\}/)?.[1] || ''
+const lightSurface = rootTheme.match(/--bg-surface:\s*(#[a-f\d]{6})/i)?.[1]
+const lightTertiary = rootTheme.match(/--text-tertiary:\s*(#[a-f\d]{6})/i)?.[1]
+
+assert.ok(lightSurface && lightTertiary, '浅色主题必须声明表面色和三级文字色')
+assert.ok(contrast(lightTertiary, lightSurface) >= 4.5, '浅色三级文字在表面色上至少达到 WCAG AA 对比度')
+
 const shellCss = await readFile(new URL('src/styles/shell.css', ROOT), 'utf8')
 const radiusDeclaration = 'border-' + 'radius'
 assert.match(shellCss, new RegExp(`\\.nav-item\\s*\\{[\\s\\S]*?${radiusDeclaration}:\\s*var\\(--radius-md\\)`))

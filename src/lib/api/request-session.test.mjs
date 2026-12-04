@@ -33,6 +33,7 @@ function harness(mode, transport, { timeout = 15000, stale = null, cacheRead } =
     getStorage: (key, fallback) => storage.get(key) ?? fallback,
     setStorage: (key, value) => storage.set(key, value), removeStorage: key => storage.delete(key),
     isTauriRuntime: () => mode === 'invoke', normalizeError: error => error,
+    AppError: class AppError extends Error { constructor(message, options) { super(message); Object.assign(this, options) } },
     getApiCacheTtl: () => 1000, createApiCacheKey: () => 'cache-key',
     readApiCache: cacheRead ?? (async (_key, options) => options?.allowExpired ? stale : null),
     writeApiCache: async (_key, value) => { writes.push(value) }, isCacheableResponse: () => true,
@@ -43,7 +44,7 @@ function harness(mode, transport, { timeout = 15000, stale = null, cacheRead } =
     clearTimeout,
     fetch: async (url, options) => {
       const result = await transport({ endpoint: new URL(url).pathname, ...options })
-      return { ok: (result.status ?? 200) < 400, status: result.status ?? 200, json: result.json ?? (async () => result.data) }
+      return { ok: (result.status ?? 200) >= 200 && (result.status ?? 200) < 300, status: result.status ?? 200, json: result.json ?? (async () => result.data) }
     },
     mockInvoke: async (_command, { request }) => {
       const result = await transport(request)
@@ -255,6 +256,11 @@ await test('fetch: malformed JSON still returns the explicit invalid-response en
   const response = await request('/user/detail')
   assert.equal(response.code, -1)
   assert.equal(response.message, 'API response not JSON: 200')
+})
+
+await test('fetch: authentication failures retain a structured status and never use stale cache', async () => {
+  const { request } = harness('fetch', async () => ({ status: 301 }), { stale: { code: 200 } })
+  await assert.rejects(request('/playmode/intelligence/list'), error => error.code === 301 && error.kind === 'auth')
 })
 
 console.log(`\nAPI request sessions: ${passed} passed, ${failed} failed`)

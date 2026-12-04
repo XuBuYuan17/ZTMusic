@@ -1,9 +1,11 @@
 <script module lang="ts">
-  let libraryReturn: { userId: unknown; group: string; playlistId: string; scrollTop: number } | null = null
+  let libraryReturn: { userId: unknown; group: string; playlistId: string; scrollTop: number; cabinetFocus?: number } | null = null
 </script>
 
 <script lang="ts">
   import type { SongId } from '../../types/music.ts'
+  import type { Song as ModuleSong } from '../../types/music.ts'
+  import type { LocalListeningStats } from '../../services/listening-stats.ts'
   import type { NormalizedPlaylist } from '../../utils/normalize.ts'
   import { auth } from '../../stores/auth.svelte.ts'
   import { ncm } from '../../api/client.ts'
@@ -24,6 +26,9 @@
   import LikedCoverFalls from '../../components/LikedCoverFalls.svelte'
   import LibraryAccountCard from '../../components/LibraryAccountCard.svelte'
   import RecentTracksModule from '../../components/RecentTracksModule.svelte'
+  import { biliCover, loadBiliFolders, visibleBiliFolders, type BiliFolder } from '../../player/bilibili-library.ts'
+  import { biliPreviewAvailable } from '../../player/bilibili-transport.ts'
+  import { BILI_FOLDERS_CHANGE, hiddenBiliFolders } from '../../player/bilibili-folders.ts'
   import { libraryPlaylistActions, runLibraryPlaylistAction } from '../../components/library-playlist-actions.ts'
   import { coverUrl, normalizeImageUrl } from '../../utils/image.ts'
   import { formatPlayCount } from '../../format.ts'
@@ -31,6 +36,14 @@
   import { mobileLongPress } from '../../app/mobile-interaction.ts'
   import { readPlaylistGroups, PLAYLIST_GROUPS_CHANGE, type PlaylistGroup } from '../../services/playlist-groups.ts'
   import { loadLibraryPlaylists } from '../../services/library-playlists.ts'
+  import { loadLocalRecentTracks } from '../../services/home.ts'
+  import { loadDailyHistoryDatesData } from '../../services/dailyHistory.ts'
+  import { EMPTY_LOCAL_LISTENING_STATS, loadLocalListeningStats, loadWeeklyPlayCounts } from '../../services/listening-stats.ts'
+  import { player } from '../../stores/player.svelte.ts'
+  import SongListActions from '../../components/SongListActions.svelte'
+  import PlaylistCabinet, { type CabinetCard, type CabinetMode } from '../../components/library/PlaylistCabinet.svelte'
+  import SongList from '../../components/SongList.svelte'
+  import { toSongRows, type SongRowData } from '../../components/song-row.ts'
 
   interface LibraryData {
     stats: { follow: number | null; fans: number | null; playlist: number | null }
@@ -60,7 +73,10 @@
   let _requestId = 0
   let ownerScope = initialScope
   const returning = router.routeTransition === 'back' && router.previousView === 'playlist' && libraryReturn?.userId === auth.user?.userId ? libraryReturn : null
-  let expandedCollection = $state<string | null>(returning?.group ?? null)
+  // 唱片柜视图：stack 收纳 / browse 翻阅 / grid 网格，PC 与移动端共用同一份状态
+  let cabinetMode = $state<CabinetMode>('stack')
+  let cabinetFocus = $state(0)
+  let groupFilter = $state('all')
   const scrollViewport = getScrollViewport()
   onMount(() => {
     if (!returning || scrollViewport?.restoresScroll) return
@@ -74,68 +90,24 @@
   let customGroups = $state<PlaylistGroup[]>([])
   let groupLoadError = $state('')
   let collectionRoot = $state<HTMLElement | null>(null)
-  let collectionAnimations: Animation[] = []
-  let collectionMotionVersion = 0
-  function cancelCollectionMotion(): void {
-    collectionMotionVersion++
-    collectionAnimations.forEach(animation => animation.cancel())
-    collectionAnimations = []
+  // ── B 站收藏夹：并入同一个唱片柜，点开走同一个歌单详情页 ──
+  let biliFolders = $state<BiliFolder[]>([])
+  let biliHidden = $state(hiddenBiliFolders())
+  let biliState = $state<'idle' | 'loading' | 'loggedOut' | 'ready' | 'error'>('idle')
+const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
+  // 资料库内搜索：只过滤已收藏的歌单/收藏夹名称，不发请求
+  let libSearchOpen = $state(false)
+  let libQuery = $state('')
+  async function loadBili(): Promise<void> {
+    if (!biliPreviewAvailable()) return
+    biliState = 'loading'
+    const result = await loadBiliFolders()
+    if (result.status === 'ok') { biliFolders = result.value; biliState = 'ready' }
+    else biliState = result.status === 'loggedOut' ? 'loggedOut' : 'error'
   }
-  async function setExpandedCollection(id: string | null): Promise<void> {
-    const affected = new Set([expandedCollection, id].filter((value): value is string => value !== null))
-    const covers = [...(collectionRoot?.querySelectorAll<HTMLElement>('.collection-group') ?? [])]
-      .filter(group => group.dataset.groupId && affected.has(group.dataset.groupId))
-      .flatMap(group => [...group.querySelectorAll<HTMLElement>('.collection-item__cover')].slice(0, 3))
-    const before = new Map(covers.filter(node => getComputedStyle(node).visibility !== 'hidden').map(node => {
-      const rect = node.getBoundingClientRect()
-      const transform = getComputedStyle(node).transform
-      const match = transform.match(/^matrix\(\s*([^,]+),\s*([^,]+)/)
-      const angle = match ? Math.atan2(Number(match[2]), Number(match[1])) : 0
-      const rotatedWidth = Math.abs(Math.cos(angle)) * node.offsetWidth + Math.abs(Math.sin(angle)) * node.offsetHeight
-      return [node, { rect, angle, width: rotatedWidth ? node.offsetWidth * rect.width / rotatedWidth : 0 }]
-    }))
-    cancelCollectionMotion()
-    const version = collectionMotionVersion
-    expandedCollection = id
-    await tick()
-    if (version !== collectionMotionVersion || reducedMotion()) return
-    for (const [node, source] of before) {
-      if (!node.isConnected || getComputedStyle(node).visibility === 'hidden') continue
-      const target = node.getBoundingClientRect()
-      if (!source.width || !target.width || !target.height) continue
-      const transform = getComputedStyle(node).transform
-      const match = transform.match(/^matrix\(\s*([^,]+),\s*([^,]+)/)
-      const targetAngle = match ? Math.atan2(Number(match[2]), Number(match[1])) : 0
-      const rotatedWidth = Math.abs(Math.cos(targetAngle)) * node.offsetWidth + Math.abs(Math.sin(targetAngle)) * node.offsetHeight
-      const targetWidth = rotatedWidth ? node.offsetWidth * target.width / rotatedWidth : 0
-      if (!targetWidth) continue
-      const x = source.rect.left + source.rect.width / 2 - target.left - target.width / 2
-      const y = source.rect.top + source.rect.height / 2 - target.top - target.height / 2
-      const scale = source.width / targetWidth
-      const index = Number(node.closest<HTMLElement>('.collection-item')?.dataset.index ?? 0)
-      try {
-        const animation = node.animate([
-          { transform: `translate(${x}px, ${y}px) rotate(${source.angle}rad) scale(${scale})` },
-          { transform: `translate(0, 0) rotate(${targetAngle}rad) scale(1)` },
-        ], { duration: 400, delay: Math.min(index, 3) * 35, easing: 'cubic-bezier(.22,.7,.2,1)', fill: 'backwards' })
-        collectionAnimations.push(animation)
-      } catch (error) { console.warn('[collection] 封面过渡不可用', error) }
-    }
-  }
-  function dismissPlaylistManager(): void { void setExpandedCollection(null) }
-  function openCollection(id: string): void { void setExpandedCollection(expandedCollection === id ? null : id) }
   function openGroupPlaylist(pl: NormalizedPlaylist): void {
-    if (expandedCollection) libraryReturn = { userId: auth.user?.userId, group: expandedCollection, playlistId: String(pl.id), scrollTop: scrollViewport?.element()?.scrollTop ?? 0 }
+    libraryReturn = { userId: auth.user?.userId, group: cabinetMode, playlistId: String(pl.id), scrollTop: scrollViewport?.element()?.scrollTop ?? 0, cabinetFocus }
     onOpenPlaylist?.(pl.id as SongId, true, pl)
-  }
-  onDestroy(cancelCollectionMotion)
-  function dismissOnOutside(event: MouseEvent): void {
-    if (router.activeView !== 'library' || !expandedCollection || !(event.target instanceof Element)) return
-    if (event.target.closest('.collection-item, .library-options-portal, .library-management-portal, [role="dialog"], button, a, input, select, textarea, [role="button"]')) return
-    dismissPlaylistManager()
-  }
-  function dismissOnEscape(event: KeyboardEvent): void {
-    if (router.activeView === 'library' && event.key === 'Escape' && expandedCollection && !optionsTarget && !showCreateModal && !editTarget && !groupTarget && !deleteTarget && !unsubscribeTarget) dismissPlaylistManager()
   }
   function refreshGroups(): void {
     if (!auth.user?.userId) { customGroups = []; groupLoadError = ''; return }
@@ -218,16 +190,116 @@
     likedPlaylist ? savedPlaylists.filter(p => p.id !== likedPlaylist.id) : savedPlaylists,
   )
   const allGroupPlaylists = $derived([...createdPlaylists.map(pl => ({ pl, kind: 'owned' as const })), ...otherSavedPlaylists.map(pl => ({ pl, kind: 'saved' as const }))])
-  const collectionGroups = $derived([
-    { id: 'owned', title: '我创建的', items: allGroupPlaylists.filter(item => item.kind === 'owned') },
-    { id: 'saved', title: '我收藏的', items: allGroupPlaylists.filter(item => item.kind === 'saved') },
-    ...customGroups.map(group => ({ id: `custom:${group.id}`, title: group.name, items: allGroupPlaylists.filter(item => group.playlistIds.includes(String(item.pl.id))) })),
+  // 分组只用来筛选唱片柜，不再一层套一层地铺卡片
+  const groupOptions = $derived([
+    { id: 'all', title: '全部' },
+    { id: 'owned', title: '我创建的' },
+    { id: 'saved', title: '我收藏的' },
+    { id: 'bili', title: 'B站收藏' },
+    ...customGroups.map(group => ({ id: `custom:${group.id}`, title: group.name })),
   ])
-  const displayGroups = $derived([...collectionGroups].sort((a, b) => Number(b.id === expandedCollection) - Number(a.id === expandedCollection)))
+  const libFilter = $derived(libQuery.trim().toLowerCase())
+  const matchedPlaylists = $derived(allGroupPlaylists.filter(item => {
+    if (groupFilter === 'bili') return false
+    if (libFilter && !String(item.pl.name ?? '').toLowerCase().includes(libFilter)) return false
+    if (groupFilter === 'owned') return item.kind === 'owned'
+    if (groupFilter === 'saved') return item.kind === 'saved'
+    if (groupFilter.startsWith('custom:')) {
+      const group = customGroups.find(entry => `custom:${entry.id}` === groupFilter)
+      return !!group && group.playlistIds.includes(String(item.pl.id))
+    }
+    return true
+  }))
+  const showBiliCards = $derived(groupFilter === 'all' || groupFilter === 'bili')
+  const matchedBiliFolders = $derived(showBiliCards ? biliVisible.filter(folder => !libFilter || folder.title.toLowerCase().includes(libFilter)) : [])
+  // 唱片柜卡片：自己创建 / 收藏 / B 站收藏夹共用一个牌堆
+  const cabinetCards = $derived<CabinetCard[]>([
+    ...matchedPlaylists.map(item => ({
+      id: String(item.pl.id),
+      name: String(item.pl.name ?? '未命名歌单'),
+      cover: String(item.pl.picUrl ?? ''),
+      count: Number(item.pl.trackCount ?? 0),
+      kind: item.kind,
+    })),
+    ...(showBiliCards ? matchedBiliFolders.map(folder => ({
+      id: `bili:${folder.id}`,
+      name: folder.title,
+      cover: biliCover(folder.cover) ?? '',
+      count: folder.count,
+      kind: 'bili' as const,
+    })) : []),
+  ])
 
-  // 喜爱歌曲卡封面瀑布流：只取前 8 首的封面
+  // ── 历史日推 / 听歌统计 / 最近播放：全部读真实数据，拿不到就显示占位 ──
+  let dailyDates = $state<string[]>([])
+  let listenStats = $state<LocalListeningStats>({ ...EMPTY_LOCAL_LISTENING_STATS })
+  let weekly = $state<number[]>([0, 0, 0, 0, 0, 0, 0])
+  let recentRows = $state<SongRowData[]>([])
+  let songActions = $state<{ bindRow: (track: unknown) => { oncontextmenu: (event: MouseEvent) => void } } | null>(null)
+
+  const weeklyBars = $derived.by(() => {
+    const max = Math.max(1, ...weekly)
+    return weekly.map(value => Math.max(8, Math.round((value / max) * 100)))
+  })
+
+  async function loadInsights(): Promise<void> {
+    try {
+      const dates = await loadDailyHistoryDatesData(ncm as never)
+      dailyDates = dates.map(item => String((item as { date?: unknown }).date ?? '')).filter(Boolean).slice(0, 7)
+    } catch {
+      dailyDates = []
+    }
+    try {
+      listenStats = await loadLocalListeningStats()
+      weekly = await loadWeeklyPlayCounts()
+    } catch {
+      listenStats = { ...EMPTY_LOCAL_LISTENING_STATS }
+    }
+    try {
+      const tracks = await loadLocalRecentTracks(8)
+      recentRows = toSongRows(tracks)
+    } catch {
+      recentRows = []
+    }
+  }
+
+  function openCabinetCard(card: CabinetCard, element?: HTMLElement | null): void {
+    if (card.kind === 'bili') {
+      const folder = biliVisible.find(entry => `bili:${entry.id}` === card.id)
+      if (folder) void router.goBiliFolder(folder)
+      return
+    }
+    const item = allGroupPlaylists.find(entry => String(entry.pl.id) === card.id)
+    if (item) openGroupPlaylist(item.pl)
+  }
+
+  function manageCabinetCard(card: CabinetCard, event: MouseEvent | KeyboardEvent): void {
+    if (card.kind === 'bili') { openCabinetCard(card); return }
+    const item = allGroupPlaylists.find(entry => String(entry.pl.id) === card.id)
+    if (!item) return
+    openOptions(item.pl, item.kind, event.currentTarget as HTMLElement)
+  }
+
+  // 返回资料库时把牌堆停回原来那张（位置随卡片一起存，卡片异步到位也不怕）
+  let returnRestored = false
+  $effect(() => {
+    if (returnRestored || !returning || !cabinetCards.length) return
+    if (typeof returning.cabinetFocus === 'number' && returning.cabinetFocus >= 0) {
+      cabinetFocus = Math.min(returning.cabinetFocus, cabinetCards.length - 1)
+    } else {
+      const index = cabinetCards.findIndex(card => card.id === returning.playlistId)
+      if (index >= 0) cabinetFocus = index
+    }
+    if (returning.group === 'stack' || returning.group === 'browse' || returning.group === 'grid') cabinetMode = returning.group
+    returnRestored = true
+  })
+
+  // 喜爱歌曲：九宫格封面（按专辑去重，最多 9 张）
   let likedCovers = $state<string[]>(initial?.likedCovers ?? [])
-  const mobileLikedCovers = $derived(likedCovers.length ? likedCovers : likedPlaylist?.picUrl ? [likedPlaylist.picUrl] : [])
+  const mosaicCells = $derived(Array.from({ length: 9 }, (_, index) => likedCovers[index] ?? ''))
+  // 三列各自高度比例不同，整块才是瀑布流而不是九宫格
+  const mosaicColumns = $derived([mosaicCells.slice(0, 3), mosaicCells.slice(3, 6), mosaicCells.slice(6, 9)])
+  const likedCount = $derived(likedPlaylist ? displayCount(likedPlaylist.trackCount) : '0')
 
   function openLikedPlaylist(): void {
     if (!likedPlaylist) { onNavigate?.('liked'); return }
@@ -255,15 +327,21 @@
     const id = liked?.id
     if (!id) { likedCovers = []; return }
     try {
-      const res = await ncm.playlistTracks(id as SongId, 8, 0)
+      const res = await ncm.playlistTracks(id as SongId, 12, 0)
       if (rid !== _requestId || scope !== libraryScope()) return
       const r = rec(res)
       const songs = Array.isArray(r?.songs) ? r.songs : []
-      likedCovers = [...new Set(songs.map((s) => {
-        const x = rec(s)
+      const seen = new Set<string>()
+      const covers: string[] = []
+      for (const song of songs) {
+        const x = rec(song)
         const pic = rec(x?.al)?.picUrl ?? rec(x?.album)?.picUrl
-        return typeof pic === 'string' ? pic : ''
-      }).filter(Boolean))]
+        if (typeof pic !== 'string' || !pic || seen.has(pic)) continue
+        seen.add(pic)
+        covers.push(pic)
+        if (covers.length >= 9) break
+      }
+      likedCovers = covers
       save(scope)
     } catch {
       // 拉不到就回退灰底红星
@@ -423,21 +501,24 @@
       const snapshot = readLibrarySnapshot(scope)
       _requestId++; library = snapshot?.library ?? null; likedCovers = snapshot?.likedCovers ?? []; ownerScope = scope
       libraryReturn = null
-      dismissPlaylistManager(); closeOptions(); showCreateModal = false; editTarget = null; groupTarget = null; deleteTarget = null; unsubscribeTarget = null
+      closeOptions(); showCreateModal = false; editTarget = null; groupTarget = null; deleteTarget = null; unsubscribeTarget = null
     }
     if (auth.isLoggedIn && uid) { void load() }
+    void loadBili()
+    void loadInsights()
     // 歌单在别处被改名 / 删除 / 取消收藏时跟着刷新。不监听的话这份列表会一直拿着旧名字
     const reload = () => { void load() }
+    const syncBili = () => { biliHidden = hiddenBiliFolders() }
     window.addEventListener(PLAYLIST_CHANGE, reload)
+    window.addEventListener(BILI_FOLDERS_CHANGE, syncBili)
     return () => {
       _requestId++
       window.removeEventListener(PLAYLIST_CHANGE, reload)
+      window.removeEventListener(BILI_FOLDERS_CHANGE, syncBili)
       timers.forEach(id => clearTimeout(id))
     }
   })
 </script>
-
-<svelte:window onclick={dismissOnOutside} onkeydown={dismissOnEscape} />
 
 <div class="library-page fade-in">
   {#if !auth.isLoggedIn}
@@ -458,9 +539,24 @@
     {#if notice}<div class="library-notice" role="status">{notice}</div>{/if}
 
     <div class="library-unified">
+      <header class="library-topline">
+        <h1>资料库</h1>
+        <div class="library-topline__tools">
+          <button type="button" aria-label="搜索资料库" title="搜索资料库" aria-pressed={libSearchOpen} class:active={libSearchOpen} onclick={() => { libSearchOpen = !libSearchOpen; if (!libSearchOpen) libQuery = '' }}><Icon name="search" size={18} /></button>
+          <button type="button" aria-label="音乐服务" title="音乐服务" onclick={() => onNavigate?.('settings-sources')}><Icon name="settings" size={18} /></button>
+        </div>
+      </header>
+      {#if libSearchOpen}
+        <input class="library-filter" type="search" placeholder="搜索已收藏的歌单与收藏夹" aria-label="搜索资料库" bind:value={libQuery} />
+      {/if}
       <LibraryAccountCard
+        compact
         profile={{ ...data.profile, nickname: data.profile.nickname || auth.user?.nickname || '我的资料库',
           avatarUrl: data.profile.avatarUrl || auth.user?.avatarUrl || '' }}
+        connections={[
+          { id: 'netease', label: '网易云', connected: auth.isLoggedIn, onOpen: () => onNavigate?.('settings-sources') },
+          { id: 'bilibili', label: 'B站', connected: biliState === 'ready', onOpen: () => onNavigate?.('settings-sources') },
+        ]}
         follow={displayCount(data.stats.follow)}
         fans={displayCount(data.stats.fans)}
         stats={[
@@ -470,106 +566,110 @@
         ]}
       />
 
-      {#if $responsive.isMobile}
-      <section class="library-mobile-music" aria-label="我的音乐">
-        <h2>我的音乐</h2>
-        <div class="library-mobile-cards">
-          <button class="library-mobile-card" type="button" onclick={openLikedPlaylist}>
-            <span class="library-mobile-card__art" aria-hidden="true">
-              {#if mobileLikedCovers.length}
-                <LikedCoverFalls covers={mobileLikedCovers} />
-              {:else}
-                <Icon name="liked" size={34} />
-              {/if}
-            </span>
-            <strong>我喜欢的音乐</strong><small>{likedPlaylist ? displayCount(likedPlaylist.trackCount) : library ? '0' : '—'} 首歌曲</small>
-          </button>
-          <button class="library-mobile-card" type="button" onclick={() => onNavigate?.('dailyHistory')}>
-            <span class="library-mobile-card__art library-mobile-card__art--daily" aria-hidden="true">
-              <span class="library-daily-calendar">
-                <span class="library-daily-calendar__heading"><Icon name="calendar" size={18} fill="none" strokeWidth={1.7} /></span>
-                <span class="library-daily-calendar__days">
-                  {#each [0, 1, 2, 3, 4, 5] as day (day)}<i class:highlight={day === 4}></i>{/each}
-                </span>
+      <div class="library-hero">
+        <button type="button" class="library-favorite" data-motion="card" aria-label={`打开我喜欢的音乐，${likedCount} 首歌曲`} onclick={openLikedPlaylist}>
+          <span class="library-mosaic" aria-hidden="true">
+            {#each mosaicColumns as column, columnIndex (columnIndex)}
+              <span class="library-mosaic__col">
+                {#each column as cell, cellIndex (cell || `${columnIndex}-${cellIndex}`)}
+                  {#if cell}
+                    <img src={coverUrl(cell, 240)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                  {:else}
+                    <span class="library-mosaic__empty"><Icon name="liked" size={16} /></span>
+                  {/if}
+                {/each}
               </span>
-            </span>
-            <strong>历史日推</strong><small>回看每日推荐</small>
-          </button>
-        </div>
-        <button class="library-mobile-report" type="button" onclick={() => onNavigate?.('listeningStats')}>
-          <span class="library-mobile-report__icon" aria-hidden="true"><Icon name="audio-quality" size={20} /></span>
-          <span class="library-mobile-report__copy"><strong>我的听歌报告</strong><small>回顾每一段聆听</small></span>
+            {/each}
+          </span>
+          <span class="library-favorite__info">
+            <strong>我喜欢的音乐</strong>
+            <small>{likedCount} 首歌曲</small>
+          </span>
         </button>
-      </section>
-      <div class="library-mobile-recent"><RecentTracksModule limit={3} onOpenAll={() => onNavigate?.('recent')} /></div>
-      {:else}
-      <div class="library-highlights">
-        <div class="library-favorite">
-          <div class="library-favorite__art" aria-hidden="true"><LikedCoverFalls covers={likedCovers} threeColumns /></div>
-          <button class="library-favorite__open" type="button" onclick={openLikedPlaylist}>
-            <strong>我喜欢的音乐</strong><em>{likedPlaylist?.trackCount ?? 0} 首歌曲</em>
-          </button>
-        </div>
-        <div class="library-activity">
-          <RecentTracksModule limit={4} onOpenAll={() => onNavigate?.('recent')} />
-        </div>
-        <div class="library-shortcuts" aria-label="音乐记录">
-            <button class="library-shortcut library-shortcut--daily" type="button" onclick={() => onNavigate?.('dailyHistory')}>
-              <span class="library-shortcut__icon" aria-hidden="true"><Icon name="calendar" size={20} fill="none" strokeWidth={1.5} /></span>
-              <span class="library-shortcut__copy"><strong>历史日推</strong><em>回看每日推荐</em></span>
-            </button>
-            <button class="library-shortcut library-shortcut--stats" type="button" onclick={() => onNavigate?.('listeningStats')}>
-              <span class="library-shortcut__icon" aria-hidden="true"><Icon name="music" size={20} fill="none" strokeWidth={1.5} /></span>
-              <span class="library-shortcut__copy"><strong>听歌统计</strong><em>查看聆听报告</em></span>
-            </button>
+
+        <div class="library-hero__entries">
+        <button class="library-entry library-entry--cloud" type="button" onclick={() => onNavigate?.('cloud')}>
+          <span class="library-entry__head"><Icon name="cloud" size={16} /><strong>网易云云盘</strong><Icon name="chevron-right" size={14} /></span>
+          <span class="library-entry__meta">我的上传</span>
+          <span class="library-entry__watermark" aria-hidden="true"><Icon name="cloud" size={64} /></span>
+        </button>
+
+        <button class="library-entry" type="button" onclick={() => onNavigate?.('dailyHistory')}>
+          <span class="library-entry__head"><Icon name="calendar" size={16} fill="none" strokeWidth={1.6} /><strong>历史日推</strong><Icon name="chevron-right" size={14} /></span>
+          <span class="library-entry__meta">{dailyDates.length ? `最近 ${dailyDates.length} 天可回看` : '暂无可回看的推荐'}</span>
+          <span class="library-entry__days" aria-hidden="true">
+            {#each Array.from({ length: 7 }, (_, index) => dailyDates[index] ?? '') as day, index (index)}
+              <i class:on={Boolean(day)}></i>
+            {/each}
+          </span>
+        </button>
+
+        <button class="library-entry library-entry--stats" type="button" onclick={() => onNavigate?.('listeningStats')}>
+          <span class="library-entry__head"><Icon name="audio-quality" size={16} /><strong>听歌统计</strong><Icon name="chevron-right" size={14} /></span>
+          <span class="library-entry__meta">{listenStats.durationLabel} · {listenStats.playCount} 次播放</span>
+          <span class="library-entry__chart" aria-hidden="true">
+            {#each weeklyBars as height, index (index)}<b style={`height:${height}%`}></b>{/each}
+          </span>
+        </button>
         </div>
       </div>
-      {/if}
 
-      <section class="library-playlists" aria-label="我的歌单">
-        <div class="library-playlists__heading"><div><h2>我的歌单</h2></div><button type="button" class="library-create" onclick={() => showCreateModal = true}><Icon name="add" size={18} />创建歌单</button></div>
-        {#if error && !library}<ErrorBlock message={error} onRetry={load} />
+      <section class="library-playlists" aria-label="我的歌单">        {#if error && !library}<ErrorBlock message={error} onRetry={load} />
         {:else if loading && !library}<p class="library-section-empty">正在整理歌单…</p>
         {:else}
           {#if error}<div class="collection-error" role="alert">歌单更新失败，仍显示上次的数据：{error} <button type="button" onclick={() => void load()}>重试</button></div>{/if}
           {#if groupLoadError}<p class="collection-error" role="alert">{groupLoadError}</p>{/if}
-          <div class="collection-groups" bind:this={collectionRoot}>
-            {#each displayGroups as group (group.id)}
-              {@const expanded = expandedCollection === group.id}
-              <section class="collection-group" class:expanded data-group-id={group.id} aria-label={group.title}>
-                {#if expanded}
-                  <header class="collection-group__header"><div><strong>{group.title}</strong><span>{group.items.length} 张歌单</span></div><button type="button" aria-label={`收起${group.title}分组`} aria-expanded="true" onclick={() => openCollection(group.id)}>收起歌单</button></header>
-                {/if}
-                <div class="collection-group__grid">
-                  {#each (expanded ? group.items : group.items.slice(0, 3)) as item, i (item.pl.id as SongId)}
-                    <div class="collection-item" data-index={i} data-playlist-id={String(item.pl.id)} inert={!expanded} style={`--cover-offset:${(i - (Math.min(group.items.length, 3) - 1) / 2) * 30}px; --cover-offset-mobile:${(i - (Math.min(group.items.length, 3) - 1) / 2) * 12}px; --cover-angle:${(i - (Math.min(group.items.length, 3) - 1) / 2) * 8}deg`}>
-                      <div class="collection-item__open" data-motion="card" role="button" tabindex="0" aria-label={`打开歌单 ${item.pl.name}`} aria-haspopup="dialog" use:groupLongPress={item}
-                        onclick={() => openGroupPlaylist(item.pl)}
-                        oncontextmenu={(event) => { event.preventDefault(); openOptions(item.pl, item.kind, event.currentTarget) }}
-                        onkeydown={(event) => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); openOptions(item.pl, item.kind, event.currentTarget) } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openGroupPlaylist(item.pl) } }}>
-                        <span class="collection-item__cover">{#if item.pl.picUrl}<img src={coverUrl(item.pl.picUrl, 300)} alt="" data-shared-cover-return={returning?.group === group.id && returning?.playlistId === String(item.pl.id) ? 'true' : undefined} loading="lazy" referrerpolicy="no-referrer" onerror={(event) => { (event.currentTarget as HTMLImageElement).hidden = true }} />{:else}<Icon name="music" size={28} />{/if}</span>
-                        <span class="collection-item__info"><strong>{item.pl.name}</strong><small>{item.pl.trackCount ?? 0} 首</small></span>
-                      </div>
-                      <button class="collection-item__menu" type="button" title="歌单管理" aria-label={`更多操作 ${item.pl.name}`} onclick={(event) => openOptions(item.pl, item.kind, event.currentTarget)}><Icon name="more" size={18} aria-hidden="true" /></button>
-                    </div>
-                  {:else}<p class="collection-group__message">{expanded ? '还没有歌单，可以在歌单操作中选择本地分组。' : '暂无歌单'}</p>{/each}
-                </div>
-                {#if !expanded}
-                  <button type="button" class="collection-group__trigger" aria-expanded="false" aria-label={`展开${group.title}分组`} onclick={() => openCollection(group.id)}>
-                    <span class="collection-group__copy"><strong>{group.title}</strong><small>{group.items.length} 张歌单</small></span>
-                  </button>
-                {/if}
-              </section>
-            {/each}
+          {#if groupOptions.length > 2}
+            <div class="library-groups" role="group" aria-label="歌单分组">
+              {#each groupOptions as option (option.id)}
+                <button type="button" class:active={groupFilter === option.id} onclick={() => { groupFilter = option.id; cabinetFocus = 0 }}>{option.title}</button>
+              {/each}
+            </div>
+          {/if}
+          <div bind:this={collectionRoot}>
+            <PlaylistCabinet
+              cards={cabinetCards}
+              bind:mode={cabinetMode}
+              bind:focus={cabinetFocus}
+              returnId={returning?.playlistId ?? ''}
+              onOpen={openCabinetCard}
+              onManage={manageCabinetCard}
+              onCreate={() => (showCreateModal = true)}
+            />
           </div>
+          {#if biliState === 'loggedOut' || biliState === 'error'}
+            <button type="button" class="library-bili-hint" onclick={() => (biliState === 'error' ? void loadBili() : onNavigate?.('settings-sources'))}>
+              {biliState === 'loggedOut' ? 'B 站未登录 · 去音源设置登录后可在这里看到收藏夹' : 'B 站收藏夹加载失败 · 点此重试'}
+            </button>
+          {/if}
         {/if}
       </section>
+
+      <section class="library-recents" aria-label="最近播放">
+        <header class="library-recents__head"><h2>最近播放</h2><button type="button" onclick={() => onNavigate?.('recent')}>查看全部<Icon name="chevron-right" size={13} /></button></header>
+        <div class="playlist-track-surface">
+          <SongList rows={recentRows} currentId={player.id} rowActions={songActions?.bindRow ?? null} emptyText="还没有播放记录"
+            onPlay={(row) => player.playTrack(row.source as never, 0)} />
+        </div>
+      </section>
+      <SongListActions onBindRow={(fn) => { songActions = { bindRow: fn } }} />
+
+      <div class="library-service">
+        <span>音乐服务 · 网易云 / Bilibili</span>
+        <button type="button" onclick={() => onNavigate?.('settings-sources')}>管理连接<Icon name="chevron-right" size={14} /></button>
+      </div>
     </div>
+  {/if}
+  {#if !auth.isLoggedIn}
+    <section class="library-playlists" aria-label="B 站收藏">
+      <div bind:this={collectionRoot}>
+        <PlaylistCabinet cards={cabinetCards} bind:mode={cabinetMode} bind:focus={cabinetFocus} onOpen={openCabinetCard} onManage={manageCabinetCard} />
+      </div>
+    </section>
   {/if}
 </div>
 
 <div class="library-management-portal" use:playlistPortal>
-
   <!-- 创建歌单弹窗 -->
   {#if showCreateModal}
     <CreatePlaylistModal
@@ -652,124 +752,93 @@
 
 <style>
   .library-unified { display: grid; gap: 28px; }
-  .library-highlights { display: grid; grid-template-columns: minmax(0, min(50%, 280px)) minmax(0, 1fr); align-items: start; gap: 12px 16px; }
-  .library-favorite { position: relative; isolation: isolate; overflow: hidden; width: 100%; aspect-ratio: 1; border: 2px solid color-mix(in srgb, var(--text) 35%, var(--border)); border-radius: var(--radius-xl); background: var(--bg-layer); color: white; }
-  .library-favorite__art { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
-  .library-favorite__art::after { position: absolute; inset: 0; content: ''; pointer-events: none; background: linear-gradient(to top, rgb(235 235 237 / .96), rgb(235 235 237 / .75) 24%, transparent 65%); }
-  .library-favorite__art :global(.liked-falls-badge) { display: none; }
-  .library-favorite__open { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: end; align-items: start; gap: 5px; padding: 24px; text-align: left; color: #202124; }
-  .library-favorite__open strong { font-size: 23px; line-height: 1.2; }
-  .library-favorite__open em { color: #505156; font-size: 13px; font-style: normal; }
-  .library-favorite__open:focus-visible { outline-offset: -4px; }
-  .library-activity { min-width: 0; display: grid; gap: 12px; }
-  .library-activity :global(.profile-home__panel) { border-color: color-mix(in srgb, var(--text) 18%, var(--border)); }
-  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__panel) { padding: 16px; }
-  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__panel > header) { margin-bottom: 8px; }
-  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__track-list) { gap: 0; }
-  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__track-list > button) { min-height: 48px; grid-template-columns: 36px minmax(0, 1fr) 20px; padding: 5px 6px; }
-  :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__track-list img), :global(html:not(.mobile-runtime)) .library-activity :global(.profile-home__track-empty) { width: 36px; height: 36px; }
-  .library-shortcuts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .library-shortcut { min-width: 0; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text); text-align: left; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
-  .library-shortcut:hover { background: var(--bg-hover); }
-  .library-shortcut__icon { flex: none; display: grid; place-items: center; color: var(--text-secondary); }
-  .library-shortcut__copy { flex: 1; min-width: 0; display: grid; gap: 4px; }
-  .library-shortcut__copy strong { overflow: hidden; font-size: 14px; line-height: 1.35; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-  .library-shortcut__copy em { overflow: hidden; color: var(--text-secondary); font-size: 12px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
-  .library-playlists { min-width: 0; }
-  .library-playlists__heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-  .library-playlists__heading h2 { margin-top: 4px; font-size: 21px; }
-  .library-create { min-height: 42px; display: flex; align-items: center; gap: 5px; padding: 0 14px; border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-weight: 500; white-space: nowrap; }
-  .collection-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 260px)); gap: 24px; align-items: start; }
-  .collection-group { position: relative; min-width: 0; padding-bottom: 52px; }
-  .collection-group.expanded { grid-column: 1 / -1; }
-  .collection-group.expanded { padding-bottom: 0; }
-  .collection-group__trigger { position: absolute; z-index: 4; inset: 0; width: 100%; min-width: 0; display: flex; align-items: end; gap: 8px; padding: 0; border: 0; background: transparent; text-align: left; }
-  .collection-group__trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: var(--radius-md); }
-  .collection-item__cover img { width: 100%; height: 100%; object-fit: cover; }
-  .collection-item__cover :global(img[hidden]) { display: none; }
-  .collection-group__copy { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 4px; }
-  .collection-group__copy strong { max-width: 100%; overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-  .collection-group__copy small, .collection-group__header span { color: var(--text-secondary); font-size: 12px; line-height: 18px; }
-  .collection-group__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-  .collection-group__header > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
-  .collection-group__header strong { font-size: 18px; line-height: 1.35; }
-  .collection-group__header button { min-height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-size: 13px; font-weight: 500; transition: background-color 160ms ease; }
-  .collection-group__header button:hover { background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface)); }
-  .collection-group__grid { display: grid; grid-template-columns: minmax(0, 1fr); height: 192px; }
-  .collection-group.expanded .collection-group__grid { height: auto; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 22px 18px; }
-  .collection-item { position: relative; min-width: 0; }
-  .collection-group:not(.expanded) .collection-item { grid-area: 1 / 1; justify-self: center; align-self: start; width: min(60%, 165px); margin-top: 10px; transform: translateX(var(--cover-offset)); }
-  .collection-group:not(.expanded) .collection-item__cover { border: 2px solid var(--bg-surface); box-shadow: 0 8px 18px rgb(0 0 0 / .22); transform: rotate(var(--cover-angle)); }
-  .collection-group:not(.expanded) .collection-item__info, .collection-group:not(.expanded) .collection-item__menu { display: none; }
-  .collection-item__open { width: 100%; min-width: 0; display: grid; gap: 9px; text-align: left; }
-  .collection-item__cover { position: relative; width: 100%; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-tertiary); }
-  .collection-group.expanded .collection-item__cover::after { position: absolute; inset: 0; content: ''; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent); border-radius: inherit; pointer-events: none; }
-  .collection-item__info { min-width: 0; display: grid; gap: 4px; }
-  .collection-item__info strong { overflow: hidden; min-height: 2.7em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-  .collection-item__info small { color: var(--text-secondary); font-size: 12px; }
-  .collection-item__menu { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: white; }
-  .collection-item__menu::before { position: absolute; inset: 5px; content: ''; border: 1px solid rgb(255 255 255 / .2); border-radius: 50%; background: rgb(20 20 24 / .66); transition: background-color 160ms ease, border-color 160ms ease; }
-  .collection-item__menu :global(svg) { position: relative; }
-  .collection-item__menu:hover::before, .collection-item__menu:focus-visible::before { background: rgb(20 20 24 / .88); border-color: rgb(255 255 255 / .45); }
-  .collection-group__message { padding: 20px 0; color: var(--text-secondary); font-size: 13px; }
-  .collection-error { margin-bottom: 12px; color: var(--danger); font-size: 13px; }
-  .collection-error button { padding: 4px 8px; color: var(--accent); }
-  @media (max-width: 700px) { .library-highlights { grid-template-columns: minmax(0, 1fr); } .collection-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; } .collection-group__grid { height: 130px; } .collection-group:not(.expanded) .collection-item { width: min(55%, 108px); transform: translateX(var(--cover-offset-mobile)); } .collection-group.expanded .collection-group__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
-  .library-management-portal { display: contents; }
+  .library-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  .library-topline h1 { margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -.02em; }
+  .library-topline__tools { display: flex; gap: 6px; }
+  .library-topline__tools button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
+  .library-topline__tools button:hover, .library-topline__tools button.active { background: var(--bg-hover); color: var(--text); }
+  .library-filter { width: 100%; min-height: 42px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text); font-size: 14px; }
+  .library-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .library-service { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; }
+  .library-service button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font-size: 12px; cursor: pointer; }
+  .library-service button:hover { background: var(--accent-bg); }
+  /* 我喜欢的音乐：固定正方形，封面铺满整卡，标题压在底部渐变上 */
+  .library-hero { display: grid; grid-template-columns: clamp(220px, 38%, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .library-hero__entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 10px; align-self: stretch; min-width: 0; }
+  .library-hero__entries .library-entry--cloud { grid-column: 1 / -1; }
+  .library-favorite { position: relative; display: block; aspect-ratio: 1; width: 100%; min-width: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: #fff; font: inherit; text-align: left; overflow: hidden; cursor: pointer; transition: border-color 150ms ease; }
+  .library-favorite:hover { border-color: color-mix(in srgb, var(--text) 26%, var(--border)); }
+  .library-favorite:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .library-mosaic { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; transition: scale 240ms var(--ease-out); }
+  .library-mosaic__col { display: grid; gap: 1px; min-height: 0; }
+  .library-mosaic__col:nth-child(1) { grid-template-rows: 1.3fr 1fr 1.15fr; }
+  .library-mosaic__col:nth-child(2) { grid-template-rows: 1fr 1.4fr .95fr; }
+  .library-mosaic__col:nth-child(3) { grid-template-rows: 1.2fr .9fr 1.35fr; }
+  .library-mosaic__col > :global(*) { min-height: 0; }
+  .library-favorite:hover .library-mosaic { scale: 1.03; }
+  .library-mosaic img { width: 100%; height: 100%; object-fit: cover; animation: mosaicFade 220ms ease both; }
+  .library-mosaic__empty { display: grid; place-items: center; background: var(--bg-elevated); color: color-mix(in srgb, var(--text-tertiary) 60%, transparent); }
+  @keyframes mosaicFade { from { opacity: .35; } to { opacity: 1; } }
+  .library-favorite__info { position: absolute; inset: auto 0 0 0; display: grid; gap: 2px; padding: 16px; background: linear-gradient(to top, rgb(0 0 0 / .8), rgb(0 0 0 / .34) 62%, transparent); }
+  .library-favorite__info strong { font-size: clamp(18px, 1.9vw, 24px); font-weight: 700; line-height: 1.25; text-shadow: 0 1px 3px rgb(0 0 0 / .45); }
+  .library-favorite__info small { color: rgb(255 255 255 / .82); font-size: 12px; }
+  .library-entry { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--bg-surface)), var(--bg-surface)); color: var(--text); text-align: left; overflow: hidden; cursor: pointer; transition: border-color 150ms ease, background 150ms ease; }
+  .library-entry:hover { border-color: color-mix(in srgb, var(--text) 20%, var(--border)); background: linear-gradient(180deg, color-mix(in srgb, var(--text) 6%, var(--bg-surface)), var(--bg-surface)); }
+  .library-entry__head { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-secondary); }
+  .library-entry__head :global(svg:first-child) { color: color-mix(in srgb, var(--accent) 70%, var(--text-secondary)); }
+  .library-entry__watermark { position: absolute; right: 8px; bottom: -6px; color: color-mix(in srgb, var(--text) 8%, transparent); pointer-events: none; }
+  .library-entry__head strong { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .library-entry__meta { position: relative; overflow: hidden; color: var(--text-secondary); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+  /* 文案成组贴顶，底部视觉（日推日期条 / 统计柱状图）压到底边，三张卡节奏一致 */
+  .library-entry__days { display: flex; gap: 3px; height: 22px; margin-top: auto; }
+  .library-entry__days i { flex: 1; border-radius: 3px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .library-entry__days i.on { background: color-mix(in srgb, var(--accent) 55%, var(--bg-elevated)); }
+  .library-entry__chart { display: flex; align-items: end; gap: 3px; height: 34px; margin-top: auto; }
+  .library-entry__chart b { flex: 1; border-radius: 2px; background: color-mix(in srgb, var(--accent) 38%, var(--bg-elevated)); }
+  .library-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .library-groups button { min-height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+  .library-groups button.active { border-color: transparent; background: var(--accent-bg); color: var(--accent); }
+  .library-bili-hint { width: 100%; margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius-md); background: transparent; color: var(--text-tertiary); font-size: 12px; text-align: left; cursor: pointer; }
+  .library-recents { min-width: 0; display: grid; gap: 10px; }
+  .library-recents__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .library-recents__head h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+  .library-recents__head button { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 2px; border: 0; background: transparent; color: var(--text-tertiary); font-size: 12px; cursor: pointer; }
+  .library-recents__head button:hover { color: var(--text); }
+
   :global(html.mobile-runtime) .library-page { max-width: 560px; }
-  :global(html.mobile-runtime) .collection-group:not(.expanded) .collection-item { width: min(68%, 112px); margin-top: 6px; }
-  :global(html.mobile-runtime) .collection-group:not(.expanded) .collection-group__grid { height: clamp(118px, 34vw, 132px); }
-  :global(html.mobile-runtime) .collection-group__copy { justify-items: center; text-align: center; }
-  :global(html.mobile-runtime .collection-group:has(> .collection-group__trigger[data-mobile-pressed])) .collection-item__cover { scale: .95; }
-  :global(html.mobile-runtime) .collection-group:not(.expanded) .collection-item__cover { transition: scale var(--motion-release) var(--ease-out); }
-  @media (prefers-reduced-motion: reduce) {
-    :global(html.mobile-runtime .collection-group:has(> .collection-group__trigger[data-mobile-pressed])) .collection-item__cover { scale: 1; }
-  }
+  :global(html.mobile-runtime) .library-topline { display: none; }
   :global(html.mobile-runtime) .library-unified { gap: 18px; }
-  .library-mobile-music { display: grid; gap: 12px; }
-  .library-mobile-music h2 { margin: 0; font-size: 20px; line-height: 1.3; }
-  .library-mobile-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .library-mobile-card { min-width: 0; display: grid; align-content: start; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; }
-  .library-mobile-card__art { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--accent); margin-bottom: 2px; }
-  .library-mobile-card__art::after { position: absolute; inset: 0; content: ''; border: 1px solid var(--border); border-radius: inherit; pointer-events: none; }
-  .library-mobile-card__art--daily {
-    color: var(--md-primary);
-    background:
-      radial-gradient(circle at 82% 17%, color-mix(in srgb, var(--md-primary) 19%, transparent) 0 21%, transparent 22%),
-      linear-gradient(145deg, var(--md-container), var(--md-primary-container));
+  :global(html.mobile-runtime) .library-hero { grid-template-columns: minmax(0, 1fr); }
+  /* 手机上正方向太占屏，压成横幅，封面继续铺满 */
+  :global(html.mobile-runtime) .library-favorite { aspect-ratio: 2 / 1; }
+  :global(html.mobile-runtime) .library-hero__entries { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+  :global(html.mobile-runtime) .library-entry { padding: 12px; }
+  :global(html.mobile-runtime) .library-entry__head strong { font-size: 13px; }
+  :global(html.mobile-runtime) .library-entry__head :global(svg:last-child) { display: none; }
+  :global(html.mobile-runtime) .library-entry--cloud { grid-column: 1 / -1; align-content: center; gap: 4px; }
+  :global(html.mobile-runtime) .library-entry--cloud .library-entry__head :global(svg:last-child) { display: block; }
+  @media (max-width: 1200px) and (min-width: 701px) {
+    /* 桌面窄窗口（侧栏展开时内容区只有 ~500–650px）：正方形收窄，右侧入口继续纵向排 */
+    .library-hero { grid-template-columns: clamp(180px, 44%, 320px) minmax(0, 1fr); gap: 12px; }
   }
-  .library-daily-calendar {
-    position: relative; isolation: isolate; display: grid; align-content: center; gap: 7px;
-    width: 58%; aspect-ratio: 1; padding: 9%; border: 1px solid var(--border);
-    border-radius: var(--radius-md); background: var(--bg-surface); transform: rotate(-9deg);
-    box-shadow: 0 5px 14px color-mix(in srgb, var(--md-primary) 15%, transparent);
+  @media (max-width: 700px) {
+    .library-hero { grid-template-columns: minmax(0, 1fr); }
+    .library-favorite { aspect-ratio: 2 / 1; }
+    .library-hero__entries { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+    .library-entry--cloud { grid-column: 1 / -1; }
   }
-  .library-daily-calendar::before {
-    position: absolute; z-index: -1; inset: 4px -7px -6px 4px; content: '';
-    border-right: 1px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
-    border-bottom: 1px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
-    border-radius: inherit; background: linear-gradient(135deg, transparent 72%, var(--md-primary-container)); pointer-events: none;
+  /* 窄屏（手机）再收一档：标题缩小、日推/统计文字单行省略，避免卡片把控件挤出屏幕 */
+  @media (max-width: 430px) {
+    .library-hero { gap: 10px; }
+    .library-favorite__info { padding: 12px; }
+    .library-favorite__info strong { font-size: 18px; }
+    .library-favorite__info small { font-size: 11px; }
+    .library-entry { gap: 5px; padding: 10px 12px; }
+    .library-entry--cloud { padding: 10px 12px; }
+    .library-entry__head strong { font-size: 12.5px; }
+    .library-entry__meta { font-size: 11px; }
+    .library-entry__days { height: 16px; }
+    .library-entry__chart { height: 24px; }
   }
-  .library-daily-calendar__heading { display: flex; align-items: center; gap: 5px; }
-  .library-daily-calendar__heading::after { content: ''; width: 37%; height: 3px; border-radius: 2px; background: currentColor; opacity: .28; }
-  .library-daily-calendar__days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .library-daily-calendar__days i { aspect-ratio: 1; border-radius: var(--radius-xs); background: var(--md-primary-container); }
-  .library-daily-calendar__days i.highlight { background: var(--md-primary); }
-  .library-mobile-card > strong { font-size: 15px; line-height: 1.4; font-weight: 500; }
-  .library-mobile-card > small { font-size: 12px; line-height: 1.4; color: var(--text-secondary); }
-  .library-mobile-report { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 13px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--accent); text-align: left; }
-  .library-mobile-report__icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--radius-sm); background: var(--accent-bg); }
-  .library-mobile-report__copy { display: grid; flex: 1; gap: 3px; min-width: 0; }
-  .library-mobile-report strong { color: var(--text); font-size: 15px; font-weight: 500; }
-  .library-mobile-report small { color: var(--text-secondary); font-size: 12px; }
-  .library-mobile-recent :global(.profile-home__panel) { padding: 0; border: 0; border-radius: 0; background: transparent; }
-  .library-mobile-recent :global(.profile-home__panel > header) { align-items: center; min-height: 44px; margin-bottom: 0; }
-  .library-mobile-recent :global(.profile-home__panel h2) { margin: 0; font-size: 20px; }
-  .library-mobile-recent :global(.profile-home__panel > header button) { min-height: 44px; }
-  .library-mobile-recent :global(.profile-home__empty) { min-height: 56px; justify-items: start; }
-  .library-mobile-recent :global(.profile-home__track-list) { gap: 0; }
-  .library-mobile-recent :global(.profile-home__track-list > button) { min-height: 68px; padding: 10px 0; border-bottom: 1px solid var(--border); border-radius: 0; }
-  .library-mobile-card:focus-visible, .library-mobile-report:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  @media (prefers-reduced-motion: reduce) { .library-favorite__art :global(.liked-falls-track) { animation: none; } }
-  @media (prefers-reduced-motion: reduce) { .collection-item__menu::before { transition: none; } }
+  .library-management-portal { display: contents; }
 </style>

@@ -69,3 +69,6 @@ AGENTS.md
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+
+# Browser tooling artifacts (console logs may contain session URLs)
+.playwright-mcp/

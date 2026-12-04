@@ -147,7 +147,7 @@ html:not(.mobile-runtime) .ly-pc-player .pb-time {
   min-height: 0;
 }
 .ly-pc-player .ly-left {
-  --pc-player-column-width: min(100%, clamp(260px, 28vw, 480px));
+  --pc-player-column-width: min(100%, clamp(260px, 28vw, 480px), max(120px, calc(100dvh - 310px)));
   padding-top: clamp(32px, 6vh, 72px);
 }
 .ly-pc-player .ly-left-cover {
@@ -155,8 +155,11 @@ html:not(.mobile-runtime) .ly-pc-player .pb-time {
   gap: clamp(12px, 2.8vh, 24px);
   margin-bottom: clamp(10px, 2.6vh, 22px);
 }
-.ly-pc-player .ly-cover-wrap { width: min(100%, max(120px, calc(100dvh - 310px))); }
+.ly-pc-player .ly-cover-wrap { width: 100%; }
 .ly-pc-player .ly-track-wrap { width: 100%; }
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row { width: 100%; }
+html:not(.mobile-runtime) .ly-pc-player .ly-left-controls { width: 100%; }
+html:not(.mobile-runtime) .ly-pc-player .ly-play-row { justify-content: space-between; gap: 0; }
 .ly-left-cover {
   position: relative;
   display: flex;

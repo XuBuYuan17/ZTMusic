@@ -13,9 +13,21 @@ import type {
   StreamOptions,
 } from '../types/music.ts'
 import { createNeteaseProvider } from './providers/netease.ts'
+import { BILIBILI_PROVIDER_ID, createBilibiliProvider } from './providers/bilibili.ts'
 
 export const musicProviders = new MusicProviderRegistry()
 musicProviders.register(createNeteaseProvider())
+musicProviders.register(createBilibiliProvider())
+
+/**
+ * 按 id 直接调用某个音源（多源并存用）。失败由调用方决定降级方式，
+ * 页面级的「一个音源失败不影响另一个」就靠各自 catch 实现，不额外建中间层。
+ */
+export function searchProvider(id: string, query: string, options?: SearchOptions): Promise<SearchResult> {
+  return musicProviders.callOn(id, 'search', query, options) as Promise<SearchResult>
+}
+
+export { BILIBILI_PROVIDER_ID }
 
 export function registerMusicProvider(provider: MusicProviderDefinition, options?: RegisterOptions) {
   return musicProviders.register(provider, options)

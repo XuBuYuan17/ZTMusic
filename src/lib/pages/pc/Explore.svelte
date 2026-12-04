@@ -23,8 +23,7 @@
   import type { DiscoveryPlaylistKey } from '../../app/discovery-playlists.ts'
   import SongListActions from '../../components/SongListActions.svelte'
   import Icon from '../../components/ui/Icon.svelte'
-  import ArtistNames from '../../components/ArtistNames.svelte'
-  import { coverUrl, coverRectUrl, progressiveCover, preloadCover } from '../../utils/image.ts'
+  import { preloadCover } from '../../utils/image.ts'
   import ErrorBlock from '../../components/ui/ErrorBlock.svelte'
   import { ncm } from '../../api/client.ts'
   import { apiSession } from '../../api/session.ts'
@@ -40,6 +39,14 @@
   interface TrackArtist { id?: SongId; name: string }
   interface CoverCard { id: SongId; name?: unknown; picUrl?: string; copywriter?: string; trackCount?: number }
   interface SongCard { id: SongId; name?: unknown; picUrl?: string; ar?: TrackArtist[]; artists?: TrackArtist[] }
+  interface FeaturedItem {
+    title: string
+    pic?: string
+    meta?: string
+    action: string
+    wide?: boolean
+    open: () => void
+  }
   let {
     mobile = false,
     active = true,
@@ -155,9 +162,6 @@
   // 榜单是业务能力，不随布局开关：窄屏同样加载（/toplist 有 60 分钟缓存）
   $effect(() => { if (!toplistsLoaded && !toplistsLoading) loadToplists() })
 
-  // 精选模块内部区分「重点卡」和「编辑精选栏」：同一个动作、同一份数据
-  const featuredBanners = $derived(exploreBanners.slice(0, 1))
-  const editorials = $derived(exploreBanners.slice(1, 4))
   const playlistBlocks = $derived(exploreBlocks.filter(block => block.kind === 'playlist'))
   const songBlocks = $derived(exploreBlocks.filter(block => block.kind === 'song'))
   const primaryPlaylists = $derived<CoverCard[]>(((
@@ -186,16 +190,39 @@
   const songs = $derived<SongCard[]>((
     primarySongBlock?.items?.length ? primarySongBlock.items : exploreRecommendSongs
   ) as unknown as SongCard[])
+
+  const spotlight = $derived.by(() => {
+    const items: FeaturedItem[] = []
+    const playlist = primaryPlaylists.find(item => item.id && item.name && item.picUrl)
+    const song = songs.find(item => item.id && item.name && item.picUrl)
+    const album = exploreNewAlbums.find(item => item.id && item.name && item.picUrl)
+    if (song) items.push({
+      title: String(song.name), pic: song.picUrl,
+      meta: (Array.isArray(song.ar) ? song.ar : Array.isArray(song.artists) ? song.artists : []).map(artist => artist?.name).filter(Boolean).join(' / '),
+      action: '立即聆听', open: () => onPlaySong?.(song),
+    })
+    if (playlist) items.push({
+      title: String(playlist.name), pic: playlist.picUrl, meta: playlist.copywriter && playlist.copywriter !== '歌单' ? playlist.copywriter : '推荐歌单',
+      action: '打开歌单', open: () => onOpenPlaylist?.(playlist.id, true, playlist),
+    })
+    if (album) items.push({
+      title: String(album.name), pic: album.picUrl, meta: album.artistName,
+      action: '打开专辑', open: () => onOpenAlbum?.(album.id),
+    })
+    for (const banner of (mobile ? exploreBanners : exploreBanners.slice(0, 4))) {
+      items.push({ title: banner.title || '音乐动态', pic: banner.pic, action: '查看推荐', wide: true, open: () => onBannerClick?.(banner) })
+    }
+    return items
+  })
 </script>
 
 <div class="music-discovery">
   <header class="music-discovery-header">
-    <div>
-      <span>ZTmusic</span>
-      <h1>发现</h1>
-    </div>
-    <button class="music-search-field" onclick={() => onSearch?.()} aria-label="搜索音乐">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.5"/><line x1="21" y1="21" x2="15.8" y2="15.8"/></svg>
+    {#if !mobile}
+      <div class="discover-masthead"><h1>发现</h1><span>聆听手记</span></div>
+    {/if}
+    <button class="music-search-field" type="button" onclick={() => onSearch?.()} aria-label="搜索音乐">
+      <Icon name="search" size={18} />
       <span>搜索歌曲、歌手、歌单</span>
     </button>
   </header>
@@ -209,18 +236,17 @@
     </div>
   {/if}
 
-  {#if exploreLoading || exploreBanners.length}
-    <section class="discovery-featured" aria-labelledby="discovery-featured-title">
-      <h2 id="discovery-featured-title">精选推荐</h2>
-      <FeaturedContent layout={mobile ? 'rail' : 'hero'} banners={mobile ? exploreBanners : featuredBanners} editorials={editorials} loading={exploreLoading} onSelect={(item) => onBannerClick?.(item)} />
-    </section>
-  {/if}
+  <FeaturedContent items={spotlight} loading={exploreLoading} onSelect={(item) => item.open()} />
   <DiscoveryPlaylists {mobile} {onOpenRecommendation} {onOpenLogin} />
-  <NewSongsModule {mobile} title={songPanelTitle} songs={songs} loading={exploreLoading} onPlaySong={(song) => onPlaySong?.(song)} bindSongRow={bindSongRow ?? undefined} onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
-  <RecommendedPlaylistsModule {mobile} title={playlistBlocks[0]?.title || '推荐歌单'} label="推荐歌单" playlists={primaryPlaylists} loading={exploreLoading} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
-  <RecommendedPlaylistsModule {mobile} title={secondaryPlaylistBlock?.title || '更多推荐'} label="更多推荐歌单" playlists={secondaryPlaylists} limit={12} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
-  <NewAlbumsModule {mobile} albums={exploreNewAlbums} loading={exploreLoading} onOpenAlbum={(id) => onOpenAlbum?.(id)} />
-  <ToplistsModule {mobile} toplists={toplists} loading={toplistsLoading} error={toplistsError} onOpenPlaylist={(chart) => onOpenPlaylist?.(chart.id, true, chart)} onRetry={loadToplists} />
+  <div class="discovery-ledger" class:mobile>
+    <NewSongsModule limit={5} title={songPanelTitle} songs={songs} loading={exploreLoading} onPlaySong={(song) => onPlaySong?.(song)} bindSongRow={bindSongRow ?? undefined} onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
+    <RecommendedPlaylistsModule {mobile} spotlightLayout limit={3} title={playlistBlocks[0]?.title || '推荐歌单'} label="推荐歌单" playlists={primaryPlaylists} loading={exploreLoading} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
+  </div>
+  <RecommendedPlaylistsModule {mobile} title={secondaryPlaylistBlock?.title || '更多推荐'} label="更多推荐歌单" playlists={secondaryPlaylists} limit={6} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
+  <div class="discovery-ledger" class:mobile>
+    <NewAlbumsModule albums={exploreNewAlbums} loading={exploreLoading} onOpenAlbum={(id) => onOpenAlbum?.(id)} />
+    <ToplistsModule limit={5} toplists={toplists} loading={toplistsLoading} error={toplistsError} onOpenPlaylist={(chart) => onOpenPlaylist?.(chart.id, true, chart)} onRetry={loadToplists} />
+  </div>
 </div>
 
 <SongListActions onBindRow={(bind) => { bindSongRow = bind }} onOpenArtist={(id) => { if (typeof id === 'string' || typeof id === 'number') onOpenArtist?.(id) }} onOpenAlbum={onOpenAlbum} />
@@ -230,10 +256,4 @@
   .explore-stale { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--text-secondary); font-size: 12px; }
   .explore-stale p { margin: 0; }
   .explore-stale button { min-height: 32px; padding: 0 14px; border-radius: var(--radius-lg); background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: 700; }
-
-  .discovery-featured { display: grid; gap: 14px; min-width: 0; }
-  .discovery-featured h2 { margin: 0; font-size: 21px; line-height: 1.3; }
-
-  :global(html.mobile-runtime) .music-discovery { display: flex; flex-direction: column; gap: 30px; }
-  :global(html.mobile-runtime) .music-discovery-header { order: 0; margin: 0; }
 </style>

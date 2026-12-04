@@ -151,13 +151,9 @@
     box-shadow: 0 0 0 2px var(--accent);
   }
   .pb-track:hover .pb-thumb,
+  .pb-track:focus-visible .pb-thumb,
   .pb-track.dragging .pb-thumb {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  .pb-track:hover,
-  .pb-track.dragging {
-    height: 12px;
   }
   .pb-fill {
     height: 100%;
@@ -171,13 +167,13 @@
   .pb-thumb {
     position: absolute;
     top: 50%;
-    width: 16px;
-    height: 16px;
+    width: 8px;
+    height: 8px;
     background: var(--accent);
     border-radius: 50%;
-    transform: translate(-50%, -50%) scale(0);
+    transform: translate(-50%, -50%);
     opacity: 0;
-    transition: opacity var(--dur-fast), transform var(--dur-fast);
+    transition: opacity var(--dur-fast);
     pointer-events: none;
     box-shadow: 0 0 4px rgba(0,0,0,0.3);
   }

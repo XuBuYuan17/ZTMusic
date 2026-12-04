@@ -23,7 +23,7 @@ export function useLyrics() {
 
   async function refresh(): Promise<void> {
     const id = player.id
-    if (!id || player.currentTrack?.source === 'local') { lyrics = []; loading = false; return }
+    if (!id || player.currentTrack?.source === 'local' || player.currentTrack?.source === 'bilibili') { clear(); return }
     const reqId = ++requestId
     const cached = getCachedLyrics(id)
     if (cached) {
@@ -54,7 +54,7 @@ export function useLyrics() {
   // Auto-fetch when the playing track changes
   $effect(() => {
     const id = player.id
-    const isLocal = player.currentTrack?.source === 'local'
+    const isLocal = player.currentTrack?.source === 'local' || player.currentTrack?.source === 'bilibili'
     if (!id || isLocal) { clear(); return }
     lyrics = []
     refresh()

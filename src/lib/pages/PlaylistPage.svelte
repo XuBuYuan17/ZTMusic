@@ -56,6 +56,7 @@
     tracks: DetailTrackLike[]
     trackIds?: unknown[]
     tracksPartial?: boolean
+    biliFolder?: boolean
   }
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
 
@@ -77,6 +78,7 @@
     onOpenAlbum,
     onLoadMore,
     onRetryLoad,
+    onOpenLogin,
   }: {
     playlistDetail?: PlaylistDetailLike | null
     loading?: boolean
@@ -97,6 +99,7 @@
     onLoadMore?: () => void
     /** 整页失败时重新进入详情（与「追加失败」的重试区分开） */
     onRetryLoad?: () => void
+    onOpenLogin?: () => void
   } = $props()
 
   // 访问状态（搜索/排序）放在组件外：布局切换会销毁外壳并重新挂载本页
@@ -112,6 +115,7 @@
   let heroMenuOpen = $state(false)
   let favoriteBusy = $state(false)
   const creatorId = $derived(playlistDetail?.creator && typeof playlistDetail.creator === 'object' ? (playlistDetail.creator as { userId?: SongId }).userId : undefined)
+  const isBiliFolder = $derived(playlistDetail?.biliFolder === true)
   const ownPlaylist = $derived(creatorId != null && auth.user?.userId != null && String(creatorId) === String(auth.user.userId))
   const favoriteKnown = $derived(typeof playlistDetail?.subscribed === 'boolean')
   let toolbar = $state<{ open: () => void } | null>(null)
@@ -168,7 +172,7 @@
   // 不再靠查 DOM + 派发 playlist-share / playlist-more 自定义事件。
   function shareCurrent(): void {
     const detail = playlistDetail
-    if (recommendation || !detail?.id) return
+    if (recommendation || isBiliFolder || !detail?.id) return
     void sharePlaylist(detail.id, detail.name, detailType)
   }
   function openMoreMenu(): void { heroMenuOpen = true }
@@ -192,7 +196,7 @@
   function focusTools(): void { toolbar?.open() }
   function pageActions(): PageAction[] {
     return [
-      { id: 'share', label: `分享${detailType}`, icon: 'share', placement: 'top', disabled: recommendation || !playlistDetail?.id, run: shareCurrent },
+      { id: 'share', label: `分享${detailType}`, icon: 'share', placement: 'top', disabled: recommendation || isBiliFolder || !playlistDetail?.id, run: shareCurrent },
       { id: 'more', label: `${detailType}操作`, icon: 'more', placement: 'top', disabled: !playlistDetail, run: openMoreMenu },
       { id: 'tools', label: '搜索与排序', icon: 'search', placement: 'content', run: focusTools },
     ]
@@ -286,8 +290,8 @@
         favorite={playlistDetail.subscribed === true}
         favoriteDisabled={!auth.isLoggedIn || ownPlaylist || !favoriteKnown || favoriteBusy}
         favoriteLabel={!auth.isLoggedIn ? '登录后收藏歌单' : ownPlaylist ? '自己创建的歌单' : !favoriteKnown ? '收藏状态不可用' : playlistDetail.subscribed ? '取消收藏歌单' : '收藏歌单'}
-        onFavorite={!recommendation && detailType === '歌单' ? togglePlaylistFavorite : undefined}
-        onShare={recommendation ? undefined : shareCurrent}
+        onFavorite={!recommendation && !isBiliFolder && detailType === '歌单' ? togglePlaylistFavorite : undefined}
+        onShare={recommendation || isBiliFolder ? undefined : shareCurrent}
         onTools={focusTools}
       />
     {/if}
@@ -298,7 +302,7 @@
         <PlaylistTrackTable skeleton sort={trackSort} direction={trackSortDir} />
       </div>
     {:else if displayState === 'failed'}
-      <PlaylistStatus variant="error" message={error} retrying={loading} onRetry={onRetryLoad} {onBack} />
+      <PlaylistStatus variant="error" message={error} retrying={loading} onRetry={onRetryLoad} {onBack} onOpenLogin={recommendation && error.includes('登录验证失败') ? onOpenLogin : undefined} />
     {:else if displayState === 'missing'}
       <PlaylistStatus variant="empty" {onBack} />
     {:else if displayState === 'batch-failed'}

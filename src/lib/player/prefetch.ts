@@ -119,7 +119,7 @@ export function createPrefetchManager(): PrefetchManager {
       if (nextIdx < 0 || nextIdx === queueIndex) return null
       const nextTrack = queue[nextIdx]
       if (!nextTrack?.id) return null
-      if (nextTrack.source === 'local' || nextTrack.source === 'webdav') return null
+      if (nextTrack.source === 'local' || nextTrack.source === 'webdav' || nextTrack.source === 'bilibili') return null
 
       const memoryUrls = prefetchCache.get(nextTrack.id)
       const memoryUrl = memoryUrls?.[0]

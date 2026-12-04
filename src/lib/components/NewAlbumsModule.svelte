@@ -1,6 +1,6 @@
 <script lang="ts">
   import PreviewCard from './PreviewCard.svelte'
-  import MobileCoverRows from './MobileCoverRows.svelte'
+  import DiscoveryPager from './DiscoveryPager.svelte'
 
   // 新专辑预览：只接收数据与动作，不自己请求。
   interface AlbumItem {
@@ -13,55 +13,42 @@
   let {
     albums = [],
     loading = false,
-    mobile = false,
-    limit = 10,
     title = '本周新发行',
     onOpenAlbum,
   }: {
     albums?: AlbumItem[]
     loading?: boolean
-    mobile?: boolean
-    limit?: number
     title?: string
     onOpenAlbum?: (id: unknown) => void
   } = $props()
 
-  let expanded = $state(false)
-  const visible = $derived(mobile || expanded ? albums : albums.slice(0, limit))
-  const truncated = $derived(albums.length > limit)
 </script>
 
 {#if loading || albums.length}
-{#if mobile}
-  <section class="mobile-discovery-section" aria-label="新专辑">
-    <h2>{title}</h2>
-    <MobileCoverRows items={visible} loading={loading && !albums.length}>
-      {#snippet children(album)}
-        <PreviewCard mobile title={String(album.name ?? '')} meta={String(album.artistName ?? '') || '新专辑'} cover={String(album.picUrl ?? '')} onSelect={() => onOpenAlbum?.(album.id)} />
-      {/snippet}
-    </MobileCoverRows>
-  </section>
-{:else}
-  <section class="music-discovery-section music-new-albums-panel">
-    <div class="music-section-head">
-      <h2>{title}</h2>
-      {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${albums.length} 张`}</button>{/if}
-    </div>
-    <div class="music-card-rail music-album-rail">
-      {#if loading && !albums.length}
-        {#each Array(8) as _, index (index)}
-          <div class="music-cover-card skeleton-row">
-            <span class="music-cover-placeholder skeleton-block"></span>
-            <strong class="skeleton-line"></strong>
-            <em class="skeleton-line narrow"></em>
-          </div>
-        {/each}
-      {:else}
-        {#each visible as album (album.id)}
-          <PreviewCard title={String(album.name ?? '')} meta={String(album.artistName ?? '') || '新专辑'} cover={String(album.picUrl ?? '')} onSelect={() => onOpenAlbum?.(album.id)} />
-        {/each}
-      {/if}
-    </div>
-  </section>
+  <DiscoveryPager items={albums} pageSize={2} {title} label="新专辑">
+    {#snippet children(page)}
+      <div class="album-grid">
+        {#if loading && !albums.length}
+          {#each [0, 1] as index (index)}
+            <div class="music-cover-card skeleton-row">
+              <span class="music-cover-placeholder skeleton-block"></span>
+              <strong class="skeleton-line"></strong>
+              <em class="skeleton-line narrow"></em>
+            </div>
+          {/each}
+        {:else}
+          {#each page as album (album.id)}
+            <PreviewCard title={String(album.name ?? '')} meta={String(album.artistName ?? '') || '新专辑'} cover={String(album.picUrl ?? '')} onSelect={() => onOpenAlbum?.(album.id)} />
+          {/each}
+        {/if}
+      </div>
+    {/snippet}
+  </DiscoveryPager>
 {/if}
-{/if}
+
+<style>
+  .album-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--discover-grid-gap); max-width: calc(448px + var(--discover-grid-gap)); }
+  @container discover (width >= 680px) {
+    :global(.discovery-ledger:not(.mobile)) .album-grid { max-width: none; }
+  }
+</style>

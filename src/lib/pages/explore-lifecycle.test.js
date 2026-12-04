@@ -45,6 +45,6 @@ assert.ok(source.includes('auth.user; auth.cookieOk; auth.isLoggedIn'), 'auth ch
 // ── 6) 两端一份模板 ──
 assert.ok(!/^\{#if mobile\}$/m.test(source), 'no page-level layout branch')
 assert.equal((source.match(/<NewSongsModule/g) ?? []).length, 1, 'modules are rendered once')
-assert.ok(module.includes('{#if mobile}'), 'the module owns its own layout switch')
+assert.ok(!module.includes('{#if mobile}'), 'songs share the same rows across layouts')
 
 console.log('explore lifecycle: phase, cache, failure, account switch and single template passed')

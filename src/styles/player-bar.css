@@ -173,7 +173,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: rgba(245, 245, 247, 0.82);
+  background: rgba(240, 242, 246, 0.86);
   backdrop-filter: saturate(240%) blur(32px);
   -webkit-backdrop-filter: saturate(240%) blur(32px);
   z-index: -1;

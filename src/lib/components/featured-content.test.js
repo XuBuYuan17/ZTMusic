@@ -1,40 +1,34 @@
-/**
- * 精选内容模块自检：两端同一动作、图片失败不塌陷、横滑不误触返回。
- * 跑法：node src/lib/components/featured-content.test.js
- */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
-const module = await readFile(new URL('./FeaturedContent.svelte', import.meta.url), 'utf8')
+const featured = await readFile(new URL('./FeaturedContent.svelte', import.meta.url), 'utf8')
 const explore = await readFile(new URL('../pages/pc/Explore.svelte', import.meta.url), 'utf8')
+const shell = await readFile(new URL('../../App.svelte', import.meta.url), 'utf8')
+const styles = await readFile(new URL('../../styles/explore.css', import.meta.url), 'utf8')
 
-// ── 1) 两端是同一模块的两种布局，只有一个动作出口 ──
-assert.equal((explore.match(/<FeaturedContent/g) ?? []).length, 1, 'one shared featured module')
-assert.ok(explore.includes("layout={mobile ? 'rail' : 'hero'}"), 'the narrow layout is a module variant')
-assert.ok(!explore.includes('mobile-feature-item'), 'narrow markup moved into the module')
-assert.ok(!explore.includes('music-feature-card'), 'wide markup moved into the module')
-assert.ok(module.includes("onclick={() => onSelect?.(item)}"), 'every editorial card uses the shared action')
-assert.ok(module.includes("layout === 'rail' ? banners : [...banners, ...editorials]"), 'both layouts retain their supplied recommendations')
+assert.equal((explore.match(/<FeaturedContent/g) ?? []).length, 1, 'both layouts render one spotlight')
+assert.ok(explore.includes('items={spotlight}'))
+assert.ok(explore.includes('onSelect={(item) => item.open()}'))
+assert.ok(explore.includes('onBannerClick?.(banner)'), 'original banners keep their existing action')
+assert.ok(explore.includes('onPlaySong?.(song)'), 'the song spotlight uses the player')
+assert.ok(featured.includes('onclick={() => onSelect?.(item)}'), 'the action always opens the selected item')
+assert.ok(featured.includes('% items.length'), 'step controls wrap between the first and last item')
+assert.ok(featured.includes('Math.min(active, Math.max(items.length - 1, 0))'), 'selection remains valid if refreshed data shrinks')
+assert.ok(featured.includes('aria-pressed={selected === index}'))
+assert.ok(featured.includes('aria-live="polite"'))
+assert.ok(featured.includes('normalizeImageUrl(item?.pic)'))
+assert.ok(featured.includes("style.visibility = 'hidden'"), 'a broken cover keeps the sleeve in place')
+assert.ok(featured.includes('aspect-ratio: 1'))
+assert.match(featured, /\{#if item\?\.wide\}\s*<span class="feature-banner">[\s\S]*?\{:else\}[\s\S]*?class="feature-disc"/, 'wide banners use their own layout, and only square covers use a disc')
+assert.match(featured, /\.feature-banner img\s*\{[^}]*height: auto; aspect-ratio: auto 27 \/ 10/, 'wide artwork keeps the original image ratio')
+assert.doesNotMatch(featured, /feature-step|上一个精选|下一个精选/, 'featured arrows are removed while the dots remain')
+assert.ok(featured.includes('createMobileSwipe(true)'))
+assert.ok(featured.includes('touch-action: pan-y'), 'vertical scrolling stays available over the artwork')
+assert.match(featured, /@media \(prefers-reduced-motion: no-preference\)[\s\S]*feature-text-in[\s\S]*feature-cover-in/, 'featured swaps animate only when motion is welcome')
+assert.doesNotMatch(shell + styles, /--discover-paper|class:discover-surface/, 'discover inherits the app shell theme')
+assert.match(featured, /\.feature-panel\s*\{[^}]*background: var\(--bg-surface\)/, 'the featured panel uses the theme surface')
+assert.doesNotMatch(featured, /name=(?:"play"|\{[^}]*'play')/, 'the featured playback action has no triangle icon')
+assert.doesNotMatch(styles + featured, /--discover-serif/, 'the page and featured card share the app font')
+assert.ok(!featured.includes('ncm.') && !featured.includes('loadExploreData'))
 
-// 两端传的是同一个回调
-assert.equal((explore.match(/onSelect=\{\(item\) => onBannerClick\?\.\(item\)\}/g) ?? []).length, 1, 'both layouts funnel into onBannerClick')
-
-// ── 2) 图片失败不塌陷：只隐藏图片，不删元素，容器比例固定 ──
-assert.ok(module.includes('function hideBrokenImage'), 'broken images are handled')
-assert.ok(module.includes("style.visibility = 'hidden'"), 'the image keeps its box instead of collapsing')
-assert.ok(!module.includes("setAttribute('hidden'"), 'no element removal on error')
-assert.ok(module.includes('1200, 680'), 'editorial covers request an appropriately sized image')
-assert.ok(module.includes('aspect-ratio: 16 / 9'), 'the editorial image reserves space while loading')
-assert.ok(module.includes('object-fit: cover'), 'images cover their box')
-
-// ── 3) 横滑不误触返回 ──
-assert.ok(module.includes('touch-action: auto'), 'the rail allows vertical page scrolling as well as horizontal swipes')
-assert.ok(module.includes('overscroll-behavior-x: contain'), 'the rail does not chain scroll to the page')
-assert.ok(module.includes('scroll-snap-type: x proximity'), 'editorial cards remain browsable in a horizontal rail')
-
-// ── 4) 数据仍由页面持有，模块不自己拉 ──
-assert.ok(!module.includes('ncm.'), 'the module does not fetch')
-assert.ok(!module.includes('loadExploreData'), 'the module does not load explore data')
-assert.ok(explore.includes('banners={mobile ? exploreBanners : featuredBanners}'), 'the page passes the data in (full rail vs hero+editorials)')
-
-console.log('featured content: shared action, stable images and safe rails passed')
+console.log('featured content: shared actions, bounded selection, stable artwork and swipe passed')

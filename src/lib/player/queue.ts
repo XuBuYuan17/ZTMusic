@@ -110,6 +110,7 @@ export function compactTrack(track: CompactTrackInput | null | undefined): Compa
     dt: typeof track.dt === 'number' ? track.dt : typeof track.duration === 'number' ? track.duration : 0,
     picUrl,
   }
+  if (track.source === 'bilibili' && /^BV[0-9A-Za-z]{10}$/.test(String(track.id))) compacted.source = 'bilibili'
   if (track.source === 'local' || track.source === 'webdav') {
     compacted.source = track.source
     compacted.localId = track.localId || track.id || undefined

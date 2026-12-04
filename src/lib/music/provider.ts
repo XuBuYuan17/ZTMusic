@@ -108,7 +108,13 @@ export class MusicProviderRegistry {
   }
 
   call(capability: string, ...args: unknown[]): unknown {
-    const provider = this.getActive()
+    return this.callOn(this.#activeId, capability, ...args)
+  }
+
+  /** 按 id 调用（多音源并行搜索用）；能力缺失时抛错，由调用方决定是否降级 */
+  callOn(id: string, capability: string, ...args: unknown[]): unknown {
+    const provider = this.#providers.get(id)
+    if (!provider) throw new Error(`Unknown music provider: ${id}`)
     const method = provider[capability]
     if (typeof method !== 'function') throw new Error(`Music provider "${provider.id}" does not support ${capability}`)
     return (method as (...callArgs: unknown[]) => unknown).apply(provider, args)

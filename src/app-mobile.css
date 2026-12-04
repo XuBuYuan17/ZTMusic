@@ -729,7 +729,9 @@ html.mobile-runtime .mini-player-play > span { transition: opacity 160ms ease; t
 html.mobile-runtime .mini-player-pause-icon, html.mobile-runtime .mini-player-play.playing .mini-player-play-icon { transform: none; }
 html.mobile-runtime .mobile-discovery { display: grid; gap: 32px; min-width: 0; }
 html.mobile-runtime .mobile-discovery-section { min-width: 0; }
-html.mobile-runtime .mobile-discovery-section h2 { margin: 0 0 14px; font-size: 22px; line-height: 1.3; font-weight: 700; }
+html.mobile-runtime .mobile-discovery-section h2 { margin: 0 0 14px; }
+html.mobile-runtime .music-discovery .mobile-discovery-section .mobile-cover-item { padding: 0; border: 0; border-radius: 0; background: transparent; }
+html.mobile-runtime .music-discovery .mobile-discovery-section .mobile-cover-image { border-radius: var(--radius-sm); }
 html.mobile-runtime :is(.mobile-feature-rail, .mobile-cover-rail, .mobile-song-rail) { display: grid; grid-auto-flow: column; grid-auto-columns: 92%; gap: 16px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding-bottom: 4px; }
 html.mobile-runtime :is(.mobile-feature-rail, .mobile-cover-rail, .mobile-song-rail)::-webkit-scrollbar { display: none; }
 html.mobile-runtime :is(.mobile-feature-item, .mobile-cover-item) { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; color: var(--text); scroll-snap-align: start; }
@@ -869,8 +871,6 @@ html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table :i
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr::after { content: ''; position: absolute; left: 60px; right: 0; bottom: 0; height: 1px; background: var(--border); }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr.active { background: transparent; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr.active .col-title { color: var(--md-primary); }
-/* 共用歌曲表：行末三点竖排 */
-html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .m-track-more svg { rotate: 90deg; }
 
 html.mobile-runtime .library-card > .library-card-info > .library-card-creator { display: block; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

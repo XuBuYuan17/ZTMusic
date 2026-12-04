@@ -81,6 +81,8 @@ ZTmusic/
 - `src/App.svelte` — 条件渲染（`{#if}/{:else if}`）
 - 页面懒加载：`lazyModule(() => import(...))`
 
+二级页面（歌单 / 专辑 / 歌手 / 歌词页 / 云盘…）共用同一套详情渲染：歌单、专辑、推荐、B 站收藏夹都走 `PlaylistDetail`，云盘走独立的 `cloud` 视图，资料库里的歌单柜由 `components/library/PlaylistCabinet.svelte` 承担收纳 / 翻阅 / 网格三态。
+
 调试：URL 加 `?mobile` 强制移动端布局。
 
 ### 布局模式
@@ -341,10 +343,16 @@ import './app-mobile.css'    // 移动布局
 
 | 命令 | 功能 | 文件 |
 |---|---|---|
-| `api_request` | HTTP 代理（SSRF 白名单） | `api.rs` |
-| `update_media_metadata` | 更新媒体元数据 | `media_metadata.rs` |
-| `update_playback_state` | 更新播放状态 | `media_playback.rs` |
-| `webdav_*` | WebDAV 操作 | `webdav.rs` |
+| `api_request` | HTTP 代理（provider + host 白名单，防 SSRF） | `api.rs` |
+| `updateMetadata` / `updatePlaybackState` / `pollPendingAction` | 系统媒体控制 | `media_metadata.rs` / `media_playback.rs` / `pending_action.rs` |
+| `webdav_list_audio` / `webdav_cache_audio` | WebDAV 列表与缓存 | `webdav.rs` |
+| `bili_qr_start` / `bili_qr_poll` / `bili_qr_cancel` / `bili_session` / `bili_logout` | B 站扫码登录与会话 | `bilibili.rs` |
+| `bili_favorites` / `bili_favorite_items` | B 站收藏夹与内容分页 | `bilibili.rs` |
+| `bili_wbi_keys` / `bili_search` | B 站 WBI 签名与搜索 | `bilibili.rs` |
+| `bili_resolve` | 取 B 站音轨直链（优先 AAC） | `bilibili.rs` |
+| `open_external_url` | 外部链接（HTTP/HTTPS 白名单） | `lib.rs` |
+
+> 命令名与前端 `invoke` 一一对应，参数按 Tauri 的 camelCase 约定传（`coverUrl` ↔ `cover_url`）。浏览器开发没有这些命令，统一由 `player/bilibili-transport.ts` 改走 `/__bili_preview` 辅助服务。
 
 ### 原生模块
 

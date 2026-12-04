@@ -12,6 +12,7 @@
  */
 
 import { engine } from '../player/engine.ts'
+import { biliCall } from '../player/bilibili-transport.ts'
 import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
 import { normalizeImageUrl, coverUrl } from '../utils/image.ts'
 import { getPlayableUrls, getOriginalPlayableUrls, fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
@@ -102,13 +103,20 @@ function usesWebLxSource(): boolean {
 }
 
 function isLxOrOriginalLevel(level: string): boolean {
-  return level.startsWith('lx:') || level.startsWith('lx-original:')
+  return level.startsWith('lx:') || level.startsWith('lx-original:') || level === 'bilibili'
 }
 
 async function getTrackPlayableUrls(
   track: CompactTrack | null, id: SongId, level: string, cache: Map<SongId, string[]>, requestId: number,
   authOpts: Parameters<typeof getPlayableUrls>[4], signal: AbortSignal, forceRefresh = false,
 ): ReturnType<typeof getPlayableUrls> {
+  if (track?.source === 'bilibili') {
+    const result = await biliCall<{ url: string }>('bili_resolve', { bvid: String(track.id) })
+    signal.throwIfAborted()
+    const url = new URL(result.url, window.location.origin)
+    if (url.origin !== window.location.origin || !url.pathname.startsWith('/__bili_preview/stream/')) throw new Error('B 站播放地址无效')
+    return { urls: [url.href], firstUrlLevel: 'bilibili', isTrial: false }
+  }
   const initial = track ? getWebLxConfig() : null
   if (track && initial?.selectedId) {
     const selected = initial.sources.find(source => source.id === initial.selectedId && source.enabled)
@@ -615,7 +623,7 @@ class PlayerState {
       this.loading = false
       this.playing = false
       this._shouldAutoPlay = false
-      this._setPlayerError(context, error, this._firstUrlLevel.startsWith('lx-original:') ? '网易云返回的播放地址无法播放' : '音源返回的播放地址无法播放')
+      this._setPlayerError(context, error, this._firstUrlLevel === 'bilibili' ? 'B 站音频无法播放，请重试' : this._firstUrlLevel.startsWith('lx-original:') ? '网易云返回的播放地址无法播放' : '音源返回的播放地址无法播放')
       return
     }
     debugLog('player', 'source-failed', { context, trackId: this.id, message: errorMessage(error, 'audio source failed') })
@@ -1145,7 +1153,7 @@ class PlayerState {
     }
     const track = this.currentTrack
     // 本地 / WebDAV 曲目没有音质档位
-    if (!this.id || !track || track.source === 'local' || track.source === 'webdav') return
+    if (!this.id || !track || track.source === 'local' || track.source === 'webdav' || track.source === 'bilibili') return
     // 音频还在加载中就别插手：下面那句 ++_playRequestId 会让 playTrack 的 .then 直接
     // return，而这边又不调 engine.play()（那时 playing 还是 false），歌就卡在加载态
     // 直到 15 秒超时。偏好已经存下了，这首歌保持原档位，下一首自然按新档位解析

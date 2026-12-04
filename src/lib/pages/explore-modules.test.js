@@ -23,13 +23,13 @@ assert.equal((source.match(/<RecommendedPlaylistsModule/g) ?? []).length, 2, 'pr
 assert.equal((source.match(/<ToplistsModule/g) ?? []).length, 1, 'one toplist module')
 assert.equal((source.match(/<DiscoveryPlaylists/g) ?? []).length, 1, 'one login recommendations module')
 
-for (const tag of ['<NewSongsModule {mobile}', '<NewAlbumsModule {mobile}', '<ToplistsModule {mobile}', '<RecommendedPlaylistsModule {mobile}', '<DiscoveryPlaylists {mobile}']) {
+for (const tag of ['<RecommendedPlaylistsModule {mobile}', '<DiscoveryPlaylists {mobile}']) {
   assert.ok(source.includes(tag), `${tag} receives the layout flag`)
 }
-assert.ok(source.includes("layout={mobile ? 'rail' : 'hero'}"), 'the featured module switches its own layout')
+assert.ok(source.includes('<FeaturedContent items={spotlight}'), 'the featured module consumes the same items in both layouts')
 
 // ── 3) 数据都在页面里，模块不重复请求 ──
-for (const state of ['banners=', 'songs=', 'toplists=', 'albums={exploreNewAlbums}', 'playlists={primaryPlaylists}', 'playlists={secondaryPlaylists}']) {
+for (const state of ['items={spotlight}', 'songs=', 'toplists=', 'albums={exploreNewAlbums}', 'playlists={primaryPlaylists}', 'playlists={secondaryPlaylists}']) {
   assert.ok(source.includes(state), `page passes ${state}`)
 }
 for (const file of ['NewSongsModule.svelte', 'NewAlbumsModule.svelte', 'RecommendedPlaylistsModule.svelte', 'ToplistsModule.svelte']) {

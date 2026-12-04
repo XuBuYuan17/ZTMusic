@@ -8,7 +8,7 @@ import {
   writeApiCache,
 } from './cache-policy.ts'
 import { apiSession, DEFAULT_API_BASE, DEV_PROXY_API_BASE } from './session.ts'
-import { normalizeError } from '../utils/error-core.ts'
+import { AppError, normalizeError } from '../utils/error-core.ts'
 import { isTauriRuntime } from '../utils/runtime.ts'
 import type { ApiInvokeResult, ApiRequestOptions, HttpMethod, RequestParams } from '../types/api.ts'
 import type { SongId } from '../types/music.ts'
@@ -219,7 +219,12 @@ async function request(
       throwIfAborted(signal)
       const data = await withRequestTimeout(async (requestSignal) => {
         const res = await fetch(url, { ...opts, signal: requestSignal })
-        if (!res.ok && !options.allowErrorBody) throw new Error(`API error: ${res.status}`)
+        if (!res.ok && !options.allowErrorBody) {
+          throw new AppError(`API error: ${res.status}`, {
+            code: res.status,
+            kind: res.status === 301 || res.status === 302 ? 'auth' : 'unknown',
+          })
+        }
         try {
           return await res.json()
         } catch (error) {
@@ -270,6 +275,10 @@ export const ncm = {
   },
   cloudsearch(keywords: string, limit = 30, offset = 0) {
     return request('/cloudsearch', { keywords, limit, offset })
+  },
+  /** 网易云云盘（自己的上传）；返回 data 列表，条目里可能带 simpleSong，也可能只有 songName/artist */
+  userCloud(limit = 200, offset = 0, signal?: AbortSignal) {
+    return request('/user/cloud', { limit, offset, timestamp: Date.now() }, 'GET', null, { signal })
   },
   searchHot() {
     return request('/search/hot')

@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { biliCall } from './bilibili-transport.ts'
 import { lxCrypto } from './lx-crypto.ts'
 
 // WBI permutation and test vectors: Jmiao11/bili-music, MIT, commit 4ba24178dd8626fc1322cf38a296b731ecf650a0, src-tauri/src/wbi.rs.
@@ -26,7 +26,7 @@ export interface BiliSearchResult { bvid: string; title: string; uploader: strin
 export async function searchBilibili(keyword: string): Promise<BiliSearchResult[]> {
   const text = keyword.trim()
   if (!text || text.length > 100) throw new Error('搜索内容须为 1 至 100 个字符')
-  const keys = await invoke<{ image: string; sub: string }>('bili_wbi_keys')
+  const keys = await biliCall<{ image: string; sub: string }>('bili_wbi_keys')
   const query = signWbi({ keyword: text, page: '1', search_type: 'video' }, wbiMixin(keys.image, keys.sub), Math.floor(Date.now() / 1000))
-  return invoke<BiliSearchResult[]>('bili_search', { query })
+  return biliCall<BiliSearchResult[]>('bili_search', { query })
 }

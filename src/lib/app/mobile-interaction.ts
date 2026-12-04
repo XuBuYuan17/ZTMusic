@@ -240,7 +240,7 @@ export function edgeBackBlockedTarget(target: EventTarget | null): boolean {
   if (!element) return false
   return Boolean(element.closest(
     'button, a, [role="button"], input, textarea, select, [contenteditable="true"], [role="slider"], [role="dialog"], [data-bottom-panel], ' +
-    '.mobile-cover-rail, .mobile-song-rail, .mobile-feature-rail, .daily-date-scroll, .music-card-rail, .accent-picker',
+    '.mobile-cover-rail, .mobile-song-rail, .mobile-feature-rail, .daily-date-scroll, .music-card-rail, .discover-page-rail, .accent-picker',
   ))
 }
 

@@ -9,7 +9,7 @@ export type ProviderId = string
 
 export type SongId = string | number
 
-export type TrackSource = 'online' | 'local' | 'webdav'
+export type TrackSource = 'online' | 'local' | 'webdav' | 'bilibili'
 
 export interface Artist {
   id: SongId

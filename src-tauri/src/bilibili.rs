@@ -121,11 +121,18 @@ pub async fn bili_favorites(state: State<'_, AppState>, bili: State<'_, BiliStat
         let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
         (session.cookie.clone().ok_or("请先登录 B 站")?, session.mid.ok_or("B 站账号信息不完整")?, session.generation)
     };
-    let data = json(request(&state.client, "https://api.bilibili.com/x/v3/fav/folder/created/list-all").header(COOKIE, cookie).query(&[("up_mid", mid.to_string())]).send().await.map_err(|_| "获取 B 站收藏夹失败")?).await?;
-    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
-    if data["code"].as_i64() != Some(0) { return Err(format!("获取收藏夹失败：{}", data["code"].as_i64().unwrap_or(-1))); }
-    let Some(items) = data["data"]["list"].as_array() else { return Ok(Value::Array(Vec::new())); };
-    Ok(Value::Array(items.iter().take(100).map(|item| serde_json::json!({ "id": item["id"], "title": item["title"], "count": item["media_count"] })).collect()))
+    // list-all 不返回封面，created/list 才有；分页拉到够数为止（最多 3 页 / 120 个）
+    let mut list = Vec::new();
+    for page in 1..=3u32 {
+        let data = json(request(&state.client, "https://api.bilibili.com/x/v3/fav/folder/created/list").header(COOKIE, &cookie).query(&[("up_mid", mid.to_string()), ("pn", page.to_string()), ("ps", "40".to_string())]).send().await.map_err(|_| "获取 B 站收藏夹失败")?).await?;
+        if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+        if data["code"].as_i64() != Some(0) { return Err(format!("获取收藏夹失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+        let page_items = data["data"]["list"].as_array().cloned().unwrap_or_default();
+        let reached_end = page_items.len() < 40;
+        list.extend(page_items);
+        if reached_end { break; }
+    }
+    Ok(Value::Array(list.iter().take(100).map(|item| serde_json::json!({ "id": item["id"], "title": item["title"], "count": item["media_count"], "cover": item["cover"] })).collect()))
 }
 
 #[tauri::command]
@@ -135,7 +142,7 @@ pub async fn bili_favorite_items(state: State<'_, AppState>, bili: State<'_, Bil
     let data = json(request(&state.client, "https://api.bilibili.com/x/v3/fav/resource/list").header(COOKIE, cookie).query(&[("media_id", folder.to_string()), ("pn", page.to_string()), ("ps", "40".to_string())]).send().await.map_err(|_| "获取收藏夹内容失败")?).await?;
     if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
     if data["code"].as_i64() != Some(0) { return Err(format!("获取收藏夹内容失败：{}", data["code"].as_i64().unwrap_or(-1))); }
-    let items = data["data"]["medias"].as_array().map(|items| items.iter().take(40).map(|item| serde_json::json!({ "bvid": item["bvid"], "title": item["title"], "uploader": item["upper"]["name"], "duration": item["duration"] })).collect::<Vec<_>>()).unwrap_or_default();
+    let items = data["data"]["medias"].as_array().map(|items| items.iter().take(40).map(|item| serde_json::json!({ "bvid": item["bvid"], "title": item["title"], "uploader": item["upper"]["name"], "duration": item["duration"], "cover": item["cover"] })).collect::<Vec<_>>()).unwrap_or_default();
     Ok(serde_json::json!({ "items": items, "hasMore": data["data"]["has_more"].as_bool().unwrap_or(false) }))
 }
 
@@ -168,3 +175,65 @@ pub async fn bili_search(state: State<'_, AppState>, bili: State<'_, BiliState>,
         "bvid": item["bvid"], "title": item["title"], "uploader": item["author"], "duration": item["duration"], "cover": item["pic"]
     })).collect()))
 }
+
+/// 校验 B 站音频直链：只放行 https + 官方 CDN 域名（CDN 会 302 到 akamai / mcdn，由播放器跟随）
+fn bili_audio_url(value: &str) -> Option<reqwest::Url> {
+    let url = reqwest::Url::parse(value).ok()?;
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() { return None; }
+    let host = url.host_str()?;
+    let official = host == "bilivideo.com" || host.ends_with(".bilivideo.com") || host == "bilivideo.cn" || host.ends_with(".bilivideo.cn");
+    if !official { return None; }
+    match url.port() {
+        None => Some(url),
+        Some(4483) if host.ends_with(".mcdn.bilivideo.cn") => Some(url),
+        Some(_) => None,
+    }
+}
+
+/// 取一条可播放的音频直链：先 /view 拿 cid，再 /playurl 挑 AAC（WebView 只能解 mp4a）
+#[tauri::command]
+pub async fn bili_resolve(state: State<'_, AppState>, bili: State<'_, BiliState>, bvid: String) -> Result<Value, String> {
+    let bytes = bvid.as_bytes();
+    if bytes.len() != 12 || !bvid.starts_with("BV") || !bytes[2..].iter().all(u8::is_ascii_alphanumeric) { return Err("视频标识无效".into()); }
+    let (cookie, generation) = {
+        let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+        (session.cookie.clone(), session.generation)
+    };
+    let mut view_request = request(&state.client, "https://api.bilibili.com/x/web-interface/view").query(&[("bvid", bvid.as_str())]);
+    if let Some(cookie) = cookie.as_deref() { view_request = view_request.header(COOKIE, cookie); }
+    let view = json(view_request.send().await.map_err(|_| "获取视频信息失败")?).await?;
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    if view["code"].as_i64() != Some(0) { return Err(format!("获取视频信息失败：{}", view["code"].as_i64().unwrap_or(-1))); }
+    let cid = view["data"]["cid"].as_u64().filter(|cid| *cid > 0).ok_or("视频信息不完整")?;
+    let cid_text = cid.to_string();
+    let mut play_request = request(&state.client, "https://api.bilibili.com/x/player/playurl")
+        .query(&[("bvid", bvid.as_str()), ("cid", cid_text.as_str()), ("fnval", "16"), ("fourk", "1")]);
+    if let Some(cookie) = cookie.as_deref() { play_request = play_request.header(COOKIE, cookie); }
+    let data = json(play_request.send().await.map_err(|_| "获取播放地址失败")?).await?;
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    if data["code"].as_i64() != Some(0) { return Err(format!("获取播放地址失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    let audio: Vec<Value> = data["data"]["dash"]["audio"].as_array().cloned().unwrap_or_default();
+    // WebView 只能解 AAC，优先码率最高的 mp4a；实在没有才退回其它音轨
+    let aac: Vec<Value> = audio
+        .iter()
+        .filter(|item| {
+            let codecs = item.get("codecs").and_then(Value::as_str).unwrap_or_default().to_ascii_lowercase();
+            matches!(item.get("id").and_then(Value::as_i64), Some(30216 | 30232 | 30280)) || codecs.contains("mp4a")
+        })
+        .cloned()
+        .collect();
+    let mut ordered = if aac.is_empty() { audio } else { aac };
+    ordered.sort_by_key(|item| std::cmp::Reverse(item.get("bandwidth").and_then(Value::as_i64).unwrap_or(0)));
+    for item in &ordered {
+        let base = item.get("baseUrl").and_then(Value::as_str).or_else(|| item.get("base_url").and_then(Value::as_str));
+        let backups = item.get("backupUrl").and_then(Value::as_array).or_else(|| item.get("backup_url").and_then(Value::as_array));
+        let candidates = base.into_iter().chain(backups.into_iter().flat_map(|list| list.iter().filter_map(Value::as_str)));
+        for candidate in candidates {
+            if let Some(url) = bili_audio_url(candidate) {
+                return Ok(serde_json::json!({ "url": url.to_string() }));
+            }
+        }
+    }
+    Err("当前视频没有可用音频".into())
+}
+
