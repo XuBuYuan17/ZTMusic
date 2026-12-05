@@ -124,7 +124,11 @@ class StreamResolver(private val context: Context, private val onResolved: (Stri
             return dataSpec.withUri(Uri.fromFile(file))
         }
         if (uri.host == "bili") return dataSpec.withUri(resolveBilibili(id))
-        if (!id.matches(Regex("[1-9][0-9]{0,18}"))) throw IOException("Invalid online track")
+        // 旧队列持久化的是 ztmusic://song/<BV 号>，这里按 BV 号兜底，避免升级后老队列仍走网易云分支
+        if (!id.matches(Regex("[1-9][0-9]{0,18}"))) {
+            if (id.matches(Regex("BV[0-9A-Za-z]{10}"))) return dataSpec.withUri(resolveBilibili(id))
+            throw IOException("Invalid online track")
+        }
         synchronized(cache) { cache[id]?.takeIf { System.currentTimeMillis() - it.timestamp < 60000 }?.let { onResolved(id, it.attenuationDb, version); return dataSpec.withUri(it.uri) } }
         val attempts = listOf(
             "/song/url/v1" to JSONObject().put("id", id).put("level", quality),
