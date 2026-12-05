@@ -14,7 +14,7 @@ assert.ok(!page.includes('ncm.cloudsearch') && !page.includes('ncm.search('), 'n
 assert.ok(page.includes('async function doSearch()'), 'the page still owns the search flow')
 assert.ok(page.includes("import SongList from '../components/SongList.svelte'"), 'songs use the shared list')
 assert.ok(page.includes('toSongRows(results.songs)'), 'song results are normalized once')
-assert.equal((page.match(/<SongList rows=/g) ?? []).length, 3, 'overview, songs and the Bilibili video tab all render through the shared list')
+assert.equal((page.match(/<SongList rows=/g) ?? []).length, 2, 'overview and the songs tab both render through the shared list')
 assert.ok(page.includes('showSource'), 'the merged list marks each row with its source platform')
 assert.ok(page.includes('toSongRows(biliResults)'), 'Bilibili results go through the same row normalization')
 assert.ok(page.includes('searchProvider(BILIBILI_PROVIDER_ID'), 'Bilibili search goes through the provider registry')

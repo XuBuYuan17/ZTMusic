@@ -1,10 +1,11 @@
 export const DOCK_TABS = [
+  // 默认图标与 PC 侧栏保持一致（同一套 lucide 描边几何）
   { id: 'explore', label: '发现', icons: [{ value: 'compass', label: '指南针' }, { value: 'home', label: '首页' }] },
   { id: 'search', label: '搜索', icons: [{ value: 'search', label: '放大镜' }] },
-  { id: 'library', label: '资料库', icons: [{ value: 'music', label: '音符' }, { value: 'grid', label: '网格' }] },
-  { id: 'recent', label: '最近播放', icons: [{ value: 'clock', label: '时钟' }] },
-  { id: 'localMusic', label: '本地音乐', icons: [{ value: 'folder', label: '文件夹' }, { value: 'music', label: '音符' }] },
-  { id: 'settings', label: '设置', icons: [{ value: 'settings', label: '齿轮' }] },
+  { id: 'library', label: '资料库', icons: [{ value: 'home', label: '首页' }, { value: 'music', label: '音符' }, { value: 'grid', label: '网格' }] },
+  { id: 'recent', label: '最近播放', icons: [{ value: 'history', label: '历史记录' }, { value: 'clock', label: '时钟' }] },
+  { id: 'localMusic', label: '本地音乐', icons: [{ value: 'music', label: '音符' }, { value: 'folder', label: '文件夹' }] },
+  { id: 'settings', label: '设置', icons: [{ value: 'settings', label: '滑杆设置' }] },
 ] as const
 
 export type DockTabId = typeof DOCK_TABS[number]['id']

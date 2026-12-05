@@ -27,11 +27,12 @@ for (const [name, source] of [['songs', songs], ['albums', albums], ['playlists'
 
 assert.match(toplists, /expanded \? \w+ : \w+\.slice\(0, limit\)/, 'charts keep their expansion')
 assert.doesNotMatch(toplists + albums, /\{#if mobile/, 'charts and albums use shared markup')
-assert.ok(songs.includes('<DiscoveryPager items={songs}') && playlists.includes('<DiscoveryPager items={playlists}') && albums.includes('<DiscoveryPager items={albums} pageSize={2}'), 'songs, playlists and two-column albums pass complete lists to the swipe pager')
+assert.ok(songs.includes('<DiscoveryPager items={songs}') && playlists.includes('<DiscoveryPager items={playlists}') && albums.includes('<DiscoveryPager items={albums} {pageSize}'), 'songs, playlists and albums pass complete lists to the swipe pager')
+assert.match(albums, /--album-columns/, 'albums size their own grid from the measured width')
 assert.doesNotMatch(songs + playlists + albums, /展开全部|aria-expanded/, 'horizontal sections do not need expansion')
-assert.match(playlists, /page\.slice\(1\)/, 'each featured playlist page retains the smaller companion covers')
+assert.match(playlists, /collection-list/, 'featured playlists use the shared square cover grid')
 assert.ok(playlists.includes('bind:clientWidth={collectionWidth}'), 'radar paging follows the actual content width')
-assert.match(playlists, /spotlightLayout \? limit : Math\.min\(limit, collectionWidth >= 680 \? 4 : collectionWidth >= 560 \? 3 : 2\)/, 'radar matches the four-cover grid when the paired sections start')
+assert.match(playlists, /columns === 2 \? 4 : columns/, 'narrow columns stack two square rows, wide columns fill one row')
 assert.match(pager, /items\.slice\(index \* pageSize, \(index \+ 1\) \* pageSize\)/, 'each group owns a contiguous part of the full list')
 assert.match(pager, /scroll-snap-type: x mandatory/, 'the scroll container settles on a horizontal group')
 assert.doesNotMatch(pager, /discover-page-controls|chevron|翻页/, 'horizontal sections have no visible pagination controls')
@@ -59,7 +60,7 @@ assert.equal((explore.match(/<NewAlbumsModule/g) ?? []).length, 1, 'one shared a
 assert.equal((explore.match(/<RecommendedPlaylistsModule/g) ?? []).length, 2, 'one playlist module for primary and one for secondary')
 assert.ok(explore.indexOf('playlists={secondaryPlaylists}') < explore.indexOf('<NewAlbumsModule'), 'radar playlists appear before albums and charts')
 
-assert.match(albums, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, 'album groups use two columns')
+assert.match(albums, /grid-template-columns: repeat\(var\(--album-columns\), minmax\(0, 1fr\)\)/, 'album groups size their columns from the measured width')
 
 // ── 5) 封面回退不塌陷 ──
 assert.ok(card.includes('visibility = \'hidden\''), 'broken covers keep their box')

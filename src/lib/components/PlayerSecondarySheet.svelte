@@ -10,8 +10,10 @@
   import { PLAYER_THEME_OPTIONS, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
   import Icon from './ui/Icon.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
+  import LyricMatchPanel from './LyricMatchPanel.svelte';
+  import type { useLyrics } from '../composables/useLyrics.svelte.ts';
 
-  export type Panel = 'quality' | 'comments' | 'playlists' | 'songs' | 'theme';
+  export type Panel = 'quality' | 'comments' | 'playlists' | 'songs' | 'theme' | 'lyrics';
   // 与 SongContextStrip 本地 ContextPanel 同型（该类型未导出）
   export type StripPanel = 'songs' | 'playlists' | 'comments';
 
@@ -26,6 +28,8 @@
     contextPanel = null,
     onContextPanelChange,
     onOpenArtist,
+    lyricState = null,
+    onToast,
   }: {
     panel: Panel | null
     nested?: boolean
@@ -37,6 +41,8 @@
     contextPanel?: StripPanel | null
     onContextPanelChange?: (panel: StripPanel | null) => void
     onOpenArtist?: (id: SongId) => void
+    lyricState?: ReturnType<typeof useLyrics> | null
+    onToast?: (message: string) => void
   } = $props();
 
   const qualityLabels: Record<string, string> = QUALITY_LABELS;
@@ -47,6 +53,7 @@
     if (panel === 'playlists') return '相似歌单';
     if (panel === 'songs') return '相似歌曲';
     if (panel === 'theme') return '播放器主题';
+    if (panel === 'lyrics') return '歌词';
     return '';
   });
 
@@ -59,7 +66,7 @@
 </script>
 
 {#if panel && nested}
-  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'comments' || panel === 'playlists' || panel === 'songs'}>
+  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics'}>
     {@render content()}
   </NestedActionSheet>
 {:else if panel}
@@ -77,7 +84,9 @@
 {/if}
 
 {#snippet content()}
-    {#if panel === 'quality'}
+    {#if panel === 'lyrics' && lyricState}
+      <LyricMatchPanel {lyricState} {onToast} />
+    {:else if panel === 'quality'}
       <div class="am-secondary-list">
         {#each QUALITY_ORDER as level}
           <button class="am-secondary-row" class:active={player.preferredLevel === level} aria-pressed={player.preferredLevel === level} type="button" onclick={() => onSetQuality(level)}>

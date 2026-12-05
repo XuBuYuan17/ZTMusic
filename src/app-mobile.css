@@ -884,21 +884,6 @@ html.mobile-runtime.android-startup-pending .app-shell {
 }
 html.mobile-runtime.android-startup-pending .wallpaper-layer { opacity: 0; }
 
-@media (orientation: landscape) and (max-height: 720px) {
-  html.mobile-runtime { --mobile-page-bar-h: 48px; }
-  html.mobile-runtime:not(.mobile-floating-dock) {
-    --mobile-landscape-rail: calc(72px + env(safe-area-inset-left));
-    --mobile-tabs-space: 0px;
-  }
-  html.mobile-runtime:not(.mobile-floating-dock) .mobile-app { padding-left: var(--mobile-landscape-rail); }
-  html.mobile-runtime .mobile-tab-bar:not(.floating) {
-    inset: 0 auto 0 0; width: var(--mobile-landscape-rail); height: auto;
-    grid-template-columns: 1fr; grid-template-rows: repeat(4, minmax(48px, 1fr));
-    padding: 0 0 var(--app-bottom-inset) env(safe-area-inset-left);
-    border-top: 0; border-right: 1px solid var(--border);
-  }
-  html.mobile-runtime .player-bar-wrap:not(.floating-dock) { left: var(--mobile-landscape-rail); }
-}
 
 html.android-runtime.mobile-runtime .app-shell {
   height: var(--mobile-viewport-height, 100dvh);

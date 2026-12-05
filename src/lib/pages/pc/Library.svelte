@@ -1,5 +1,7 @@
 <script module lang="ts">
   let libraryReturn: { userId: unknown; group: string; playlistId: string; scrollTop: number; cabinetFocus?: number } | null = null
+  // 从歌单页返回时资料库会整页重挂，最近播放先用上一次的行渲染，别再闪一次空列表
+  let recentRowsCache: SongRowData[] = []
 </script>
 
 <script lang="ts">
@@ -26,8 +28,9 @@
   import LikedCoverFalls from '../../components/LikedCoverFalls.svelte'
   import LibraryAccountCard from '../../components/LibraryAccountCard.svelte'
   import RecentTracksModule from '../../components/RecentTracksModule.svelte'
-  import { biliCover, loadBiliFolders, visibleBiliFolders, type BiliFolder } from '../../player/bilibili-library.ts'
-  import { biliPreviewAvailable } from '../../player/bilibili-transport.ts'
+  import { biliCover, createBiliFolder, deleteBiliFolder, loadBiliFolders, visibleBiliFolders, type BiliFolder } from '../../player/bilibili-library.ts'
+  import BiliPromptModal from '../../components/BiliPromptModal.svelte'
+  import { biliCall, biliPreviewAvailable } from '../../player/bilibili-transport.ts'
   import { BILI_FOLDERS_CHANGE, hiddenBiliFolders } from '../../player/bilibili-folders.ts'
   import { libraryPlaylistActions, runLibraryPlaylistAction } from '../../components/library-playlist-actions.ts'
   import { coverUrl, normalizeImageUrl } from '../../utils/image.ts'
@@ -37,7 +40,8 @@
   import { readPlaylistGroups, PLAYLIST_GROUPS_CHANGE, type PlaylistGroup } from '../../services/playlist-groups.ts'
   import { loadLibraryPlaylists } from '../../services/library-playlists.ts'
   import { loadLocalRecentTracks } from '../../services/home.ts'
-  import { loadDailyHistoryDatesData } from '../../services/dailyHistory.ts'
+  import { cloudTracks } from '../../services/cloud-disk.ts'
+  import { loadDailyHistoryDatesData, loadDailyHistoryDetailData } from '../../services/dailyHistory.ts'
   import { EMPTY_LOCAL_LISTENING_STATS, loadLocalListeningStats, loadWeeklyPlayCounts } from '../../services/listening-stats.ts'
   import { player } from '../../stores/player.svelte.ts'
   import SongListActions from '../../components/SongListActions.svelte'
@@ -78,14 +82,28 @@
   let cabinetFocus = $state(0)
   let groupFilter = $state('all')
   const scrollViewport = getScrollViewport()
-  onMount(() => {
-    if (!returning || scrollViewport?.restoresScroll) return
+  function restoreReturnPosition(saved: { scrollTop: number }): () => void {
     const frame = requestAnimationFrame(() => {
       const viewport = scrollViewport?.element()
-      if (viewport) viewport.scrollTop = returning.scrollTop
+      if (viewport && !scrollViewport?.restoresScroll) viewport.scrollTop = saved.scrollTop
       flyReturnCover(collectionRoot?.querySelector<HTMLImageElement>('img[data-shared-cover-return="true"]') ?? null)
     })
     return () => cancelAnimationFrame(frame)
+  }
+  onMount(() => {
+    if (!returning || scrollViewport?.restoresScroll) return
+    return restoreReturnPosition(returning)
+  })
+  // 外壳把资料库缓存在 DOM 里后，返回时不再重挂 —— 重新可见时也要恢复滚动与飞回封面
+  let wasActive = router.activeView === 'library'
+  $effect(() => {
+    const active = router.activeView === 'library'
+    const became = active && !wasActive
+    wasActive = active
+    if (!became) return
+    const saved = libraryReturn
+    if (router.routeTransition !== 'back' || router.previousView !== 'playlist' || !saved || saved.userId !== auth.user?.userId) return
+    return restoreReturnPosition(saved)
   })
   let customGroups = $state<PlaylistGroup[]>([])
   let groupLoadError = $state('')
@@ -94,16 +112,47 @@
   let biliFolders = $state<BiliFolder[]>([])
   let biliHidden = $state(hiddenBiliFolders())
   let biliState = $state<'idle' | 'loading' | 'loggedOut' | 'ready' | 'error'>('idle')
+  // 公网网页版没有 B 站歌单这条通道，未登录时也就别给一个点了没用/登不了的入口
+  const biliAvailable = biliPreviewAvailable()
 const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   // 资料库内搜索：只过滤已收藏的歌单/收藏夹名称，不发请求
   let libSearchOpen = $state(false)
   let libQuery = $state('')
+  /** 未登录网易云时只要知道 B 站连没连，不去拉整个收藏夹 */
+  async function probeBili(): Promise<void> {
+    try {
+      const session = await biliCall<{ status: string }>('bili_session')
+      biliState = session.status === 'success' ? 'ready' : 'loggedOut'
+    } catch {
+      biliState = 'error'
+    }
+  }
+
   async function loadBili(): Promise<void> {
     if (!biliPreviewAvailable()) return
     biliState = 'loading'
     const result = await loadBiliFolders()
     if (result.status === 'ok') { biliFolders = result.value; biliState = 'ready' }
     else biliState = result.status === 'loggedOut' ? 'loggedOut' : 'error'
+  }
+
+  // ── B 站收藏夹管理：建、删（视频的加入/移出/移动在收藏夹详情页的曲目菜单里） ──
+  let showBiliCreate = $state(false)
+  let biliDeleteTarget = $state<BiliFolder | null>(null)
+  async function submitBiliCreate(title: string, privacy: boolean): Promise<void> {
+    const result = await createBiliFolder(title, privacy)
+    if (!result.ok) throw new Error(result.message)
+    await loadBili()
+    showNotice('已新建收藏夹')
+  }
+  async function confirmBiliDelete(): Promise<void> {
+    const folder = biliDeleteTarget
+    if (!folder) return
+    const result = await deleteBiliFolder(folder.id)
+    biliDeleteTarget = null
+    if (!result.ok) { showNotice(result.message); return }
+    showNotice('已删除收藏夹')
+    await loadBili()
   }
   function openGroupPlaylist(pl: NormalizedPlaylist): void {
     libraryReturn = { userId: auth.user?.userId, group: cabinetMode, playlistId: String(pl.id), scrollTop: scrollViewport?.element()?.scrollTop ?? 0, cabinetFocus }
@@ -193,17 +242,14 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   // 分组只用来筛选唱片柜，不再一层套一层地铺卡片
   const groupOptions = $derived([
     { id: 'all', title: '全部' },
-    { id: 'owned', title: '我创建的' },
-    { id: 'saved', title: '我收藏的' },
-    { id: 'bili', title: 'B站收藏' },
+    { id: 'netease', title: '网易云歌单' },
+    { id: 'bili', title: 'B站歌单' },
     ...customGroups.map(group => ({ id: `custom:${group.id}`, title: group.name })),
   ])
   const libFilter = $derived(libQuery.trim().toLowerCase())
   const matchedPlaylists = $derived(allGroupPlaylists.filter(item => {
     if (groupFilter === 'bili') return false
     if (libFilter && !String(item.pl.name ?? '').toLowerCase().includes(libFilter)) return false
-    if (groupFilter === 'owned') return item.kind === 'owned'
-    if (groupFilter === 'saved') return item.kind === 'saved'
     if (groupFilter.startsWith('custom:')) {
       const group = customGroups.find(entry => `custom:${entry.id}` === groupFilter)
       return !!group && group.playlistIds.includes(String(item.pl.id))
@@ -234,20 +280,44 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   let dailyDates = $state<string[]>([])
   let listenStats = $state<LocalListeningStats>({ ...EMPTY_LOCAL_LISTENING_STATS })
   let weekly = $state<number[]>([0, 0, 0, 0, 0, 0, 0])
-  let recentRows = $state<SongRowData[]>([])
+  let recentRows = $state<SongRowData[]>(recentRowsCache)
   let songActions = $state<{ bindRow: (track: unknown) => { oncontextmenu: (event: MouseEvent) => void } } | null>(null)
 
   const weeklyBars = $derived.by(() => {
     const max = Math.max(1, ...weekly)
-    return weekly.map(value => Math.max(8, Math.round((value / max) * 100)))
+    return weekly.map(value => Math.max(6, Math.round((value / max) * 100)))
+  })
+  const weekPlayTotal = $derived(weekly.reduce((sum, value) => sum + value, 0))
+  // 「19 小时 8 分钟」拆成主数字 + 单位，统计卡才有主次
+  const statsParts = $derived.by(() => {
+    const label = listenStats.durationLabel || '0 分钟'
+    const matched = /^([\d.,]+)\s*(.*)$/.exec(label)
+    return matched ? { value: matched[1], unit: (matched[2] ?? '').split(' ')[0] } : { value: label, unit: '' }
   })
 
   async function loadInsights(): Promise<void> {
     try {
       const dates = await loadDailyHistoryDatesData(ncm as never)
       dailyDates = dates.map(item => String((item as { date?: unknown }).date ?? '')).filter(Boolean).slice(0, 7)
+      // 取最近 3 天，每天 2 首的封面交错排列，入口卡的瀑布流才是这几天真实推过的歌
+      const days = await Promise.all(dailyDates.slice(0, 3).map(date => loadDailyHistoryDetailData(ncm as never, date).catch(() => [])))
+      dailyEntryCovers = Array.from({ length: 6 }, (_, index) => days[index % days.length]?.[Math.floor(index / days.length)]?.picUrl ?? '').filter(Boolean)
     } catch {
       dailyDates = []
+      dailyEntryCovers = []
+    }
+    if (auth.user?.userId) {
+      try {
+        const cloud = await ncm.userCloud(6, 0)
+        cloudEntryCovers = cloudTracks(cloud).map(track => track.al.picUrl ?? '').filter(Boolean).slice(0, 6)
+        cloudCount = Number((cloud as { count?: number } | null)?.count) || cloudEntryCovers.length
+      } catch {
+        cloudEntryCovers = []
+        cloudCount = 0
+      }
+    } else {
+      cloudEntryCovers = []
+      cloudCount = 0
     }
     try {
       listenStats = await loadLocalListeningStats()
@@ -258,6 +328,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     try {
       const tracks = await loadLocalRecentTracks(8)
       recentRows = toSongRows(tracks)
+      recentRowsCache = recentRows
     } catch {
       recentRows = []
     }
@@ -274,7 +345,11 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   }
 
   function manageCabinetCard(card: CabinetCard, event: MouseEvent | KeyboardEvent): void {
-    if (card.kind === 'bili') { openCabinetCard(card); return }
+    if (card.kind === 'bili') {
+      const folder = biliVisible.find(entry => `bili:${entry.id}` === card.id)
+      if (folder) biliDeleteTarget = folder
+      return
+    }
     const item = allGroupPlaylists.find(entry => String(entry.pl.id) === card.id)
     if (!item) return
     openOptions(item.pl, item.kind, event.currentTarget as HTMLElement)
@@ -299,6 +374,14 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   const mosaicCells = $derived(Array.from({ length: 9 }, (_, index) => likedCovers[index] ?? ''))
   // 三列各自高度比例不同，整块才是瀑布流而不是九宫格
   const mosaicColumns = $derived([mosaicCells.slice(0, 3), mosaicCells.slice(3, 6), mosaicCells.slice(6, 9)])
+  // 云盘和日推入口拿各自真实的封面做瀑布流底图；统计卡不要封面
+  let cloudEntryCovers = $state<string[]>([])
+  let dailyEntryCovers = $state<string[]>([])
+  let cloudCount = $state(0)
+  // 按列切分，列数不整除时列高不同，配合不等高行才是瀑布流
+  function mosaicColumnsOf(covers: string[], count: number): string[][] {
+    return Array.from({ length: count }, (_, column) => covers.filter((_, index) => index % count === column))
+  }
   const likedCount = $derived(likedPlaylist ? displayCount(likedPlaylist.trackCount) : '0')
 
   function openLikedPlaylist(): void {
@@ -503,12 +586,12 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       libraryReturn = null
       closeOptions(); showCreateModal = false; editTarget = null; groupTarget = null; deleteTarget = null; unsubscribeTarget = null
     }
-    if (auth.isLoggedIn && uid) { void load() }
-    void loadBili()
+    if (auth.isLoggedIn && uid) { void load(); void loadBili() }
+    else if (biliAvailable) { void probeBili() }
     void loadInsights()
     // 歌单在别处被改名 / 删除 / 取消收藏时跟着刷新。不监听的话这份列表会一直拿着旧名字
     const reload = () => { void load() }
-    const syncBili = () => { biliHidden = hiddenBiliFolders() }
+    const syncBili = () => { biliHidden = hiddenBiliFolders(); if (auth.isLoggedIn) void loadBili() }
     window.addEventListener(PLAYLIST_CHANGE, reload)
     window.addEventListener(BILI_FOLDERS_CHANGE, syncBili)
     return () => {
@@ -522,18 +605,44 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
 <div class="library-page fade-in">
   {#if !auth.isLoggedIn}
-    <div class="library-logged-out">
+    <div class="library-unified">
+      <header class="library-topline">
+        <h1>资料库</h1>
+        <div class="library-topline__tools">
+          <button type="button" aria-label="音乐服务" title="音乐服务" onclick={() => onNavigate?.('settings-sources')}><Icon name="settings" size={18} /></button>
+        </div>
+      </header>
+
       <div class="library-guest-login">
-        <div><h2>登录查看你的收藏</h2><p>歌单和喜欢的音乐都在这里</p></div>
-        <button class="library-login-btn" type="button" onclick={onOpenLogin}>登录</button>
+        <div><h2>登录后同步你的歌单</h2><p>网易云歌单和「我喜欢的音乐」，登录一次就都在这里</p></div>
+        <div class="library-guest-actions">
+          <button class="library-login-btn" type="button" onclick={onOpenLogin}>登录网易云</button>
+          {#if biliAvailable}<button class="library-guest-ghost" type="button" onclick={onOpenLogin}>{biliState === 'ready' ? 'B 站已连接' : '连接 B 站'}</button>{/if}
+        </div>
       </div>
+
       <div class="library-guest-content">
         <div class="library-guest-recent"><RecentTracksModule limit={$responsive.isMobile ? 3 : 4} onOpenAll={() => onNavigate?.('recent')} /></div>
         <div class="library-guest-links">
-          <button type="button" onclick={() => onNavigate?.('localMusic')}><span><strong>本地音乐</strong><small>管理本机音乐</small></span></button>
-          <button type="button" onclick={() => onNavigate?.('listeningStats')}><span><strong>听歌统计</strong><small>查看聆听记录</small></span></button>
+          <button class="library-entry" type="button" onclick={() => onNavigate?.('localMusic')}>
+            <span class="library-entry__head"><Icon name="music" size={16} /><strong>本地音乐</strong></span>
+            <span class="library-entry__meta">扫描并管理本机音乐</span>
+          </button>
+          <button class="library-entry" type="button" onclick={() => onNavigate?.('listeningStats')}>
+            <span class="library-entry__head"><Icon name="audio-quality" size={16} /><strong>听歌统计</strong></span>
+            <span class="library-entry__meta">最近 7 天的聆听时长</span>
+          </button>
         </div>
       </div>
+
+      <section class="library-playlists" aria-label="我的歌单">
+        <div class="library-guest-shelf">
+          {#each [0, 1, 2] as slot (slot)}
+            <span class="library-guest-shelf__slot" aria-hidden="true"><Icon name="disc" size={28} /></span>
+          {/each}
+          <p class="library-guest-shelf__note">登录网易云后，你创建和收藏的歌单会显示在这里</p>
+        </div>
+      </section>
     </div>
   {:else}
     {#if notice}<div class="library-notice" role="status">{notice}</div>{/if}
@@ -589,14 +698,16 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
         <div class="library-hero__entries">
         <button class="library-entry library-entry--cloud" type="button" onclick={() => onNavigate?.('cloud')}>
-          <span class="library-entry__head"><Icon name="cloud" size={16} /><strong>网易云云盘</strong><Icon name="chevron-right" size={14} /></span>
-          <span class="library-entry__meta">我的上传</span>
-          <span class="library-entry__watermark" aria-hidden="true"><Icon name="cloud" size={64} /></span>
+          {@render entryMosaic(cloudEntryCovers, true)}
+          <span class="library-entry__head"><Icon name="cloud" size={16} /><strong>网易云云盘</strong></span>
+          <span class="library-entry__meta">{cloudCount ? `${cloudCount} 首上传歌曲` : '我的上传'}</span>
+          <span class="library-entry__cta" aria-hidden="true">打开<Icon name="chevron-right" size={12} /></span>
         </button>
 
         <button class="library-entry" type="button" onclick={() => onNavigate?.('dailyHistory')}>
-          <span class="library-entry__head"><Icon name="calendar" size={16} fill="none" strokeWidth={1.6} /><strong>历史日推</strong><Icon name="chevron-right" size={14} /></span>
-          <span class="library-entry__meta">{dailyDates.length ? `最近 ${dailyDates.length} 天可回看` : '暂无可回看的推荐'}</span>
+          {@render entryMosaic(dailyEntryCovers)}
+          <span class="library-entry__head"><Icon name="calendar" size={16} fill="none" strokeWidth={1.6} /><strong>历史日推</strong></span>
+          <span class="library-entry__meta">{dailyDates.length ? `${dailyDates.length} 天可回看` : '暂无可回看的推荐'}</span>
           <span class="library-entry__days" aria-hidden="true">
             {#each Array.from({ length: 7 }, (_, index) => dailyDates[index] ?? '') as day, index (index)}
               <i class:on={Boolean(day)}></i>
@@ -605,10 +716,14 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
         </button>
 
         <button class="library-entry library-entry--stats" type="button" onclick={() => onNavigate?.('listeningStats')}>
-          <span class="library-entry__head"><Icon name="audio-quality" size={16} /><strong>听歌统计</strong><Icon name="chevron-right" size={14} /></span>
-          <span class="library-entry__meta">{listenStats.durationLabel} · {listenStats.playCount} 次播放</span>
+          <span class="library-entry__head"><Icon name="audio-quality" size={16} /><strong>听歌统计</strong></span>
+          <span class="library-entry__stat">
+            <b>{statsParts.value}</b>
+            <small>{statsParts.unit}</small>
+          </span>
+          <span class="library-entry__meta">{weekPlayTotal} 次 / 近 7 天</span>
           <span class="library-entry__chart" aria-hidden="true">
-            {#each weeklyBars as height, index (index)}<b style={`height:${height}%`}></b>{/each}
+            {#each weeklyBars as height, index (index)}<b style={`height:${height}%`} class:peak={height >= 100}></b>{/each}
           </span>
         </button>
         </div>
@@ -632,6 +747,12 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
               bind:mode={cabinetMode}
               bind:focus={cabinetFocus}
               returnId={returning?.playlistId ?? ''}
+              createOptions={showBiliCards && biliState === 'ready'
+                ? [
+                  { label: '新建歌单', onSelect: () => (showCreateModal = true) },
+                  { label: '新建 B 站收藏夹', onSelect: () => (showBiliCreate = true) },
+                ]
+                : []}
               onOpen={openCabinetCard}
               onManage={manageCabinetCard}
               onCreate={() => (showCreateModal = true)}
@@ -655,17 +776,9 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       <SongListActions onBindRow={(fn) => { songActions = { bindRow: fn } }} />
 
       <div class="library-service">
-        <span>音乐服务 · 网易云 / Bilibili</span>
-        <button type="button" onclick={() => onNavigate?.('settings-sources')}>管理连接<Icon name="chevron-right" size={14} /></button>
+        <button type="button" onclick={() => onNavigate?.('settings-sources')}><Icon name="settings" size={14} />管理连接</button>
       </div>
     </div>
-  {/if}
-  {#if !auth.isLoggedIn}
-    <section class="library-playlists" aria-label="B 站收藏">
-      <div bind:this={collectionRoot}>
-        <PlaylistCabinet cards={cabinetCards} bind:mode={cabinetMode} bind:focus={cabinetFocus} onOpen={openCabinetCard} onManage={manageCabinetCard} />
-      </div>
-    </section>
   {/if}
 </div>
 
@@ -678,6 +791,28 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       onNotice={showNotice}
     />
   {/if}
+
+  <!-- B 站收藏夹：新建 / 删除 -->
+  {#if showBiliCreate}
+    <BiliPromptModal
+      title="新建 B 站收藏夹"
+      placeholder="收藏夹名称"
+      maxlength={20}
+      privacyLabel="设为私密收藏夹"
+      confirmText="创建"
+      onClose={() => showBiliCreate = false}
+      onSubmit={submitBiliCreate}
+    />
+  {/if}
+  <ConfirmDialog
+    show={!!biliDeleteTarget}
+    title="删除 B 站收藏夹"
+    message="确定要删除「{biliDeleteTarget?.title}」吗？收藏夹里的视频会一并移除。"
+    confirmText="删除"
+    danger={true}
+    onConfirm={() => void confirmBiliDelete()}
+    onCancel={() => biliDeleteTarget = null}
+  />
 
   <!-- 编辑歌单（改名 / 改简介） -->
   {#if editTarget && !$responsive.isMobile}
@@ -750,6 +885,21 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   </div>
 {/if}
 
+{#snippet entryMosaic(covers: string[], wide = false)}
+  {#if covers.length}
+    <span class="library-entry__mosaic" class:wide aria-hidden="true">
+      {#each mosaicColumnsOf(covers, wide ? 4 : 2) as column, columnIndex (columnIndex)}
+        <span class="library-entry__mosaic-col">
+          {#each column as cover, index (cover + index)}
+            <img src={coverUrl(cover, 200)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+          {/each}
+        </span>
+      {/each}
+      <span class="library-entry__scrim"></span>
+    </span>
+  {/if}
+{/snippet}
+
 <style>
   .library-unified { display: grid; gap: 28px; }
   .library-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
@@ -759,11 +909,11 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   .library-topline__tools button:hover, .library-topline__tools button.active { background: var(--bg-hover); color: var(--text); }
   .library-filter { width: 100%; min-height: 42px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text); font-size: 14px; }
   .library-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .library-service { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; }
-  .library-service button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font-size: 12px; cursor: pointer; }
-  .library-service button:hover { background: var(--accent-bg); }
+  .library-service { display: flex; justify-content: flex-end; padding-top: 10px; border-top: 1px solid var(--border); }
+  .library-service button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; }
+  .library-service button:hover { border-color: color-mix(in srgb, var(--text) 18%, var(--border)); background: var(--bg-hover); color: var(--text); }
   /* 我喜欢的音乐：固定正方形，封面铺满整卡，标题压在底部渐变上 */
-  .library-hero { display: grid; grid-template-columns: clamp(220px, 38%, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .library-hero { display: grid; grid-template-columns: clamp(220px, 38%, 420px) minmax(0, 1fr); gap: 14px; align-items: stretch; }
   .library-hero__entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 10px; align-self: stretch; min-width: 0; }
   .library-hero__entries .library-entry--cloud { grid-column: 1 / -1; }
   .library-favorite { position: relative; display: block; aspect-ratio: 1; width: 100%; min-width: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: #fff; font: inherit; text-align: left; overflow: hidden; cursor: pointer; transition: border-color 150ms ease; }
@@ -782,28 +932,67 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   .library-favorite__info { position: absolute; inset: auto 0 0 0; display: grid; gap: 2px; padding: 16px; background: linear-gradient(to top, rgb(0 0 0 / .8), rgb(0 0 0 / .34) 62%, transparent); }
   .library-favorite__info strong { font-size: clamp(18px, 1.9vw, 24px); font-weight: 700; line-height: 1.25; text-shadow: 0 1px 3px rgb(0 0 0 / .45); }
   .library-favorite__info small { color: rgb(255 255 255 / .82); font-size: 12px; }
-  .library-entry { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--bg-surface)), var(--bg-surface)); color: var(--text); text-align: left; overflow: hidden; cursor: pointer; transition: border-color 150ms ease, background 150ms ease; }
+  .library-entry { position: relative; isolation: isolate; display: grid; grid-template-rows: auto auto 1fr; align-content: stretch; gap: 4px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--bg-surface)), var(--bg-surface)); color: var(--text); text-align: left; overflow: hidden; cursor: pointer; transition: border-color 150ms ease, background 150ms ease; }
   .library-entry:hover { border-color: color-mix(in srgb, var(--text) 20%, var(--border)); background: linear-gradient(180deg, color-mix(in srgb, var(--text) 6%, var(--bg-surface)), var(--bg-surface)); }
+  /* 入口卡也铺封面瀑布流：两列错落，云盘横条铺四列，压一层渐变保证文字可读 */
+  .library-entry__mosaic { position: absolute; inset: 0; z-index: -1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; }
+  .library-entry__mosaic.wide { grid-template-columns: repeat(4, 1fr); }
+  .library-entry__mosaic-col { display: flex; flex-direction: column; gap: 1px; min-height: 0; }
+  .library-entry__mosaic-col > img { flex: 1 1 0; min-height: 0; }
+  .library-entry__mosaic-col > img:nth-child(2n) { flex-grow: 1.5; }
+  .library-entry__mosaic-col > img:nth-child(3n) { flex-grow: .7; }
+  .library-entry__mosaic img { width: 100%; object-fit: cover; animation: mosaicFade 220ms ease both; }
+  /* 左上压一层底色保证文字可读，右下留出透明让瀑布流露出来 */
+  /* 窄卡：上密下疏的竖向渐变，文字压在顶部干净区，封面在中下部露出来 */
+  .library-entry__scrim { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--bg-surface) 95%, transparent) 0%, color-mix(in srgb, var(--bg-surface) 80%, transparent) 34%, color-mix(in srgb, var(--bg-surface) 44%, transparent) 72%, color-mix(in srgb, var(--bg-surface) 60%, transparent) 100%); }
+  /* 云盘是横条：左侧给文字让出干净面板，右侧留封面，标题竖排居中 */
+  .library-entry--cloud { align-content: center; grid-template-rows: none; padding-inline-end: 46%; }
+  .library-entry--cloud .library-entry__scrim { background: linear-gradient(100deg, color-mix(in srgb, var(--bg-surface) 96%, transparent) 0%, color-mix(in srgb, var(--bg-surface) 84%, transparent) 30%, color-mix(in srgb, var(--bg-surface) 24%, transparent) 60%, transparent 90%); }
+  .library-entry__cta { position: absolute; right: 14px; bottom: 14px; display: inline-flex; align-items: center; gap: 2px; padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--bg-surface) 68%, transparent); color: var(--text-secondary); font-size: 11px; line-height: 22px; opacity: 0; transition: opacity 150ms ease; }
+  .library-entry--cloud:hover .library-entry__cta, .library-entry--cloud:focus-visible .library-entry__cta { opacity: 1; }
+  .library-entry:hover .library-entry__mosaic { scale: 1.02; }
+  .library-entry__mosaic { transition: scale 240ms var(--ease-out); }
   .library-entry__head { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-secondary); }
   .library-entry__head :global(svg:first-child) { color: color-mix(in srgb, var(--accent) 70%, var(--text-secondary)); }
-  .library-entry__watermark { position: absolute; right: 8px; bottom: -6px; color: color-mix(in srgb, var(--text) 8%, transparent); pointer-events: none; }
   .library-entry__head strong { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .library-entry__meta { position: relative; overflow: hidden; color: var(--text-secondary); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+  /* 统计卡主数字：时长拆成数值 + 单位，比一整行长文案更像数据卡 */
+  .library-entry__stat { position: relative; display: flex; align-items: baseline; gap: 5px; min-width: 0; margin-top: 2px; }
+  .library-entry__stat b { color: var(--text); font-size: 26px; font-weight: 500; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .library-entry__stat small { overflow: hidden; color: var(--text-secondary); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
   /* 文案成组贴顶，底部视觉（日推日期条 / 统计柱状图）压到底边，三张卡节奏一致 */
-  .library-entry__days { display: flex; gap: 3px; height: 22px; margin-top: auto; }
-  .library-entry__days i { flex: 1; border-radius: 3px; background: color-mix(in srgb, var(--text) 9%, transparent); }
-  .library-entry__days i.on { background: color-mix(in srgb, var(--accent) 55%, var(--bg-elevated)); }
-  .library-entry__chart { display: flex; align-items: end; gap: 3px; height: 34px; margin-top: auto; }
-  .library-entry__chart b { flex: 1; border-radius: 2px; background: color-mix(in srgb, var(--accent) 38%, var(--bg-elevated)); }
+  .library-entry__days { display: flex; align-self: end; gap: 4px; height: 7px; }
+  .library-entry__days i { flex: 1; border-radius: 999px; background: color-mix(in srgb, var(--bg-surface) 62%, transparent); }
+  .library-entry__days i.on { background: var(--accent); }
+  .library-entry__chart { display: flex; align-self: end; align-items: end; gap: 3px; height: 42px; }
+  .library-entry__chart b { flex: 1; min-height: 5px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+  .library-entry__chart b.peak { background: color-mix(in srgb, var(--accent) 76%, transparent); }
   .library-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .library-groups button { min-height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
   .library-groups button.active { border-color: transparent; background: var(--accent-bg); color: var(--accent); }
   .library-bili-hint { width: 100%; margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius-md); background: transparent; color: var(--text-tertiary); font-size: 12px; text-align: left; cursor: pointer; }
+  .library-bili-hint:hover { color: var(--text); }
   .library-recents { min-width: 0; display: grid; gap: 10px; }
   .library-recents__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .library-recents__head h2 { margin: 0; font-size: 18px; line-height: 1.3; }
   .library-recents__head button { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 2px; border: 0; background: transparent; color: var(--text-tertiary); font-size: 12px; cursor: pointer; }
   .library-recents__head button:hover { color: var(--text); }
+  /* 最近播放：照搬移动端列表——圆角容器 + 40px 封面 + 标题/歌手两行，PC 表格列不再出现 */
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-surface) { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table thead) { display: none; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table),
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table tbody) { display: block; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table tbody tr) { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: 20px 16px; align-items: center; gap: 1px 10px; min-height: 58px; padding: 8px 10px 8px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table tbody tr:hover) { background: var(--bg-hover); }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table tbody tr.active) { background: var(--accent-bg); }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table tbody tr:last-child) { border-bottom: 0; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table tbody td) { display: block; width: auto; height: auto; min-width: 0; padding: 0; font-size: 13px; line-height: 18px; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table :is(.col-num, .col-added, .col-album, .col-dur)) { display: none; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table .col-cover) { grid-column: 1; grid-row: 1 / 3; width: 40px; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table :is(.track-cover-img, .track-cover-placeholder)) { width: 40px; height: 40px; border-radius: var(--radius-sm); }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table .col-title) { grid-column: 2; grid-row: 1; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table .col-artist) { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 4px; overflow: hidden; color: var(--text-tertiary); white-space: nowrap; }
+  :global(html:not(.mobile-runtime) .library-recents .playlist-track-table .track-empty-row) { display: block; }
 
   :global(html.mobile-runtime) .library-page { max-width: 560px; }
   :global(html.mobile-runtime) .library-topline { display: none; }
@@ -814,9 +1003,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   :global(html.mobile-runtime) .library-hero__entries { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
   :global(html.mobile-runtime) .library-entry { padding: 12px; }
   :global(html.mobile-runtime) .library-entry__head strong { font-size: 13px; }
-  :global(html.mobile-runtime) .library-entry__head :global(svg:last-child) { display: none; }
   :global(html.mobile-runtime) .library-entry--cloud { grid-column: 1 / -1; align-content: center; gap: 4px; }
-  :global(html.mobile-runtime) .library-entry--cloud .library-entry__head :global(svg:last-child) { display: block; }
   @media (max-width: 1200px) and (min-width: 701px) {
     /* 桌面窄窗口（侧栏展开时内容区只有 ~500–650px）：正方形收窄，右侧入口继续纵向排 */
     .library-hero { grid-template-columns: clamp(180px, 44%, 320px) minmax(0, 1fr); gap: 12px; }

@@ -174,12 +174,13 @@
           <td class="col-album"><span class="skeleton-line narrow"></span></td>
           <td class="col-added"><span class="skeleton-line short"></span></td>
           <td class="col-dur"><span class="skeleton-line short"></span></td>
+          <td class="col-more"></td>
         </tr>
       {/each}
     {:else}
       {#if rows.length === 0 && !loading}
         <tr class="track-empty-row">
-          <td colspan="7">{emptyText}</td>
+          <td colspan="8">{emptyText}</td>
         </tr>
       {/if}
       {#each keyed as { key, row }, i (key)}
@@ -188,7 +189,7 @@
       {/each}
       {#if showFooter}
         <tr class="loading-more-row" use:loadMoreSentinel={{ hasMore: () => hasMore, loadingMore: () => loadingMore, error: () => error }}>
-          <td colspan="7">
+          <td colspan="8">
             {#if error && !loadingMore}
               <span role="status">{error}</span>
               {#if hasMore}<button type="button" onclick={() => onLoadMore?.()}>重试加载</button>{/if}
@@ -232,11 +233,14 @@
 
   :global(.playlist-track-table .col-num) { width: 46px; padding-right: 8px; }
   :global(.playlist-track-table .col-cover) { width: 56px; }
-  :global(.playlist-track-table .col-title) { width: 27%; }
-  :global(.playlist-track-table .col-artist) { width: 24%; }
-  :global(.playlist-track-table .col-album) { width: 22%; }
-  :global(.playlist-track-table .col-added) { width: 116px; }
-  :global(.playlist-track-table .col-dur) { width: 74px; }
+  /* 固定布局下表宽由表头决定；除歌曲名外都给确定宽度，歌曲名 100% 吃掉剩余空间，表格才真正铺满 */
+  :global(.playlist-track-table .col-title) { width: 100%; }
+  :global(.playlist-track-table .col-artist) { width: 150px; }
+  :global(.playlist-track-table .col-album) { width: 140px; }
+  :global(.playlist-track-table .col-added) { width: 96px; }
+  :global(.playlist-track-table .col-dur) { width: 64px; }
+  /* 行尾「更多」列：只给三点点留位置，表头与行共用同一列宽，时长才能对得上 */
+  :global(.playlist-track-table .col-more) { width: 44px; padding: 0; }
 
   /* 行与单元格的实际元素在 SongRow / 上层表头里，必须整段 global 才能命中，
      同时继续覆盖列表自己的空态行与加载更多行。 */
@@ -263,6 +267,25 @@
     color: var(--text);
     font-weight: 500;
   }
+
+  /* 三点点放在整行最右：td 只是 HTML 语义载体（display: contents），按钮按行尾绝对定位。
+     行布局各页不同（表格 / 网格），只有行尾是共同可用的定位基准 */
+  :global(.playlist-track-table tbody tr) { position: relative; }
+  :global(.playlist-track-table tbody td.col-more) { display: contents; }
+  :global(.playlist-track-table tbody td.col-more .m-track-more) {
+    position: absolute;
+    top: 50%;
+    right: 2px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    translate: 0 -50%;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-tertiary);
+  }
+  :global(.playlist-track-table tbody td.col-more .m-track-more:hover) { background: var(--bg-hover); color: var(--text); }
 
   :global(.playlist-track-table .col-added) {
     color: var(--text-tertiary);
@@ -359,20 +382,17 @@
     padding: 22px 0 !important;
   }
 
-  /* 列显隐同时作用于表头 th 与 SongRow 的 td；窄窗口（含 500–720 的桌面分屏）也收列，避免挤成一团 */
-  @media (max-width: 1060px) {
-    :global(html:not(.mobile-runtime) .playlist-track-table .col-album) {
-      display: none;
-    }
-
-    :global(html:not(.mobile-runtime) .playlist-track-table .col-title) { width: 34%; }
-    :global(html:not(.mobile-runtime) .playlist-track-table .col-artist) { width: 30%; }
-  }
-
-  @media (max-width: 820px) {
+  /* 列显隐同时作用于表头 th 与 SongRow 的 td；加入时间对 B 站收藏夹恒为「—」，窄窗口先让位给歌曲名 */
+  @media (max-width: 1240px) {
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-album),
     :global(html:not(.mobile-runtime) .playlist-track-table .col-added) {
       display: none;
     }
+  }
+
+  @media (min-width: 1400px) {
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-artist) { width: 190px; }
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-album) { width: 180px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -9,7 +9,6 @@
   import { createPageChromeHost, setPageChromeHost } from '../app/page-chrome.svelte.ts'
   import { settingsBackGesture } from '../app/settings-back-gesture.ts'
   import type { SongId } from '../types/music.ts'
-  import { hapticTap, shouldHapticTarget } from '../utils/haptics.ts'
   import { router } from '../stores/router.svelte.ts'
   import { mobileDock } from '../stores/mobile-dock.svelte.ts'
   import { buildDockItems, DOCK_TABS, type DockItem } from '../settings/mobile-dock.ts'
@@ -275,14 +274,6 @@
       node.removeEventListener('pointercancel', end)
     } }
   }
-  function handleHapticPointerDown(event: PointerEvent): void {
-    if (event.pointerType !== 'mouse' && shouldHapticTarget(event.target)) hapticTap()
-  }
-  $effect(() => {
-    if (!rootEl) return
-    rootEl.addEventListener('pointerdown', handleHapticPointerDown, { passive: true })
-    return () => rootEl?.removeEventListener('pointerdown', handleHapticPointerDown)
-  })
 </script>
 
 {#snippet dockTab(item: DockItem)}
@@ -446,11 +437,6 @@
   :global(html.mobile-runtime) .mobile-tab-bar.floating .mobile-tab { flex: 1 1 0; min-width: 44px; height: 50px; gap: 2px; border-radius: 999px; }
   :global(html.mobile-runtime) .mobile-tab-bar.floating .mobile-tab__icon { transform: none; }
   :global(html.mobile-runtime) .mobile-tab-bar.floating .mobile-tab__label { font-size: 10px; }
-  @media (orientation: landscape) and (max-height: 720px) {
-    :global(html.mobile-runtime) .mobile-tab-bar:not(.floating) { grid-template-columns: 1fr; grid-template-rows: repeat(var(--dock-count), minmax(48px, 1fr)); }
-    :global(html.mobile-runtime.mobile-floating-dock) { --mobile-landscape-rail: 0px; }
-    :global(html.mobile-runtime.mobile-floating-dock) .mobile-app { padding-left: 0; }
-  }
   @media (max-width: 360px) {
     :global(html.mobile-runtime) .mobile-tab-bar.floating { --floating-dock-pad-inline: 2px; }
   }

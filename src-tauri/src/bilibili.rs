@@ -248,6 +248,119 @@ pub async fn bili_search(app: AppHandle, state: State<'_, AppState>, bili: State
     })).collect()))
 }
 
+/// BGM 标签：`tag_type == "bgm"` 的 `tag_name`，形如「发现《晴天》」
+fn bgm_tag(tags: &Value) -> String {
+    let Some(list) = tags.as_array() else { return String::new() };
+    let Some(name) = list.iter().find(|tag| tag["tag_type"].as_str() == Some("bgm")).and_then(|tag| tag["tag_name"].as_str()) else { return String::new() };
+    let trimmed = name.trim().strip_prefix("发现").unwrap_or(name.trim());
+    trimmed.trim_start_matches('《').trim_end_matches('》').trim().chars().take(120).collect()
+}
+
+fn bvid_of(value: &str) -> Result<&str, String> {
+    let bytes = value.as_bytes();
+    if bytes.len() == 12 && value.starts_with("BV") && bytes[2..].iter().all(u8::is_ascii_alphanumeric) { Ok(value) } else { Err("视频标识无效".into()) }
+}
+
+/// 歌词匹配用的视频信息：BGM 标签 + 分 P 标题 + 简介 + cid（字幕接口要用）
+#[tauri::command]
+pub async fn bili_view_detail(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    bili: State<'_, BiliState>,
+    bvid: String,
+) -> Result<Value, String> {
+    let bvid = bvid_of(&bvid)?;
+    restore(&app, &bili)?;
+    let (cookie, generation) = {
+        let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+        (session.cookie.clone(), session.generation)
+    };
+    let mut view_request = request(&state.client, "https://api.bilibili.com/x/web-interface/view/detail").query(&[("bvid", bvid)]);
+    if let Some(cookie) = cookie.as_deref() { view_request = view_request.header(COOKIE, cookie); }
+    let detail = json(view_request.send().await.map_err(|_| "获取视频信息失败")?).await?;
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    if detail["code"].as_i64() != Some(0) { return Err(format!("获取视频信息失败：{}", detail["code"].as_i64().unwrap_or(-1))); }
+    let view = &detail["data"]["View"];
+    let pages = view["pages"].as_array().cloned().unwrap_or_default();
+    let part = pages.first().and_then(|page| page["part"].as_str()).unwrap_or_else(|| view["title"].as_str().unwrap_or_default()).to_string();
+    Ok(serde_json::json!({
+        "cid": view["cid"].as_u64().unwrap_or(0),
+        "title": view["title"].as_str().unwrap_or_default(),
+        "part": part,
+        "desc": view["desc"].as_str().unwrap_or_default(),
+        "duration": view["duration"].as_u64().unwrap_or(0),
+        "pages": view["videos"].as_u64().unwrap_or(pages.len() as u64).max(1),
+        "bgm": bgm_tag(&detail["data"]["Tags"]),
+    }))
+}
+
+/// 字幕只放行 B 站自家 CDN，`//` 开头补协议
+fn bili_subtitle_url(value: &str) -> Option<String> {
+    let raw = value.trim();
+    if raw.is_empty() { return None; }
+    let normalized = match raw.strip_prefix("//") {
+        Some(rest) => format!("https://{rest}"),
+        None => raw.replacen("http://", "https://", 1),
+    };
+    let url = reqwest::Url::parse(&normalized).ok()?;
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() { return None; }
+    let host = url.host_str()?;
+    if !(host == "hdslb.com" || host.ends_with(".hdslb.com")) { return None; }
+    Some(url.to_string())
+}
+
+/// 字幕正文：`{body:[{from,to,content}]}`，from/to 单位是秒，需要带视频 Referer 防盗链
+#[tauri::command]
+pub async fn bili_subtitles(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    bili: State<'_, BiliState>,
+    query: String,
+) -> Result<Value, String> {
+    if query.is_empty() || query.len() > 2048 || !query.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.~%=&".contains(&byte)) { return Err("字幕参数无效".into()); }
+    let mut names: Vec<&str> = query.split('&').map(|pair| pair.split('=').next().unwrap_or_default()).collect();
+    names.sort_unstable();
+    if names != ["bvid", "cid", "w_rid", "wts"] { return Err("字幕参数无效".into()); }
+    let bvid = query.split('&').filter_map(|pair| pair.strip_prefix("bvid=")).next().unwrap_or_default();
+    let bvid = bvid_of(bvid)?.to_string();
+    restore(&app, &bili)?;
+    let (cookie, generation) = {
+        let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+        (session.cookie.clone().ok_or("请先登录 B 站")?, session.generation)
+    };
+    let url = format!("https://api.bilibili.com/x/player/wbi/v2?{query}");
+    let player = json(request(&state.client, &url).header(COOKIE, cookie).send().await.map_err(|_| "获取字幕列表失败")?).await?;
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    if player["code"].as_i64() != Some(0) { return Err(format!("获取字幕列表失败：{}", player["code"].as_i64().unwrap_or(-1))); }
+    let tracks = player["data"]["subtitle"]["subtitles"].as_array().cloned().unwrap_or_default();
+    let mut out = Vec::new();
+    for track in tracks.iter().take(8) {
+        let Some(raw) = track["subtitle_url"].as_str() else { continue };
+        let Some(subtitle) = bili_subtitle_url(raw) else { continue };
+        let referer = format!("https://www.bilibili.com/video/{bvid}");
+        let Ok(response) = request(&state.client, &subtitle).header(REFERER, referer).send().await else { continue };
+        let Ok(body) = json(response).await else { continue };
+        let cues: Vec<Value> = body["body"]
+            .as_array()
+            .map(|list| list.iter()
+                .filter(|cue| cue["content"].is_string() && cue["from"].is_number() && cue["to"].is_number())
+                .take(2000)
+                .cloned()
+                .collect())
+            .unwrap_or_default();
+        if cues.is_empty() { continue; }
+        let lan = track["lan"].as_str().unwrap_or_default();
+        let ai = track["type"].as_i64() == Some(1) || track["ai_type"].as_i64() == Some(1) || lan.starts_with("ai-");
+        out.push(serde_json::json!({
+            "lan": lan,
+            "lanDoc": track["lan_doc"].as_str().unwrap_or(lan),
+            "ai": ai,
+            "lines": cues,
+        }));
+    }
+    Ok(Value::Array(out))
+}
+
 /// 校验 B 站音频直链：只放行 https + 官方 CDN 域名（CDN 会 302 到 akamai / mcdn，由播放器跟随）
 fn bili_audio_url(value: &str) -> Option<reqwest::Url> {
     let url = reqwest::Url::parse(value).ok()?;
@@ -320,3 +433,77 @@ pub async fn bili_resolve(
     Err("当前视频没有可用音频".into())
 }
 
+
+/// B 站写接口的 csrf 就是登录 cookie 里的 bili_jct
+fn csrf_of(cookie: &str) -> Option<String> {
+    cookie
+        .split(';')
+        .filter_map(|part| part.trim().strip_prefix("bili_jct="))
+        .find(|value| !value.is_empty() && value.len() <= 64 && value.chars().all(|c| c.is_ascii_alphanumeric()))
+        .map(str::to_owned)
+}
+
+/// 写接口只认表单 POST + Cookie，Referer 与 UA 必须和读接口一致
+fn post(client: &reqwest::Client, url: &str, cookie: &str) -> reqwest::RequestBuilder {
+    client.post(url).header(USER_AGENT, APP_USER_AGENT).header(REFERER, "https://www.bilibili.com/").header(COOKIE, cookie)
+}
+
+fn active_session(app: &AppHandle, bili: &State<'_, BiliState>) -> Result<(String, String, u64), String> {
+    restore(app, bili)?;
+    let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+    let cookie = session.cookie.clone().ok_or("请先登录 B 站")?;
+    let csrf = csrf_of(&cookie).ok_or("登录信息缺少操作凭证，请重新登录 B 站")?;
+    Ok((cookie, csrf, session.generation))
+}
+
+fn same_session(bili: &State<'_, BiliState>, generation: u64) -> Result<(), String> {
+    if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn bili_fav_create(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, title: String, privacy: Option<bool>) -> Result<Value, String> {
+    let title = title.trim().to_owned();
+    if title.is_empty() || title.chars().count() > 20 || title.chars().any(char::is_control) { return Err("收藏夹名称需为 1~20 个字".into()); }
+    let (cookie, csrf, generation) = active_session(&app, &bili)?;
+    let privacy = if privacy.unwrap_or(false) { "1" } else { "0" };
+    let form = [("title", title.as_str()), ("intro", ""), ("cover", ""), ("privacy", privacy), ("csrf", csrf.as_str())];
+    let data = json(post(&state.client, "https://api.bilibili.com/x/v3/fav/folder/add", &cookie).form(&form).send().await.map_err(|_| "新建收藏夹失败")?).await?;
+    same_session(&bili, generation)?;
+    if data["code"].as_i64() != Some(0) { return Err(format!("新建收藏夹失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    Ok(serde_json::json!({ "id": data["data"]["id"], "title": title }))
+}
+
+#[tauri::command]
+pub async fn bili_fav_delete(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, folder: u64) -> Result<(), String> {
+    if folder == 0 { return Err("收藏夹参数无效".into()); }
+    let (cookie, csrf, generation) = active_session(&app, &bili)?;
+    let media_ids = folder.to_string();
+    let form = [("media_ids", media_ids.as_str()), ("csrf", csrf.as_str())];
+    let data = json(post(&state.client, "https://api.bilibili.com/x/v3/fav/folder/del", &cookie).form(&form).send().await.map_err(|_| "删除收藏夹失败")?).await?;
+    same_session(&bili, generation)?;
+    if data["code"].as_i64() != Some(0) { return Err(format!("删除收藏夹失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    Ok(())
+}
+
+/// 收藏 / 取消收藏 / 移动都是同一个接口：给 add 就是加入，给 del 就是移出，两个都给就是移动
+#[tauri::command]
+pub async fn bili_fav_deal(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, bvid: String, add: Vec<u64>, del: Vec<u64>) -> Result<(), String> {
+    let bytes = bvid.as_bytes();
+    if bytes.len() != 12 || !bvid.starts_with("BV") || !bytes[2..].iter().all(u8::is_ascii_alphanumeric) { return Err("视频标识无效".into()); }
+    let add: Vec<u64> = add.into_iter().filter(|id| *id > 0).take(20).collect();
+    let del: Vec<u64> = del.into_iter().filter(|id| *id > 0).take(20).collect();
+    if add.is_empty() && del.is_empty() { return Err("没有要变更的收藏夹".into()); }
+    let add_ids = add.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    let del_ids = del.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    let (cookie, csrf, generation) = active_session(&app, &bili)?;
+    let view = json(request(&state.client, "https://api.bilibili.com/x/web-interface/view").header(COOKIE, &cookie).query(&[("bvid", bvid.as_str())]).send().await.map_err(|_| "获取视频信息失败")?).await?;
+    same_session(&bili, generation)?;
+    if view["code"].as_i64() != Some(0) { return Err(format!("获取视频信息失败：{}", view["code"].as_i64().unwrap_or(-1))); }
+    let aid = view["data"]["aid"].as_u64().filter(|aid| *aid > 0).ok_or("视频信息不完整")?.to_string();
+    let form = [("rid", aid.as_str()), ("type", "2"), ("add_media_ids", add_ids.as_str()), ("del_media_ids", del_ids.as_str()), ("csrf", csrf.as_str())];
+    let data = json(post(&state.client, "https://api.bilibili.com/x/v3/fav/resource/deal", &cookie).form(&form).send().await.map_err(|_| "收藏操作失败")?).await?;
+    same_session(&bili, generation)?;
+    if data["code"].as_i64() != Some(0) { return Err(format!("收藏操作失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    Ok(())
+}

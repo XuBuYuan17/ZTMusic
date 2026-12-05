@@ -1,20 +1,29 @@
 <script lang="ts">
   import { dialogFocus, desktopPanel, desktopFeedback } from '../app/desktop-motion.ts'
+  import { mobileDrag } from '../app/mobile-interaction.ts'
   import QRCode from 'qrcode'
   import { tick } from 'svelte'
   import { auth } from '../stores/auth.svelte.ts'
   import { fade } from 'svelte/transition'
   import Spinner from './Spinner.svelte'
   import DevicePairing from './DevicePairing.svelte'
+  import { biliCall, biliPreviewAvailable } from '../player/bilibili-transport.ts'
+  import { BILI_FOLDERS_CHANGE } from '../player/bilibili-folders.ts'
 
-  type LoginMode = 'qr' | 'phone' | 'email' | 'device'
+  type LoginMode = 'qr' | 'phone' | 'email' | 'device' | 'bili'
 
-  const loginModes: { id: LoginMode; label: string }[] = [
-    { id: 'qr', label: '网易云扫码' },
-    { id: 'device', label: '哲听扫码登录' },
-    { id: 'phone', label: '手机号' },
-    { id: 'email', label: '邮箱' },
-  ]
+  // B 站只在桌面端 / 本地预览可用；浏览器直连公网版没有这套 IPC
+  const biliAvailable = biliPreviewAvailable()
+  // 每个来源单独成组，各有各的颜色（网易云红 / 哲听蓝 / B 站粉）
+  const loginGroups = [
+    { id: 'netease', label: '网易云', modes: [
+      { id: 'qr' as const, label: '扫码登录' },
+      { id: 'phone' as const, label: '手机号' },
+      { id: 'email' as const, label: '邮箱' },
+    ] },
+    { id: 'zheting', label: '哲听', modes: [{ id: 'device' as const, label: '扫码登录' }] },
+    { id: 'bili', label: 'B 站', modes: [{ id: 'bili' as const, label: '扫码登录' }] },
+  ].filter(group => group.id !== 'bili' || biliAvailable)
 
   let { showLogin = false, onClose, onLoginSuccess }: {
     showLogin?: boolean
@@ -39,11 +48,93 @@
   let emailInput = $state<HTMLInputElement | null>(null)
   let tabPointer: number | null = null
   let suppressTabClickUntil = 0
+  // ── B 站扫码 ──
+  let biliQr = $state('')
+  let biliStatus = $state('')
+  let biliError = $state('')
+  let biliName = $state('')
+  let biliGeneration = $state<number | null>(null)
+  let biliTimer: ReturnType<typeof setTimeout> | undefined
+  let biliRequestId = 0
 
   $effect(() => {
     if (showLogin && mode === 'qr') startQr()
-    return () => { qrCancel?.(); pollActive = false; qrRequestId += 1 }
+    else if (showLogin && mode === 'bili') void startBili()
+    return () => {
+      qrCancel?.(); pollActive = false; qrRequestId += 1
+      void cancelBili()
+    }
   })
+
+  async function cancelBili(): Promise<void> {
+    biliRequestId += 1
+    clearTimeout(biliTimer)
+    const generation = biliGeneration
+    biliGeneration = null
+    if (generation !== null) await biliCall('bili_qr_cancel', { generation }).catch(() => {})
+  }
+
+  /** B 站扫码：先看是否已有落盘的会话，没有才取新二维码并轮询 */
+  async function startBili(): Promise<void> {
+    const requestId = ++biliRequestId
+    clearTimeout(biliTimer)
+    biliQr = ''
+    biliError = ''
+    biliName = ''
+    biliStatus = '正在获取 B 站二维码…'
+    try {
+      const existing = await biliCall<{ status: string; name: string | null }>('bili_session').catch(() => null)
+      if (requestId !== biliRequestId || !showLogin) return
+      if (existing?.status === 'success') {
+        biliName = existing.name || 'B 站账号'
+        biliStatus = ''
+        return
+      }
+      const start = await biliCall<{ url: string; generation: number }>('bili_qr_start')
+      if (requestId !== biliRequestId || !showLogin) return
+      biliGeneration = start.generation
+      biliQr = await QRCode.toDataURL(start.url, { width: 256, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } })
+      if (requestId !== biliRequestId || !showLogin) return
+      biliStatus = '请使用 B 站 App 扫码'
+      scheduleBiliPoll(requestId, start.generation)
+    } catch (e) {
+      if (requestId !== biliRequestId) return
+      biliStatus = ''
+      biliError = (e as { message?: string } | null | undefined)?.message || '获取 B 站二维码失败'
+    }
+  }
+
+  function scheduleBiliPoll(requestId: number, generation: number): void {
+    const tick = async (): Promise<void> => {
+      if (requestId !== biliRequestId || !showLogin) return
+      try {
+        const result = await biliCall<{ status: string; name: string | null }>('bili_qr_poll', { generation })
+        if (requestId !== biliRequestId || !showLogin) return
+        if (result.status === 'success') {
+          biliGeneration = null
+          biliQr = ''
+          biliName = result.name || 'B 站账号'
+          biliStatus = ''
+          // 资料库据此重新拉一次收藏夹
+          window.dispatchEvent(new CustomEvent(BILI_FOLDERS_CHANGE))
+          return
+        }
+        if (result.status === 'scanned') biliStatus = '已扫码，请在手机上确认'
+        else if (result.status === 'expired') {
+          biliQr = ''
+          biliGeneration = null
+          biliStatus = 'B 站二维码已过期'
+          return
+        }
+        biliTimer = setTimeout(() => void tick(), 1500)
+      } catch (e) {
+        if (requestId !== biliRequestId) return
+        biliStatus = ''
+        biliError = (e as { message?: string } | null | undefined)?.message || 'B 站登录失败'
+      }
+    }
+    biliTimer = setTimeout(() => void tick(), 1200)
+  }
 
   // 切换模式后自动 focus 到输入框
   $effect(() => {
@@ -128,6 +219,7 @@
     qrCancel?.()
     qrRequestId += 1
     pollActive = false
+    if (m !== 'bili') void cancelBili()
   }
 
   function holdTabFocus(e: PointerEvent): void {
@@ -166,25 +258,33 @@
 
 {#if showLogin}
   <div class="login-overlay" transition:fade={{ duration: 200 }} role="button" tabindex="0" aria-label="关闭登录窗口" onclick={(e) => { if (!suppressFollowupClick(e)) onClose?.() }} onkeydown={handleOverlayKeyDown}>
-    <div class="login-card" transition:desktopPanel use:dialogFocus={() => onClose?.()} use:desktopFeedback role="dialog" tabindex="-1" aria-modal="true" aria-label="登录" onclick={stopEvent} onkeydown={stopEvent}>
+    <div class="login-card" data-bottom-panel transition:desktopPanel use:dialogFocus={() => onClose?.()} use:desktopFeedback role="dialog" tabindex="-1" aria-modal="true" aria-label="登录" onclick={stopEvent} onkeydown={stopEvent}>
+      <button class="m-sheet-handle" type="button" aria-label="收起登录面板" use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
       <button class="close-btn" type="button" onclick={onClose} aria-label="关闭">✕</button>
 
       <div class="login-header">
         <h2>登录</h2>
       </div>
 
-      <div class="tabs" role="group" aria-label="登录方式">
-        {#each loginModes as option (option.id)}
-          <button
-            class="tab"
-            type="button"
-            class:active={mode === option.id}
-            aria-pressed={mode === option.id}
-            onpointerdown={holdTabFocus}
-            onpointerup={(e) => releaseTabFocus(e, option.id)}
-            onpointercancel={() => tabPointer = null}
-            onclick={(e) => { if (!suppressFollowupClick(e)) switchMode(option.id) }}
-          >{option.label}</button>
+      <div class="login-groups" role="group" aria-label="登录方式">
+        {#each loginGroups as group (group.id)}
+          <div class="login-group login-group--{group.id}">
+            <span class="login-group__label">{group.label}</span>
+            <div class="login-group__chips">
+              {#each group.modes as option (option.id)}
+                <button
+                  class="chip"
+                  type="button"
+                  class:active={mode === option.id}
+                  aria-pressed={mode === option.id}
+                  onpointerdown={holdTabFocus}
+                  onpointerup={(e) => releaseTabFocus(e, option.id)}
+                  onpointercancel={() => tabPointer = null}
+                  onclick={(e) => { if (!suppressFollowupClick(e)) switchMode(option.id) }}
+                >{option.label}</button>
+              {/each}
+            </div>
+          </div>
         {/each}
       </div>
 
@@ -212,6 +312,29 @@
             {#if error}
               <p class="login-error">{error}</p>
               <button class="retry-btn" onclick={startQr}>重新获取二维码</button>
+            {/if}
+          </div>
+
+        {:else if mode === 'bili'}
+          <div class="qr-section">
+            {#if biliName}
+              <p class="qr-status" role="status">B 站已连接：{biliName}</p>
+              <button class="retry-btn" onclick={() => onClose?.()}>完成</button>
+            {:else}
+              <div class="qr-frame">
+                {#if biliQr}
+                  <img class="qr-img" src={biliQr} alt="B 站登录二维码" />
+                {:else if biliStatus && !biliError}
+                  <Spinner size="lg" />
+                {:else}
+                  <span class="qr-unavailable" aria-hidden="true">⌁</span>
+                {/if}
+              </div>
+              {#if biliStatus}<p class="qr-status" role="status">{biliStatus}</p>{/if}
+              {#if biliError}<p class="login-error">{biliError}</p>{/if}
+              {#if biliError || biliStatus.includes('过期')}
+                <button class="retry-btn" onclick={() => void startBili()}>重新获取二维码</button>
+              {/if}
             {/if}
           </div>
 
@@ -262,24 +385,32 @@
     font-size: 18px; color: var(--text-secondary); background: transparent; border: none; cursor: pointer;
   }
   .close-btn:hover { color: var(--text); background: var(--bg-elevated); }
-  .login-header { display: flex; align-items: center; min-height: 42px; margin-bottom: 26px; padding-right: 42px; }
+  .login-header { display: flex; align-items: center; min-height: 42px; margin-bottom: 20px; padding-right: 42px; }
   .login-header h2 { font-size: 21px; font-weight: 700; margin: 0; }
-  .tabs {
-    display: flex; gap: 2px; margin-bottom: 26px;
-    background: var(--bg-elevated); border-radius: var(--radius-md); padding: 4px;
+  /* 标签一列、胶囊一列，三组只占三行，不再各自撑出一整段空白 */
+  .login-groups { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px 10px; margin-bottom: 22px; }
+  .login-group { display: contents; }
+  /* --group 用于圆点/边框等装饰色；--group-ink 是给文字用的加深版，保证对比度 */
+  .login-group--netease { --group: var(--accent); --group-ink: var(--accent); }
+  .login-group--zheting { --group: #2f7cf6; --group-ink: #1f63d0; }
+  .login-group--bili { --group: #fb7299; --group-ink: #c9335f; }
+  .login-group__label { display: inline-flex; align-items: center; gap: 6px; padding-top: 10px; color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+  .login-group__label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--group); }
+  .login-group__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    flex: 0 0 auto; padding: 9px 12px; white-space: nowrap;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface);
+    color: var(--text-secondary); font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: background-color 150ms, color 150ms, border-color 150ms;
   }
-  .tab {
-    flex: 1 1 auto; white-space: nowrap; padding: 10px 8px; border-radius: var(--radius-md);
-    font-size: 13px; font-weight: 500; color: var(--text-secondary);
-    transition: background-color 150ms, color 150ms, box-shadow 150ms; cursor: pointer; background: none; border: none;
-  }
-  .tab.active { background: var(--bg-surface); color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  .chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--group) 45%, var(--border)); }
+  .chip.active { border-color: color-mix(in srgb, var(--group) 60%, transparent); background: color-mix(in srgb, var(--group) 12%, var(--bg-surface)); color: var(--group-ink); }
   .qr-section { text-align: center; padding: 4px 0 0; }
   .qr-frame { width: min(220px, 100%); aspect-ratio: 1; margin: 0 auto; display: grid; place-items: center; padding: 12px; border-radius: var(--radius-lg); background: #fff; border: 1px solid var(--border); box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 5%, transparent); }
   .qr-img { width: 100%; height: 100%; display: block; }
   .qr-unavailable { color: #888; font-size: 32px; }
 
-  .qr-status { margin-top: 18px; font-size: 13px; color: var(--text-secondary); }
+  .qr-status { margin-top: 14px; font-size: 13px; color: var(--text-secondary); }
   .qr-fallback { margin-top: 12px; font-size: 11px; color: var(--text-secondary); }
   .qr-fallback summary { cursor: pointer; }
   :global(html.mobile-runtime) .qr-fallback summary { list-style: none; }
@@ -304,15 +435,19 @@
   .login-btn:hover { opacity: 0.9; }
   .login-btn:disabled { opacity: 0.5; cursor: default; }
   .login-error { font-size: 12px; color: #ff4444; text-align: center; margin-top: 8px; }
-  .close-btn:focus-visible, .tab:focus-visible, .retry-btn:focus-visible, .login-btn:focus-visible, .qr-fallback summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .close-btn:focus-visible, .chip:focus-visible, .retry-btn:focus-visible, .login-btn:focus-visible, .qr-fallback summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .login-group--zheting .chip:focus-visible { outline-color: #2f7cf6; }
+  .login-group--bili .chip:focus-visible { outline-color: #d8356b; }
   :global(html.mobile-runtime) .login-card { background: var(--bg-surface); }
-  :global(html.mobile-runtime) .login-card .tabs { border-radius: var(--radius-md); background: var(--md-container); }
-  :global(html.mobile-runtime) .login-card .tab { border-radius: var(--radius-md); }
-  :global(html.mobile-runtime) .login-card .tab.active { color: var(--md-primary); background: var(--bg-surface); box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-  :global(html.mobile-runtime) .login-card .close-btn { background: transparent; }
-  @media (max-width: 420px) {
-    .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    :global(html.mobile-runtime) .login-card .tabs { border-radius: var(--radius-lg); }
+  /* 移动端跟播放器那些面板一样从底栏位置滑上来，带把手 */
+  :global(html.mobile-runtime) .login-overlay { align-items: end; padding: 0; }
+  :global(html.mobile-runtime) .login-card {
+    width: 100%; max-width: 760px; max-height: calc(var(--mobile-viewport-height, 100dvh) - 24px);
+    margin-inline: auto; overflow-y: auto; padding: 0 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-xl);
   }
-  @media (prefers-reduced-motion: reduce) { .tab, .input, .retry-btn, .login-btn { transition: none; } }
+  :global(html.mobile-runtime) .login-card .login-header { margin-top: 4px; }
+  :global(html.mobile-runtime) .login-card .chip.active { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  :global(html.mobile-runtime) .login-card .close-btn { background: transparent; }
+  @media (prefers-reduced-motion: reduce) { .chip, .input, .retry-btn, .login-btn { transition: none; } }
 </style>

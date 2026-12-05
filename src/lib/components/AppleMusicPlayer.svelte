@@ -133,6 +133,7 @@
     { label: '相似歌单', icon: 'library-music', action: () => openSecondaryPanel('playlists'), disabled: !player.id, keepOpen: $responsive.isMobile },
     { label: `音质：${qualityLabels[player.preferredLevel] || '标准'}`, icon: 'audio-quality', action: () => openSecondaryPanel('quality'), group: '播放与外观', keepOpen: $responsive.isMobile },
     ...(lyricState.lyrics.some(line => line.translation) ? [{ label: '显示译文', icon: 'lyrics', action: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation }, keepOpen: true, checked: playerPresentation.showTranslation }] : []),
+    { label: '歌词匹配', icon: 'lyrics', action: () => openSecondaryPanel('lyrics'), disabled: !player.id, keepOpen: $responsive.isMobile },
     { label: '播放器主题', icon: 'palette', action: () => openSecondaryPanel('theme'), keepOpen: $responsive.isMobile },
     { label: '切换应用外观', icon: 'moon', action: toggleTheme },
   ]);
@@ -238,6 +239,34 @@
   function closeSecondaryPanel(): void {
     secondaryPanel = null;
     contextPanelRequest = null;
+  }
+
+  // 「词」按钮：轻点切歌词页，长按开歌词设置（和 PC 那颗「词」胶囊同一个面板）
+  let lyricsHoldTimer: ReturnType<typeof setTimeout> | undefined;
+  let lyricsHeld = false;
+  function lyricsPressStart(): void {
+    lyricsHeld = false;
+    clearTimeout(lyricsHoldTimer);
+    lyricsHoldTimer = setTimeout(() => {
+      lyricsHoldTimer = undefined;
+      lyricsHeld = true;
+      // 移动端的二级面板挂在「更多」菜单里，得先把菜单打开才能渲染
+      showMoreMenu = true;
+      openSecondaryPanel('lyrics');
+    }, 450);
+  }
+  function lyricsPressEnd(): void {
+    clearTimeout(lyricsHoldTimer);
+    lyricsHoldTimer = undefined;
+  }
+  function lyricsPressCancel(): void {
+    lyricsPressEnd();
+    if (lyricsHeld) lyricsHeld = false;
+  }
+  function tapLyricsEntry(event: MouseEvent): void {
+    if (lyricsHeld) { event.preventDefault(); lyricsHeld = false; return; }
+    toggleLyricsMode();
+    playerRoot.querySelector<HTMLElement>('.am-flying-cover')?.focus({ preventScroll: true });
   }
 
   function handleToggleLocalQueue(): void {
@@ -447,6 +476,8 @@
     onToggleTheme={toggleTheme}
     onSetQuality={setQuality}
     contextPanel={contextPanelRequest}
+    lyricState={lyricState}
+    onToast={(value) => { menuMessage = value }}
     onContextPanelChange={(value) => { contextPanelRequest = value }}
     onOpenArtist={handleOpenArtist}
   />
@@ -459,7 +490,10 @@
       <Icon name={like.liked ? 'heart-filled' : 'heart'} size={22} fill={like.liked ? 'currentColor' : 'none'} />
     </button>
     <div class="am-mobile-footer" inert={lyricsMode} aria-hidden={lyricsMode}>
-        <button class="am-lyrics-entry" aria-label="显示歌词" onclick={() => { toggleLyricsMode(); playerRoot.querySelector<HTMLElement>('.am-flying-cover')?.focus({ preventScroll: true }); }}>词</button>
+        <button class="am-lyrics-entry" aria-label="显示歌词，长按打开歌词设置" aria-haspopup="menu"
+          onpointerdown={lyricsPressStart} onpointerup={lyricsPressEnd} onpointercancel={lyricsPressCancel}
+          onpointerleave={lyricsPressEnd} oncontextmenu={(event) => event.preventDefault()}
+          onclick={tapLyricsEntry}>词</button>
       <button aria-label={`播放模式：${player.mode === 'list' ? '顺序播放' : player.mode === 'repeat' ? '单曲循环' : '随机播放'}`} disabled={!player.id} onclick={() => player.setMode(player.mode === 'list' ? 'repeat' : player.mode === 'repeat' ? 'shuffle' : 'list')}><Icon name={player.mode === 'shuffle' ? 'shuffle-lg' : player.mode === 'repeat' ? 'repeat-1' : 'repeat'} size={25} /></button>
       <button aria-label="播放队列" aria-expanded={showLocalQueue} disabled={!player.id} onclick={handleToggleLocalQueue}><Icon name="list" size={25} /></button>
     </div>

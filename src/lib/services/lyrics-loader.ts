@@ -1,15 +1,11 @@
 import type { SongId } from '../types/music.ts'
 import { musicService } from '../music/service.ts'
 import { parseLyricResponse } from '../utils/lyrics.ts'
+import type { DisplayLyricLine } from './lyrics/lyrics-types.ts'
+
+export type { DisplayLyricLine }
 
 const DEFAULT_CACHE_SIZE = 32
-
-export interface DisplayLyricLine {
-  time: unknown
-  text: string
-  translation: string
-  words?: Array<{ time: number; duration: number; text: string }>
-}
 
 type Loose = Record<string, unknown>
 

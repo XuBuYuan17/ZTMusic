@@ -36,6 +36,6 @@ assert.match(css, /:is\(\.song-menu__body, \.am-more-body, \.playlist-action-she
 assert.match(nestedSheet, /use:dialogFocus=\{onBack\} in:mobileSheet out:mobileSheet/, 'child sheets use the top dialog for back handling and vertical motion')
 assert.ok(!nestedSheet.includes('data-bottom-panel'), 'a child must not claim the exclusive top-level bottom panel')
 assert.match(playerMenu, /<div class="am-more-body">[\s\S]*?\{@render nested\?\.\(\)\}/, 'the nested layer is mounted with the original player actions')
-assert.ok(player.includes('showItems={$responsive.isMobile || !playlistTrack}') && songMenu.includes('{#if $responsive.isMobile || playlistMode === \'menu\'}'), 'mobile parent action lists stay mounted while a child is open')
+assert.ok(player.includes('showItems={$responsive.isMobile || !playlistTrack}') && songMenu.includes('{:else if $responsive.isMobile || playlistMode === \'menu\'}'), 'mobile parent action lists stay mounted while a child is open')
 
 console.log('mobile action panels: floating position, safe viewport, compact density and menu coverage passed')

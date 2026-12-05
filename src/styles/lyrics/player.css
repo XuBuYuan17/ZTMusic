@@ -56,6 +56,23 @@ html:not(.mobile-runtime) .ly-pc-player .pb-time {
   outline-offset: 3px;
 }
 
+/* 「词」胶囊：和音量胶囊同一套玻璃样式，只放一个字 */
+.ly-word-shell {
+  flex: 0 0 42px;
+  cursor: pointer;
+}
+
+.ly-word-shell .ly-word-btn {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.86);
+}
+
+.ly-word-shell .ly-word-btn.active {
+  color: #fff;
+  background: rgba(255,255,255,0.16);
+}
+
 .ly-volume-control {
   display: flex;
   align-items: center;
@@ -721,3 +738,39 @@ html:not(.mobile-runtime) .player-morph .ly-line:focus-visible { outline: 2px so
 @media (prefers-reduced-motion: reduce) {
   html:not(.mobile-runtime) .player-morph .ly-line { transition: none; }
 }
+
+/* 小屏 PC（横屏手机、小窗）：两栏挤压时收紧留白、缩小封面与控制键，保证「标题 + 进度 + 控制条」整段可见 */
+@media (max-width: 900px), (max-height: 560px) {
+  html:not(.mobile-runtime) .pm-container {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: clamp(16px, 3vw, 32px);
+    padding: 16px clamp(16px, 3vw, 32px) 12px;
+  }
+  html:not(.mobile-runtime) .player-morph .ly-system-actions { left: 16px; top: 12px; }
+  html:not(.mobile-runtime) .ly-glass-icon-btn { width: 32px; height: 32px; }
+  html:not(.mobile-runtime) .ly-back-rail { right: 16px; top: 12px; }
+  html:not(.mobile-runtime) .ly-back-capsule { height: 32px; max-width: 32px; }
+
+  html:not(.mobile-runtime) .ly-pc-player .ly-left {
+    padding-top: 32px;
+    justify-content: flex-start;
+  }
+  /* 封面按视口高度定尺寸，文字块仍然占满整栏宽度 */
+  html:not(.mobile-runtime) .ly-pc-player .ly-left-cover {
+    width: 100%;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  html:not(.mobile-runtime) .ly-pc-player .ly-cover-wrap {
+    width: min(100%, clamp(64px, 24vh, 180px));
+  }
+  html:not(.mobile-runtime) .ly-pc-player .ly-track-title { font-size: 16px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-track-sub { margin-top: 4px; font-size: 13px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-left-controls { gap: 6px; padding: 0; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-ctrl-btn { width: 34px; height: 34px; }
+  /* 覆盖 player-morph 给播放键的 68px 方块，否则矮屏上控制条会被裁掉 */
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn { flex-basis: 44px; height: 44px; width: 44px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn svg { width: 26px; height: 26px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-star-btn { width: 26px; height: 26px; }
+}
+

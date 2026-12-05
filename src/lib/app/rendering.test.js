@@ -48,8 +48,8 @@ const lazyRoutes = [
   'LocalMusicPage',
 ]
 
-assert.ok(desktopHost.includes("{:else if router.activeView === 'library'}"), 'desktop routes should render the unified library')
-assert.ok(!desktopHost.includes('<div style:display={router.activeView'), 'inactive desktop pages must not remain mounted')
+assert.ok(desktopHost.includes("{:else if view === 'library'}"), 'desktop routes should render the unified library')
+assert.ok(desktopHost.includes('class:page-cache={view !== router.activeView}'), 'leaving a primary page keeps it mounted as a hidden layer')
 assert.ok(!desktopHost.includes('{#key router.activeView}'), 'desktop route changes should not add a second forced remount boundary')
 assert.ok(app.includes("const loadMobileApp = lazyModule(() => import("), 'mobile application should not be in the desktop startup bundle')
 assert.ok(lazyModule.includes('return () => module ?? (promise ??= loader().then'), 'loaded route modules should render synchronously on repeat visits')

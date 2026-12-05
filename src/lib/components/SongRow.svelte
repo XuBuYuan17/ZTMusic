@@ -1,5 +1,8 @@
 <script lang="ts">
   import { coverUrl } from '../utils/image.ts'
+  // 平台图标统一放 src/assets/brands，两个角标只是底色的差别
+  import neteaseIcon from '../../assets/brands/netease-music.png'
+  import bilibiliIcon from '../../assets/brands/bilibili.svg'
   import Icon from './ui/Icon.svelte'
   import SongMoreButton from './SongMoreButton.svelte'
   import type { SongRowData } from './song-row.ts'
@@ -88,25 +91,26 @@
 >
   <td class="col-num">{index + 1}</td>
   <td class="col-cover">
-    {#if row.cover}
-      <img class="track-cover-img" src={coverUrl(row.cover, 80)} alt="" loading="lazy" referrerpolicy="no-referrer" />
-    {:else}
-      <div class="track-cover-placeholder">
-        <Icon name="music-note" size={16} strokeWidth={1.5} />
-      </div>
-    {/if}
+    <span class="track-cover">
+      {#if row.cover}
+        <img class="track-cover-img" src={coverUrl(row.cover, 80)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+      {:else}
+        <div class="track-cover-placeholder">
+          <Icon name="music-note" size={16} strokeWidth={1.5} />
+        </div>
+      {/if}
+      {#if isBilibili}
+        <em class="track-cover-badge track-cover-badge--bili" title="Bilibili" aria-label="Bilibili">
+          <img src={bilibiliIcon} alt="" loading="lazy" />
+        </em>
+      {:else if showSource}
+        <em class="track-cover-badge track-cover-badge--netease" title="网易云音乐" aria-label="网易云音乐">
+          <img src={neteaseIcon} alt="" loading="lazy" />
+        </em>
+      {/if}
+    </span>
   </td>
-  <td class="col-title">
-    {row.name}
-    {#if isBilibili}
-      <em class="row-source row-source--bili" title="Bilibili" aria-label="Bilibili">
-        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8" width="19" height="12.5" rx="3.2" /><path d="M7 3.2 9.8 6.4M17 3.2 14.2 6.4" /></svg>
-      </em>
-    {:else if showSource}
-      <em class="row-source row-source--netease" title="网易云音乐" aria-label="网易云音乐"><Icon name="music-note" size={11} strokeWidth={2} /></em>
-    {/if}
-    <SongMoreButton class="m-track-more" songName={row.name} onOpen={openRowMenu} />
-  </td>
+  <td class="col-title">{row.name}</td>
   <td class="col-artist"><div class="artist-links">
     {#if row.artists.length}
       {#each row.artists as artist, artistIndex ((artist.id ?? artist.name) + ':' + artistIndex)}
@@ -131,13 +135,17 @@
   </td>
   <td class="col-added" title={row.addedTitle}>{row.addedLabel}</td>
   <td class="col-dur" data-duration-missing={!row.durationMs}>{row.durationLabel}</td>
+  <td class="col-more"><SongMoreButton class="m-track-more" songName={row.name} onOpen={openRowMenu} /></td>
 </tr>
 
 <style>
-  /* 来源标记：多音源混排时一眼分平台，尺寸压到最小、只染色不占位 */
-  .row-source { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 6px; border-radius: 4px; background: var(--bg-elevated); color: var(--text-tertiary); font-style: normal; vertical-align: -3px; }
-  .row-source--bili { color: #00a1d6; }
-  .row-source--netease { color: var(--accent); }
+  /* 来源标记贴在封面右下角，多音源混排时一眼分平台 */
+  .track-cover { position: relative; display: inline-block; line-height: 0; }
+  /* 内缩 1px：贴在封面右下角，但不出封面边界 —— td 的 overflow:hidden 会裁掉溢出的部分 */
+  .track-cover-badge { position: absolute; right: 1px; bottom: 1px; display: grid; place-items: center; width: 42%; min-width: 13px; max-width: 18px; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-xs); font-style: normal; }
+  .track-cover-badge img { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .track-cover-badge--bili { background: #fb7299; color: #fff; }
+  .track-cover-badge--bili img { padding: 16%; }
   /* 首屏行错峰：行本体由本组件拥有，动画与关键帧一起放在这里 */  .playlist-track-row {
     opacity: 0;
     animation: playlistTrackRowIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;

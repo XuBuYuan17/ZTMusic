@@ -28,3 +28,26 @@ export function biliCover(value?: string): string {
 export function visibleBiliFolders(folders: BiliFolder[], hidden: number[]): BiliFolder[] {
   return hidden.length ? folders.filter(folder => !hidden.includes(folder.id)) : folders
 }
+
+// ── 管理动作：写操作失败一律抛错，由调用方提示，避免界面误报成功 ──
+type BiliWrite = { ok: true } | { ok: false; message: string }
+
+async function write(action: () => Promise<unknown>, fallback: string): Promise<BiliWrite> {
+  try {
+    await action()
+    return { ok: true }
+  } catch (error) { return { ok: false, message: error instanceof Error ? error.message : fallback } }
+}
+
+export function createBiliFolder(title: string, privacy = false): Promise<BiliWrite> {
+  return write(() => biliCall('bili_fav_create', { title, privacy }), '新建收藏夹失败')
+}
+
+export function deleteBiliFolder(folder: number): Promise<BiliWrite> {
+  return write(() => biliCall('bili_fav_delete', { folder }), '删除收藏夹失败')
+}
+
+/** 加入 / 移出 / 移动都是同一次请求：add 目标收藏夹，del 当前收藏夹 */
+export function dealBiliVideo(bvid: string, add: number[] = [], del: number[] = []): Promise<BiliWrite> {
+  return write(() => biliCall('bili_fav_deal', { bvid, add, del }), '收藏操作失败')
+}

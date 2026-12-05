@@ -1,18 +1,52 @@
 /**
  * useLyrics — shared lyrics state & fetching
  *
- * Centralises lyric parsing, yrc loading, and current-line tracking
- * so both mobile (AppleMusicPlayer) and PC (PCPlayer) stay in sync.
+ * 歌词来源与播放音源解耦：解析交给服务层（services/lyrics/resolver.ts），
+ * 这里只管「当前曲目的歌词状态 + 时间轴偏移 + 切歌隔离」，
+ * 移动端（AppleMusicPlayer）与 PC（PCPlayer / PlayerLyrics）共用。
  */
-import type { DisplayLyricLine } from '../services/lyrics-loader.ts'
+import type { DisplayLyricLine, LyricCandidate, LyricSourceId, LyricTrack } from '../services/lyrics/lyrics-types.ts'
+import { LYRIC_SOURCE_LABELS } from '../services/lyrics/lyrics-types.ts'
+import { resolveLyrics, getLyricOffset, setLyricOffset, adoptLyrics, resetLyrics, importLyricsFile } from '../services/lyrics/resolver.ts'
 import { player } from '../stores/player.svelte.ts'
-import { getCachedLyrics, loadLyrics } from '../services/lyrics-loader.ts'
 import { debugLog } from '../utils/error.ts'
 
+/** 偏移直接烘进时间轴：高亮、点击跳转、逐字动画都不用各自再算一遍 */
+function applyOffset(lines: DisplayLyricLine[], offset: number): DisplayLyricLine[] {
+  if (!offset) return lines
+  return lines.map(line => ({
+    ...line,
+    time: Number(line.time) + offset,
+    ...(line.words?.length ? { words: line.words.map(word => ({ ...word, time: word.time + offset })) } : {}),
+  }))
+}
+
+function currentTrack(): LyricTrack | null {
+  const track = player.currentTrack
+  const id = player.id
+  if (!id) return null
+  return {
+    source: String(track?.source ?? 'online'),
+    id,
+    title: player.title || String(track?.name ?? ''),
+    artist: player.artist,
+    durationMs: Number(track?.dt) || player.duration * 1000,
+  }
+}
+
 export function useLyrics() {
-  let lyrics = $state<DisplayLyricLine[]>([])
+  let rawLyrics = $state<DisplayLyricLine[]>([])
+  let source = $state<LyricSourceId | null>(null)
+  let manual = $state(false)
+  let instrumental = $state(false)
   let loading = $state(false)
+  let offset = $state(0)
   let requestId = 0
+  let controller: AbortController | null = null
+
+  const lyrics = $derived(applyOffset(rawLyrics, offset))
+  const sourceLabel = $derived(source ? LYRIC_SOURCE_LABELS[source] : '')
+  const track = $derived(currentTrack())
 
   let highlightIndex = $derived.by((): number => {
     if (lyrics.length === 0) return -1
@@ -21,50 +55,117 @@ export function useLyrics() {
     return -1
   })
 
-  async function refresh(): Promise<void> {
-    const id = player.id
-    if (!id || player.currentTrack?.source === 'local' || player.currentTrack?.source === 'bilibili') { clear(); return }
-    const reqId = ++requestId
-    const cached = getCachedLyrics(id)
-    if (cached) {
-      lyrics = cached
-      loading = false
-      return
-    }
-    loading = true
-
-    try {
-      const lines = await loadLyrics(id)
-      if (reqId !== requestId || player.id !== id) return
-      lyrics = lines
-    } catch (err) {
-      const message = (err as { message?: unknown } | null | undefined)?.message
-      debugLog('useLyrics', 'fetch-error', { id, error: message || String(err) })
-    }
-
-    if (reqId === requestId) loading = false
+  async function loadOffset(target: LyricTrack | null, reqId: number): Promise<void> {
+    offset = target ? await getLyricOffset(target) : 0
+    if (reqId !== requestId) offset = 0
   }
 
-  function clear(): void {
-    requestId++
-    lyrics = []
+  async function refresh(options: { force?: boolean } = {}): Promise<void> {
+    controller?.abort()
+    controller = new AbortController()
+    const signal = controller.signal
+    const reqId = ++requestId
+    const target = currentTrack()
+    rawLyrics = []
+    source = null
+    manual = false
+    instrumental = false
+    if (!target || target.source === 'local' || target.source === 'webdav') {
+      loading = false
+      offset = 0
+      return
+    }
+
+    loading = true
+    void loadOffset(target, reqId)
+
+    try {
+      const result = await resolveLyrics(target, { force: options.force, signal })
+      if (reqId !== requestId || player.id !== target.id) return
+      rawLyrics = result.lines
+      source = result.source
+      manual = result.manual
+      instrumental = result.instrumental
+    } catch (error) {
+      if ((error as { name?: string } | null)?.name === 'AbortError') return
+      debugLog('useLyrics', 'fetch-error', { id: String(target.id), error: error instanceof Error ? error.message : String(error) })
+    } finally {
+      if (reqId === requestId) loading = false
+    }
+  }
+
+  function applyResult(lines: DisplayLyricLine[], nextSource: LyricSourceId | null, isManual: boolean): void {
+    rawLyrics = lines
+    source = nextSource
+    manual = isManual
+    instrumental = false
     loading = false
   }
 
-  // Auto-fetch when the playing track changes
+  async function setOffset(seconds: number): Promise<void> {
+    const target = currentTrack()
+    if (!target) return
+    const value = Math.max(-30, Math.min(30, Math.round(seconds * 10) / 10))
+    offset = value
+    await setLyricOffset(target, value)
+  }
+
+  async function adopt(candidate: LyricCandidate): Promise<void> {
+    const target = currentTrack()
+    if (!target) throw new Error('当前没有播放中的歌曲')
+    const result = await adoptLyrics(target, candidate)
+    requestId++
+    applyResult(result.lines, result.source, true)
+  }
+
+  async function importText(text: string): Promise<void> {
+    const target = currentTrack()
+    if (!target) throw new Error('当前没有播放中的歌曲')
+    const result = await importLyricsFile(target, text)
+    requestId++
+    applyResult(result.lines, result.source, true)
+  }
+
+  async function reset(): Promise<void> {
+    const target = currentTrack()
+    if (!target) return
+    await resetLyrics(target)
+    await refresh({ force: true })
+  }
+
+  function clear(): void {
+    controller?.abort()
+    requestId++
+    rawLyrics = []
+    source = null
+    manual = false
+    instrumental = false
+    loading = false
+    offset = 0
+  }
+
+  // 切歌自动刷新；同一首歌的其它字段变化（标题回填）不重复请求
   $effect(() => {
-    const id = player.id
-    const isLocal = player.currentTrack?.source === 'local' || player.currentTrack?.source === 'bilibili'
-    if (!id || isLocal) { clear(); return }
-    lyrics = []
-    refresh()
+    const key = `${player.currentTrack?.source ?? ''}:${player.id ?? ''}`
+    void key
+    void refresh()
   })
 
   return {
     get lyrics() { return lyrics },
     get loading() { return loading },
     get highlightIndex() { return highlightIndex },
+    get source() { return source },
+    get sourceLabel() { return sourceLabel },
+    get manual() { return manual },
+    get instrumental() { return instrumental },
+    get offset() { return offset },
+    get track() { return track },
     refresh,
     clear,
+    setOffset,
+    adopt,
+    importText,
+    reset,
   }
 }

@@ -11,6 +11,11 @@ html:not(.mobile-runtime) {
 
 html:not(.mobile-runtime) :is(.desktop-page, .desktop-page > .fade-in) { animation: none; }
 html:not(.mobile-runtime) .content-inner { padding-bottom: calc(var(--player-h) + 40px); }
+
+/* 矮屏 PC 外壳（手机横屏、小窗）：上下留白收到最小，把高度让给内容 */
+@media (max-height: 560px) {
+  html:not(.mobile-runtime) .content-inner { padding-top: 12px; padding-bottom: calc(var(--player-h) + 16px); }
+}
 html:not(.mobile-runtime) .desktop-page-loading { display: grid; gap: 24px; }
 html:not(.mobile-runtime) .desktop-page-loading > div { height: 240px; border-radius: var(--radius-xl); }
 html:not(.mobile-runtime) .desktop-page-loading > div + div { height: 320px; }

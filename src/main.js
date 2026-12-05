@@ -34,9 +34,12 @@ import { isAndroidRuntime } from './lib/utils/runtime.ts'
 import { announceAndroidFrame, prepareAndroidStartup } from './lib/app/android-startup.ts'
 import { installNativeShell } from './lib/app/native-shell.ts'
 import { installMobileResumeGuard } from './lib/app/mobile-resume.ts'
+import { installHapticFeedback } from './lib/utils/haptics.ts'
 
 installNativeShell()
 installMobileResumeGuard()
+// 触感反馈全局装一次：PC 与移动布局、网页与桌面端共用
+installHapticFeedback()
 if (isAndroidRuntime()) prepareAndroidStartup()
 
 const viewport = document.querySelector('meta[name="viewport"]')

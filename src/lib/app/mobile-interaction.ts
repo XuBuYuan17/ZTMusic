@@ -1,5 +1,6 @@
 import { cubicIn } from 'svelte/easing'
 import { isAndroidRuntime } from '../utils/runtime.ts'
+import { hapticTap } from '../utils/haptics.ts'
 
 export type SwipeDirection = 'horizontal' | 'vertical' | null
 
@@ -124,7 +125,7 @@ export function mobileLongPress(node: HTMLElement, options: { enabled: () => boo
     start = { x: event.clientX, y: event.clientY }
     timer = setTimeout(() => {
       timer = undefined
-      if (pointer !== null && options.enabled()) { suppressClick = true; options.open(event) }
+      if (pointer !== null && options.enabled()) { suppressClick = true; hapticTap(12); options.open(event) }
     }, 500)
   }
   function move(event: PointerEvent) {

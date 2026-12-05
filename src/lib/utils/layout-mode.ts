@@ -20,33 +20,23 @@ export function isForcedMobileParam(): boolean {
   return !!search && new URLSearchParams(search).has('mobile')
 }
 
+/** PC 外壳的物理下限：侧栏 260 + 外壳内边距 24 + 间隙 10 + 一点内容宽度 */
+export const DESKTOP_MIN_WIDTH = 580
+
 export function shouldUseMobileLayout(width: number, height: number, mode: string = getLayoutMode()): boolean {
   // URL 调试参数优先级最高，即使用户设置了 pc 也强制手持端布局
   if (isForcedMobileParam()) return true
 
   // 用户显式设置
   if (mode === 'mobile') return true
-  if (mode === 'pc') return false
+  // 窗口窄到 PC 外壳放不下时，固定宽侧栏会把主内容挤成 0 宽（整片黑），
+  // 这时即使选了 pc 也退回移动外壳；窗口拉宽后自动恢复
+  if (mode === 'pc') return width > 0 && width < DESKTOP_MIN_WIDTH
 
-  // 手机横屏仍保留移动外壳；桌面横向窗口沿用 PC 布局。
-  if (width > 0 && height > 0 && width > height) {
-    return typeof navigator !== 'undefined' && /Android|iPhone|iPod/i.test(navigator.userAgent) && height <= 720
-  }
-
-  // auto 模式：优先判定触摸设备，再参考短边
-  // 注意：PC 浏览器窗口较矮时，短边可能 <600，不应误判为移动端
-  // 所以需要结合触摸设备判定，或者放宽条件
-  const shortSide = Math.min(width || 0, height || 0)
-  const hasTouch = typeof window !== 'undefined' && typeof navigator !== 'undefined' &&
-    ('ontouchstart' in window || navigator.maxTouchPoints > 0)
-  // 触摸设备 + 短边 <= 720 → 移动端
-  // 非触摸设备(PC 鼠标) → 永远 PC 布局，除非用户手动设置
-  if (hasTouch) {
-    return shortSide > 0 && shortSide <= 720
-  }
-  // PC 鼠标环境：即使窗口矮，不自动判定移动端
-  // 只有短边极小（比如开发者工具全屏）时才认为是移动端调试
-  return shortSide > 0 && shortSide <= 420
+  // auto 模式：宽 > 高就是 PC 布局，其余（竖屏 / 正方形）走移动外壳。
+  // 尺寸还没就绪时按 PC 处理，避免启动闪一下移动外壳。
+  if (!(width > 0) || !(height > 0)) return false
+  return !(width > height)
 }
 
 // ==========================================

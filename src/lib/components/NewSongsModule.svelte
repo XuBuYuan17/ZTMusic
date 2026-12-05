@@ -79,12 +79,14 @@
 <style>
 
   .song-index { display: grid; }
-  .song-index__row { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 44px; align-items: center; gap: 10px; min-height: var(--discover-row-size); padding: 5px 8px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); }
+  .song-index__row { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 8px; min-height: var(--discover-row-size); padding: 3px 6px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); }
   .song-index__row:hover, .song-index__row:focus-within { background: var(--bg-hover); }
+  /* 行内的更多按钮跟着行一起收小，别让 44px 的点击区撑高整行 */
+  .song-index__row :global(button.song-more-button) { width: 32px; height: 32px; }
   .song-index__main { display: block; width: 100%; min-width: 0; overflow: hidden; padding: 0; color: var(--text); text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: var(--discover-item-size); font-weight: 500; }
   .song-index__main::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius-sm); }
   .song-index__main:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .song-index__art { width: 40px; height: 40px; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-tertiary); }
+  .song-index__art { width: 32px; height: 32px; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-tertiary); }
   .song-index__art img { width: 100%; height: 100%; object-fit: cover; }
   .song-index__copy { min-width: 0; display: grid; gap: 3px; }
   .song-index__main:hover { color: var(--accent); }

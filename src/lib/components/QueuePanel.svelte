@@ -33,12 +33,6 @@
     player.clearQueue()
   }
 
-  function handlePlayNext(e: MouseEvent, index: number): void {
-    e.stopPropagation()
-    const current = player.queueIndex
-    if (index !== current) player.moveQueueItem(index, index < current ? current : current + 1)
-  }
-
   function handleRemove(e: MouseEvent, index: number): void {
     e.stopPropagation()
     player.removeQueueItem(index)
@@ -260,9 +254,6 @@
             <div class="queue-item-duration">
               {formatDuration(track.dt || (track as CompactTrack & { duration?: number }).duration || 0)}
             </div>
-            <button class="queue-item-playnext" onclick={(e) => handlePlayNext(e, i)} disabled={i === player.queueIndex} aria-label="下一首播放" title="下一首播放">
-              <Icon name="arrow-up" size={14} />
-            </button>
             {#if mobileVisible}
               <button class="queue-drag-handle" type="button" aria-label={'拖动调整 ' + track.name + ' 的顺序'} disabled={player.queue.length < 2}
                 onclick={event => event.stopPropagation()} onpointerdown={event => beginTouchDrag(event, i)}
@@ -505,7 +496,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .queue-item-playnext,
   .queue-item-remove {
     width: 28px;
     height: 28px;
@@ -521,9 +511,7 @@
     flex-shrink: 0;
     transition: opacity 0.15s, background 0.15s, color 0.15s;
   }
-  .queue-item-playnext:hover { background: var(--accent-bg); color: var(--accent); }
   .queue-item-remove:hover { background: rgba(255, 59, 48, 0.12); color: #ff3b30; }
-  .queue-item:hover .queue-item-playnext,
   .queue-item:hover .queue-item-remove { opacity: 1; }
 
   .queue-empty {

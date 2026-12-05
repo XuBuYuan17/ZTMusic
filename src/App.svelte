@@ -69,7 +69,10 @@
   if (isMobileRuntime()) void loadMobileApp()
 
   // ── UI 状态 ──
-  let sidebarCollapsed = $state(isMobileRuntime())
+  // PC 外壳窄于这个宽度时，260px 展开侧栏会把内容挤成一条，先收成图标栏
+  const NARROW_SHELL_WIDTH = 900
+  const isNarrowShell = (width: number): boolean => width > 0 && width < NARROW_SHELL_WIDTH
+  let sidebarCollapsed = $state(isMobileRuntime() || isNarrowShell(window.innerWidth))
   let showSheet = $state(false)
   let pendingOverlayArtist: number | null = null
   let artistNavigationTimer: ReturnType<typeof setTimeout> | undefined
@@ -246,10 +249,10 @@
   // 初值给 0：启动到订阅之间的尺寸变化不算翻转，避免开场误播一次过渡。
   let layoutBox = { width: 0, height: 0 }
 
-  function applyLayout(next: { isMobile: boolean }): void {
+  function applyLayout(next: { isMobile: boolean; width: number }): void {
     isMobile = next.isMobile
-    // 切换到移动布局默认收起侧栏，切回 PC 默认展开
-    sidebarCollapsed = next.isMobile
+    // 切换到移动布局默认收起侧栏；PC 且窗口够宽时展开，窄窗口保持图标栏
+    sidebarCollapsed = next.isMobile || isNarrowShell(next.width)
     // 同步更新 CSS 依赖的根元素 class（控制 Sidebar/PC 元素显示隐藏）
     document.documentElement.classList.toggle('mobile-runtime', next.isMobile)
   }
@@ -260,7 +263,13 @@
       layoutBox = { width: r.width, height: r.height }
       // untrack：这个 effect 只负责订阅，不该因 isMobile 变化重跑
       const wasMobile = untrack(() => isMobile)
-      if (r.isMobile === wasMobile) return
+      if (r.isMobile === wasMobile) {
+        // 布局没变但窗口宽度跨过窄屏阈值：PC 外壳自动收起 / 展开侧栏
+        if (!r.isMobile && isNarrowShell(r.width) !== isNarrowShell(prev.width)) {
+          sidebarCollapsed = isNarrowShell(r.width)
+        }
+        return
+      }
       const animate = shouldAnimateLayoutFlip({
         wasMobile, isMobile: r.isMobile,
         prevWidth: prev.width, prevHeight: prev.height,

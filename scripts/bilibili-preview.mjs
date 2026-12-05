@@ -65,6 +65,20 @@ function writeSession(value) {
   } catch (error) { console.warn('[bili] 登录态保存失败', error instanceof Error ? error.message : error) }
 }
 
+/** B 站写接口的 csrf 就是登录 cookie 里的 bili_jct */
+export function csrfOf(cookie) {
+  const match = /(?:^|;\s*)bili_jct=([0-9a-zA-Z]{1,64})(?:;|$)/.exec(cookie || '')
+  return match ? match[1] : ''
+}
+
+/** 收藏夹 id 列表：去重、只留正整数，并限制单次操作量 */
+export function folderIds(value) {
+  const list = Array.isArray(value) ? value : value == null ? [] : [value]
+  const ids = [...new Set(list.map(Number).filter(id => Number.isSafeInteger(id) && id > 0))]
+  if (ids.length > 20) throw new Error('收藏夹数量过多')
+  return ids
+}
+
 /** 只接受 B 站音频 CDN 的直链 */
 function biliAudioUrl(value) {
   try {
@@ -90,17 +104,59 @@ function isPublicAudioUrl(value) {
   } catch { return false }
 }
 
+/** 字幕地址只放行 B 站自家 CDN，`//` 开头要补协议 */
+function subtitleUrl(value) {
+  if (typeof value !== 'string' || !value) return ''
+  const raw = value.startsWith('//') ? `https:${value}` : value.replace(/^http:/, 'https:')
+  try {
+    const url = new URL(raw)
+    return url.protocol === 'https:' && /(^|\.)hdslb\.com$/.test(url.hostname) && !url.username && !url.password ? url : null
+  } catch { return null }
+}
+
+/** BGM 标签长这样：tag_type=bgm, tag_name=发现《晴天》 */
+function bgmFromTags(tags) {
+  if (!Array.isArray(tags)) return ''
+  const tag = tags.find(item => item && item.tag_type === 'bgm' && typeof item.tag_name === 'string')
+  if (!tag) return ''
+  const quoted = /《(.+?)》/.exec(tag.tag_name)
+  return (quoted?.[1] || tag.tag_name.replace(/^发现/, '').trim()).slice(0, 120)
+}
+
+async function subtitleCues(url, bvid) {
+  const response = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0', Referer: `https://www.bilibili.com/video/${bvid}` },
+    signal: AbortSignal.timeout(10000), redirect: 'error',
+  })
+  if (!response.ok) throw new Error(`字幕读取失败：HTTP ${response.status}`)
+  const text = await response.text()
+  if (text.length > 2 * 1024 * 1024) throw new Error('字幕过大')
+  const body = JSON.parse(text)?.body
+  if (!Array.isArray(body)) return []
+  return body
+    .filter(cue => cue && typeof cue.content === 'string' && Number.isFinite(cue.from) && Number.isFinite(cue.to))
+    .map(cue => ({ from: Number(cue.from), to: Number(cue.to), content: cue.content.slice(0, 200) }))
+    .slice(0, 2000)
+}
+
 export function createBilibiliPreview() {
   let generation = 0
   let pending = null
   let session = readSession()
   const streams = new Map()
 
-  async function upstream(path, params = {}, cookie = '') {
+  // form 传了就发 POST（B 站写接口只认表单 + csrf），否则仍是 GET
+  async function upstream(path, params = {}, cookie = '', form = null) {
     const url = new URL(path)
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value))
     const response = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/', ...(cookie ? { Cookie: cookie } : {}) },
+      method: form ? 'POST' : 'GET',
+      body: form ? new URLSearchParams(Object.entries(form).map(([key, value]) => [key, String(value)])) : undefined,
+      headers: {
+        'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/',
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+      },
       signal: AbortSignal.timeout(15000), redirect: 'error',
     })
     if (!response.ok) throw new Error(`B 站请求失败：HTTP ${response.status}`)
@@ -208,6 +264,44 @@ export function createBilibiliPreview() {
         if (streams.size >= 64) streams.delete(streams.keys().next().value)
         streams.set(token, { file, url: target.href, generation, expires: Date.now() + 10 * 60_000 })
         data = { url: `${prefix}/stream/${token}` }
+      } else if (action === 'view-detail') {
+        if (typeof args.bvid !== 'string' || !/^BV[0-9A-Za-z]{10}$/.test(args.bvid)) throw new Error('视频标识无效')
+        const detail = (await upstream('https://api.bilibili.com/x/web-interface/view/detail', { bvid: args.bvid }, account.cookie)).data
+        if (detail.code !== 0 || !detail.data?.View) throw new Error(`获取视频信息失败：${detail.code}`)
+        const view = detail.data.View
+        const pages = Array.isArray(view.pages) ? view.pages : []
+        data = {
+          cid: Number(view.cid) || 0,
+          title: String(view.title || ''),
+          part: String(pages[0]?.part || view.title || ''),
+          desc: String(view.desc || ''),
+          duration: Number(view.duration) || 0,
+          pages: Number(view.videos) || pages.length || 1,
+          bgm: bgmFromTags(detail.data.Tags),
+        }
+      } else if (action === 'subtitles') {
+        // query 由前端做 WBI 签名（bvid + cid + wts + w_rid），这里只做形状校验
+        if (typeof args.query !== 'string' || !args.query || args.query.length > 2048 || !/^[A-Za-z0-9_.~%=&-]+$/.test(args.query)) throw new Error('字幕参数无效')
+        const pairs = new URLSearchParams(args.query)
+        const names = [...pairs.keys()]
+        if (names.length !== 4 || ['bvid', 'cid', 'wts', 'w_rid'].some(key => pairs.getAll(key).length !== 1) || !/^BV[0-9A-Za-z]{10}$/.test(pairs.get('bvid') || '')) throw new Error('字幕参数无效')
+        const player = (await upstream('https://api.bilibili.com/x/player/wbi/v2', Object.fromEntries(pairs), account.cookie)).data
+        if (player.code !== 0) throw new Error(`获取字幕列表失败：${player.code}`)
+        const tracks = Array.isArray(player.data?.subtitle?.subtitles) ? player.data.subtitle.subtitles : []
+        data = []
+        for (const track of tracks.slice(0, 8)) {
+          const url = subtitleUrl(track.subtitle_url)
+          if (!url) continue
+          let cues = []
+          try { cues = await subtitleCues(url, pairs.get('bvid')) } catch { continue }
+          if (!cues.length) continue
+          data.push({
+            lan: String(track.lan || ''),
+            lanDoc: String(track.lan_doc || track.lan || ''),
+            ai: Number(track.type) === 1 || Number(track.ai_type) === 1 || String(track.lan || '').startsWith('ai-'),
+            lines: cues,
+          })
+        }
       } else if (action === 'favorites') {
         // list-all 不返回封面，created/list 才有；分页拉到够数为止（最多 3 页 / 120 个）
         const list = []
@@ -224,6 +318,37 @@ export function createBilibiliPreview() {
         const result = (await upstream('https://api.bilibili.com/x/v3/fav/resource/list', { media_id: args.folder, pn: args.page, ps: 40 }, account.cookie)).data
         if (result.code !== 0) throw new Error(`获取收藏夹内容失败：${result.code}`)
         data = { items: (result.data?.medias || []).slice(0, 40).map(item => ({ bvid: item.bvid, title: item.title, uploader: item.upper?.name, duration: item.duration, cover: item.cover })), hasMore: !!result.data?.has_more }
+      } else if (action === 'fav-create') {
+        const title = typeof args.title === 'string' ? args.title.trim() : ''
+        if (!title || title.length > 20 || /[\u0000-\u001f]/.test(title)) throw new Error('收藏夹名称需为 1~20 个字')
+        const csrf = csrfOf(account.cookie)
+        if (!csrf) throw new Error('登录信息缺少操作凭证，请重新登录 B 站')
+        const result = (await upstream('https://api.bilibili.com/x/v3/fav/folder/add', {}, account.cookie, { title, intro: '', cover: '', privacy: args.privacy ? 1 : 0, csrf })).data
+        if (result.code !== 0) throw new Error(`新建收藏夹失败：${result.code}`)
+        data = { id: Number(result.data?.id) || 0, title }
+      } else if (action === 'fav-delete') {
+        const [folder] = folderIds(args.folder)
+        if (!folder) throw new Error('收藏夹参数无效')
+        const csrf = csrfOf(account.cookie)
+        if (!csrf) throw new Error('登录信息缺少操作凭证，请重新登录 B 站')
+        const result = (await upstream('https://api.bilibili.com/x/v3/fav/folder/del', {}, account.cookie, { media_ids: String(folder), csrf })).data
+        if (result.code !== 0) throw new Error(`删除收藏夹失败：${result.code}`)
+        data = {}
+      } else if (action === 'fav-deal') {
+        if (typeof args.bvid !== 'string' || !/^BV[0-9A-Za-z]{10}$/.test(args.bvid)) throw new Error('视频标识无效')
+        const add = folderIds(args.add), del = folderIds(args.del)
+        if (!add.length && !del.length) throw new Error('没有要变更的收藏夹')
+        const csrf = csrfOf(account.cookie)
+        if (!csrf) throw new Error('登录信息缺少操作凭证，请重新登录 B 站')
+        const view = (await upstream('https://api.bilibili.com/x/web-interface/view', { bvid: args.bvid }, account.cookie)).data
+        const aid = view.data?.aid
+        if (view.code !== 0 || !Number.isSafeInteger(aid) || aid <= 0) throw new Error('无法获取视频信息')
+        const form = { rid: String(aid), type: '2', csrf }
+        if (add.length) form.add_media_ids = add.join(',')
+        if (del.length) form.del_media_ids = del.join(',')
+        const result = (await upstream('https://api.bilibili.com/x/v3/fav/resource/deal', {}, account.cookie, form)).data
+        if (result.code !== 0) throw new Error(`收藏操作失败：${result.code}`)
+        data = {}
       } else return send(404, { error: '未知请求' })
       if (current !== generation || account !== session) throw new Error('B 站账号已更改')
       return send(200, data)

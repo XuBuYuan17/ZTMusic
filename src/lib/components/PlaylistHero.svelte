@@ -46,6 +46,7 @@
     favoriteDisabled = false,
     favoriteLabel = '收藏歌单',
     onFavorite,
+    extraMenu = [],
   }: {
     detail?: HeroDetail | null
     loading?: boolean
@@ -73,6 +74,8 @@
     favoriteDisabled?: boolean
     favoriteLabel?: string
     onFavorite?: () => void
+    /** 页面自己追加的菜单项（例如 B 站收藏夹的添加/删除） */
+    extraMenu?: PlaylistAction[]
   } = $props()
 
   const cover = $derived(detail?.coverImgUrl || detail?.picUrl || '')
@@ -117,6 +120,8 @@
     ...(onShare ? [{ label: `分享${detailType}`, icon: 'share', disabled: detail?.id == null, onSelect: () => closeMenu(onShare) }] : []),
     ...(onTools ? [{ label: '搜索与排序', icon: 'search', onSelect: () => closeMenu(onTools) }] : []),
     ...(detail?.description ? [{ label: `${detailType}简介`, icon: 'info', onSelect: () => closeMenu(() => descriptionExpanded = true) }] : []),
+    // 页面追加项也要等菜单退场后再执行，否则弹层会被菜单挡在后面
+    ...extraMenu.map(action => ({ ...action, onSelect: () => closeMenu(action.onSelect) })),
   ])
   const creatorName = $derived(heroCreatorName(detail?.creator))
   let descriptionExpanded = $state(false)

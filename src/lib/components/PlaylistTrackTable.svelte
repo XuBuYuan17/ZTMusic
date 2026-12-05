@@ -103,18 +103,19 @@
       <th class="col-num">#</th>
       <th class="col-cover"></th>
       {#if skeleton}
-        <th>标题</th>
-        <th>歌手</th>
+        <th class="col-title">标题</th>
+        <th class="col-artist">歌手</th>
         <th class="col-album">专辑</th>
         <th class="col-added">加入时间</th>
         <th class="col-dur">时长</th>
+        <th class="col-more" aria-hidden="true"></th>
       {:else}
-        <th aria-sort={playlistAriaSort(sort, direction, 'title')}>
+        <th class="col-title" aria-sort={playlistAriaSort(sort, direction, 'title')}>
           <button type="button" class:active={sort === 'title'} class="table-sort-button" onclick={() => onSort?.('title')}>
             歌曲 <span aria-hidden="true">{sort === 'title' ? (direction === 'asc' ? '↑' : '↓') : '↕'}</span>
           </button>
         </th>
-        <th aria-sort={playlistAriaSort(sort, direction, 'artist')}>
+        <th class="col-artist" aria-sort={playlistAriaSort(sort, direction, 'artist')}>
           <button type="button" class:active={sort === 'artist'} class="table-sort-button" onclick={() => onSort?.('artist')}>
             歌手 <span aria-hidden="true">{sort === 'artist' ? (direction === 'asc' ? '↑' : '↓') : '↕'}</span>
           </button>
@@ -130,6 +131,7 @@
             时长 <span aria-hidden="true">{sort === 'duration' ? (direction === 'asc' ? '↑' : '↓') : '↕'}</span>
           </button>
         </th>
+        <th class="col-more" aria-hidden="true"></th>
       {/if}
     </tr>
     {/if}
@@ -152,6 +154,7 @@
     font: inherit;
     letter-spacing: inherit;
     text-transform: inherit;
+    white-space: nowrap;
     transition: color 0.16s ease, background 0.16s ease;
   }
 

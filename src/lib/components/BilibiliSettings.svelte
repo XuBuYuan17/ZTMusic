@@ -20,6 +20,9 @@
   let foldersLoading = $state(false)
   let foldersError = $state('')
   let hiddenFolders = $state(hiddenBiliFolders())
+  let expanded = $state(false)
+  const FOLDER_PREVIEW = 6
+  let listedFolders = $derived(expanded ? folders : folders.slice(0, FOLDER_PREVIEW))
   let generation: number | null = null
   let requestId = 0
   let folderId = 0
@@ -121,6 +124,11 @@
     hiddenFolders = hiddenBiliFolders()
   }
 
+  function setAllFoldersVisible(visible: boolean): void {
+    for (const folder of folders) setBiliFolderVisible(folder.id, visible)
+    hiddenFolders = hiddenBiliFolders()
+  }
+
   onMount(() => {
     if (!available) return
     void invoke<Status>('bili_session').then(result => {
@@ -183,7 +191,10 @@
             <strong>资料库显示的收藏夹</strong>
             <small>未勾选的收藏夹只在本机隐藏，不会改动 B 站收藏</small>
           </span>
-          {#if folders.length}<span class="bili-settings__count">{shownCount}/{folders.length}</span>{/if}
+          {#if folders.length}
+            <span class="bili-settings__count">{shownCount}/{folders.length}</span>
+            <button type="button" class="bili-settings__link" onclick={() => setAllFoldersVisible(shownCount < folders.length)}>{shownCount < folders.length ? '全部显示' : '全部隐藏'}</button>
+          {/if}
         </div>
         {#if foldersError}
           <p class="bili-settings__error" role="alert">{foldersError}<button type="button" onclick={() => void loadFolders()}>重试</button></p>
@@ -193,7 +204,7 @@
           <p class="bili-settings__hint">还没有收藏夹。</p>
         {:else}
           <ul class="bili-settings__folders">
-            {#each folders as folder (folder.id)}
+            {#each listedFolders as folder (folder.id)}
               {@const visible = !hiddenFolders.includes(folder.id)}
               <li>
                 <span class="bili-settings__folder-cover">
@@ -204,6 +215,12 @@
               </li>
             {/each}
           </ul>
+          {#if folders.length > FOLDER_PREVIEW}
+            <button type="button" class="bili-settings__more" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+              <span>{expanded ? '收起收藏夹' : `展开全部 ${folders.length} 个收藏夹`}</span>
+              <span class="bili-settings__more-icon" class:open={expanded}><Icon name="chevron-down" size={14} fill="none" /></span>
+            </button>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -238,6 +255,12 @@
   .bili-settings input { box-sizing: border-box; flex: 1; min-width: 0; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
   .bili-settings iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius-md); }
   .bili-settings__folders { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .bili-settings__link { flex: none; min-height: 26px; padding: 0 2px; border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+  .bili-settings__link:hover { color: var(--text); }
+  .bili-settings__more { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+  .bili-settings__more:hover { background: var(--bg-hover); color: var(--text); }
+  .bili-settings__more-icon { display: grid; place-items: center; transition: transform 160ms ease; }
+  .bili-settings__more-icon.open { transform: rotate(180deg); }
   .bili-settings__folders li { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: var(--radius-md); }
   .bili-settings__folders li:hover { background: var(--bg-hover); }
   .bili-settings__folder-cover { display: grid; place-items: center; flex: none; width: 38px; height: 38px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-tertiary); }

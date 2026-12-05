@@ -20,6 +20,8 @@
     mode = $bindable<CabinetMode>('stack'),
     focus = $bindable(0),
     returnId = '',
+    title = '私人歌单',
+    createOptions = [],
     onOpen,
     onManage,
     onCreate,
@@ -30,11 +32,22 @@
     focus?: number
     /** 从详情返回时，对应卡片封面挂上共享元素标记，供返回飞行定位 */
     returnId?: string
+    /** 卡片柜标题：登录后是「私人歌单」，登录前放 B 站收藏夹时用「B 站收藏」 */
+    title?: string
+    /** 多个新建入口时「+」先弹菜单，否则直接走 onCreate */
+    createOptions?: Array<{ label: string; onSelect: () => void }>
     onOpen?: (card: CabinetCard, element: HTMLElement | null) => void
     onManage?: (card: CabinetCard, event: MouseEvent | KeyboardEvent) => void
     onCreate?: () => void
     onModeChange?: (mode: CabinetMode) => void
   } = $props()
+
+  let createOpen = $state(false)
+
+  function pickCreate(): void {
+    if (createOptions.length > 1) { createOpen = !createOpen; return }
+    onCreate?.()
+  }
 
   let stage = $state<HTMLElement | null>(null)
   let width = $state(0)
@@ -44,17 +57,21 @@
   let dragging = $state(false)
   let skipClick = false
   let drag: { x: number; y: number; active: boolean } | null = null
+  // 首帧不发定位过渡：卡片从详情页返回时焦点/数据是异步到位的，
+  // 让 sleeve 从旧位置滑过去看起来就是「整叠卡片在漂」
+  let settling = $state(true)
 
   const total = $derived(cards.length)
   const safeFocus = $derived(total ? Math.min(Math.max(focus, 0), total - 1) : 0)
   const isMobile = $derived(typeof document !== 'undefined' && document.documentElement.classList.contains('mobile-runtime'))
 
   const GAP = 14
-  const LABEL_H = 44
+  // 文字压到封面上了，这个值现在只当网格行间距用
+  const LABEL_H = 12
   // 左右各留一点余量，卡片旋转后才不会被舞台/页边切掉
   const pad = $derived(isMobile ? 6 : 10)
   const spread = $derived(isMobile ? 2 : 3)
-  const spreadY = $derived(isMobile ? 1 : 2)
+  const spreadY = $derived(isMobile ? 1 : 3)
   const gridCols = $derived(Math.max(2, Math.min(isMobile ? 3 : 6, Math.floor((width + GAP) / (isMobile ? 132 : 158)))))
 
   function setMode(next: CabinetMode): void {
@@ -87,10 +104,10 @@
     }
     const cw = Math.min(isMobile ? 137 : 166, Math.floor(W * 0.37))
     cardWidth = cw
-    // 高度按「最远一张的纵向位移 + 封面 + 文字 + 旋转余量」算，不留死空
+    // 文字压在封面上，高度只要「最远一张的纵向位移 + 封面 + 一点投影余量」，不留死空
     const top = mode === 'browse' ? (isMobile ? 11 : 17) : (isMobile ? 21 : 30)
     const yMax = mode === 'browse' ? top + spreadY * 11 : top + spread * 4
-    stageHeight = Math.round(yMax + cw + LABEL_H + cw * 0.04)
+    stageHeight = Math.round(yMax + cw + 8)
   }
 
   function styleOf(index: number): string {
@@ -108,23 +125,30 @@
     while (d > total / 2) d -= total
     while (d < -total / 2) d += total
     if (mode === 'stack') {
-      // 只摆左右各 spread 张，剩下的收在牌堆里，窄屏也不会铺到屏幕外
+      // 只摆左右各 spread 张，剩下的收在牌堆里：位置也钳到最外那一张，
+      // 否则 hidden 的卡还按 d*step 铺到几万像素外，页面会多出一截横向滚动
       const step = Math.min(28, Math.max(8, (W - cw - pad * 2) / (spread * 2)))
-      const x = W / 2 - cw / 2 + d * step
-      const y = (isMobile ? 21 : 30) + Math.abs(d) * 4
-      const hidden = Math.abs(d) > spread
-      return `transform: translate(${x}px, ${y}px) rotate(${d * 9}deg) scale(${1 - Math.abs(d) * 0.035}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(d)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
+      const fit = Math.max(1, Math.min(spread, Math.floor((W / 2 - cw / 2 - pad) / step)))
+      const shown = Math.max(-fit, Math.min(fit, d))
+      const x = W / 2 - cw / 2 + shown * step
+      const y = (isMobile ? 21 : 30) + Math.abs(shown) * 4
+      const hidden = Math.abs(d) > fit
+      return `transform: translate(${x}px, ${y}px) rotate(${shown * 9}deg) scale(${1 - Math.abs(shown) * 0.035}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(shown)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
     }
-    // 翻阅：先保证「中央卡 + 左右邻居」完整落在舞台内，再考虑纵向层次
+    // 翻阅：先保证「中央卡 + 左右邻居」都落在舞台内，再考虑纵向层次。
+    // 半宽不够铺开时把间距压紧（卡片叠一点），这样中等宽度也能露出左右各 2~3 张，
+    // 而不是只剩最近的一张。间距下限挡住过度堆叠，上限保持大屏不变。
     const sideScale = isMobile ? 0.84 : 0.86
     const rotationSlack = cw * sideScale * 0.06
-    const maxStep = (W - cw) / 2 - pad - rotationSlack
-    const step = Math.max(16, Math.min(cw * 0.82, maxStep))
-    const x = W / 2 - cw / 2 + d * step + dragOffset
-    const y = (isMobile ? 11 : 17) + Math.abs(d) * 11
-    const scale = d === 0 ? 1 : Math.max(0.7, sideScale - Math.abs(d) * 0.04)
-    const hidden = Math.abs(d) > spreadY
-    return `transform: translate(${x}px, ${y}px) rotate(${d * 3}deg) scale(${scale}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(d)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
+    const half = (W - cw) / 2 - pad - rotationSlack
+    const step = Math.max(cw * 0.34, Math.min(cw * 0.82, half / spreadY))
+    const fit = Math.max(1, Math.min(spreadY, Math.floor(half / step)))
+    const shown = Math.max(-fit, Math.min(fit, d))
+    const x = W / 2 - cw / 2 + shown * step + dragOffset
+    const y = (isMobile ? 11 : 17) + Math.abs(shown) * 11
+    const scale = shown === 0 ? 1 : Math.max(0.7, sideScale - Math.abs(shown) * 0.04)
+    const hidden = Math.abs(d) > fit
+    return `transform: translate(${x}px, ${y}px) rotate(${shown * 3}deg) scale(${scale}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(shown)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
   }
 
   function activate(index: number, event: MouseEvent): void {
@@ -200,6 +224,23 @@
     return () => observer.disconnect()
   })
 
+  // 窗口缩放时容器宽度要等浏览器重排完才准，补两帧再量一次，
+  // 否则卡片会按旧宽度摆到舞台外面
+  $effect(() => {
+    const nudge = () => requestAnimationFrame(() => requestAnimationFrame(layout))
+    nudge()
+    window.addEventListener('resize', nudge)
+    return () => window.removeEventListener('resize', nudge)
+  })
+
+  // 等首屏数据/焦点落定后再打开定位过渡，避免返回时整叠卡片自己滑动
+  $effect(() => {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { settling = false })
+    })
+    return () => cancelAnimationFrame(frame)
+  })
+
   $effect(() => {
     cards.length
     mode
@@ -207,21 +248,48 @@
     if (focus !== safeFocus) focus = safeFocus
     layout()
   })
+
+  // 新建菜单：点外面或 Esc 关掉
+  $effect(() => {
+    if (!createOpen) return
+    function close(event: Event): void {
+      if (event instanceof KeyboardEvent) { if (event.key === 'Escape') createOpen = false; return }
+      if (event.target instanceof Element && event.target.closest('.cab-create, .cab-create-menu')) return
+      createOpen = false
+    }
+    window.addEventListener('pointerdown', close, true)
+    window.addEventListener('keydown', close)
+    return () => {
+      window.removeEventListener('pointerdown', close, true)
+      window.removeEventListener('keydown', close)
+    }
+  })
 </script>
 
-<div class="cab" class:is-grid={mode === 'grid'}>
+<div class="cab" class:is-grid={mode === 'grid'} class:no-motion={settling}>
   <div class="cab-head">
     <div class="cab-title">
-      <h2>私人歌单</h2>
-      <small>{String(total).padStart(2, '0')}</small>
+      <h2>{title}</h2>
+      {#if total > 0}<small>{String(total).padStart(2, '0')}</small>{/if}
     </div>
     <div class="cab-tools">
+      {#if total > 1}
       <div class="cab-modes" role="group" aria-label="歌单视图">
         <button type="button" class:active={mode === 'stack'} title="收纳" aria-label="收纳" aria-pressed={mode === 'stack'} onclick={() => setMode('stack')}><Icon name="queue" size={16} /></button>
         <button type="button" class:active={mode === 'browse'} title="翻阅" aria-label="翻阅" aria-pressed={mode === 'browse'} onclick={() => setMode('browse')}><Icon name="list" size={16} /></button>
         <button type="button" class:active={mode === 'grid'} title="网格" aria-label="网格" aria-pressed={mode === 'grid'} onclick={() => setMode('grid')}><Icon name="grid" size={16} /></button>
       </div>
-      <button type="button" class="cab-create" title="新建歌单" aria-label="新建歌单" onclick={() => onCreate?.()}><Icon name="add" size={17} /></button>
+      {/if}
+      {#if onCreate}
+        <button type="button" class="cab-create" title={createOptions.length > 1 ? '新建' : '新建歌单'} aria-label={createOptions.length > 1 ? '新建' : '新建歌单'} aria-expanded={createOptions.length > 1 ? createOpen : undefined} onclick={pickCreate}><Icon name="add" size={17} /></button>
+      {/if}
+      {#if createOpen && createOptions.length > 1}
+        <div class="cab-create-menu" role="menu">
+          {#each createOptions as option (option.label)}
+            <button type="button" role="menuitem" onclick={() => { createOpen = false; option.onSelect() }}>{option.label}</button>
+          {/each}
+        </div>
+      {/if}
     </div>
   </div>
 
@@ -234,7 +302,7 @@
     onwheel={wheel} onkeydown={keydown}>
     {#each cards as card, index (card.id)}
       <div class="cab-sleeve" class:focused={index === safeFocus} style={styleOf(index)}>
-        <button type="button" class="cab-open" data-motion="card" tabindex={mode === 'grid' || index === safeFocus ? 0 : -1}
+        <button type="button" class="cab-open" data-motion="card" data-card-id={card.id} tabindex={mode === 'grid' || index === safeFocus ? 0 : -1}
           aria-label={`打开${card.kind === 'bili' ? '收藏夹' : '歌单'} ${card.name}`}
           onclick={(event) => activate(index, event)}>
           <span class="cab-cover">
@@ -244,7 +312,9 @@
             {:else}
               <Icon name="music" size={26} />
             {/if}
-            {#if card.kind === 'bili'}<em class="cab-badge">B 站</em>{/if}
+            {#if card.kind === 'bili'}
+              <em class="cab-badge" aria-hidden="true"><Icon name="bilibili" size={12} strokeWidth={2.2} /></em>
+            {/if}
           </span>
           <span class="cab-meta">
             <strong>{card.name}</strong>
@@ -254,15 +324,11 @@
         <button type="button" class="cab-more" title="歌单操作" aria-label={`更多操作 ${card.name}`} tabindex="0" onclick={(event) => manage(event, card)}><Icon name="more" size={16} /></button>
       </div>
     {:else}
-      <p class="cab-empty">还没有歌单，先新建一个。</p>
+      <div class="cab-empty">
+        <p>还没有歌单</p>
+        {#if onCreate}<button type="button" class="cab-empty__create" onclick={() => onCreate?.()}>新建歌单</button>{/if}
+      </div>
     {/each}
-  </div>
-
-  <div class="cab-foot">
-    <span class="cab-hint">{mode === 'stack' ? '点击唱片堆，打开你的收藏' : mode === 'browse' ? '左右翻阅 · 点击中央唱片' : '全部歌单 · 点击进入'}</span>
-    {#if mode !== 'grid' && total > 1}
-      <span class="cab-count">{safeFocus + 1} / {total}</span>
-    {/if}
   </div>
 </div>
 
@@ -272,34 +338,38 @@
   .cab-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .cab-title h2 { margin: 0; font-size: 21px; line-height: 1.3; }
   .cab-title small { color: var(--text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .cab-tools { display: flex; align-items: center; gap: 8px; }
+  .cab-tools { position: relative; display: flex; align-items: center; gap: 8px; }
   .cab-modes { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); }
   .cab-modes button { width: 32px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--text-tertiary); cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
   .cab-modes button:hover { color: var(--text); }
   .cab-modes button.active { background: var(--bg-elevated); color: var(--text); }
   .cab-create { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent-bg); color: var(--accent); cursor: pointer; }
   .cab-create:hover { background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface)); }
+  .cab-create-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; display: grid; gap: 2px; min-width: 156px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); box-shadow: var(--shadow-lg); }
+  .cab-create-menu button { min-height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
+  .cab-create-menu button:hover { background: var(--bg-hover); }
 
-  .cab-stage { position: relative; min-width: 0; touch-action: pan-y; }
+  .cab-stage { position: relative; min-width: 0; touch-action: pan-y; overflow: clip; overflow-clip-margin: 18px; }
   .cab-stage.dragging { cursor: grabbing; }
   .cab-sleeve { position: absolute; top: 0; left: 0; width: var(--cw); transition: transform 420ms cubic-bezier(.22,.78,.2,1), opacity 240ms ease; will-change: transform; }
   .cab-stage.dragging .cab-sleeve { transition: none; }
+  .cab.no-motion .cab-sleeve { transition: none; }
 
-  .cab-open { display: grid; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+  .cab-open { position: relative; display: block; width: 100%; padding: 0; border: 0; background: transparent; color: #fff; text-align: left; cursor: pointer; }
   .cab-cover { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-tertiary); box-shadow: 0 10px 24px rgb(0 0 0 / .26); }
   .cab-cover img { width: 100%; height: 100%; object-fit: cover; }
-  .cab-badge { position: absolute; top: 7px; left: 7px; padding: 0 7px; border-radius: 999px; background: rgb(18 18 22 / .74); color: #fff; font-size: 10px; font-style: normal; line-height: 17px; }
-  .cab-meta { display: grid; gap: 2px; min-width: 0; opacity: 0; transition: opacity 200ms ease; }
+  .cab-badge { position: absolute; top: 7px; left: 7px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: var(--radius-xs); background: rgb(251 114 153 / .92); color: #fff; font-style: normal; }
+  .cab-meta { position: absolute; inset: auto 0 0 0; display: grid; gap: 1px; min-width: 0; padding: 22px 10px 9px; border-radius: 0 0 var(--radius-md) var(--radius-md); background: linear-gradient(180deg, transparent, rgb(12 12 14 / .78)); opacity: 0; transition: opacity 200ms ease; }
   .cab-sleeve.focused .cab-meta, .cab.is-grid .cab-meta { opacity: 1; }
-  .cab-meta strong { overflow: hidden; font-size: 14px; font-weight: 500; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-  .cab-meta small { color: var(--text-secondary); font-size: 12px; }
+  .cab-meta strong { overflow: hidden; color: #fff; font-size: 13px; font-weight: 500; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+  .cab-meta small { color: rgb(255 255 255 / .8); font-size: 12px; }
   .cab-more { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; display: none; place-items: center; border: 0; border-radius: 50%; background: rgb(18 18 22 / .6); color: #fff; cursor: pointer; }
   .cab.is-grid .cab-sleeve:hover .cab-more, .cab.is-grid .cab-sleeve:focus-within .cab-more { display: grid; }
 
-  .cab-foot { display: flex; align-items: center; gap: 12px; min-height: 30px; }
-  .cab-hint { flex: 1; min-width: 0; color: var(--text-tertiary); font-size: 12px; }
-  .cab-count { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .cab-empty { padding: 40px 0; color: var(--text-secondary); font-size: 13px; }
+  .cab-empty { display: grid; justify-items: start; gap: 12px; padding: 28px 0 8px; color: var(--text-secondary); font-size: 13px; }
+  .cab-empty p { margin: 0; }
+  .cab-empty__create { min-height: 34px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; transition: background-color 150ms ease; }
+  .cab-empty__create:hover { background: var(--bg-hover); }
 
   @media (prefers-reduced-motion: reduce) {
     .cab-sleeve { transition: none; }

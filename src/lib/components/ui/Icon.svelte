@@ -22,23 +22,27 @@
 
   const ICONS: Record<string, IconValue> = {
     radar: [{type:'circle',cx:12,cy:12,r:9,fill:'none',stroke:'currentColor',strokeWidth:1.8},{type:'circle',cx:12,cy:12,r:5,fill:'none',stroke:'currentColor',strokeWidth:1.8},{type:'path',d:'M12 12 18.4 5.6',fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round'},{type:'circle',cx:8,cy:15,r:1.5}],
-    // navigation
-    home: 'M12.7 1.1a1 1 0 0 0-1.4 0l-10 8.8A1 1 0 0 0 2 11.6h1v10a1 1 0 0 0 1 1h7v-7h2v7h7a1 1 0 0 0 1-1v-10h1a1 1 0 0 0 .7-1.7z',
-    explore: [{type:'circle',cx:12,cy:12,r:10},{type:'polygon',points:'16.24,7.76 14.12,14.12 7.76,16.24 9.88,9.88',fill:'currentColor',opacity:.2},{type:'polygon',points:'16.24,7.76 14.12,14.12 7.76,16.24 9.88,9.88'}],
-    grid: 'M4 4h7v7H4zm9 0h7v7h-7zm-9 9h7v7H4zm9 0h7v7h-7z',
-    compass: [{type:'circle',cx:12,cy:12,r:10},{type:'polygon',points:'16.24,7.76 14.12,14.12 7.76,16.24 9.88,9.88',fill:'currentColor',opacity:.2},{type:'polygon',points:'16.24,7.76 14.12,14.12 7.76,16.24 9.88,9.88'}],
+    // navigation —— 统一 lucide 描边几何（线宽一致，不再混填充/半透明）
+    home: [{type:'path',d:'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'},{type:'path',d:'M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'}],
+    library: [{type:'path',d:'m16 6 4 14'},{type:'path',d:'M12 6v14'},{type:'path',d:'M8 8v12'},{type:'path',d:'M4 4v16'}],
+    history: [{type:'path',d:'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'},{type:'path',d:'M3 3v5h5'},{type:'path',d:'M12 7v5l4 2'}],
+    grid: [{type:'path',d:'M3 3h7v7H3z'},{type:'path',d:'M14 3h7v7h-7z'},{type:'path',d:'M14 14h7v7h-7z'},{type:'path',d:'M3 14h7v7H3z'}],
+    explore: [{type:'circle',cx:12,cy:12,r:10},{type:'path',d:'m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z'}],
+    compass: [{type:'circle',cx:12,cy:12,r:10},{type:'path',d:'m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z'}],
     // sidebar
     calendar: 'M3 4h18v18H3zm13-2v4M8 2v4M3 10h18',
     liked: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
     clock: [{type:'circle',cx:12,cy:12,r:10},{type:'polyline',points:'12 6 12 12 16 14'}],
     daily: 'M3 4h18v18H3zm13-2v4M8 2v4M3 10h18',
-    messages: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
-    moon: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z',
-    sun: [{type:'circle',cx:12,cy:12,r:5},{type:'line',x1:12,y1:1,x2:12,y2:3},{type:'line',x1:12,y1:21,x2:12,y2:23},{type:'line',x1:4.22,y1:4.22,x2:5.64,y2:5.64},{type:'line',x1:18.36,y1:18.36,x2:19.78,y2:19.78},{type:'line',x1:1,y1:12,x2:3,y2:12},{type:'line',x1:21,y1:12,x2:23,y2:12},{type:'line',x1:4.22,y1:19.78,x2:5.64,y2:18.36},{type:'line',x1:18.36,y1:5.64,x2:19.78,y2:4.22}],
-    settings: [{type:'circle',cx:12,cy:12,r:3},{type:'path',d:'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z'}],
-    logout: [{type:'path',d:'M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4'},{type:'polyline',points:'16 17 21 12 16 7'},{type:'line',x1:21,y1:12,x2:9,y2:12}],
-    about: [{type:'circle',cx:12,cy:12,r:10},{type:'line',x1:12,y1:10,x2:12,y2:16},{type:'circle',cx:12,cy:7,r:1}],
-    info: [{type:'circle',cx:12,cy:12,r:10},{type:'line',x1:12,y1:10,x2:12,y2:16},{type:'circle',cx:12,cy:7,r:1}],
+    messages: [{type:'path',d:'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'}],
+    // 音源标识：B 站小电视
+    bilibili: [{type:'path',d:'M7 2.5 9.6 6'},{type:'path',d:'M17 2.5 14.4 6'},{type:'path',d:'M4.5 6h15A2.5 2.5 0 0 1 22 8.5v8A2.5 2.5 0 0 1 19.5 19h-15A2.5 2.5 0 0 1 2 16.5v-8A2.5 2.5 0 0 1 4.5 6z'},{type:'path',d:'M9.4 11.2v2.6'},{type:'path',d:'M14.6 11.2v2.6'}],
+    moon: [{type:'path',d:'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z'}],
+    sun: [{type:'circle',cx:12,cy:12,r:4},{type:'path',d:'M12 2v2'},{type:'path',d:'M12 20v2'},{type:'path',d:'m4.93 4.93 1.41 1.41'},{type:'path',d:'m17.66 17.66 1.41 1.41'},{type:'path',d:'M2 12h2'},{type:'path',d:'M20 12h2'},{type:'path',d:'m6.34 17.66-1.41 1.41'},{type:'path',d:'m19.07 4.93-1.41 1.41'}],
+    settings: [{type:'path',d:'M20 7h-9'},{type:'path',d:'M14 17H5'},{type:'circle',cx:17,cy:17,r:3},{type:'circle',cx:7,cy:7,r:3}],
+    logout: [{type:'path',d:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'},{type:'path',d:'m16 17 5-5-5-5'},{type:'path',d:'M21 12H9'}],
+    about: [{type:'circle',cx:12,cy:12,r:10},{type:'path',d:'M12 16v-4'},{type:'path',d:'M12 8h.01'}],
+    info: [{type:'circle',cx:12,cy:12,r:10},{type:'path',d:'M12 16v-4'},{type:'path',d:'M12 8h.01'}],
     // player controls
     shuffle: [{type:'path',d:'M21 2l4 4-4 4M3 18h4.5c3.16 0 5.73-2.58 5.88-5.73L13.5 6',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},{type:'path',d:'M21 10l4-4-4-4',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},{type:'path',d:'M3 6h4.5c3.16 0 5.73 2.58 5.88 5.73L13.5 12',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},{type:'path',d:'M21 14v4a2 2 0 0 1-2 2H5',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'}],
     // shuffle-lg: fa7-solid--random (public/fa7-solid--random.svg)
@@ -72,7 +76,7 @@
     // content
     music: [{type:'path',d:'M9 18V5l12-2v13'},{type:'circle',cx:6,cy:18,r:3},{type:'circle',cx:18,cy:16,r:3}],
     'music-note': 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
-    folder: 'M3 5h7l2 2h9v12H3z',
+    folder: [{type:'path',d:'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z'}],
     cloud: {v:'0 -960 960 960', d:'M260-160q-91 0-155.5-63T40-377q0-78 47-139t123-78q25-92 100-149t170-57q117 0 198.5 81.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H260Zm0-80h480q42 0 71-29t29-71q0-42-29-71t-71-29h-60v-80q0-83-58.5-141.5T480-720q-83 0-141.5 58.5T280-520h-20q-58 0-99 41t-41 99q0 58 41 99t99 41Z'},
     user: [{type:'path',d:'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'},{type:'circle',cx:12,cy:7,r:4}],
     // actions

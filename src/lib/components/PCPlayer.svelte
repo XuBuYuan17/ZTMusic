@@ -16,6 +16,7 @@
   import ArtistNames from './ArtistNames.svelte';
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
+  import LyricMatchPanel from './LyricMatchPanel.svelte';
   import SongContextStrip from './SongContextStrip.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import Icon from './ui/Icon.svelte';
@@ -25,7 +26,7 @@
   import { QUALITY_ORDER } from '../utils/constants.ts';
 
   type ContextPanel = 'songs' | 'playlists' | 'comments';
-  type MenuView = 'main' | 'add' | 'remove' | 'quality' | 'theme';
+  type MenuView = 'main' | 'add' | 'remove' | 'quality' | 'theme' | 'lyrics';
 
   let { onClose, onOpenArtist, onOpenAlbum, onOpenPlaylist, showLocalQueue = false, toggleLocalQueue }: {
     onClose?: () => void
@@ -128,6 +129,14 @@
     showLyricTools = !showLyricTools;
   }
 
+  /** 「词」胶囊：直接打开歌词设置（匹配 / 来源 / 时间轴校准 / 导入） */
+  function openLyricSettings(): void {
+    menuAnchor?.focus({ preventScroll: true });
+    menuMessage = '';
+    menuView = 'lyrics';
+    showLyricTools = true;
+  }
+
   function showMenuMessage(text: string): void {
     menuMessage = text;
     clearTimeout(messageTimer);
@@ -200,6 +209,7 @@
     { label: '专辑', icon: 'music', action: openAlbum, disabled: !album?.id },
     { label: '歌手', icon: 'user', action: openArtist, disabled: !firstArtist?.id },
     { label: `音质：${qualityLabels[player.preferredLevel] || '标准'}`, icon: 'settings', action: () => openMenuView('quality'), disabled: !player.id, keepOpen: true },
+    { label: '歌词匹配', icon: 'lyrics', action: () => openMenuView('lyrics'), disabled: !player.id, keepOpen: true },
     ...(lyricState.lyrics.some(line => line.translation) ? [{ label: '显示译文', icon: 'lyrics', action: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation }, keepOpen: true, checked: playerPresentation.showTranslation }] : []),
     { label: '播放器主题', icon: 'palette', action: () => openMenuView('theme'), keepOpen: true },
     { label: '热评', icon: 'messages', action: () => openContextPanel('comments'), disabled: !player.id },
@@ -225,6 +235,11 @@
         {/if}
       </span>
     </div>
+    <span class="ly-volume-shell ly-word-shell">
+      <button class="ly-glass-icon-btn ly-word-btn" class:active={showLyricTools && menuView === 'lyrics'} type="button"
+        aria-label="歌词设置" aria-haspopup="menu" aria-expanded={showLyricTools && menuView === 'lyrics'}
+        onclick={(event) => { event.stopPropagation(); openLyricSettings() }}>词</button>
+    </span>
   </div>
 
   <div class="ly-back-rail morph-in" style="--s:0.2;--d:0.55">
@@ -272,6 +287,9 @@
                     <Icon name={player.preferredLevel === level ? 'check' : 'music'} size={16} /><span>{qualityLabels[level] || level}</span>
                   </button>
                 {/each}
+              </div>
+              <div hidden={menuView !== 'lyrics'}>
+                <LyricMatchPanel {lyricState} active={menuView === 'lyrics'} onToast={showMenuMessage} onBack={() => menuView = 'main'} />
               </div>
               <div class="pc-more-quality" hidden={menuView !== 'theme'}>
                 <button class="ly-song-menu-back" type="button" onclick={() => menuView = 'main'}><Icon name="chevron-left" size={16} /><span>播放器主题</span></button>
@@ -332,6 +350,9 @@
           {:else}
             <div class="ly-no-lyric">暂无歌词</div>
           {/if}
+          {#if lyricState.sourceLabel && (lyricState.source !== 'netease' || lyricState.manual)}
+            <div class="ly-lyric-source">歌词来源：{lyricState.sourceLabel}{lyricState.manual ? ' · 手动匹配' : ''}</div>
+          {/if}
         </div>
       </div>
       <div class="morph-in" style="--s:0.2;--d:0.55">
@@ -350,6 +371,7 @@
 </div>
 
 <style>
+  .ly-lyric-source { padding: 10px 0 4px; color: var(--text-tertiary); font-size: 12px; text-align: center; }
   .pc-more-quality:not([hidden]) { display: flex; flex-direction: column; }
   .pc-more-quality button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 20px; color: inherit; text-align: left; background: transparent; }
   .pc-more-quality button:hover, .pc-more-quality button:focus-visible { background: var(--bg-hover); }

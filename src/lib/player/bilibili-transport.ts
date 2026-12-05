@@ -4,6 +4,8 @@ import { isTauriRuntime } from '../utils/runtime.ts'
 const routes: Record<string, string> = {
   bili_session: 'session', bili_qr_start: 'start', bili_qr_poll: 'poll', bili_qr_cancel: 'cancel',
   bili_logout: 'logout', bili_wbi_keys: 'keys', bili_search: 'search', bili_favorites: 'favorites', bili_favorite_items: 'favorite-items', bili_resolve: 'resolve',
+  bili_view_detail: 'view-detail', bili_subtitles: 'subtitles',
+  bili_fav_create: 'fav-create', bili_fav_delete: 'fav-delete', bili_fav_deal: 'fav-deal',
 }
 
 export function biliPreviewAvailable(): boolean {

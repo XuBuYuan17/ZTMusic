@@ -68,7 +68,6 @@
                 <strong>{String(chart.name ?? '')}</strong>
                 <small>{String(chart.updateFrequency ?? '') || '持续更新'}</small>
               </span>
-              <Icon name="chevron-right" size={16} />
             </button>
           {/each}
         </div>
@@ -82,13 +81,16 @@
   .toplist-state button { min-height: 32px; padding: 0 14px; border-radius: var(--radius-lg); background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: 700; }
   .toplist-state button:hover { background: var(--accent-bg-hover); }
 
+  /* 和左侧新专辑同一条底边：榜单卡按行高撑满整列，行距均分 */
+  .music-toplist-panel { align-self: stretch; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+  .music-toplist-panel .toplist-index { align-content: stretch; }
   .toplist-index { display: grid; }
-  .toplist-index__row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 16px; align-items: center; gap: 10px; min-width: 0; min-height: var(--discover-row-size); padding: 5px 8px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); text-align: left; }
+  .toplist-index__row { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; min-height: var(--discover-row-size); padding: 2px 6px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); text-align: left; }
   .toplist-index__row:hover { background: var(--bg-hover); }
   .toplist-index__row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .toplist-index__art { position: relative; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-surface); }
+  .toplist-index__art { position: relative; display: grid; place-items: center; width: 32px; height: 32px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-surface); }
   .toplist-index__art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .toplist-index__copy { display: grid; gap: 3px; min-width: 0; }
+  .toplist-index__copy { display: grid; gap: 2px; min-width: 0; }
   .toplist-index__copy :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toplist-index__copy strong { color: var(--text); font-size: var(--discover-item-size); font-weight: 500; }
   .toplist-index__copy small { font-size: var(--discover-meta-size); }

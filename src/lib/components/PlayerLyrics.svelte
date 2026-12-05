@@ -57,6 +57,9 @@
     {:else}
       <div class="am-no-lyric">暂无歌词</div>
     {/if}
+    {#if lyricState.sourceLabel && (lyricState.source !== 'netease' || lyricState.manual)}
+      <p class="am-lyric-source">歌词来源：{lyricState.sourceLabel}{lyricState.manual ? ' · 手动匹配' : ''}</p>
+    {/if}
   </div>
 </div>
 <!-- Gradient overlays replace mask-image for better mobile performance -->
@@ -153,6 +156,11 @@
   }
   .am-lyric-line.active .am-lyric-trans {
     color: rgba(255,255,255,0.5);
+  }
+  .am-lyric-source {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: rgba(255,255,255,0.3);
   }
   .am-no-lyric {
     font-size: 15px;

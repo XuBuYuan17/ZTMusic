@@ -1,7 +1,6 @@
-<script lang="ts" generics="T extends { title: string; pic?: string; meta?: string; action: string; wide?: boolean }">
+<script lang="ts" generics="T extends { title: string; pic?: string; meta?: string; action: string }">
   import { normalizeImageUrl } from '../utils/image.ts'
   import { createMobileSwipe } from '../app/mobile-interaction.ts'
-  import Icon from './ui/Icon.svelte'
 
   let { items = [], loading = false, onSelect }: {
     items?: T[]
@@ -15,7 +14,12 @@
   const item = $derived(items[selected])
   const source = $derived(normalizeImageUrl(item?.pic))
   let failedSource = $state('')
+  // 封面当卡片背景，取不到图就退回普通表面色（文字用默认色）
+  const hasCover = $derived(Boolean(source) && failedSource !== source)
   const swipe = createMobileSwipe(true)
+  const AUTOPLAY_MS = 10_000
+  let paused = $state(false)
+  let dragged = false
 
   function step(by: number) {
     if (items.length <= 1) return
@@ -23,27 +27,38 @@
     active = (selected + by + items.length) % items.length
   }
 
-  function select(index: number) {
-    enterDirection = index < selected ? -1 : 1
-    active = index
+  // 10 秒一张自动轮播；鼠标悬停/聚焦时暂停，标签页不可见时也不推进
+  $effect(() => {
+    if (items.length < 2 || paused) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setInterval(() => { if (!document.hidden) step(1) }, AUTOPLAY_MS)
+    return () => clearInterval(timer)
+  })
+
+  // PC 鼠标也能横向拖拽翻页：用 pointer 事件统一鼠标与触摸
+  function startDrag(event: PointerEvent) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    dragged = false
+    swipe.start(event.clientX, event.clientY)
   }
 
-  function startSwipe(event: TouchEvent) {
-    const touch = event.touches.length === 1 ? event.touches[0] : null
-    if (touch) swipe.start(touch.clientX, touch.clientY)
-    else swipe.cancel()
+  function moveDrag(event: PointerEvent) {
+    const result = swipe.move(event.clientX, event.clientY)
+    if (result.direction === 'horizontal' && Math.abs(result.x) > 12) dragged = true
   }
 
-  function moveSwipe(event: TouchEvent) {
-    const touch = event.touches.length === 1 ? event.touches[0] : null
-    if (touch) swipe.move(touch.clientX, touch.clientY)
-    else swipe.cancel()
-  }
-
-  function finishSwipe() {
+  function finishDrag() {
     const direction = swipe.end()
     if (direction === 'next') step(1)
     if (direction === 'previous') step(-1)
+    // 拖拽结束后紧跟的那次 click 不该被当成点卡片
+    setTimeout(() => { dragged = false })
+  }
+
+  function blockClickAfterDrag(event: MouseEvent) {
+    if (!dragged) return
+    event.stopPropagation()
+    event.preventDefault()
   }
 
   function hideBrokenImage({ currentTarget }: Event) {
@@ -67,14 +82,34 @@
 {#snippet cover()}
   {#if source}
     {#key source}
-      <img src={source} alt="" use:animateLoadedCover onerror={hideBrokenImage} referrerpolicy="no-referrer" />
+      <img src={source} alt="" draggable="false" use:animateLoadedCover onerror={hideBrokenImage} referrerpolicy="no-referrer" />
     {/key}
   {/if}
 {/snippet}
 
 {#if loading || item}
   <section class="discover-feature" aria-label="精选推荐" aria-busy={loading && !item}>
-    <div class="feature-panel" class:wide-banner={item?.wide} style:--feature-enter-x={enterDirection < 0 ? '-10px' : '10px'}>
+    <div
+      class="feature-panel"
+      class:has-cover={hasCover}
+      style:--feature-enter-x={enterDirection < 0 ? '-10px' : '10px'}
+      role="group"
+      onpointerdown={startDrag}
+      onpointermove={moveDrag}
+      onpointerup={finishDrag}
+      onpointercancel={swipe.cancel}
+      onclickcapture={blockClickAfterDrag}
+      onpointerenter={() => (paused = true)}
+      onpointerleave={() => (paused = false)}
+      onfocusin={() => (paused = true)}
+      onfocusout={() => (paused = false)}
+    >
+      {#if hasCover}
+        <span class="feature-backdrop" aria-hidden="true">
+          {@render cover()}
+          <span class="feature-scrim"></span>
+        </span>
+      {/if}
       <div class="feature-copy">
         <p class="feature-kicker">今日精选</p>
         {#if item}
@@ -94,52 +129,29 @@
           <span class="skeleton-line feature-meta-placeholder"></span>
         {/if}
       </div>
-
-      <div class="feature-visual" aria-hidden="true" ontouchstart={startSwipe} ontouchmove={moveSwipe} ontouchend={finishSwipe} ontouchcancel={swipe.cancel}>
-        {#if item?.wide}
-          <span class="feature-banner">
-            {#if !source || failedSource === source}<span class="feature-banner-fallback"><Icon name="music" size={28} /></span>{/if}
-            {@render cover()}
-          </span>
-        {:else}
-          <span class="feature-orbit"></span>
-          <span class="feature-record-art">
-            <span class="feature-disc"></span>
-            <span class="feature-sleeve">
-              {#if !item}
-                <span class="feature-art-placeholder skeleton-block"></span>
-              {:else}
-                {#if !source || failedSource === source}<Icon name="music" size={28} />{/if}
-                {@render cover()}
-              {/if}
-            </span>
-          </span>
-        {/if}
-      </div>
     </div>
-
-    {#if items.length > 1}
-      <div class="feature-controls" role="group" aria-label="切换精选推荐">
-        <span class="feature-count">{selected + 1} / {items.length}</span>
-        <div class="feature-dots">
-          {#each items as entry, index (index)}
-            <button type="button" aria-pressed={selected === index} aria-label={`精选 ${index + 1}：${entry.title}`} onclick={() => select(index)}></button>
-          {/each}
-        </div>
-      </div>
-    {/if}
   </section>
 {/if}
 
 <style>
   .discover-feature { display: grid; gap: 4px; min-width: 0; }
+  /* 封面铺满整卡当背景，文字压在左下角 */
   .feature-panel {
     --feature-inset: clamp(14px, 3cqi, 28px);
-    --feature-art-size: clamp(140px, 29cqi, 232px);
-    position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center;
-    gap: var(--discover-grid-gap); min-height: max(200px, calc(var(--feature-art-size) + 2 * var(--feature-inset) + 2px)); padding: var(--feature-inset); overflow: hidden;
+    position: relative; isolation: isolate; display: grid; align-content: end;
+    min-height: clamp(200px, 32cqi, 300px); padding: var(--feature-inset); overflow: hidden;
     border: 1px solid var(--border); border-radius: var(--radius-lg);
     background: var(--bg-surface);
+    touch-action: pan-y;
+    cursor: grab;
+    user-select: none;
+  }
+  .feature-panel:active { cursor: grabbing; }
+  .feature-backdrop { position: absolute; inset: 0; z-index: -1; display: block; background: var(--bg-layer); }
+  .feature-backdrop img { width: 100%; height: 100%; object-fit: cover; }
+  .feature-scrim {
+    position: absolute; inset: 0;
+    background: linear-gradient(to top, rgb(0 0 0 / .78), rgb(0 0 0 / .42) 46%, rgb(0 0 0 / .06));
   }
   .feature-copy { position: relative; z-index: 1; min-width: 0; }
   .feature-kicker { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; color: var(--accent); font-size: var(--discover-meta-size); font-weight: 700; }
@@ -156,59 +168,28 @@
     background: var(--text); color: var(--bg-elevated); font-size: var(--discover-control-size); font-weight: 500;
   }
   .feature-action:hover { background: color-mix(in srgb, var(--text) 85%, var(--bg-elevated)); }
-  .feature-action:focus-visible, .feature-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .feature-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* 有封面时文字与按钮翻成浅色，保证压在图上可读 */
+  .has-cover .feature-kicker { color: white; }
+  .has-cover .feature-copy h2 { color: white; }
+  .has-cover .feature-meta { color: rgb(255 255 255 / .86); }
+  .has-cover .feature-action { background: white; color: rgb(23 23 25); }
+  .has-cover .feature-action:hover { background: rgb(255 255 255 / .88); }
   .feature-title-placeholder, .feature-meta-placeholder { display: block; margin-block: 12px; }
   .feature-title-placeholder { width: 75%; height: 26px; }
   .feature-meta-placeholder { width: 46%; }
-  .feature-visual { position: relative; display: grid; place-items: center; min-width: 0; touch-action: pan-y; }
-  .feature-orbit { position: absolute; inset: 12% 6% 12% 1%; border: 1px solid var(--border-strong); border-radius: 50%; transform: rotate(-16deg); }
-  .feature-record-art { position: relative; display: block; width: min(72%, var(--feature-art-size)); aspect-ratio: 1; margin-right: 12%; }
-  .feature-disc {
-    position: absolute; top: 5%; left: 36%; width: 90%; aspect-ratio: 1; border-radius: 50%; box-shadow: var(--shadow-md);
-    background: conic-gradient(from 35deg, transparent, var(--discover-disc-shine), transparent 28%, transparent 54%, var(--discover-disc-shine), transparent 82%),
-                radial-gradient(circle, var(--text-tertiary) 0 17%, transparent 18%),
-                repeating-radial-gradient(circle, var(--discover-disc) 0 2px, var(--discover-groove) 3px 4px);
-  }
-  .feature-sleeve {
-    position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; padding: 5px;
-    border-radius: var(--radius-xs); background: var(--bg-elevated); color: var(--text-secondary);
-    box-shadow: var(--shadow-md); transform: rotate(-4deg);
-  }
-  .feature-sleeve img, .feature-art-placeholder { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: cover; }
-  .feature-banner {
-    display: grid; width: 100%; max-width: 720px; overflow: hidden;
-    border-radius: var(--radius-md); background: var(--bg-layer);
-  }
-  .feature-banner img, .feature-banner-fallback { grid-area: 1 / 1; width: 100%; }
-  .feature-banner img { display: block; height: auto; aspect-ratio: auto 27 / 10; }
-  .feature-banner-fallback { display: grid; place-items: center; aspect-ratio: 27 / 10; color: var(--text-tertiary); }
-  .feature-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 6px; min-width: 0; }
-  .feature-count { min-width: 42px; color: var(--text-secondary); font-size: var(--discover-meta-size); text-align: center; font-variant-numeric: tabular-nums; }
-  .feature-dots { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; }
-  .feature-dots button { display: grid; place-items: center; width: clamp(16px, 5cqi, 24px); height: 30px; border-radius: var(--radius-sm); }
-  .feature-dots button::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); }
-  .feature-dots button[aria-pressed='true']::after { width: 16px; border-radius: var(--radius-sm); background: var(--accent); }
-  @container discover (width < 480px) {
-    .feature-record-art { width: min(85%, 150px); }
-    .feature-panel.wide-banner { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  }
   @media (prefers-reduced-motion: no-preference) {
     .feature-text { animation: feature-text-in 220ms var(--discover-ease) both; }
-    .feature-sleeve img:global(.cover-ready) { animation: feature-cover-in var(--discover-enter) var(--discover-ease) both; }
-    .feature-banner img:global(.cover-ready) { animation: feature-banner-in var(--discover-enter) var(--discover-ease) both; }
+    .feature-backdrop img:global(.cover-ready) { animation: feature-cover-in var(--discover-enter) var(--discover-ease) both; }
     .feature-action {
       transition: background-color var(--discover-fast) var(--discover-ease), color var(--discover-fast) var(--discover-ease), scale var(--discover-fast) var(--discover-ease);
     }
     .feature-action:active { scale: .97; }
-    .feature-dots button::after { transition: width var(--discover-fast) var(--discover-ease), background-color var(--discover-fast) var(--discover-ease); }
     @keyframes feature-text-in {
       from { opacity: .35; translate: calc(var(--feature-enter-x) * .55) 0; }
     }
     @keyframes feature-cover-in {
-      from { opacity: 0; translate: var(--feature-enter-x) 0; scale: 1.025; }
-    }
-    @keyframes feature-banner-in {
-      from { opacity: 0; }
+      from { opacity: 0; scale: 1.03; }
     }
   }
 </style>
