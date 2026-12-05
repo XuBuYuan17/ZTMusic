@@ -1,4 +1,5 @@
 mod api;
+mod bili_audio;
 mod bilibili;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
@@ -173,6 +174,10 @@ pub fn run() {
     builder
         .manage(AppState { client })
         .manage(bilibili::BiliState::default())
+        .manage(bili_audio::AudioProxy::default())
+        .register_asynchronous_uri_scheme_protocol(bili_audio::SCHEME, |context, request, responder| {
+            bili_audio::respond(context.app_handle(), request, responder);
+        })
         .plugin(native_media_plugin())
         .setup(|app| {
             #[cfg(target_os = "windows")]

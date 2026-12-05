@@ -349,10 +349,13 @@ import './app-mobile.css'    // 移动布局
 | `bili_qr_start` / `bili_qr_poll` / `bili_qr_cancel` / `bili_session` / `bili_logout` | B 站扫码登录与会话 | `bilibili.rs` |
 | `bili_favorites` / `bili_favorite_items` | B 站收藏夹与内容分页 | `bilibili.rs` |
 | `bili_wbi_keys` / `bili_search` | B 站 WBI 签名与搜索 | `bilibili.rs` |
-| `bili_resolve` | 取 B 站音轨直链（优先 AAC） | `bilibili.rs` |
+| `bili_resolve` | 取 B 站音轨地址（优先 AAC），登记到本机代理 | `bilibili.rs` |
+| `biliaudio://`（自定义协议） | 转发 B 站音频并补 `Referer`，支持 Range | `bili_audio.rs` |
 | `open_external_url` | 外部链接（HTTP/HTTPS 白名单） | `lib.rs` |
 
 > 命令名与前端 `invoke` 一一对应，参数按 Tauri 的 camelCase 约定传（`coverUrl` ↔ `cover_url`）。浏览器开发没有这些命令，统一由 `player/bilibili-transport.ts` 改走 `/__bili_preview` 辅助服务。
+
+**为什么 B 站音频要过代理**：B 站 CDN 不带 `Referer: https://www.bilibili.com/` 会直接 403，而 WebView 的 `<audio src>` 无法设请求头。`bili_resolve` 只把直链登记成 token，返回 `http://biliaudio.localhost/audio/<token>`（macOS / Linux 是 `biliaudio://localhost/audio/<token>`），由 `bili_audio.rs` 补头转发，并原样转发 `Range` 以支持拖动进度条。
 
 ### 原生模块
 

@@ -190,9 +190,15 @@ fn bili_audio_url(value: &str) -> Option<reqwest::Url> {
     }
 }
 
-/// 取一条可播放的音频直链：先 /view 拿 cid，再 /playurl 挑 AAC（WebView 只能解 mp4a）
+/// 取一条可播放的音频地址：先 /view 拿 cid，再 /playurl 挑 AAC（WebView 只能解 mp4a）。
+/// 返回本机代理地址——CDN 要求带 Referer，WebView 的 <audio> 给不了，由 bili_audio 转发。
 #[tauri::command]
-pub async fn bili_resolve(state: State<'_, AppState>, bili: State<'_, BiliState>, bvid: String) -> Result<Value, String> {
+pub async fn bili_resolve(
+    state: State<'_, AppState>,
+    bili: State<'_, BiliState>,
+    proxy: State<'_, crate::bili_audio::AudioProxy>,
+    bvid: String,
+) -> Result<Value, String> {
     let bytes = bvid.as_bytes();
     if bytes.len() != 12 || !bvid.starts_with("BV") || !bytes[2..].iter().all(u8::is_ascii_alphanumeric) { return Err("视频标识无效".into()); }
     let (cookie, generation) = {
@@ -230,7 +236,10 @@ pub async fn bili_resolve(state: State<'_, AppState>, bili: State<'_, BiliState>
         let candidates = base.into_iter().chain(backups.into_iter().flat_map(|list| list.iter().filter_map(Value::as_str)));
         for candidate in candidates {
             if let Some(url) = bili_audio_url(candidate) {
-                return Ok(serde_json::json!({ "url": url.to_string() }));
+                let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|value| value.as_nanos()).unwrap_or_default();
+                let token = format!("{bvid}-{cid}-{nanos:x}");
+                let local = proxy.register(token, url.to_string());
+                return Ok(serde_json::json!({ "url": local }));
             }
         }
     }

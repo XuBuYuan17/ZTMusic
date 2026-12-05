@@ -131,7 +131,7 @@ TODO: 后续添加更多截图
 | **Android** | [测试 APK](docs/guides/android.md) · 原生播放 · 后台运行 | 🧪 测试中 |
 | **macOS** | 暂无预构建包，可[自行编译](docs/development/build-and-release.md) | ⏳ 计划中 |
 
-> **开发版**：推送到 `dev` 分支会自动构建，从 [GitHub Actions](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/build.yml) 下载 Artifacts（保留 14 天）
+> **开发版**：推送到 `dev` 只跑源码检查；要安装包请在 [Build Installers](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/build.yml) 手动 Run workflow 勾选 Windows / Linux，从 Artifacts 下载（保留 14 天）
 
 ---
 

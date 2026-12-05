@@ -45,8 +45,9 @@ dev → main PR
 
 | 事件 | 构建内容 | 产物 |
 |---|---|---|
-| 推送 `dev` | Source checks + Windows 开发包 | Artifacts（14 天） |
-| PR → `dev/main` | Source checks + Windows 开发包 | Artifacts（14 天） |
+| 推送 `dev` | 仅 Source checks（不产出安装包） | 无 |
+| PR → `dev/main` | 仅 Source checks（不产出安装包） | 无 |
+| 手动 dispatch（任意分支） | 勾选后构建 Windows / Linux 开发包 | Artifacts（14 天） |
 | 推送 `main` | Source checks + Windows/Linux 正式构建验证 | 无（不发布） |
 | 正式标签（`v*.*.*`） | Windows/Linux 正式包 | GitHub Release |
 

@@ -114,7 +114,10 @@ async function getTrackPlayableUrls(
     const result = await biliCall<{ url: string }>('bili_resolve', { bvid: String(track.id) })
     signal.throwIfAborted()
     const url = new URL(result.url, window.location.origin)
-    if (url.origin !== window.location.origin || !url.pathname.startsWith('/__bili_preview/stream/')) throw new Error('B 站播放地址无效')
+    // 浏览器开发走本地辅助服务的同源流；桌面端走 Rust 的 biliaudio 协议（它补 Referer 转发 CDN）
+    const viaPreview = url.origin === window.location.origin && url.pathname.startsWith('/__bili_preview/stream/')
+    const viaDesktop = url.pathname.startsWith('/audio/') && (url.protocol === 'biliaudio:' || url.hostname === 'biliaudio.localhost')
+    if (!viaPreview && !viaDesktop) throw new Error('B 站播放地址无效')
     return { urls: [url.href], firstUrlLevel: 'bilibili', isTrial: false }
   }
   const initial = track ? getWebLxConfig() : null
