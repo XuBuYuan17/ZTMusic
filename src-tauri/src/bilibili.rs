@@ -1,8 +1,9 @@
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use reqwest::header::{COOKIE, REFERER, SET_COOKIE, USER_AGENT};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 use crate::{AppState, APP_USER_AGENT};
 
 #[derive(Default)]
@@ -23,6 +24,60 @@ pub struct QrStart { url: String, generation: u64 }
 
 #[derive(Serialize)]
 pub struct BiliStatus { status: &'static str, name: Option<String> }
+
+/// 落盘用的最小结构。B 站 cookie 是长期凭证，只存本机自己的应用数据目录
+#[derive(Serialize, Deserialize)]
+struct StoredSession { cookie: String, name: Option<String>, mid: Option<u64> }
+
+const SESSION_FILE: &str = "bilibili-session.json";
+
+fn session_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join(SESSION_FILE))
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// 登录成功后把会话写到磁盘，重启应用不必重新扫码
+fn persist(app: &AppHandle, session: &Session) {
+    let Some(path) = session_file(app) else { return };
+    let Some(cookie) = session.cookie.clone() else { return };
+    if let Some(parent) = path.parent() { let _ = std::fs::create_dir_all(parent); }
+    let stored = StoredSession { cookie, name: session.name.clone(), mid: session.mid };
+    if let Ok(bytes) = serde_json::to_vec(&stored) { let _ = write_private(&path, &bytes); }
+}
+
+fn forget(app: &AppHandle, bili: &BiliState) {
+    if let Ok(mut session) = bili.0.lock() {
+        session.generation = session.generation.wrapping_add(1);
+        session.pending_key = None;
+        session.cookie = None;
+        session.name = None;
+        session.mid = None;
+    }
+    if let Some(path) = session_file(app) { let _ = std::fs::remove_file(path); }
+}
+
+/// 内存里没有会话时从磁盘补一次；读不到就当没登录，不报错
+fn restore(app: &AppHandle, bili: &BiliState) -> Result<(), String> {
+    let mut session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+    if session.cookie.is_some() { return Ok(()); }
+    let Some(path) = session_file(app) else { return Ok(()) };
+    let Ok(bytes) = std::fs::read(path) else { return Ok(()) };
+    let Ok(stored) = serde_json::from_slice::<StoredSession>(&bytes) else { return Ok(()) };
+    if stored.cookie.trim().is_empty() { return Ok(()); }
+    session.cookie = Some(stored.cookie);
+    session.name = stored.name;
+    session.mid = stored.mid;
+    Ok(())
+}
 
 async fn json(mut response: reqwest::Response) -> Result<Value, String> {
     if !response.status().is_success() { return Err(format!("B 站请求失败: HTTP {}", response.status())); }
@@ -60,7 +115,7 @@ pub async fn bili_qr_start(state: State<'_, AppState>, bili: State<'_, BiliState
 }
 
 #[tauri::command]
-pub async fn bili_qr_poll(state: State<'_, AppState>, bili: State<'_, BiliState>, generation: u64) -> Result<BiliStatus, String> {
+pub async fn bili_qr_poll(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, generation: u64) -> Result<BiliStatus, String> {
     let key = {
         let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
         if session.generation != generation { return Err("二维码请求已取消".into()); }
@@ -85,13 +140,31 @@ pub async fn bili_qr_poll(state: State<'_, AppState>, bili: State<'_, BiliState>
     session.name = Some(name.clone());
     session.mid = Some(mid);
     session.pending_key = None;
+    persist(&app, &session);
     Ok(BiliStatus { status, name: Some(name) })
 }
 
 #[tauri::command]
-pub fn bili_session(bili: State<'_, BiliState>) -> Result<BiliStatus, String> {
-    let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
-    Ok(BiliStatus { status: if session.cookie.is_some() { "success" } else { "logged_out" }, name: session.name.clone() })
+pub async fn bili_session(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<BiliStatus, String> {
+    restore(&app, &bili)?;
+    let (cookie, cached_name) = {
+        let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+        (session.cookie.clone(), session.name.clone())
+    };
+    let Some(cookie) = cookie else { return Ok(BiliStatus { status: "logged_out", name: None }) };
+    match request(&state.client, "https://api.bilibili.com/x/web-interface/nav").header(COOKIE, &cookie).send().await {
+        Ok(response) => {
+            let nav = json(response).await.unwrap_or(Value::Null);
+            if nav["data"]["isLogin"].as_bool() != Some(true) {
+                forget(&app, &bili);
+                return Ok(BiliStatus { status: "logged_out", name: None });
+            }
+            let name = nav["data"]["uname"].as_str().filter(|name| !name.is_empty()).map(str::to_owned).or(cached_name);
+            Ok(BiliStatus { status: "success", name })
+        }
+        // 请求失败（断网 / B 站抖动）不当作掉登录：保留会话，下次再验
+        Err(_) => Ok(BiliStatus { status: "success", name: cached_name }),
+    }
 }
 
 #[tauri::command]
@@ -105,18 +178,14 @@ pub fn bili_qr_cancel(bili: State<'_, BiliState>, generation: u64) -> Result<(),
 }
 
 #[tauri::command]
-pub fn bili_logout(bili: State<'_, BiliState>) -> Result<(), String> {
-    let mut session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
-    session.generation = session.generation.wrapping_add(1);
-    session.pending_key = None;
-    session.cookie = None;
-    session.name = None;
-    session.mid = None;
+pub fn bili_logout(app: AppHandle, bili: State<'_, BiliState>) -> Result<(), String> {
+    forget(&app, &bili);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn bili_favorites(state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<Value, String> {
+pub async fn bili_favorites(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<Value, String> {
+    restore(&app, &bili)?;
     let (cookie, mid, generation) = {
         let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
         (session.cookie.clone().ok_or("请先登录 B 站")?, session.mid.ok_or("B 站账号信息不完整")?, session.generation)
@@ -136,7 +205,8 @@ pub async fn bili_favorites(state: State<'_, AppState>, bili: State<'_, BiliStat
 }
 
 #[tauri::command]
-pub async fn bili_favorite_items(state: State<'_, AppState>, bili: State<'_, BiliState>, folder: u64, page: u32) -> Result<Value, String> {
+pub async fn bili_favorite_items(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, folder: u64, page: u32) -> Result<Value, String> {
+    restore(&app, &bili)?;
     if folder == 0 || !(1..=1000).contains(&page) { return Err("收藏夹参数无效".into()); }
     let (cookie, generation) = { let session = bili.0.lock().map_err(|_| "B 站会话不可用")?; (session.cookie.clone().ok_or("请先登录 B 站")?, session.generation) };
     let data = json(request(&state.client, "https://api.bilibili.com/x/v3/fav/resource/list").header(COOKIE, cookie).query(&[("media_id", folder.to_string()), ("pn", page.to_string()), ("ps", "40".to_string())]).send().await.map_err(|_| "获取收藏夹内容失败")?).await?;
@@ -147,7 +217,8 @@ pub async fn bili_favorite_items(state: State<'_, AppState>, bili: State<'_, Bil
 }
 
 #[tauri::command]
-pub async fn bili_wbi_keys(state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<Value, String> {
+pub async fn bili_wbi_keys(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<Value, String> {
+    restore(&app, &bili)?;
     let (cookie, generation) = { let session = bili.0.lock().map_err(|_| "B 站会话不可用")?; (session.cookie.clone().ok_or("请先登录 B 站")?, session.generation) };
     let result = json(request(&state.client, "https://api.bilibili.com/x/web-interface/nav").header(COOKIE, cookie).send().await.map_err(|_| "获取 B 站搜索信息失败")?).await?;
     if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
@@ -157,7 +228,8 @@ pub async fn bili_wbi_keys(state: State<'_, AppState>, bili: State<'_, BiliState
 }
 
 #[tauri::command]
-pub async fn bili_search(state: State<'_, AppState>, bili: State<'_, BiliState>, query: String) -> Result<Value, String> {
+pub async fn bili_search(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, query: String) -> Result<Value, String> {
+    restore(&app, &bili)?;
     if query.len() > 2048 || query.chars().any(|c| !(c.is_ascii_alphanumeric() || "-_.~%=&".contains(c))) { return Err("搜索参数无效".into()); }
     let (cookie, generation) = { let session = bili.0.lock().map_err(|_| "B 站会话不可用")?; (session.cookie.clone().ok_or("请先登录 B 站")?, session.generation) };
     let mut url = reqwest::Url::parse("https://api.bilibili.com/x/web-interface/wbi/search/type").map_err(|_| "搜索地址无效")?;
@@ -194,6 +266,7 @@ fn bili_audio_url(value: &str) -> Option<reqwest::Url> {
 /// 返回本机代理地址——CDN 要求带 Referer，WebView 的 <audio> 给不了，由 bili_audio 转发。
 #[tauri::command]
 pub async fn bili_resolve(
+    app: AppHandle,
     state: State<'_, AppState>,
     bili: State<'_, BiliState>,
     proxy: State<'_, crate::bili_audio::AudioProxy>,
@@ -201,6 +274,7 @@ pub async fn bili_resolve(
 ) -> Result<Value, String> {
     let bytes = bvid.as_bytes();
     if bytes.len() != 12 || !bvid.starts_with("BV") || !bytes[2..].iter().all(u8::is_ascii_alphanumeric) { return Err("视频标识无效".into()); }
+    restore(&app, &bili)?;
     let (cookie, generation) = {
         let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
         (session.cookie.clone(), session.generation)

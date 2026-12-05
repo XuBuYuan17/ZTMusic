@@ -346,7 +346,7 @@ import './app-mobile.css'    // 移动布局
 | `api_request` | HTTP 代理（provider + host 白名单，防 SSRF） | `api.rs` |
 | `updateMetadata` / `updatePlaybackState` / `pollPendingAction` | 系统媒体控制 | `media_metadata.rs` / `media_playback.rs` / `pending_action.rs` |
 | `webdav_list_audio` / `webdav_cache_audio` | WebDAV 列表与缓存 | `webdav.rs` |
-| `bili_qr_start` / `bili_qr_poll` / `bili_qr_cancel` / `bili_session` / `bili_logout` | B 站扫码登录与会话 | `bilibili.rs` |
+| `bili_qr_start` / `bili_qr_poll` / `bili_qr_cancel` / `bili_session` / `bili_logout` | B 站扫码登录与会话（cookie 落盘到应用数据目录，重启免扫码） | `bilibili.rs` |
 | `bili_favorites` / `bili_favorite_items` | B 站收藏夹与内容分页 | `bilibili.rs` |
 | `bili_wbi_keys` / `bili_search` | B 站 WBI 签名与搜索 | `bilibili.rs` |
 | `bili_resolve` | 取 B 站音轨地址（优先 AAC），登记到本机代理 | `bilibili.rs` |
