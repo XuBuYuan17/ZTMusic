@@ -4,6 +4,9 @@ const CACHE_PREFIX = 'ncm_cache:'
 const CACHE_INDEX_KEY = 'ncm_cache_index'
 const MAX_CACHE_ENTRIES = 120
 
+/** 单条缓存上限（字符数）：再大就放弃缓存，一次重拉比撑爆 localStorage 配额便宜 */
+const MAX_ENTRY_CHARS = 160_000
+
 function now(): number {
   return Date.now()
 }
@@ -55,11 +58,10 @@ export function readCache(key: string, { allowExpired = false }: CacheReadOption
 export function writeCache(key: string, value: unknown, ttl: number): void {
   if (!ttl || ttl <= 0 || value === undefined) return
   const storageKey = cacheKey(key)
-  setStorage(storageKey, {
-    expiresAt: now() + ttl,
-    savedAt: now(),
-    value,
-  })
+  const payload = JSON.stringify({ expiresAt: now() + ttl, savedAt: now(), value })
+  // 超大响应（歌单/评论列表常有几百 KB）不写缓存：条目数上限管不住单条体积
+  if (payload.length > MAX_ENTRY_CHARS) return
+  setStorage(storageKey, payload)
   touchIndex(storageKey)
 }
 
