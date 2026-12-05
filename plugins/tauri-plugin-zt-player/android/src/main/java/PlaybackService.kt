@@ -71,9 +71,13 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
+        // B 站 CDN 会校验 UA + Referer，缺任一项直接 403；原生播放器拿的是直链，统一在这里补。
+        // UA 里带版本号（和 Rust 端 APP_USER_AGENT 同构），版本从包信息取，避免手写漂移。
+        val appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0"
+        val streamUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) zheting/$appVersion Chrome/120.0.0.0 Safari/537.36"
         val source = ResolvingDataSource.Factory(DefaultDataSource.Factory(this,
-            DefaultHttpDataSource.Factory().setUserAgent("ZTMusic Android").setAllowCrossProtocolRedirects(false)
-                // B 站 CDN 不带 Referer 直接 403；原生播放器拿的是直链，统一在这里补
+            DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(false)
+                .setUserAgent(streamUserAgent)
                 .setDefaultRequestProperties(mapOf("Referer" to "https://www.bilibili.com/"))), resolver)
         PlaybackDiagnostics.mark(this, "ExoPlayer.build.begin")
         player = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
