@@ -158,7 +158,7 @@ async function resolveFresh(track: LyricTrack, signal?: AbortSignal): Promise<Ly
   }
   signal?.throwIfAborted()
   try {
-    matches.push(...await searchLrclib(meta, signal))
+    matches.push(...await searchLrclib(meta, undefined, signal))
   } catch (error) {
     debugLog('lyrics', 'lrclib-failed', { title: meta.title, message: error instanceof Error ? error.message : String(error) })
   }
@@ -279,7 +279,7 @@ export async function searchLyricCandidates(
       .catch(error => { debugLog('lyrics', 'panel-netease-failed', { message: error instanceof Error ? error.message : String(error) }) }))
   }
   if (filter !== 'netease') {
-    jobs.push(searchLrclib(meta)
+    jobs.push(searchLrclib(meta, query)
       .then(list => { if (list.length) onBatch(list) })
       .catch(error => { debugLog('lyrics', 'panel-lrclib-failed', { message: error instanceof Error ? error.message : String(error) }) }))
   }

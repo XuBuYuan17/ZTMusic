@@ -25,10 +25,14 @@ export function linesFromLrc(text: unknown): DisplayLyricLine[] {
   return parseLRC(text).map(line => ({ time: line.time, text: line.content, translation: '' }))
 }
 
-export async function searchLrclib(meta: LyricMeta, signal?: AbortSignal): Promise<LyricCandidate[]> {
-  if (!meta.title) return []
+export async function searchLrclib(meta: LyricMeta, query?: string, signal?: AbortSignal): Promise<LyricCandidate[]> {
+  const manual = query?.trim()
+  if (!manual && !meta.title) return []
   const url = new URL(ENDPOINT)
-  if (meta.artists[0]) {
+  if (manual) {
+    // 手动搜索以用户输入为准：结果不再拿当前曲目元数据过滤
+    url.searchParams.set('q', manual)
+  } else if (meta.artists[0]) {
     url.searchParams.set('track_name', meta.title)
     url.searchParams.set('artist_name', meta.artists[0])
   } else {
@@ -53,7 +57,7 @@ export async function searchLrclib(meta: LyricMeta, signal?: AbortSignal): Promi
         { title: meta.title, artists: meta.artists, duration: meta.duration, versions: meta.versions, album: meta.album, instrumental: meta.instrumental },
         { title, artists: [String(item.artistName ?? '')], duration: Number(item.duration) || 0, album: item.albumName ?? undefined, instrumental: item.instrumental },
       )
-      if (rejected || score < MIN_CANDIDATE) return null
+      if (!manual && (rejected || score < MIN_CANDIDATE)) return null
       return {
         source: 'lrclib',
         key: String(item.id ?? `${title}-${item.artistName ?? ''}`),

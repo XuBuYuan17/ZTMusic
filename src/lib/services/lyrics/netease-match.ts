@@ -17,7 +17,7 @@ export async function loadNeteaseLyrics(id: SongId): Promise<DisplayLyricLine[]>
   return toDisplayLines(await musicService.getLyrics(id))
 }
 
-function candidateFromSong(song: Song, meta: LyricMeta): LyricCandidate | null {
+function candidateFromSong(song: Song, meta: LyricMeta, manual = false): LyricCandidate | null {
   const title = String(song.name ?? '')
   const { score, rejected } = scoreCandidate(
     { title: meta.title, artists: meta.artists, duration: meta.duration, versions: meta.versions, album: meta.album, instrumental: meta.instrumental },
@@ -28,7 +28,8 @@ function candidateFromSong(song: Song, meta: LyricMeta): LyricCandidate | null {
       album: song.album?.name,
     },
   )
-  if (rejected || score < MIN_CANDIDATE) return null
+  // 手动搜索以用户输入为准：结果不按当前曲目元数据过滤，置信度只作为展示提示
+  if (!manual && (rejected || score < MIN_CANDIDATE)) return null
   const id = song.id
   return {
     source: 'netease',
@@ -45,9 +46,10 @@ function candidateFromSong(song: Song, meta: LyricMeta): LyricCandidate | null {
 export async function searchNeteaseLyrics(meta: LyricMeta, keyword?: string): Promise<LyricCandidate[]> {
   const text = (keyword ?? [meta.title, meta.artists[0] ?? ''].filter(Boolean).join(' ')).trim()
   if (!text) return []
+  const manual = Boolean(keyword?.trim())
   const result = await musicService.search(text, { songLimit: SEARCH_LIMIT, artistLimit: 0, playlistLimit: 0 })
   return (result.songs ?? [])
-    .map(song => candidateFromSong(song, meta))
+    .map(song => candidateFromSong(song, meta, manual))
     .filter((item): item is LyricCandidate => item !== null)
     .sort((a, b) => b.confidence - a.confidence)
     .slice(0, 8)
