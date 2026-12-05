@@ -47,6 +47,52 @@ class StreamResolver(private val context: Context, private val onResolved: (Stri
         synchronized(cache) { cache.clear(); attemptsUsed.clear() }
     }
 
+    /** B 站接口要 UA + Referer，缺了会 412 或空数据 */
+    private fun biliRequest(address: String): JSONObject {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 8000; connection.readTimeout = 8000
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36")
+            connection.setRequestProperty("Referer", "https://www.bilibili.com/")
+            if (connection.responseCode != 200) throw IOException("Bilibili API request failed")
+            val bytes = connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) { val count = input.read(buffer); if (count < 0) break; output.write(buffer, 0, count); if (output.size() > 2 * 1024 * 1024) throw IOException("Bilibili API response too large") }
+                output.toByteArray()
+            }
+            return JSONObject(String(bytes, Charsets.UTF_8))
+        } finally { connection.disconnect() }
+    }
+
+    /**
+     * B 站音轨：先 /view 拿 cid，再 /playurl 挑一条 mp4a 音轨。
+     * 原生播放器访问不到 WebView 的 biliaudio.localhost 自定义协议，所以这里直接解 CDN 直链，
+     * Referer 由 PlaybackService 的 DefaultHttpDataSource 统一补齐。
+     */
+    private fun resolveBilibili(bvid: String): Uri {
+        if (!bvid.matches(Regex("BV[0-9A-Za-z]{10}"))) throw IOException("Invalid bilibili track")
+        val view = biliRequest("https://api.bilibili.com/x/web-interface/view?bvid=$bvid")
+        if (view.optInt("code", -1) != 0) throw IOException("Bilibili video unavailable")
+        val cid = view.optJSONObject("data")?.optLong("cid", 0) ?: 0L
+        if (cid <= 0L) throw IOException("Bilibili video has no cid")
+        val play = biliRequest("https://api.bilibili.com/x/player/playurl?bvid=$bvid&cid=$cid&fnval=16&fourk=1")
+        if (play.optInt("code", -1) != 0) throw IOException("Bilibili playurl unavailable")
+        val audio = play.optJSONObject("data")?.optJSONObject("dash")?.optJSONArray("audio") ?: throw IOException("Bilibili has no audio stream")
+        val candidates = (0 until audio.length()).mapNotNull { audio.optJSONObject(it) }.sortedByDescending { it.optLong("bandwidth", 0) }
+        val preferred = candidates.filter { item ->
+            val codecs = item.optString("codecs").lowercase()
+            item.optInt("id", 0) in listOf(30216, 30232, 30280) || codecs.contains("mp4a")
+        }.ifEmpty { candidates }
+        for (item in preferred) {
+            val raw = item.optString("baseUrl").ifEmpty { item.optString("base_url") }
+            val uri = Uri.parse(if (raw.startsWith("http://")) "https://" + raw.substring(7) else raw)
+            if (uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null) return uri
+        }
+        throw IOException("Bilibili audio url missing")
+    }
+
     fun request(path: String, parameters: JSONObject): JSONObject {
         val address = Uri.parse(base + path).buildUpon()
         parameters.keys().forEach { key -> address.appendQueryParameter(key, parameters.optString(key)) }
@@ -77,6 +123,7 @@ class StreamResolver(private val context: Context, private val onResolved: (Stri
             if (!file.isFile) throw IOException("Local track is not yet available in native storage")
             return dataSpec.withUri(Uri.fromFile(file))
         }
+        if (uri.host == "bili") return dataSpec.withUri(resolveBilibili(id))
         if (!id.matches(Regex("[1-9][0-9]{0,18}"))) throw IOException("Invalid online track")
         synchronized(cache) { cache[id]?.takeIf { System.currentTimeMillis() - it.timestamp < 60000 }?.let { onResolved(id, it.attenuationDb, version); return dataSpec.withUri(it.uri) } }
         val attempts = listOf(

@@ -72,7 +72,9 @@ class PlaybackService : MediaSessionService() {
             }
         }
         val source = ResolvingDataSource.Factory(DefaultDataSource.Factory(this,
-            DefaultHttpDataSource.Factory().setUserAgent("ZTMusic Android").setAllowCrossProtocolRedirects(false)), resolver)
+            DefaultHttpDataSource.Factory().setUserAgent("ZTMusic Android").setAllowCrossProtocolRedirects(false)
+                // B 站 CDN 不带 Referer 直接 403；原生播放器拿的是直链，统一在这里补
+                .setDefaultRequestProperties(mapOf("Referer" to "https://www.bilibili.com/"))), resolver)
         PlaybackDiagnostics.mark(this, "ExoPlayer.build.begin")
         player = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
             PlaybackDiagnostics.mark(this@PlaybackService, "ExoPlayer.build.end")

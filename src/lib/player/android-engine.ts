@@ -116,7 +116,7 @@ export class AndroidEngine implements PlayerEngine {
 
   async setQueue(tracks: readonly CompactTrack[], index: number, play: boolean, options: { mode: PlayMode; quality: QualityLevel; position?: number }): Promise<void> {
     const version = ++this.generation
-    const nativeTracks = tracks.map(track => ({ ...track, nativeUri: track.source === 'local' || track.source === 'webdav' ? '' : `ztmusic://song/${track.id}` }))
+    const nativeTracks = tracks.map(track => ({ ...track, nativeUri: track.source === 'local' || track.source === 'webdav' ? '' : track.source === 'bilibili' ? `ztmusic://bili/${track.id}` : `ztmusic://song/${track.id}` }))
     for (const track of nativeTracks) {
       if (track.nativeUri) continue
       const key = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(track.id))))].map(byte => byte.toString(16).padStart(2, '0')).join('')
