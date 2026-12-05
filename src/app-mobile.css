@@ -529,6 +529,9 @@ html.mobile-runtime .artist-info { width: 100%; min-width: 0; }
 html.mobile-runtime .artist-albums { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
 
 html.mobile-runtime :is(button, a, [role="button"]) { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* 自带指针手势的控件必须拿到完整指针流：上面这条全局 manipulation 会把拖动判给页面滚动，
+   这些元素要么上滑展开播放器、要么左右切歌 / 下拉关闭 / 拖拽排序，一被滚动接管就只收到 pointercancel。 */
+html.mobile-runtime :is(.mini-player-open, .am-flying-cover, .m-player-dismiss, .m-sheet-handle, .queue-drag-handle, .dock-settings__handle) { touch-action: none; }
 html.mobile-runtime :is(button, input, textarea, select, [role="button"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 html.mobile-runtime :is(input:not([type="range"]):not([type="checkbox"]), textarea, select) { max-width: 100%; font-size: 16px; }
 
