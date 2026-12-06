@@ -42,6 +42,41 @@ class StreamResolver(private val context: Context, private val onResolved: (Stri
     @Volatile var manualSource: ManualSource? = null
         private set
 
+    private val bindingPrefs = context.getSharedPreferences("track-source-bindings", Context.MODE_PRIVATE)
+    private val ignoredBindings = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Only stable provider IDs cross the native boundary; no expiring URL is persisted. */
+    fun crossSource(id: String, choice: String): ManualSource? {
+        val isSong = id.matches(Regex("[1-9][0-9]{0,18}"))
+        val isBili = id.matches(Regex("BV[0-9A-Za-z]{10}"))
+        val uri = when {
+            isSong && choice.matches(Regex("bilibili:BV[0-9A-Za-z]{10}")) -> "ztmusic://bili/" + choice.substringAfter(':')
+            isBili && choice.matches(Regex("netease:[1-9][0-9]{0,18}")) -> "ztmusic://song/" + choice.substringAfter(':')
+            else -> return null
+        }
+        return ManualSource(id, choice, Uri.parse(uri), null)
+    }
+
+    fun rememberBinding(id: String, choice: String) {
+        require(choice == "auto" || crossSource(id, choice) != null)
+        val editor = bindingPrefs.edit()
+        if (choice == "auto") editor.remove(id)
+        else {
+            if (!bindingPrefs.contains(id) && bindingPrefs.all.size >= 512) bindingPrefs.all.keys.firstOrNull()?.let { editor.remove(it) }
+            editor.putString(id, choice)
+        }
+        editor.apply()
+    }
+
+    fun ignoreBinding(id: String) { ignoredBindings.add(id) }
+    fun allowBindings() { ignoredBindings.clear() }
+    fun allowBinding(id: String) { ignoredBindings.remove(id) }
+    fun effectiveSource(id: String): ManualSource? {
+        manualSource?.takeIf { it.id == id }?.let { return it }
+        if (id in ignoredBindings) return null
+        return crossSource(id, bindingPrefs.getString(id, "") ?: "")
+    }
+
     fun selectSource(source: ManualSource?, level: String) {
         require(level in setOf("standard", "higher", "exhigh", "lossless"))
         synchronized(cache) {
@@ -145,6 +180,31 @@ class StreamResolver(private val context: Context, private val onResolved: (Stri
         } finally { connection.disconnect() }
     }
 
+    private fun resolveCrossSource(dataSpec: DataSpec, source: ManualSource, version: Long): DataSpec {
+        val target = source.uri.lastPathSegment ?: throw IOException("Missing bound track")
+        if (source.uri.host == "bili") {
+            val resolved = resolveBilibili(dataSpec, target)
+            onResolved(source.id, null, version)
+            return resolved
+        }
+        // A selected NetEase recording must use the exact ID and original stream; never search or substitute.
+        for (level in listOf(quality, "standard").distinct()) {
+            try {
+                val response = request("/song/url/v1", JSONObject().put("id", target).put("level", level))
+                val item = response.optJSONArray("data")?.optJSONObject(0) ?: response.optJSONObject("data") ?: continue
+                if (item.optJSONObject("freeTrialInfo") != null) continue
+                val raw = item.optString("url")
+                val uri = Uri.parse(if (raw.startsWith("http://")) "https://" + raw.substring(7) else raw)
+                if (uri.scheme != "https" || uri.host.isNullOrEmpty() || uri.userInfo != null) continue
+                val gain = (item.opt("gain") as? Number)?.toDouble()
+                val peak = (item.opt("peak") as? Number)?.toDouble()
+                onResolved(source.id, Loudness.attenuationDb(gain, peak), version)
+                return dataSpec.withUri(uri)
+            } catch (_: IOException) { /* Try standard quality for the same recording. */ }
+        }
+        throw IOException("Bound recording unavailable")
+    }
+
     override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
         val uri = dataSpec.uri
         if (uri.scheme != "ztmusic") return dataSpec
@@ -156,15 +216,16 @@ class StreamResolver(private val context: Context, private val onResolved: (Stri
             if (!file.isFile) throw IOException("Local track is not yet available in native storage")
             return dataSpec.withUri(Uri.fromFile(file))
         }
+        effectiveSource(id)?.let {
+            if (it.uri.scheme == "ztmusic") return resolveCrossSource(dataSpec, it, version)
+            onResolved(id, it.attenuationDb, version)
+            return dataSpec.withUri(it.uri)
+        }
         if (uri.host == "bili") return resolveBilibili(dataSpec, id)
         // 旧队列持久化的是 ztmusic://song/<BV 号>，这里按 BV 号兜底，避免升级后老队列仍走网易云分支
         if (!id.matches(Regex("[1-9][0-9]{0,18}"))) {
             if (id.matches(Regex("BV[0-9A-Za-z]{10}"))) return resolveBilibili(dataSpec, id)
             throw IOException("Invalid online track")
-        }
-        manualSource?.takeIf { it.id == id }?.let {
-            onResolved(id, it.attenuationDb, version)
-            return dataSpec.withUri(it.uri)
         }
         synchronized(cache) { cache[id]?.takeIf { System.currentTimeMillis() - it.timestamp < 60000 }?.let { onResolved(id, it.attenuationDb, version); return dataSpec.withUri(it.uri) } }
         val attempts = listOf(
