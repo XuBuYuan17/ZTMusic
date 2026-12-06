@@ -3,14 +3,12 @@
   import { dialogFocus, desktopPanel, reducedMotion } from '../app/desktop-motion.ts';
   import { fade } from 'svelte/transition';
   import type { SongId } from '../types/music.ts';
-  import { player } from '../stores/player.svelte.ts';
-  import { QUALITY_ORDER } from '../utils/constants.ts';
-  import { QUALITY_LABELS } from '../player/quality.ts';
   import SongContextStrip from './SongContextStrip.svelte';
   import { PLAYER_THEME_OPTIONS, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
   import Icon from './ui/Icon.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
   import LyricMatchPanel from './LyricMatchPanel.svelte';
+  import AudioSourcePanel from './AudioSourcePanel.svelte';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
 
   export type Panel = 'quality' | 'comments' | 'playlists' | 'songs' | 'theme' | 'lyrics';
@@ -24,7 +22,6 @@
     playerTheme,
     onSetPlayerTheme,
     onToggleTheme,
-    onSetQuality,
     contextPanel = null,
     onContextPanelChange,
     onOpenArtist,
@@ -37,7 +34,7 @@
     playerTheme: PlayerTheme
     onSetPlayerTheme: (theme: PlayerTheme) => void
     onToggleTheme?: () => void
-    onSetQuality: (level: string) => void
+    onSetQuality?: (level: string) => void
     contextPanel?: StripPanel | null
     onContextPanelChange?: (panel: StripPanel | null) => void
     onOpenArtist?: (id: SongId) => void
@@ -45,15 +42,14 @@
     onToast?: (message: string) => void
   } = $props();
 
-  const qualityLabels: Record<string, string> = QUALITY_LABELS;
 
   let title = $derived.by(() => {
-    if (panel === 'quality') return '音质';
+    if (panel === 'quality') return '音源与音质';
     if (panel === 'comments') return '热评';
     if (panel === 'playlists') return '相似歌单';
     if (panel === 'songs') return '相似歌曲';
     if (panel === 'theme') return '播放器主题';
-    if (panel === 'lyrics') return '歌词';
+    if (panel === 'lyrics') return '词源';
     return '';
   });
 
@@ -87,14 +83,7 @@
     {#if panel === 'lyrics' && lyricState}
       <LyricMatchPanel {lyricState} {onToast} />
     {:else if panel === 'quality'}
-      <div class="am-secondary-list">
-        {#each QUALITY_ORDER as level}
-          <button class="am-secondary-row" class:active={player.preferredLevel === level} aria-pressed={player.preferredLevel === level} type="button" onclick={() => onSetQuality(level)}>
-            <Icon name={player.preferredLevel === level ? 'check' : 'music'} size={18} strokeWidth={1.8} />
-            <span>{qualityLabels[level] || level}</span>
-          </button>
-        {/each}
-      </div>
+      <AudioSourcePanel />
     {:else if panel === 'theme'}
       <div class="am-secondary-list">
         {#each PLAYER_THEME_OPTIONS as option (option.value)}
