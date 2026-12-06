@@ -223,6 +223,38 @@ await test('explicit original selection keeps the queue identity', async () => {
   assert.equal(player._restoreSeeking, true)
 })
 
+await test('native source choice commits only the current track without replacing its queue', async () => {
+  const { player, engine, useOriginal } = harness()
+  const requests = []
+  engine.switchSource = async request => { requests.push(request) }
+  engine.setQueue = async () => { throw new Error('must not replace the native queue') }
+  useOriginal(async () => ({ urls: ['https://audio.test/original'], firstUrlLevel: 'standard', isTrial: false }))
+  assert.equal(await player.selectAudioSource('netease', 'standard'), true)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].id, '1')
+  assert.equal(requests[0].index, 0)
+  assert.equal(requests[0].url, 'https://audio.test/original')
+  assert.equal(player.queue.length, 3)
+  assert.equal(player.id, 1)
+  assert.equal(await player.selectAudioSource('auto', 'standard'), true)
+  assert.equal(requests[1].choice, 'auto')
+  assert.equal(requests[1].url, undefined)
+})
+
+await test('native source resolution must not commit after the current track changes', async () => {
+  const { player, engine, useOriginal } = harness()
+  const pending = deferred()
+  let commits = 0
+  engine.switchSource = async () => { commits++ }
+  useOriginal(() => pending.promise)
+  const result = player.selectAudioSource('netease', 'standard')
+  player.id = 2
+  player.queueIndex = 1
+  pending.resolve({ urls: ['https://audio.test/old'], firstUrlLevel: 'standard', isTrial: false })
+  assert.equal(await result, false)
+  assert.equal(commits, 0)
+})
+
 await test('disabling the LX source discards a pending original fallback', async () => {
   const { player, engine, useLx, useOriginal, disableLx } = harness()
   const pending = deferred()
