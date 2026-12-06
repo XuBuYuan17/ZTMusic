@@ -70,7 +70,7 @@
   // 文字压到封面上了，这个值现在只当网格行间距用
   const LABEL_H = 12
   // 左右各留一点余量，卡片旋转后才不会被舞台/页边切掉
-  const pad = $derived(isMobile ? 6 : 10)
+  const pad = $derived(isMobile ? 6 : 18)
   const spread = $derived(isMobile ? 2 : 3)
   // 翻阅模式左右各摆几张：手机上也摆到「中央 + 左右各 2 张」，少于 5 张太空
   const spreadY = $derived(isMobile ? 2 : 3)
@@ -104,13 +104,13 @@
       stageHeight = Math.ceil(total / cols) * (cw + LABEL_H) + 4
       return
     }
-    // 手机：舞台窄，卡片按舞台宽的一半多一点取，封面和文字都看得清；桌面维持原比例
-    const cw = Math.min(isMobile ? 190 : 166, Math.floor(W * (isMobile ? 0.52 : 0.37)))
+    // 桌面唱片柜放大封面，同时按实际容器宽度收缩，窄窗口不强行撑开。
+    const cw = Math.min(isMobile ? 190 : 248, Math.floor(W * (isMobile ? 0.52 : 0.35)))
     cardWidth = cw
     // 文字压在封面上，高度只要「最远一张的纵向位移 + 封面 + 一点投影余量」，不留死空
-    const top = mode === 'browse' ? (isMobile ? 11 : 17) : (isMobile ? 21 : 30)
+    const top = mode === 'browse' ? (isMobile ? 11 : 28) : (isMobile ? 21 : 38)
     const yMax = mode === 'browse' ? top + spreadY * 11 : top + spread * 4
-    stageHeight = Math.round(yMax + cw + 8)
+    stageHeight = Math.round(yMax + cw + (isMobile ? 8 : 24))
   }
 
   function styleOf(index: number): string {
@@ -134,7 +134,7 @@
       const fit = Math.max(1, Math.min(spread, Math.floor((W / 2 - cw / 2 - pad) / step)))
       const shown = Math.max(-fit, Math.min(fit, d))
       const x = W / 2 - cw / 2 + shown * step
-      const y = (isMobile ? 21 : 30) + Math.abs(shown) * 4
+      const y = (isMobile ? 21 : 38) + Math.abs(shown) * 4
       const hidden = Math.abs(d) > fit
       return `transform: translate(${x}px, ${y}px) rotate(${shown * 9}deg) scale(${1 - Math.abs(shown) * 0.035}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(shown)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
     }
@@ -152,7 +152,7 @@
     // 只有中间那张跟手才像手机上的翻页。
     const centered = shown === 0
     const x = W / 2 - cw / 2 + shown * step + (centered ? dragOffset : 0)
-    const y = (isMobile ? 11 : 17) + Math.abs(shown) * 11
+    const y = (isMobile ? 11 : 28) + Math.abs(shown) * 11
     const tilt = shown * 3 + (centered ? Math.max(-7, Math.min(7, dragOffset * 0.05)) : 0)
     const scale = centered ? 1 : Math.max(0.7, sideScale - Math.abs(shown) * 0.04)
     const hidden = Math.abs(d) > fit
@@ -282,7 +282,7 @@
   })
 </script>
 
-<div class="cab" class:is-grid={mode === 'grid'} class:no-motion={settling}>
+<div class="cab" class:is-grid={mode === 'grid'} class:no-motion={settling} class:has-cards={total > 0}>
   <div class="cab-head">
     <div class="cab-title">
       <h2>{title}</h2>
@@ -323,7 +323,7 @@
           onclick={(event) => activate(index, event)}>
           <PlaylistMaterial>
             {#if card.cover}
-              <CoverImage src={card.cover} size={400} slot={card.id} returnTarget={!!returnId && returnId === card.id} />
+              <CoverImage src={card.cover} size={isMobile ? 400 : 512} slot={card.id} returnTarget={!!returnId && returnId === card.id} />
             {:else}
               <Icon name="music" size={26} />
             {/if}
@@ -386,6 +386,20 @@
   .cab-empty p { margin: 0; }
   .cab-empty__create { min-height: 34px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; transition: background-color 150ms ease; }
   .cab-empty__create:hover { background: var(--bg-hover); }
+
+  /* 桌面唱片展台：静态主题材质，不叠加实时模糊或新动画。 */
+  :global(html:not(.mobile-runtime)) .cab.has-cards:not(.is-grid) .cab-stage {
+    border-radius: var(--radius-xl);
+    isolation: isolate;
+    background:
+      radial-gradient(ellipse at 50% 34%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+      repeating-radial-gradient(circle at 92% 105%, transparent 0 18px, color-mix(in srgb, var(--text) 4%, transparent) 19px 20px),
+      linear-gradient(155deg, var(--bg-elevated), var(--bg-layer));
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  :global(html:not(.mobile-runtime)) .cab:not(.is-grid) .cab-meta { padding: 42px 16px 14px; }
+  :global(html:not(.mobile-runtime)) .cab:not(.is-grid) .cab-meta strong { font-size: 16px; }
+  :global(html:not(.mobile-runtime)) .cab:not(.is-grid) .cab-meta small { font-size: 13px; }
 
   @media (prefers-reduced-motion: reduce) {
     .cab-sleeve { transition: none; }
