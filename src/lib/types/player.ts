@@ -63,6 +63,7 @@ export interface PlayerEngine {
   connect?(): Promise<void>
   setQueue?(tracks: readonly CompactTrack[], index: number, play: boolean, options: { mode: PlayMode; quality: QualityLevel; position?: number }): Promise<void>
   switchSource?(request: AudioSourceSwitch): Promise<void>
+  prepareSource?(urls: readonly string[], signal: AbortSignal): Promise<string | null>
   onNativeState?(listener: (state: AndroidPlaybackState) => void): void
   setMode?(mode: PlayMode): void
   next?(): void
