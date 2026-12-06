@@ -663,7 +663,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
         profile={{ ...data.profile, nickname: data.profile.nickname || auth.user?.nickname || '我的资料库',
           avatarUrl: data.profile.avatarUrl || auth.user?.avatarUrl || '' }}
         connections={[
-          { id: 'netease', label: '网易云', connected: auth.isLoggedIn, onOpen: () => onNavigate?.('settings-sources') },
+          { id: 'netease', label: '网易云', connected: auth.isLoggedIn && auth.cookieOk, onOpen: () => onNavigate?.('settings-sources') },
           { id: 'bilibili', label: 'B站', connected: biliState === 'ready', onOpen: () => onNavigate?.('settings-sources') },
         ]}
         follow={displayCount(data.stats.follow)}

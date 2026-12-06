@@ -24,8 +24,12 @@ export function classifyLoginStatus(res: unknown): LoginStatusVerdict {
   // code 可能在外层也可能在 data 内层，两处都要认
   const codes = [root?.code, data?.code].map(Number)
   const isAnon = rec(root?.account)?.anonimousUser === true || rec(data?.account)?.anonimousUser === true
+  // 没登录时服务端照样回 code:200，只是 account 明确为 null（真机 /login/status 实测）。
+  // 不认这一条，本地 cookie 丢了也会一直判 valid：界面显示「已连接」，直到心动模式这类
+  // 必须登录的接口抛 301，用户才知道要重新登录。
+  const accountMissing = [root, data].some(node => !!node && 'account' in node && node.account === null)
   // 失效优先于有效：未登录时网易云返回的是 code:200 + account.anonimousUser:true
-  if (isAnon || codes.includes(301) || codes.includes(302)) return 'expired'
+  if (isAnon || (accountMissing && codes.includes(200)) || codes.includes(301) || codes.includes(302)) return 'expired'
   if (codes.includes(200)) return 'valid'
   return 'unknown'
 }
