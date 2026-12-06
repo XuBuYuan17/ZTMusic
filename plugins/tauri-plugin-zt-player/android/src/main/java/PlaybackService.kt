@@ -123,7 +123,7 @@ class PlaybackService : MediaSessionService() {
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val id = mediaItem?.mediaId.orEmpty()
-                if (resolver.manualSource?.id != id || sourceSwitch?.let { it.id != id || it.index != player.currentMediaItemIndex } == true) {
+                if (id != lastJournalTrackId || sourceSwitch?.let { it.id != id || it.index != player.currentMediaItemIndex } == true) {
                     if (resolver.manualSource?.id != id) resolver.clearManualSource()
                     sourceSwitch = null
                     sourceNotice = ""
