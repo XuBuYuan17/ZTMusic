@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { crossSourceChoice, isCrossSourceFor, readTrackSourceBinding, saveTrackSourceBinding, TRACK_SOURCE_BINDINGS_KEY } from './track-source-binding.ts'
+
+const values = new Map<string, string>()
+const store = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) } }
+const ncm = { id: 1 }
+const bili = { id: 'BV1xx411c7mD', source: 'bilibili' as const }
+const choice = 'bilibili:BV1xx411c7mD' as const
+assert.equal(crossSourceChoice(choice), choice)
+assert.equal(crossSourceChoice('bilibili:https://bad.example'), null)
+assert.equal(isCrossSourceFor(ncm, choice), true)
+assert.equal(isCrossSourceFor(bili, choice), false)
+assert.equal(isCrossSourceFor(bili, 'netease:1'), true)
+assert.equal(isCrossSourceFor({ id: 1, source: 'local' }, choice), false)
+saveTrackSourceBinding(ncm, { choice, quality: 'standard', title: 'Original', artist: 'Artist' }, store)
+assert.equal(readTrackSourceBinding(ncm, store)?.choice, choice)
+assert.equal(readTrackSourceBinding({ id: '1' }, store)?.choice, choice)
+assert.equal(readTrackSourceBinding(bili, store), null)
+assert.throws(() => saveTrackSourceBinding(ncm, { choice: 'netease:2', quality: 'standard', title: '', artist: '' }, store))
+assert.equal(readTrackSourceBinding(ncm, store)?.choice, choice)
+saveTrackSourceBinding(ncm, null, store)
+assert.equal(readTrackSourceBinding(ncm, store), null)
+values.set(TRACK_SOURCE_BINDINGS_KEY, '{"netease:1":{"choice":"bilibili:bad","quality":"standard"}}')
+assert.equal(readTrackSourceBinding(ncm, store), null)
+
+// Shared panel must track a primitive identity, not the repeatedly recreated Android metadata object.
+const panel = readFileSync(new URL('../components/LyricMatchPanel.svelte', import.meta.url), 'utf8')
+assert.match(panel, /const trackKey = \$derived\(track \? track\.source/)
+assert.match(panel, /if \(enabled && key && initializedKey === key\) return/)
+assert.match(panel, /if \(!query\) \{ searching = false; return \}/)
+assert.match(panel, /searchLyricCandidates\(target, query, filter/)
+assert.match(panel, /oninput=\{\(\) => \{ generation\+\+/)
+console.log('Track bindings and lyric search draft guards passed')
