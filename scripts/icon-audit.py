@@ -135,6 +135,14 @@ def main():
     items = [("README / canonical", frames(ORIGINAL)[0][1])]
     for path in [ROOT / "src-tauri/icons" / name for name in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.ico", "icon.icns")]:
         items.extend((f"{path.name} {size}", im) for size, im in frames(path))
+    canonical_metrics = metrics(items[0][1])
+    for name, im in items[1:]:
+        data = metrics(im)
+        if min(im.size) >= 128:
+            if any(abs(a - b) > 2 for a, b in zip(data["coverage_percent"], canonical_metrics["coverage_percent"])):
+                raise SystemExit(f"Unexpected icon geometry: {name}")
+            if not data["transparent"] or not data["partial_alpha"]:
+                raise SystemExit(f"Lost alpha channel: {name}")
     for exe in args.windows:
         items.extend((f"{exe.name} {name}", im) for name, im in pe_frames(exe))
     for app in args.macos_app:
