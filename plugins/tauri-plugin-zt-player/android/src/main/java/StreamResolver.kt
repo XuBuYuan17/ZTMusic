@@ -13,9 +13,14 @@ import java.util.concurrent.atomic.AtomicLong
 
 class StreamResolver(private val context: Context, private val onResolved: (String, Double?, Long) -> Unit = { _, _, _ -> }) : ResolvingDataSource.Resolver {
     companion object {
-        /** B 站 CDN 校验 UA + Referer，缺任一项直接 403；只用于 B 站音轨请求 */
+        /**
+         * B 站 CDN 按 UA 鉴权：非浏览器 UA（包括 "ZTMusic Android"）即使带对 Referer 也回 403，
+         * 所以播放器工厂统一用浏览器 UA。`userAgent` 是最后写入的，会盖掉 DataSpec 里的同名头。
+         */
+        internal const val BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        /** B 站 CDN 校验 UA + Referer；只用于 B 站音轨请求 */
         private val BILLI_HEADERS = mapOf(
-            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "User-Agent" to BROWSER_UA,
             "Referer" to "https://www.bilibili.com/",
         )
         internal fun validatedBase(value: String): String {

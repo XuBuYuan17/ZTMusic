@@ -72,7 +72,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         val source = ResolvingDataSource.Factory(DefaultDataSource.Factory(this,
-            DefaultHttpDataSource.Factory().setUserAgent("ZTMusic Android").setAllowCrossProtocolRedirects(false)), resolver)
+            DefaultHttpDataSource.Factory().setUserAgent(StreamResolver.BROWSER_UA).setAllowCrossProtocolRedirects(false)), resolver)
         PlaybackDiagnostics.mark(this, "ExoPlayer.build.begin")
         player = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
             PlaybackDiagnostics.mark(this@PlaybackService, "ExoPlayer.build.end")
