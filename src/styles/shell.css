@@ -3,7 +3,7 @@
   height: 100vh;
   position: relative;
   overflow: hidden;
-  padding: 12px;
+  padding: 0;
   gap: 10px;
   background: var(--bg);
   transition: background 0.55s var(--ease-in-out);
@@ -12,6 +12,17 @@
 /* 保险丝：JS 还没把外壳切走的那一两帧里，先收起侧栏，别让主区被挤成 0 宽（整片黑） */
 @media (max-width: 480px) {
   html:not(.mobile-runtime) .app-shell > .sidebar { display: none; }
+}
+
+/* Desktop panels meet the window edges; the internal divider and rounded facing corners remain. */
+html:not(.mobile-runtime) .app-shell > .sidebar {
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+}
+html:not(.mobile-runtime) .app-shell > .main-area {
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+@media (max-width: 480px) {
+  html:not(.mobile-runtime) .app-shell > .main-area { border-radius: 0; }
 }
 
 /* 内容区顶部安全空间：唯一真相源。
@@ -336,7 +347,7 @@ html.desktop-titlebar .app-shell {
 
 /* 窄 PC 外壳（横屏手机、小窗）：侧栏已收成图标栏，内容边距、浮动播放条的贴边距离一起收紧 */
 @media (max-width: 900px) {
-  html:not(.mobile-runtime) .app-shell { padding: 8px; gap: 8px; }
+  html:not(.mobile-runtime) .app-shell { padding: 0; gap: 8px; }
   html:not(.mobile-runtime) .content-inner { padding-inline: 16px; }
   html:not(.mobile-runtime) .player-bar-wrap,
   html:not(.mobile-runtime) .player-bar-wrap.sidebar-collapsed {
