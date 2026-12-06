@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import type { useLyrics } from '../composables/useLyrics.svelte.ts'
   import { LYRIC_SOURCE_LABELS, type LyricCandidate } from '../services/lyrics/lyrics-types.ts'
   import { searchLyricCandidates, type LyricSourceFilter } from '../services/lyrics/resolver.ts'
@@ -34,7 +35,9 @@
   let busy = $state(false)
   let localMessage = $state('')
   let messageTimer: ReturnType<typeof setTimeout> | undefined
-  let started = false
+  let generation = 0
+  let previewGeneration = 0
+  let previewStatus = $state<'idle' | 'loading' | 'error'>('idle')
   let input: HTMLInputElement | null = $state(null)
 
   const track = $derived(lyricState.track)
@@ -62,53 +65,66 @@
   }
 
   async function runSearch(): Promise<void> {
-    if (!track || searching) return
+    if (!track) return
+    const version = ++generation
+    previewGeneration++
+    const target = track
     searching = true
     candidates = []
     selected = null
     preview = []
+    previewStatus = 'idle'
     try {
-      await searchLyricCandidates(track, keyword.trim() || undefined, filter, merge)
+      await searchLyricCandidates(target, keyword.trim() || undefined, filter, batch => { if (version === generation) merge(batch) })
     } catch (error) {
-      toast(error instanceof Error ? error.message : '搜索歌词失败')
+      if (version === generation) toast(error instanceof Error ? error.message : '搜索歌词失败')
     } finally {
-      searching = false
+      if (version === generation) searching = false
     }
   }
 
   async function loadSubtitles(): Promise<void> {
-    if (!track || !isBilibili || subtitleState === 'loading') return
+    if (!track || !isBilibili) return
+    const target = track
     subtitleState = 'loading'
     subtitles = []
     try {
-      const detail = await bilibiliDetail(String(track.id))
-      const list = await bilibiliSubtitleCandidates(String(track.id), detail.cid)
+      const detail = await bilibiliDetail(String(target.id))
+      const list = await bilibiliSubtitleCandidates(String(target.id), detail.cid)
+      if (!active || track?.id !== target.id || track?.source !== target.source) return
       subtitles = list
       subtitleState = list.length ? 'idle' : 'empty'
     } catch {
-      subtitleState = 'error'
+      if (active && track?.id === target.id && track?.source === target.source) subtitleState = 'error'
     }
   }
 
   async function choose(candidate: LyricCandidate): Promise<void> {
+    const version = ++previewGeneration
     selected = candidate
+    previewStatus = 'idle'
     preview = candidate.lines.slice(0, 12).map(line => ({ time: Number(line.time), text: line.text }))
     if (candidate.lines.length || !candidate.fetchLines) return
+    previewStatus = 'loading'
     try {
       const lines = await candidate.fetchLines()
-      if (selected !== candidate) return
+      if (version !== previewGeneration) return
+      previewStatus = 'idle'
       preview = lines.slice(0, 12).map(line => ({ time: Number(line.time), text: line.text }))
     } catch {
-      preview = []
+      if (version === previewGeneration) { preview = []; previewStatus = 'error' }
     }
   }
 
   async function apply(): Promise<void> {
     if (!selected || busy) return
     busy = true
+    const candidate = selected
+    const version = previewGeneration
     try {
-      await lyricState.adopt(selected)
-      toast(`已应用：${LYRIC_SOURCE_LABELS[selected.source]}`)
+      await lyricState.adopt(candidate)
+      if (version !== previewGeneration) return
+      toast(`已应用：${LYRIC_SOURCE_LABELS[candidate.source]}`)
       selected = null
       preview = []
     } catch (error) {
@@ -144,18 +160,19 @@
     }
   }
 
-  async function start(): Promise<void> {
-    if (started) return
-    started = true
-    keyword = [track?.title ?? '', track?.artist ?? ''].filter(Boolean).join(' ')
-    void runSearch()
-    void loadSubtitles()
-  }
-
   $effect(() => {
-    if (!active) { started = false; return }
-    void track?.id
-    void start()
+    const key = track ? track.source + ':' + String(track.id) : ''
+    const enabled = active
+    untrack(() => {
+      generation++; previewGeneration++
+      candidates = []; subtitles = []; selected = null; preview = []
+      searching = false; busy = false; subtitleState = 'idle'; previewStatus = 'idle'
+      if (!enabled || !key) return
+      keyword = [track?.title ?? '', track?.artist ?? ''].filter(Boolean).join(' ')
+      void runSearch()
+      void loadSubtitles()
+    })
+    return () => { generation++; previewGeneration++; clearTimeout(messageTimer) }
   })
 </script>
 
@@ -169,13 +186,14 @@
     <span class="lyric-panel__offset">偏移 {lyricState.offset > 0 ? '+' : ''}{lyricState.offset.toFixed(1)}s</span>
   </div>
 
+  <details class="lyric-panel__calibration"><summary>时间轴校准</summary>
   <div class="lyric-panel__offsets" role="group" aria-label="时间轴校准">
     <button type="button" onclick={() => void lyricState.setOffset(lyricState.offset - 0.5)}>-0.5s</button>
     <button type="button" onclick={() => void lyricState.setOffset(lyricState.offset - 0.1)}>-0.1s</button>
     <button type="button" onclick={() => void lyricState.setOffset(0)}>重置</button>
     <button type="button" onclick={() => void lyricState.setOffset(lyricState.offset + 0.1)}>+0.1s</button>
     <button type="button" onclick={() => void lyricState.setOffset(lyricState.offset + 0.5)}>+0.5s</button>
-  </div>
+  </div></details>
 
   <div class="lyric-panel__search">
     <input bind:this={input} bind:value={keyword} type="search" placeholder="歌名 / 歌手" aria-label="搜索歌词"
@@ -201,7 +219,7 @@
         <p class="lyric-panel__hint">字幕读取失败（需要登录 B 站）</p>
       {:else if subtitles.length}
         {#each subtitles as item (item.key)}
-          <button class="lyric-panel__row" type="button" class:selected={selected === item} onclick={() => void choose(item)}>
+          <button class="lyric-panel__row" type="button" class:selected={selected === item} aria-pressed={selected === item} disabled={busy} onclick={() => void choose(item)}>
             <span class="lyric-panel__title">{item.title}</span>
             <span class="lyric-panel__meta">{item.source === 'bili-cc' ? '人工字幕' : 'AI 字幕'} · {item.lines.length} 行</span>
           </button>
@@ -218,9 +236,9 @@
       <p class="lyric-panel__hint">没有匹配到歌词，可以改关键词或导入本地歌词</p>
     {:else}
       {#each candidates as item (`${item.source}:${item.key}`)}
-        <button class="lyric-panel__row" type="button" class:selected={selected === item} onclick={() => void choose(item)}>
+        <button class="lyric-panel__row" type="button" class:selected={selected === item} aria-pressed={selected === item} disabled={busy} onclick={() => void choose(item)}>
           <span class="lyric-panel__title">{item.title}</span>
-          <span class="lyric-panel__meta">{item.artist || '未知歌手'} · {formatTime(item.duration)} · {LYRIC_SOURCE_LABELS[item.source]} · {Math.round(item.confidence * 100)}%</span>
+          <span class="lyric-panel__meta">{item.artist || '未知歌手'} · {formatTime(item.duration)} · {LYRIC_SOURCE_LABELS[item.source]}{item.hasWordSync ? ' · 逐字' : ''} · {item.confidence >= 0.85 ? '高匹配' : '需核对版本'}</span>
         </button>
       {/each}
     {/if}
@@ -234,7 +252,7 @@
           <p><span>{formatTime(line.time)}</span>{line.text}</p>
         {/each}
       {:else}
-        <p class="lyric-panel__hint">{selected.fetchLines ? '正在读取歌词…' : '这首没有歌词'}</p>
+        <p class="lyric-panel__hint">{previewStatus === 'loading' ? '正在读取歌词…' : previewStatus === 'error' ? '读取失败，点击候选重试' : '这首没有歌词'}</p>
       {/if}
       <button class="lyric-panel__apply" type="button" disabled={busy || !preview.length} onclick={() => void apply()}>采用这首</button>
     </section>
@@ -272,9 +290,10 @@
   .lyric-panel__filters button.active { background: var(--accent-bg); color: var(--accent); font-weight: 700; }
   .lyric-panel__section { display: grid; gap: 4px; }
   .lyric-panel__section h4 { margin: 0; color: var(--text-tertiary); font-size: 12px; font-weight: 500; }
-  .lyric-panel__row { display: grid; gap: 2px; width: 100%; padding: 6px 8px; border-radius: var(--radius-sm); text-align: left; }
+  .lyric-panel__row { display: grid; gap: 4px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); text-align: left; }
+  .lyric-panel__calibration summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; padding: 8px 0; }
   .lyric-panel__row:hover { background: var(--bg-hover); }
-  .lyric-panel__row.selected { background: var(--accent-bg); }
+  .lyric-panel__row.selected { background: var(--accent-bg); border-color: var(--accent); }
   .lyric-panel__title { overflow: hidden; color: var(--text); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .lyric-panel__meta { overflow: hidden; color: var(--text-tertiary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
   .lyric-panel__hint { margin: 0; padding: 4px 2px; color: var(--text-tertiary); font-size: 12px; }
