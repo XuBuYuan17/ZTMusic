@@ -3,20 +3,22 @@ import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [workflow, desktopWorkflow, cargo, lib, stableText, devText, ignore] = await Promise.all([
-  read('.github/workflows/android.yml'), read('.github/workflows/build.yml'),
+const [workflow, cargo, lib, stableText, devText, ignore] = await Promise.all([
+  read('.github/workflows/build.yml'),
   read('src-tauri/Cargo.toml'), read('src-tauri/src/lib.rs'),
   read('src-tauri/tauri.conf.json'), read('src-tauri/tauri.dev.conf.json'), read('.gitignore'),
 ])
 
 const triggers = workflow.match(/^on:\r?\n([\s\S]*?)^permissions:/m)?.[1]
 assert.ok(triggers)
-assert.deepEqual([...triggers.matchAll(/^  ([a-z_]+):/gm)].map(match => match[1]), ['workflow_dispatch'], 'test APK builds must be manually triggered')
+const androidJob = workflow.slice(workflow.indexOf('\n  android:\n'), workflow.indexOf('\n  release:\n'))
+assert.match(androidJob, /if: github\.event_name == 'workflow_dispatch' && startsWith\(github\.ref, 'refs\/heads\/'\) && inputs\.build_android == true/, 'test APK builds must be manually triggered on branches only')
+assert.match(androidJob, /needs: source-check/, 'Android builds reuse the shared source check')
 assert.match(triggers, /options: \[debug, release\]/, 'both debug and optimized release must be selectable')
 assert.match(triggers, /default: debug/, 'existing test builds keep their default')
 assert.match(workflow, /permissions:\r?\n  contents: read/, 'Android packaging does not need release permissions')
-assert.ok(!/action-gh-release|gh release|pull_request_target/.test(workflow), 'test builds must not publish or run on untrusted triggers')
-assert.match(workflow, /cancel-in-progress: false/, 'test signing-key initialization is serialized')
+assert.ok(!/action-gh-release|gh release|pull_request_target/.test(androidJob), 'test builds must not publish or run on untrusted triggers')
+assert.match(androidJob, /cancel-in-progress: false/, 'test signing-key initialization is serialized')
 
 const config = JSON.parse(workflow.match(/^  ANDROID_CONFIG: '(.+)'$/m)?.[1] ?? '{}')
 assert.equal(config.identifier, 'com.zheting.music.androidtest')
@@ -65,5 +67,5 @@ assert.match(cargo, /\[target\.'cfg\(not\(any\(target_os = "android", target_os 
 assert.match(lib, /#\[cfg_attr\(mobile, tauri::mobile_entry_point\)\]\r?\npub fn run\(\)/, 'Android needs the Tauri mobile entry point')
 assert.ok(ignore.includes('src-tauri/gen/'), 'generated Android projects stay out of Git')
 assert.ok(ignore.includes('*.keystore') && ignore.includes('*.jks'), 'local signing keys stay out of Git')
-assert.ok(!desktopWorkflow.includes('artifacts/**/*.apk'), 'test APKs must not enter the desktop release pipeline')
+assert.ok(!workflow.slice(workflow.indexOf('\n  release:\n')).includes('artifacts/**/*.apk'), 'test APKs must not enter the desktop release pipeline')
 console.log('Android build checks passed: trigger, identity, signing, artifacts and mobile entry boundaries')

@@ -12,25 +12,25 @@ ZTmusic 的分支策略、CI/CD 流程和版本管理。
   - 要求 PR 和 **Source checks** 通过
   - 禁止强推和删除
   - 不要求他人审批，不设置管理员绕过
-  - 只接收 `dev → main` PR 和版本更新 PR
+  - 只接收 `DEV → main` PR 和版本更新 PR
 
-- **`dev`** — 日常开发分支
+- **`DEV`** — 日常开发分支
   - 允许直接推送
   - 接收新功能与外部 PR
-  - 验证后通过 `dev → main` PR 更新稳定版
+  - 验证后通过 `DEV → main` PR 更新稳定版
 
-- **功能分支** — 从 `dev` 创建，PR 目标设为 `dev`
+- **功能分支** — 从 `DEV` 创建，PR 目标设为 `DEV`
 
 > GitHub 默认分支仍是 `main`，创建 PR 时注意目标分支。
 
 ### 工作流
 
 ```
-功能开发 → dev 分支
+功能开发 → DEV 分支
   ↓
 验证通过
   ↓
-dev → main PR
+DEV → main PR
   ↓
 合入 main
   ↓
@@ -45,11 +45,18 @@ dev → main PR
 
 | 事件 | 构建内容 | 产物 |
 |---|---|---|
-| 推送 `dev` | 仅 Source checks（不产出安装包） | 无 |
-| PR → `dev/main` | 仅 Source checks（不产出安装包） | 无 |
-| 手动 dispatch（任意分支） | 勾选后构建 Windows / Linux 开发包 | Artifacts（14 天） |
-| 推送 `main` | Source checks + Windows/Linux 正式构建验证 | 无（不发布） |
+| 推送 `DEV` | 仅 Source checks（不产出安装包） | 无 |
+| PR → `DEV/main` | 仅 Source checks（不产出安装包） | 无 |
+| 手动 dispatch（任意分支） | 按需勾选 Windows / Linux / Android 测试 APK | Artifacts（14 天） |
+| 推送 `main` | 仅 Source checks | 无（不发布） |
 | 正式标签（`v*.*.*`） | Windows/Linux 正式包 | GitHub Release |
+
+### 工作流入口（两个）
+
+- **Build Installers**：自动源码检查；手动按需构建 Windows、Linux、Android；正式标签自动发布桌面安装包。
+- **Release Management**：仅在 main 手动准备版本 PR，合入本仓库的正式版本 PR 后自动创建标签并触发 Build Installers。
+
+Android 测试包使用独立包名与测试签名，不进入正式桌面 Release。
 
 ### 手动触发
 
@@ -58,9 +65,9 @@ dev → main PR
 1. 进入 [Actions - Build Installers](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/build.yml)
 2. 点击 **Run workflow**
 3. 选择：
-   - **分支**：`dev` / `main` / 其他
-   - **Windows**：默认开启
-   - **Linux**：默认关闭（可勾选）
+   - **分支**：`DEV` / `main` / 其他
+   - **Windows / Linux / Android**：均默认关闭，可独立勾选或组合
+   - **Android APK build type**：debug / release（仅勾选 Android 时使用）
 4. 等待构建完成
 5. 下载 **Artifacts**（保留 14 天）
 
@@ -141,10 +148,10 @@ pnpm check:versions   # 校验 4 处版本号一致
 
 ## 正式发版流程
 
-### 准备阶段（Prepare Release）
+### 准备阶段（Release Management）
 
 1. 确保 `main` 分支代码已验证通过
-2. 进入 [Actions - Prepare Release](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/release-prepare.yml)
+2. 进入 [Actions - Release Management](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/release-prepare.yml)
 3. 点击 **Run workflow**
 4. 选择版本类型：
    - `auto` — 根据提交自动判断（推荐）
@@ -165,35 +172,34 @@ pnpm check:versions   # 校验 4 处版本号一致
 7. 如果 GitHub 要求批准机器人 PR 的检查，先批准对应运行
 8. 合入 PR
 
-### 标签与构建（Tag Prepared Release）
+### 标签与构建（Release Management 自动执行）
 
-9. PR 合入后，进入 [Actions - Tag Prepared Release](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/release-publish.yml)
-10. 点击 **Run workflow**（默认参数即可）
-11. 工作流会：
+9. 版本 PR 合入 main 后，Release Management 自动触发，无需再手动运行工作流。
+10. 工作流会：
     - 校验版本号、CHANGELOG、`main` 祖先关系
     - 创建正式标签（`vx.y.z`）
     - 显式 dispatch **Build Installers**
-12. 构建完成后自动发布 GitHub Release
+11. 构建完成后自动发布 GitHub Release
 
 ### 同步回 dev
 
-13. 创建 `main → dev` PR，同步版本更新
-14. 合入 PR
+12. 创建 `main → DEV` PR，同步版本更新
+13. 合入 PR
 
 ---
 
 ## 发版检查清单
 
-- [ ] `dev` 分支已合入 `main` 并验证
+- [ ] `DEV` 分支已合入 `main` 并验证
 - [ ] `pnpm verify` 本地通过
-- [ ] 运行 **Prepare Release**，自动生成版本 PR
+- [ ] 运行 **Release Management**，自动生成版本 PR
 - [ ] 检查 PR 内容（版本号、CHANGELOG）
 - [ ] Source checks 通过
 - [ ] 合入版本 PR
-- [ ] 运行 **Tag Prepared Release**，创建标签
+- [ ] 确认 Release Management 自动创建标签
 - [ ] 构建完成，检查 Release 产物
 - [ ] 下载测试安装包
-- [ ] 创建 `main → dev` PR 同步版本
+- [ ] 创建 `main → DEV` PR 同步版本
 
 ---
 
@@ -238,7 +244,7 @@ pnpm build            # Vite 生产构建，输出 dist/
 
 ## CI 检查项
 
-### Source checks（`verify.yml`）
+### Source checks（`build.yml`）
 
 ```bash
 pnpm check:versions   # 版本号一致性
@@ -307,7 +313,7 @@ pnpm build            # 前端构建
 
 - Rust 编译只在 CI 执行，本地无法复现
 - 检查 `src-tauri/Cargo.toml` 和 `Cargo.lock`
-- 推送到 `dev` 分支，让 CI 验证
+- 推送到 `DEV` 分支，让 CI 验证
 
 ---
 
