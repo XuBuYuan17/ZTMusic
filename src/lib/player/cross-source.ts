@@ -5,7 +5,7 @@ import { biliTrack } from './bilibili-track.ts'
 import { compactTrack, type CompactTrack, type CompactTrackInput } from './queue.ts'
 import { rankSourceMatches, type MatchDecision } from './source-match.ts'
 import { getOriginalPlayableUrls, type AuthHooks, type PlayableUrlsResult } from './url-resolver.ts'
-import { isCrossSourceFor, trackSourceKey, type CrossSourceChoice } from './track-source-binding.ts'
+import { isCrossSourceFor, trackSourceKey, readTrackSourceBinding, type CrossSourceChoice } from './track-source-binding.ts'
 
 export interface CrossCandidate {
   choice: CrossSourceChoice; title: string; artist: string; durationMs: number; score: number; decision: MatchDecision
@@ -52,4 +52,12 @@ export async function resolveCrossSource(track: CompactTrack, choice: string, le
   const viaDesktop = url.pathname.startsWith('/audio/') && (url.protocol === 'biliaudio:' || url.hostname === 'biliaudio.localhost')
   if (!viaPreview && !viaDesktop) throw new Error('B 站播放地址无效')
   return { urls: [url.href], firstUrlLevel: 'cross:' + choice, isTrial: false }
+}
+
+/** A saved match is an explicit user preference, not an automatic search result. */
+export async function resolveBoundSource(track: CompactTrack | null, auth: AuthHooks, signal: AbortSignal): Promise<PlayableUrlsResult | null> {
+  const binding = readTrackSourceBinding(track)
+  if (!track || !binding) return null
+  try { return await resolveCrossSource(track, binding.choice, binding.quality, auth, signal) }
+  catch { signal.throwIfAborted(); return null }
 }
