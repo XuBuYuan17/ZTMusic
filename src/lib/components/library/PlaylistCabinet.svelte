@@ -14,8 +14,7 @@
 
   export type CabinetMode = 'stack' | 'browse' | 'grid'
 
-  // 私人唱片柜：同一个 DOM，三种排布。位置全部算成 transform，
-  // 切模式只改 transform，展开/收起由 CSS 过渡，避免搬节点导致封面闪烁。
+  // 三种模式共用 DOM，以 transform 过渡避免封面闪烁。
   let {
     cards = [],
     mode = $bindable<CabinetMode>('stack'),
@@ -58,8 +57,7 @@
   let dragging = $state(false)
   let skipClick = false
   let drag: { x: number; y: number; active: boolean } | null = null
-  // 首帧不发定位过渡：卡片从详情页返回时焦点/数据是异步到位的，
-  // 让 sleeve 从旧位置滑过去看起来就是「整叠卡片在漂」
+  // 等返回焦点落定再开过渡，避免整叠卡片漂移。
   let settling = $state(true)
 
   const total = $derived(cards.length)
@@ -72,7 +70,6 @@
   // 左右各留一点余量，卡片旋转后才不会被舞台/页边切掉
   const pad = $derived(isMobile ? 6 : 18)
   const spread = $derived(isMobile ? 2 : 3)
-  // 翻阅模式左右各摆几张：手机上也摆到「中央 + 左右各 2 张」，少于 5 张太空
   const spreadY = $derived(isMobile ? 2 : 3)
   const gridCols = $derived(Math.max(2, Math.min(isMobile ? 3 : 6, Math.floor((width + GAP) / (isMobile ? 132 : 158)))))
 
@@ -128,8 +125,7 @@
     while (d > total / 2) d -= total
     while (d < -total / 2) d += total
     if (mode === 'stack') {
-      // 只摆左右各 spread 张，剩下的收在牌堆里：位置也钳到最外那一张，
-      // 否则 hidden 的卡还按 d*step 铺到几万像素外，页面会多出一截横向滚动
+      // 钳制隐藏卡片的位置，防止横向溢出。
       const step = Math.min(28, Math.max(8, (W - cw - pad * 2) / (spread * 2)))
       const fit = Math.max(1, Math.min(spread, Math.floor((W / 2 - cw / 2 - pad) / step)))
       const shown = Math.max(-fit, Math.min(fit, d))
@@ -138,9 +134,7 @@
       const hidden = Math.abs(d) > fit
       return `transform: translate(${x}px, ${y}px) rotate(${shown * 9}deg) scale(${1 - Math.abs(shown) * 0.035}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(shown)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
     }
-    // 翻阅：先保证「中央卡 + 左右邻居」都落在舞台内，再考虑纵向层次。
-    // 半宽不够铺开时把间距压紧（卡片像手牌那样叠一点），这样中等宽度也能露出左右各 2~3 张，
-    // 而不是只剩最近的一张。手机上下限放到 12px：卡大、间距小，5 张才都露得出来。
+    // 优先让中心与邻居留在舞台内，中窄窗口压紧间距。
     const sideScale = isMobile ? 0.84 : 0.86
     const rotationSlack = cw * sideScale * 0.06
     const half = (W - cw) / 2 - pad - rotationSlack
@@ -148,8 +142,7 @@
     const step = Math.max(stepFloor, Math.min(cw * 0.82, half / spreadY))
     const fit = Math.max(1, Math.min(spreadY, Math.floor(half / step)))
     const shown = Math.max(-fit, Math.min(fit, d))
-    // 拖拽只跟手当前这张，后面的牌不动：整扇一起漂像在拖动一张画，
-    // 只有中间那张跟手才像手机上的翻页。
+    // 仅中心卡跟手。
     const centered = shown === 0
     const x = W / 2 - cw / 2 + shown * step + (centered ? dragOffset : 0)
     const y = (isMobile ? 11 : 28) + Math.abs(shown) * 11
@@ -240,8 +233,7 @@
     return () => observer.disconnect()
   })
 
-  // 窗口缩放时容器宽度要等浏览器重排完才准，补两帧再量一次，
-  // 否则卡片会按旧宽度摆到舞台外面
+  // 缩放后补两帧重测宽度。
   $effect(() => {
     const nudge = () => requestAnimationFrame(() => requestAnimationFrame(layout))
     nudge()
