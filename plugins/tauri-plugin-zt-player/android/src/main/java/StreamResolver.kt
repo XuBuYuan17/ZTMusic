@@ -37,6 +37,25 @@ class StreamResolver(private val context: Context, private val onResolved: (Stri
     private val cache = LinkedHashMap<String, CachedSource>()
     private val attemptsUsed = mutableMapOf<String, Int>()
     private val generation = AtomicLong()
+    // Resolved URLs are session-only, never written into the persisted queue or snapshot.
+    data class ManualSource(val id: String, val choice: String, val uri: Uri, val attenuationDb: Double?)
+    @Volatile var manualSource: ManualSource? = null
+        private set
+
+    fun selectSource(source: ManualSource?, level: String) {
+        require(level in setOf("standard", "higher", "exhigh", "lossless"))
+        synchronized(cache) {
+            generation.incrementAndGet()
+            manualSource = source
+            quality = level
+            cache.clear()
+            attemptsUsed.clear()
+        }
+    }
+
+    fun clearManualSource() {
+        if (manualSource != null) selectSource(null, quality)
+    }
     fun isCurrent(version: Long): Boolean = generation.get() == version
     fun cachedAttenuation(id: String): Double? = synchronized(cache) {
         cache[id]?.takeIf { System.currentTimeMillis() - it.timestamp < 60000 }?.attenuationDb
@@ -142,6 +161,10 @@ class StreamResolver(private val context: Context, private val onResolved: (Stri
         if (!id.matches(Regex("[1-9][0-9]{0,18}"))) {
             if (id.matches(Regex("BV[0-9A-Za-z]{10}"))) return resolveBilibili(dataSpec, id)
             throw IOException("Invalid online track")
+        }
+        manualSource?.takeIf { it.id == id }?.let {
+            onResolved(id, it.attenuationDb, version)
+            return dataSpec.withUri(it.uri)
         }
         synchronized(cache) { cache[id]?.takeIf { System.currentTimeMillis() - it.timestamp < 60000 }?.let { onResolved(id, it.attenuationDb, version); return dataSpec.withUri(it.uri) } }
         val attempts = listOf(

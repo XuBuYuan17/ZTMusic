@@ -52,6 +52,9 @@ class PlaybackService : MediaSessionService() {
     private var expectedVolume = 1f
     private var revision = 0L
     private var lastJournalTrackId = ""
+    private data class SourceSwitch(val id: String, val index: Int, val previous: StreamResolver.ManualSource?, val quality: String)
+    private var sourceSwitch: SourceSwitch? = null
+    private var sourceNotice = ""
     private val liveActivity = LiveActivityRouter()
     private val handler = Handler(Looper.getMainLooper())
     private var lastCheckpointSignature = ""
@@ -60,7 +63,7 @@ class PlaybackService : MediaSessionService() {
             checkpointListening()
             // 整条队列序列化写盘很贵：换歌、进度跨过 10 秒档、播放状态变化时才落盘
             val step = if (player.isPlaying) 10_000L else 60_000L
-            val signature = "${player.currentMediaItem?.mediaId.orEmpty()}|${player.currentMediaIndex}|${player.currentPosition / step}|${player.isPlaying}|${player.playbackParameters.speed}"
+            val signature = "${player.currentMediaItem?.mediaId.orEmpty()}|${player.currentMediaItemIndex}|${player.currentPosition / step}|${player.isPlaying}|${player.playbackParameters.speed}"
             if (signature != lastCheckpointSignature) {
                 lastCheckpointSignature = signature
                 persistPlayback()
@@ -120,6 +123,11 @@ class PlaybackService : MediaSessionService() {
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val id = mediaItem?.mediaId.orEmpty()
+                if (id != lastJournalTrackId || sourceSwitch?.let { it.id != id || it.index != player.currentMediaItemIndex } == true) {
+                    if (resolver.manualSource?.id != id) resolver.clearManualSource()
+                    sourceSwitch = null
+                    sourceNotice = ""
+                }
                 if (id == lastJournalTrackId) return
                 attenuationDb = resolver.cachedAttenuation(id)
                 applyOutputVolume()
@@ -131,7 +139,22 @@ class PlaybackService : MediaSessionService() {
                 Log.w("ZTMusic", "[Media3] playback error code=${error.errorCode}")
                 attenuationDb = null
                 applyOutputVolume()
-                if (resolver.rejectCurrent(player.currentMediaItem?.mediaId.orEmpty())) { player.prepare(); player.play() }
+                val id = player.currentMediaItem?.mediaId.orEmpty()
+                val rollback = sourceSwitch
+                if (rollback != null && rollback.id == id && rollback.index == player.currentMediaItemIndex) {
+                    sourceSwitch = null
+                    resolver.selectSource(rollback.previous, rollback.quality)
+                    sourceNotice = "切换失败，已恢复上一个音源"
+                    player.prepare()
+                    return
+                }
+                if (resolver.manualSource?.id == id) {
+                    resolver.clearManualSource()
+                    sourceNotice = "所选音源失效，已恢复自动解析"
+                    player.prepare()
+                    return
+                }
+                if (resolver.rejectCurrent(id)) player.prepare()
             }
         })
         val builder = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
@@ -182,6 +205,11 @@ class PlaybackService : MediaSessionService() {
         when (payload.getString("action")) {
             "state" -> {}
             "queue", "start" -> {
+                if (payload.getString("action") == "start") {
+                    sourceSwitch = null
+                    sourceNotice = ""
+                    resolver.clearManualSource()
+                }
                 resolver.configure(data)
                 playbackStore.configure(data)
                 val tracks = data.getJSONArray("tracks")
@@ -213,6 +241,7 @@ class PlaybackService : MediaSessionService() {
                 bluetoothLyrics.sync()
                 if (payload.getString("action") == "start") player.play()
             }
+            "switchSource" -> switchSource(data)
             "play" -> { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() }
             "pause" -> player.pause()
             "next" -> player.seekToNextMediaItem()
@@ -223,6 +252,7 @@ class PlaybackService : MediaSessionService() {
             "mode" -> applyMode(data.getString("mode"))
             "stop" -> {
                 bluetoothLyrics.playbackStopped()
+                sourceSwitch = null; sourceNotice = ""; resolver.clearManualSource()
                 player.stop(); player.clearMediaItems(); overlay?.close(); overlay = null; liveActivity.stop()
                 lastJournalTrackId = ""
             }
@@ -246,6 +276,37 @@ class PlaybackService : MediaSessionService() {
             else -> throw IllegalArgumentException("Unknown playback action")
         }
         return snapshot().also { playbackStore.save(it) }
+    }
+
+    /** Resolve off the main thread in the UI; this command only commits a validated URL. */
+    private fun switchSource(data: JSONObject) {
+        val item = player.currentMediaItem ?: throw IllegalStateException("No track")
+        val id = data.getString("id")
+        val index = data.getInt("index")
+        require(id == item.mediaId && index == player.currentMediaItemIndex)
+        require(item.localConfiguration?.uri?.host == "song" && id.matches(Regex("[1-9][0-9]{0,18}")))
+        val choice = data.getString("choice")
+        val level = data.getString("quality")
+        require(level in setOf("standard", "higher", "exhigh", "lossless"))
+        val source = if (choice == "auto") null else {
+            require(choice == "netease" || choice.matches(Regex("plugin:[a-z0-9][a-z0-9-]{2,63}")))
+            val raw = data.getString("url")
+            require(raw.length in 1..8192)
+            val uri = java.net.URI(raw)
+            require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null && uri.fragment == null)
+            val attenuation = data.optDouble("attenuationDb", Double.NaN).takeIf { it.isFinite() && it in -60.0..0.0 }
+            StreamResolver.ManualSource(id, choice, Uri.parse(raw), attenuation)
+        }
+        val position = player.currentPosition.coerceAtLeast(0)
+        val playWhenReady = player.playWhenReady
+        sourceSwitch = SourceSwitch(id, index, resolver.manualSource, resolver.quality)
+        sourceNotice = ""
+        resolver.selectSource(source, level)
+        // Do not replace the MediaItem: its canonical ID, queue, artwork and journal stay intact.
+        player.stop()
+        player.seekTo(index, position)
+        player.prepare()
+        player.playWhenReady = playWhenReady
     }
 
     private fun applyMode(mode: String) {
@@ -344,6 +405,8 @@ class PlaybackService : MediaSessionService() {
             put("volume", userVolume)
             put("mode", if (player.shuffleModeEnabled) "shuffle" else if (player.repeatMode == Player.REPEAT_MODE_ONE) "repeat" else "list")
             put("error", player.playerError?.errorCodeName ?: "")
+            put("audioSourceChoice", resolver.manualSource?.takeIf { it.id == player.currentMediaItem?.mediaId }?.choice ?: "auto")
+            put("audioSourceNotice", sourceNotice)
             put("tracks", JSONArray().apply { for (i in 0 until player.mediaItemCount) put(JSONObject(player.getMediaItemAt(i).mediaMetadata.extras?.getString("track") ?: "{}")) })
         }
     }

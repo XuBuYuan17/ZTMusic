@@ -172,6 +172,7 @@ class PlayerState {
   mode = $state<PlayMode>('list')
   preferredLevel = $state<QualityLevel>('standard')
   manualAudioSource = $state('auto')
+  audioSourceNotice = $state('')
   /** Feedback belongs to explicit controls, never asynchronous native state hydration. */
   hudRequest = $state<{ kind: 'volume'; volume: number } | { kind: 'mode'; mode: PlayMode } | null>(null)
 
@@ -309,6 +310,7 @@ class PlayerState {
       const track = this.queue[state.index] || null
       this.currentTrack = track
       this.id = track?.id || 0
+      this.manualAudioSource = state.audioSourceChoice ?? 'auto'; this.audioSourceNotice = state.audioSourceNotice ?? ''
       this.title = track?.name || ''
       this.artist = track?.ar.map(artist => artist.name).join(' / ') || ''
       this.cover = normalizeImageUrl(track?.picUrl || track?.al.picUrl || '')
@@ -1126,17 +1128,18 @@ class PlayerState {
   /** 只改变当前播放会话，不替换队列曲目身份。 */
   async selectAudioSource(choice: string, level: string): Promise<boolean> {
     if (!QUALITY_ORDER.includes(level) || !this.id || this.loading) return false
+    const id = this.id, index = this.queueIndex
     const ok = await this._reloadCurrentAtPreferredLevel(choice, level)
-    if (ok) {
-      this.manualAudioSource = choice
+    if (ok && this.id === id && this.queueIndex === index) {
+      if (!engine.switchSource) this.manualAudioSource = choice
       this.preferredLevel = setSetting(STORAGE_KEYS.PREFERRED_QUALITY, level) as QualityLevel
       this._prefetchCache.clear(); engine.cancelPreload()
     }
-    return ok
+    return ok && this.id === id && this.queueIndex === index
   }
 
   async _reloadCurrentAtPreferredLevel(choice = this.manualAudioSource ?? 'auto', level = this.preferredLevel as string): Promise<boolean> {
-    if (engine.setQueue) {
+    if (engine.setQueue && !engine.switchSource) {
       if (choice !== 'auto') return false
       try {
         await engine.setQueue(this.queue, this.queueIndex, this.playing, { mode: this.mode, quality: level as QualityLevel, position: this.currentTime })
@@ -1145,13 +1148,16 @@ class PlayerState {
     }
     const track = this.currentTrack
     if (!this.id || !track || ['local', 'webdav', 'bilibili'].includes(track.source ?? '') || this.loading) return false
-    const id = this.id
+    const id = this.id, index = this.queueIndex
     const requestId = ++this._playRequestId
     this._abortController.abort()
     this._abortController = new AbortController()
     const signal = this._abortController.signal
     const authOpts = { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() }
     try {
+      const nativeRequest = { id: String(id), index, choice, quality: level as QualityLevel }
+      if (engine.switchSource && choice === 'auto') { await engine.switchSource(nativeRequest); return true }
+      if (engine.switchSource && choice === 'lx') return false
       let result: Awaited<ReturnType<typeof getPlayableUrls>> | null
       if (choice === 'netease') result = await getOriginalPlayableUrls(id, level, authOpts, signal)
       else if (choice.startsWith('plugin:')) {
@@ -1164,6 +1170,15 @@ class PlayerState {
       } else return false
       if (!result || requestId !== this._playRequestId || signal.aborted || !result.urls.length || (choice !== 'auto' && result.isTrial)) return false
       const { urls, firstUrlLevel, isTrial, loudnessAttenuationDb } = result
+      if (engine.switchSource) {
+        if (this.id !== id || this.queueIndex !== index) return false
+        const url = new URL(urls[0]!)
+        if (url.protocol === 'http:' && choice === 'netease') url.protocol = 'https:'
+        if (url.protocol !== 'https:' || url.username || url.password) return false
+        url.hash = ''
+        await engine.switchSource({ ...nativeRequest, url: url.href, attenuationDb: loudnessAttenuationDb })
+        return true
+      }
       this._firstUrlLevel = choice !== 'auto' ? 'manual:' + choice : isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
       if (firstUrlLevel.startsWith('lx-original:')) {
         if (isTrial) toast.warning('音源未能解析，网易云仅提供试听')

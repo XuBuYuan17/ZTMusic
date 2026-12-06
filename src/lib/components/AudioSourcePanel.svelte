@@ -23,9 +23,9 @@
   const original = $derived(source === 'bilibili' ? '哔哩哔哩' : source === 'local' ? '本地音乐' : source === 'webdav' ? 'WebDAV' : '网易云音乐')
   const options = $derived([
     { id: 'auto', title: fixed ? original : '自动选择', note: fixed ? '当前曲目的原始来源' : native ? '由 Android 原生播放器解析' : '沿用现有音源解析策略' },
-    ...(!fixed && !native ? [{ id: 'netease', title: '网易云音乐', note: '仅请求原始音频，不自动切换其他来源' }] : []),
+    ...(!fixed ? [{ id: 'netease', title: '网易云音乐', note: '仅请求原始音频，不自动切换其他来源' }] : []),
     ...(!fixed && !native && lxName ? [{ id: 'lx', title: lxName, note: '已启用的 LX 音源' }] : []),
-    ...(!fixed && !native ? plugins.map(p => ({ id: 'plugin:' + p.id, title: p.name, note: '已启用的自定义音源' })) : []),
+    ...(!fixed ? plugins.map(p => ({ id: 'plugin:' + p.id, title: p.name, note: '已启用的自定义音源' })) : []),
   ])
   let generation = 0
   $effect(() => {
@@ -71,7 +71,8 @@
       {#each QUALITY_ORDER as quality}<button type="button" class:selected={level === quality} aria-pressed={level === quality} disabled={busy} onclick={() => level = quality}>{labels[quality] || quality}</button>{/each}
     </div></div>
   {/if}
-  {#if native && !fixed}<small>Android 暂由原生播放链自动解析，外部插件切换尚未接入。</small>{/if}
+  {#if native && !fixed}<small>由 Media3 接管播放；外部音源仅在当前曲目会话内生效。</small>{/if}
+  {#if native && player.audioSourceNotice}<small role="status">{player.audioSourceNotice}</small>{/if}
   {#if fixed}<small>当前曲目仅支持原始音源，跨平台录音匹配尚未接入。</small>
   {:else}<button class="apply" type="button" disabled={busy || player.loading || !player.id} onclick={() => void apply()}>{busy ? '正在解析…' : '应用音源'}</button>{/if}
   {#if message}<small role="status">{message}</small>{/if}

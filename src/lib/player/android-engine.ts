@@ -1,5 +1,5 @@
 import { invoke, addPluginListener } from '@tauri-apps/api/core'
-import type { PlayerEngine, PlayerEngineState, EngineTimeListener, EngineStateListener, EngineErrorListener, ListeningSignal, PlayMode, QualityLevel } from '../types/player.ts'
+import type { AudioSourceSwitch, PlayerEngine, PlayerEngineState, EngineTimeListener, EngineStateListener, EngineErrorListener, ListeningSignal, PlayMode, QualityLevel } from '../types/player.ts'
 import type { CompactTrack } from './queue.ts'
 import { androidPosition, androidStateReconcileInterval, parseAndroidState, type AndroidPlaybackState } from './android-state.ts'
 import { apiSession } from '../api/session.ts'
@@ -101,8 +101,8 @@ export class AndroidEngine implements PlayerEngine {
     this.handlers.error?.({ ...this.getState(), event: new Event('error'), code: 4, message: error instanceof Error ? error.message : 'Native playback failed', codecSupport: { mp3: 'native', aac: 'native', mp4: 'native', flac: 'native' } })
   }
 
-  command(action: string, data: unknown = {}): Promise<void> {
-    if (action === 'start' || action === 'play' || action === 'next' || action === 'previous' || action === 'seek') {
+  command(action: string, data: unknown = {}, reportFailure = true): Promise<void> {
+    if (action === 'switchSource' || action === 'start' || action === 'play' || action === 'next' || action === 'previous' || action === 'seek') {
       this.markStateUnsettled()
     }
     const result = this.pending.then(async () => {
@@ -110,7 +110,7 @@ export class AndroidEngine implements PlayerEngine {
       if (this.destroyed) return
       this.accept(await androidCommand(action, data))
     })
-    this.pending = result.catch(error => { this.reportError(error) })
+    this.pending = result.catch(error => { if (reportFailure) this.reportError(error) })
     return result
   }
 
@@ -142,6 +142,8 @@ export class AndroidEngine implements PlayerEngine {
     if (version !== this.generation || this.destroyed) return
     await this.command(play ? 'start' : 'queue', { tracks: nativeTracks, index: Math.max(0, index), base: apiSession.getBase(), cookie: apiSession.getCookie(), quality: options.quality, mode: options.mode, position: (options.position ?? 0) * 1000 })
   }
+
+  switchSource(request: AudioSourceSwitch): Promise<void> { return this.command('switchSource', request, false) }
 
   onNativeState(listener: (state: AndroidPlaybackState) => void): void { this.handlers.state = listener }
 
