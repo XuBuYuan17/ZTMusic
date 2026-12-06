@@ -33,7 +33,7 @@
   let searching = $state(false)
   let searched = $state(false)
   const actualChoice = $derived(player.manualAudioSource || 'auto')
-  const pendingCross = $derived(isCrossSourceFor(player.currentTrack, choice) && (selected !== null || choice !== actualChoice))
+  const pendingCross = $derived(selected !== null && isCrossSourceFor(player.currentTrack, choice))
   let searchVersion = 0
   const original = $derived(source === 'bilibili' ? '哔哩哔哩' : source === 'local' ? '本地音乐' : source === 'webdav' ? 'WebDAV' : '网易云音乐')
   const options = $derived([
@@ -81,7 +81,7 @@
     if (busy || player.loading || fixed) return
     if (id === actualChoice && !(id === 'auto' && binding)) { choice = id; selected = null; return }
     choice = id; selected = null
-    void apply()
+    void apply(id === 'auto')
   }
   function editKeyword() {
     searchVersion++; searching = false; searched = false
@@ -92,17 +92,18 @@
     const seconds = Math.round(ms / 1000)
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   }
-  async function apply() {
+  async function apply(clearBinding = false) {
     if (busy || fixed || player.loading) return
     const version = ++generation
     const id = player.id, target = player.currentTrack, requested = choice
     const cross = isCrossSourceFor(target, requested)
+    const requestedLevel = level, requestedTitle = selected?.title ?? binding?.title ?? requested, requestedArtist = selected?.artist ?? binding?.artist ?? ''
     busy = true; message = ''
     try {
-      const persist = cross ? remember : requested === 'auto'
-      const ok = await player.selectAudioSource(requested, level, persist)
+      const persist = cross ? remember : requested === 'auto' && clearBinding
+      const ok = await player.selectAudioSource(requested, requestedLevel, persist)
       if (ok && target && persist) {
-        const value: ReturnType<typeof readTrackSourceBinding> = cross ? { choice: requested, quality: level, title: selected?.title ?? binding?.title ?? requested, artist: selected?.artist ?? binding?.artist ?? '' } : null
+        const value: ReturnType<typeof readTrackSourceBinding> = cross ? { choice: requested, quality: requestedLevel, title: requestedTitle, artist: requestedArtist } : null
         saveTrackSourceBinding(target, value)
         if (version === generation && player.id === id) binding = value
       }
@@ -110,7 +111,7 @@
       if (ok) { selected = null; message = '已提交切换，等待播放器加载' }
       else { choice = actualChoice; selected = null; message = '音源不可用，保留原播放策略' }
     } catch {
-      if (version === generation) message = '切换失败，请重试'
+      if (version === generation) { choice = actualChoice; selected = null; message = '切换失败，请重试' }
     } finally { if (version === generation) busy = false }
   }
 </script>
@@ -121,7 +122,7 @@
   <div class="source-scroll">
     <div class="group" aria-label="可用音源">
       {#each options as option (option.id)}
-        <button type="button" class="option" class:selected={choice === option.id} aria-pressed={choice === option.id} disabled={busy || player.loading || fixed} onclick={() => chooseOrdinary(option.id)}>
+        <button type="button" class="option" class:selected={!pendingCross && actualChoice === option.id} aria-pressed={!pendingCross && actualChoice === option.id} disabled={busy || player.loading || fixed} onclick={() => chooseOrdinary(option.id)}>
           <span><strong>{option.title}</strong></span>
           {#if actualChoice === option.id}<Icon name="check" size={18}/>{:else}<Icon name="chevron-right" size={16}/>{/if}
         </button>
@@ -131,7 +132,7 @@
       <div class="group search-group">
         <h3>其他录音</h3>
         {#if binding}
-          <button class="option" type="button" class:selected={choice === binding.choice} disabled={busy || player.loading} onclick={() => { choice = binding!.choice; selected = null; remember = true; void apply() }}><span><strong>{binding.title || binding.choice}</strong><small>已记住 · {binding.artist}</small></span><Icon name={actualChoice === binding.choice ? 'check' : 'chevron-right'} size={18}/></button>
+          <button class="option" type="button" class:selected={!pendingCross && actualChoice === binding.choice} disabled={busy || player.loading} onclick={() => { choice = binding!.choice; selected = null; remember = true; void apply() }}><span><strong>{binding.title || binding.choice}</strong><small>已记住 · {binding.artist}</small></span><Icon name={actualChoice === binding.choice ? 'check' : 'chevron-right'} size={18}/></button>
         {/if}
         <div class="match-search"><input aria-label="搜索其他音源" placeholder="歌名 / 歌手" bind:value={keyword} disabled={busy} oninput={editKeyword} onkeydown={(event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); void searchMatches() } }} /><button type="button" disabled={busy || !keyword.trim()} onclick={() => void searchMatches()}>{searching ? '搜索中' : '搜索'}</button></div>
         {#if searching}<small role="status">正在查找录音…</small>{:else if searched && !candidates.length}<small>没有找到结果，试试更短的关键词。</small>{/if}
@@ -142,7 +143,7 @@
     {/if}
     {#if !fixed}
       <details class="advanced"><summary>音质设置 · {labels[level] || level}</summary><div class="qualities">
-        {#each QUALITY_ORDER as quality}<button type="button" class:selected={level === quality} aria-pressed={level === quality} disabled={busy || player.loading} onclick={() => { level = quality; if (!pendingCross) void apply() }}>{labels[quality] || quality}</button>{/each}
+        {#each QUALITY_ORDER as quality}<button type="button" class:selected={level === quality} aria-pressed={level === quality} disabled={busy || player.loading} onclick={() => { level = quality; if (!pendingCross) { choice = actualChoice; void apply() } }}>{labels[quality] || quality}</button>{/each}
       </div></details>
     {:else}<small>本地与 WebDAV 曲目使用原始音频。</small>{/if}
   </div>
