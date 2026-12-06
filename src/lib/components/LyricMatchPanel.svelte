@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import type { useLyrics } from '../composables/useLyrics.svelte.ts'
   import { LYRIC_SOURCE_LABELS, type LyricCandidate } from '../services/lyrics/lyrics-types.ts'
   import { searchLyricCandidates, type LyricSourceFilter } from '../services/lyrics/resolver.ts'
@@ -165,6 +165,8 @@
     }
   }
 
+  onDestroy(() => { generation++; previewGeneration++; clearTimeout(messageTimer) })
+
   $effect(() => {
     const key = trackKey
     const enabled = active
@@ -180,7 +182,7 @@
       void loadSubtitles()
     })
     // No cleanup on same-ID metadata changes; generations are invalidated only by actual changes.
-    if (!enabled) initializedKey = null
+    if (!enabled || !key) initializedKey = null
   })
 </script>
 
@@ -205,7 +207,7 @@
 
   <div class="lyric-panel__search">
     <input bind:this={input} bind:value={keyword} type="search" placeholder="歌名 / 歌手" aria-label="搜索歌词"
-      oninput={() => { generation++; previewGeneration++; searching = false }}
+      oninput={() => { generation++; previewGeneration++; searching = false; candidates = []; selected = null; preview = []; previewStatus = 'idle' }}
       onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void runSearch() } }} />
     <button type="button" disabled={!keyword.trim()} onclick={() => void runSearch()}>{searching ? '搜索中' : '搜索'}</button>
   </div>
