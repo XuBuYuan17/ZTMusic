@@ -58,43 +58,7 @@
   gap: 16px;
 }
 
-.library-title {
-  font-size: 26px;
-  line-height: 1.15;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
-.library-stats {
-  display: flex;
-  gap: 24px;
-}
-
-.library-stat {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-}
-
-.library-stat-value {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1.2;
-}
-
-.library-stat-label {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
 /* ----- 快速入口：低调的胶囊行 ----- */
-.library-quick-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 26px;
-}
 
 .library-quick-chip {
   display: inline-flex;
@@ -129,11 +93,6 @@
 }
 
 /* ----- 封面网格 ----- */
-.library-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 26px 24px;
-}
 
 .library-card {
   min-width: 0;
@@ -345,10 +304,6 @@
 
 .library-card-creator {
   color: var(--text-tertiary);
-}
-
-.library-card-skeleton {
-  pointer-events: none;
 }
 
 .library-card-managed,
@@ -571,23 +526,6 @@
 
   .library-header {
     margin-bottom: 16px;
-  }
-
-  .library-stats {
-    gap: 14px;
-  }
-
-  .library-stat-value {
-    font-size: 14px;
-  }
-
-  .library-quick-row {
-    margin-bottom: 18px;
-  }
-
-  .library-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px 12px;
   }
 
   .library-card-info {

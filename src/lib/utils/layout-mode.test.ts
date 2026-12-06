@@ -41,6 +41,11 @@ assertEqual(shouldUseMobileLayout(1440, 900, 'pc'), false, 'pc preference stays 
 assertEqual(shouldUseMobileLayout(768, 1024, 'mobile'), true, 'mobile override wins in portrait')
 assertEqual(shouldUseMobileLayout(1024, 768, 'mobile'), true, 'mobile override works in landscape')
 
+// APK 容器：横屏也走手持端 —— 播放页/歌词页的横屏两栏布局只在 html.mobile-runtime 下生效
+assertEqual(shouldUseMobileLayout(844, 390, 'auto', 'android'), true, 'the APK keeps the mobile shell in landscape')
+assertEqual(shouldUseMobileLayout(1440, 900, 'pc', 'android'), true, 'the APK ignores the pc preference')
+assertEqual(shouldUseMobileLayout(844, 390, 'auto', 'other'), false, 'the desktop shell still switches by orientation')
+
 // ?mobile 在两种方向都强制手持端布局
 locationState.search = '?mobile'
 assertEqual(shouldUseMobileLayout(900, 1440, 'pc'), true, '?mobile forces portrait mobile layout even with pc override')

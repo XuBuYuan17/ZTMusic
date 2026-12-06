@@ -163,7 +163,7 @@
         <div class="profile-home__cover-grid">
           {#each profile.createdPlaylists.slice(0, 6) as playlist (playlist.id)}
             <PlaylistCoverCard title={String(playlist.name ?? '')} meta={`${playlist.trackCount} 首歌曲`} cover={String(playlist.picUrl ?? '')}
-              onSelect={() => onOpenPlaylist?.(playlist.id, true, playlist)} />
+              slot={playlist.id} onSelect={() => onOpenPlaylist?.(playlist.id, true, playlist)} />
           {/each}
         </div>
       </PlaylistSection>
@@ -174,7 +174,7 @@
         <div class="profile-home__cover-grid">
           {#each recommendPlaylists.slice(0, 6) as playlist (playlist.id)}
             <PlaylistCoverCard title={String(playlist.name ?? '')} meta={String(playlist.copywriter ?? '') || `${playlist.trackCount} 首歌曲`} cover={String(playlist.picUrl ?? '')}
-              onSelect={() => onOpenPlaylist?.(playlist.id, true, playlist)} />
+              slot={playlist.id} onSelect={() => onOpenPlaylist?.(playlist.id, true, playlist)} />
           {/each}
         </div>
       </PlaylistSection>

@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises'
 
 const read = (file: string) => readFile(new URL(file, import.meta.url), 'utf8')
 const page = await read('./SearchPage.svelte')
+const startView = await read('../components/search/SearchStartView.svelte')
 
 // ── 1) 只统一展示与动作，不重写搜索服务 ──
 assert.ok(page.includes("from '../music/service.ts'"), 'still searches through the service')
@@ -21,7 +22,10 @@ assert.ok(page.includes('searchProvider(BILIBILI_PROVIDER_ID'), 'Bilibili search
 assert.ok(page.includes("let sourceFilter = $state<SourceKey>"), 'the source filter survives remounts')
 assert.ok(!page.includes('bili-result'), 'no hand written result rows left')
 assert.ok(page.includes('parseMusicLink('), 'links are parsed before searching')
-assert.ok(page.includes('DISCOVER'), 'discover chips are real searches')
+// 起始页（历史 / 热榜 / 探索入口）已独立成组件，chip 断言跟着搬过去
+assert.ok(page.includes('<SearchStartView'), 'the start view is a component now')
+assert.ok(startView.includes('DISCOVER'), 'discover chips are real searches')
+assert.ok(startView.includes('onQuery(item.query)'), 'discover chips search for their own query')
 assert.ok(page.includes('rowActions={songActions?.bindRow ?? null}'), 'the shared row menu is kept')
 assert.ok(!page.includes('search-song-row'), 'no hand written song rows left')
 

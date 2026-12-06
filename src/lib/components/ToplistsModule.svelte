@@ -40,38 +40,40 @@
         <h2>{title}</h2>
         {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${toplists.length} 个`}</button>{/if}
       </div>
-      {#if failed}
-        <div class="toplist-state" role="status">
-          <p>榜单加载失败</p>
-          {#if onRetry}<button type="button" onclick={() => onRetry?.()}>重试</button>{/if}
-        </div>
-      {:else if loading && !toplists.length}
-        <div class="toplist-index">
-          {#each Array(limit) as _, index (index)}
-            <div class="toplist-index__row"><span class="toplist-index__art skeleton-block"></span><span class="toplist-index__copy"><span class="skeleton-line"></span></span></div>
-          {/each}
-        </div>
-      {:else}
-        <div class="toplist-index">
-          {#each visible as chart, index (chart.id)}
-            {@const cover = coverUrl(chart.coverImgUrl, 96)}
-            <button type="button" class="toplist-index__row" class:discover-extra={index >= limit} onclick={() => onOpenPlaylist?.(chart)}>
-              <span class="toplist-index__art">
-                <Icon name="music" size={18} />
-                {#if cover}
-                  <img src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={({ currentTarget }) => {
-                    if (currentTarget instanceof HTMLImageElement) currentTarget.style.visibility = 'hidden'
-                  }} />
-                {/if}
-              </span>
-              <span class="toplist-index__copy">
-                <strong>{String(chart.name ?? '')}</strong>
-                <small>{String(chart.updateFrequency ?? '') || '持续更新'}</small>
-              </span>
-            </button>
-          {/each}
-        </div>
-      {/if}
+      <div class="music-discovery-body">
+        {#if failed}
+          <div class="toplist-state" role="status">
+            <p>榜单加载失败</p>
+            {#if onRetry}<button type="button" onclick={() => onRetry?.()}>重试</button>{/if}
+          </div>
+        {:else if loading && !toplists.length}
+          <div class="toplist-index">
+            {#each Array(limit) as _, index (index)}
+              <div class="toplist-index__row"><span class="toplist-index__art skeleton-block"></span><span class="toplist-index__copy"><span class="skeleton-line"></span></span></div>
+            {/each}
+          </div>
+        {:else}
+          <div class="toplist-index">
+            {#each visible as chart, index (chart.id)}
+              {@const cover = coverUrl(chart.coverImgUrl, 96)}
+              <button type="button" class="toplist-index__row" class:discover-extra={index >= limit} onclick={() => onOpenPlaylist?.(chart)}>
+                <span class="toplist-index__art">
+                  <Icon name="music" size={18} />
+                  {#if cover}
+                    <img src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={({ currentTarget }) => {
+                      if (currentTarget instanceof HTMLImageElement) currentTarget.style.visibility = 'hidden'
+                    }} />
+                  {/if}
+                </span>
+                <span class="toplist-index__copy">
+                  <strong>{String(chart.name ?? '')}</strong>
+                  <small>{String(chart.updateFrequency ?? '') || '持续更新'}</small>
+                </span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
     </section>
 {/if}
 
@@ -81,9 +83,12 @@
   .toplist-state button { min-height: 32px; padding: 0 14px; border-radius: var(--radius-lg); background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: 700; }
   .toplist-state button:hover { background: var(--accent-bg-hover); }
 
-  /* 和左侧新专辑同一条底边：榜单卡按行高撑满整列，行距均分 */
+  /* 和左侧新专辑同一条底边：榜单卡按行高撑满整列，行距均分（手机是单列，没有要对齐的对象，按内容自然高度走） */
   .music-toplist-panel { align-self: stretch; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
   .music-toplist-panel .toplist-index { align-content: stretch; }
+  :global(html.mobile-runtime) .music-toplist-panel { align-self: start; align-content: start; }
+  :global(html.mobile-runtime) .music-toplist-panel .toplist-index { align-content: start; }
+  :global(html.mobile-runtime) .toplist-index__row { min-height: 56px; }
   .toplist-index { display: grid; }
   .toplist-index__row { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; min-height: var(--discover-row-size); padding: 2px 6px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); text-align: left; }
   .toplist-index__row:hover { background: var(--bg-hover); }

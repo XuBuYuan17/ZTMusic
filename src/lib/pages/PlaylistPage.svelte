@@ -305,7 +305,7 @@
 {#key selectedId}
   <div class="playlist-detail-page" class:is-loading={loading} class:is-ready={!loading && Boolean(playlistDetail)} class:rows-intro={rowsIntro} use:heroScroll={(stuck) => toolbarStuck = stuck}>
     {#if !playlistDetail && displayState !== 'failed'}
-      <PlaylistHero {onBack} />
+      <PlaylistHero />
     {:else if playlistDetail}
       <PlaylistHero
         detail={playlistDetail}
@@ -319,7 +319,6 @@
         totalCount={totalTrackCount}
         visibleCount={visibleTracks.length}
         {totalDuration}
-        {onBack}
         onPlayAll={() => onPlayAll?.(visibleTracks)}
         onShuffle={playShuffled}
         onQueue={() => void queuePlaylist(playlistDetail!.id, 'append', visibleTracks as unknown as CompactTrackInput[])}

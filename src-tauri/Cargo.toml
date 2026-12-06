@@ -1,6 +1,6 @@
 [package]
 name = "zheting"
-version = "0.14.0"
+version = "0.14.1"
 description = "A third-party Netease Cloud Music desktop client"
 authors = ["xubuyuan18"]
 license = "MIT"

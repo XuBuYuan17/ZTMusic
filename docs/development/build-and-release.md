@@ -221,7 +221,7 @@ pnpm verify           # 完整门禁：check + test + build
 
 ```bash
 node src/lib/player/fallback.test.ts   # 直接运行
-node --experimental-strip-types ...    # Node 22 早期版本需加标志
+node --experimental-strip-types ...    # 仅 Node 22.18 以前需要加标志，24 默认开启
 ```
 
 测试无框架、无夹具，可直接执行。`pnpm test` 会收集并在独立子进程运行（避免全局污染）。

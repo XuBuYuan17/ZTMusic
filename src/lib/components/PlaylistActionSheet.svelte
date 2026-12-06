@@ -39,10 +39,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import Icon from './ui/Icon.svelte'
+  import MobileSheet from './ui/MobileSheet.svelte'
   import { coverUrl } from '../utils/image.ts'
-  import { dialogFocus, reducedMotion } from '../app/desktop-motion.ts'
-  import { mobileDrag, mobileSheet } from '../app/mobile-interaction.ts'
-  import { fade } from 'svelte/transition'
 
   let { title, cover = '', coverIsBundled = false, actions, onPlay, onClose, onDismiss, onClosed, show = true, label = '歌单管理', bottomOnDesktop = false, nested }: {
     show?: boolean; title: string; cover?: string; coverIsBundled?: boolean; actions: PlaylistAction[]; onPlay?: () => void; onClose: () => void; onDismiss?: () => void; onClosed?: () => void; label?: string; bottomOnDesktop?: boolean; nested?: Snippet
@@ -73,17 +71,24 @@
 </script>
 
 {#if presented}
-  <button class="mobile-choice-backdrop" type="button" aria-label={`关闭${label}`} onclick={onDismiss ?? onClose} transition:fade={{ duration: reducedMotion() ? 0 : 240 }}></button>
-  <div class="mobile-choice-sheet library-options-sheet playlist-action-sheet" class:sheet-bottom-desktop={bottomOnDesktop} data-bottom-panel role="dialog" aria-modal="true" aria-label={label} tabindex="-1" use:dialogFocus={onClose} in:mobileSheet={{ desktopCentered: bottomOnDesktop }} out:mobileSheet={{ desktopCentered: bottomOnDesktop }} onoutroend={finishClose}>
-    <button class="m-sheet-handle" type="button" aria-label={`关闭${label}`} onclick={onClose} use:mobileDrag={{ close: onClose, panel: true }}></button>
-    <header class="library-options-header">
-      <button class="library-options-cover" type="button" aria-label={`播放歌单 ${title}`} onclick={onPlay} disabled={!onPlay}>
-        {#if cover && !coverFailed}<img src={coverIsBundled ? cover : coverUrl(cover, 240)} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} />{:else}<Icon name="music" size={32} />{/if}
-        {#if onPlay}<span class="playlist-sheet-play"><Icon name="play" size={28} /></span>{/if}
-      </button>
-      <h2>{title}</h2>
-      <button class="mobile-choice-done" type="button" aria-label={`关闭${label}`} onclick={onClose}><Icon name="close" size={20} /></button>
-    </header>
+  <MobileSheet
+    title={label}
+    closeLabel={`关闭${label}`}
+    panelClass={`mobile-choice-sheet library-options-sheet playlist-action-sheet${bottomOnDesktop ? ' sheet-bottom-desktop' : ''}`}
+    desktopCentered={bottomOnDesktop}
+    onClose={onClose}
+    onDismiss={onDismiss}
+    onOutroEnd={finishClose}>
+    {#snippet header()}
+      <header class="library-options-header">
+        <button class="library-options-cover" type="button" aria-label={`播放歌单 ${title}`} onclick={onPlay} disabled={!onPlay}>
+          {#if cover && !coverFailed}<img src={coverIsBundled ? cover : coverUrl(cover, 240)} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} />{:else}<Icon name="music" size={32} />{/if}
+          {#if onPlay}<span class="playlist-sheet-play"><Icon name="play" size={28} /></span>{/if}
+        </button>
+        <h2>{title}</h2>
+        <button class="mobile-choice-done" type="button" aria-label={`关闭${label}`} onclick={onClose}><Icon name="close" size={20} /></button>
+      </header>
+    {/snippet}
     <div class="mobile-choice-body">
       {#each actions as action}
         <button class="mobile-choice-option library-option" class:library-option--danger={action.danger} type="button" disabled={action.disabled} onclick={action.onSelect}>
@@ -93,28 +98,28 @@
       {/each}
     </div>
     {@render nested?.()}
-  </div>
+  </MobileSheet>
 {/if}
 
 <style>
   @keyframes desktopSheetEnter { from { opacity: 0; transform: translate3d(0, 28px, 0) scale(.985); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
-  :global(html:not(.mobile-runtime)) .mobile-choice-backdrop { position: fixed; inset: var(--titlebar-h, 0px) 0 0; z-index: 340; width: 100%; border: 0; background: rgb(0 0 0 / .4); }
-  :global(html:not(.mobile-runtime)) .playlist-action-sheet { position: fixed; z-index: 350; top: calc(50% + var(--titlebar-h, 0px) / 2); left: 50%; translate: -50% -50%; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - var(--titlebar-h, 0px) - 32px); overflow: auto; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--bg); box-shadow: var(--shadow-lg); }
-  :global(html:not(.mobile-runtime)) .m-sheet-handle { display: none; }
-  :global(html:not(.mobile-runtime)) .playlist-action-sheet.sheet-bottom-desktop { top: auto; bottom: 14px; translate: -50% 0; padding: 0 12px 8px; max-height: min(62dvh, 520px); background: var(--md-container, var(--bg)); animation: desktopSheetEnter 320ms cubic-bezier(.2, 0, 0, 1) both; transform-origin: 50% 100%; }
-  @media (prefers-reduced-motion: reduce) { :global(html:not(.mobile-runtime)) .playlist-action-sheet.sheet-bottom-desktop { animation: none; } }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .m-sheet-handle { position: relative; display: block; width: 52px; height: 20px; margin: 2px auto 0; background: transparent; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .m-sheet-handle::before { position: absolute; top: 7px; left: 9px; width: 34px; height: 4px; border-radius: var(--radius-xl); background: color-mix(in srgb, var(--text-secondary) 42%, transparent); content: ''; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .library-options-header { grid-template-columns: 46px minmax(0, 1fr) 36px; min-height: 60px; gap: 10px; padding: 5px 8px 8px 10px; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .library-options-cover { width: 46px; height: 46px; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 15px; line-height: 20px; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .mobile-choice-done { width: 36px; height: 36px; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .playlist-sheet-play { left: calc(50% - 15px); top: calc(50% - 15px); width: 30px; height: 30px; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .playlist-sheet-play :global(svg) { width: 20px; height: 20px; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .mobile-choice-body { gap: 2px; padding: 5px 8px 8px; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .library-option { min-height: 44px; gap: 10px; padding: 7px 10px; font-size: 14px; font-weight: 500; }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .library-option :global(svg) { width: 30px; height: 30px; padding: 5px; border-radius: var(--radius-md); background: var(--accent-bg); color: var(--accent); }
-  :global(html:not(.mobile-runtime)) .sheet-bottom-desktop .library-option--danger :global(svg) { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+  :global(html:not(.mobile-runtime) .mobile-choice-backdrop) { position: fixed; inset: var(--titlebar-h, 0px) 0 0; z-index: 340; width: 100%; border: 0; background: rgb(0 0 0 / .4); }
+  :global(html:not(.mobile-runtime) .playlist-action-sheet) { position: fixed; z-index: 350; top: calc(50% + var(--titlebar-h, 0px) / 2); left: 50%; translate: -50% -50%; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - var(--titlebar-h, 0px) - 32px); overflow: auto; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--bg); box-shadow: var(--shadow-lg); }
+  /* 桌面端抓手由 responsive.css 的全局规则隐藏，这里不再重复 */
+  :global(html:not(.mobile-runtime) .playlist-action-sheet.sheet-bottom-desktop) { top: auto; bottom: 14px; translate: -50% 0; padding: 0 12px 8px; max-height: min(62dvh, 520px); background: var(--md-container, var(--bg)); animation: desktopSheetEnter 320ms cubic-bezier(.2, 0, 0, 1) both; transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: reduce) { :global(html:not(.mobile-runtime) .playlist-action-sheet.sheet-bottom-desktop) { animation: none; } }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .m-sheet-handle) { position: relative; display: block; width: 52px; height: 20px; margin: 2px auto 0; background: transparent; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .m-sheet-handle::before) { position: absolute; top: 7px; left: 9px; width: 34px; height: 4px; border-radius: var(--radius-xl); background: color-mix(in srgb, var(--text-secondary) 42%, transparent); content: ''; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .library-options-header) { grid-template-columns: 46px minmax(0, 1fr) 36px; min-height: 60px; gap: 10px; padding: 5px 8px 8px 10px; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .library-options-cover) { width: 46px; height: 46px; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop h2) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 15px; line-height: 20px; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .mobile-choice-done) { width: 36px; height: 36px; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .playlist-sheet-play) { left: calc(50% - 15px); top: calc(50% - 15px); width: 30px; height: 30px; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .playlist-sheet-play svg) { width: 20px; height: 20px; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .mobile-choice-body) { gap: 2px; padding: 5px 8px 8px; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .library-option) { min-height: 44px; gap: 10px; padding: 7px 10px; font-size: 14px; font-weight: 500; }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .library-option svg) { width: 30px; height: 30px; padding: 5px; border-radius: var(--radius-md); background: var(--accent-bg); color: var(--accent); }
+  :global(html:not(.mobile-runtime) .sheet-bottom-desktop .library-option--danger svg) { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
   .library-options-header { display: grid; grid-template-columns: 64px minmax(0, 1fr) 40px; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
   .library-options-cover { position: relative; width: 64px; height: 64px; overflow: hidden; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); }
   h2 { margin: 0; font-size: 18px; line-height: 24px; overflow-wrap: anywhere; }
@@ -123,15 +128,15 @@
   .library-option { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 12px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text); font: inherit; text-align: left; }
   .library-option:hover { background: var(--bg-hover); }
   .library-option--danger { color: var(--danger); }
-  :global(html.mobile-runtime) .playlist-action-sheet { padding: 0 0 max(12px, env(safe-area-inset-bottom)); max-height: calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))); border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--bg); box-shadow: 0 -12px 40px rgb(0 0 0 / .14); }
-  :global(html.mobile-runtime) .playlist-action-sheet .library-options-header { display: grid; grid-template-columns: 64px minmax(0, 1fr) 48px; align-items: center; gap: 14px; min-height: 84px; padding: 4px 12px 14px 20px; border-bottom: 1px solid var(--border); }
-  :global(html.mobile-runtime) .playlist-action-sheet .library-options-cover { position: relative; width: 64px; height: 64px; padding: 0; border: 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-surface); color: var(--text-secondary); }
+  :global(html.mobile-runtime .playlist-action-sheet) { padding: 0 0 max(12px, env(safe-area-inset-bottom)); max-height: calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))); border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--bg); box-shadow: 0 -12px 40px rgb(0 0 0 / .14); }
+  :global(html.mobile-runtime .playlist-action-sheet .library-options-header) { display: grid; grid-template-columns: 64px minmax(0, 1fr) 48px; align-items: center; gap: 14px; min-height: 84px; padding: 4px 12px 14px 20px; border-bottom: 1px solid var(--border); }
+  :global(html.mobile-runtime .playlist-action-sheet .library-options-cover) { position: relative; width: 64px; height: 64px; padding: 0; border: 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-surface); color: var(--text-secondary); }
   .library-options-cover img { width: 100%; height: 100%; object-fit: cover; }
   .playlist-sheet-play { position: absolute; left: calc(50% - 20px); top: calc(50% - 20px); width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; color: white; background: rgb(0 0 0 / .45); }
-  :global(html.mobile-runtime) .playlist-action-sheet h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  :global(html.mobile-runtime) .playlist-action-sheet .mobile-choice-done { width: 48px; min-width: 48px; height: 48px; padding: 0; color: var(--text-secondary); }
-  :global(html.mobile-runtime) .playlist-action-sheet .mobile-choice-body { padding: 8px 12px; gap: 4px; }
-  :global(html.mobile-runtime) .playlist-action-sheet .library-option { min-height: 56px; padding: 12px 14px; gap: 14px; border-radius: var(--radius-md); background: transparent; color: var(--text); font-size: 16px; font-weight: 500; }
+  :global(html.mobile-runtime .playlist-action-sheet h2) { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  :global(html.mobile-runtime .playlist-action-sheet .mobile-choice-done) { width: 48px; min-width: 48px; height: 48px; padding: 0; color: var(--text-secondary); }
+  :global(html.mobile-runtime .playlist-action-sheet .mobile-choice-body) { padding: 8px 12px; gap: 4px; }
+  :global(html.mobile-runtime .playlist-action-sheet .library-option) { min-height: 56px; padding: 12px 14px; gap: 14px; border-radius: var(--radius-md); background: transparent; color: var(--text); font-size: 16px; font-weight: 500; }
   .library-option :global(svg) { flex: none; color: var(--md-primary); }
   .library-option--danger :global(svg) { color: var(--danger); }
   .library-option:active { background: var(--bg-hover); }

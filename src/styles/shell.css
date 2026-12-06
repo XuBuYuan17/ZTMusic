@@ -22,14 +22,14 @@
   --app-top-inset: calc(var(--titlebar-h) + env(safe-area-inset-top, 0px));
 }
 
-/* 自定义标题栏（仅 Tauri 桌面）：高度变量供 fixed overlay 避让 */
+/* 窗口按钮覆盖在内容容器右上角，不参与页面排版，也不要求现有浮层避让。 */
 html.desktop-titlebar {
-  --titlebar-h: 38px;
+  --titlebar-h: 0px;
 }
 
 html.desktop-titlebar .app-shell {
-  height: calc(100vh - var(--app-top-inset));
-  margin-top: var(--app-top-inset);
+  height: 100vh;
+  margin-top: 0;
 }
 
 .sidebar {
@@ -49,7 +49,7 @@ html.desktop-titlebar .app-shell {
 }
 
 [data-theme="dark"] .sidebar {
-  background: rgba(30,30,30,0.82);
+  background: rgba(30,30,30,0.82); --brand-icon-filter: invert(1);
   box-shadow: var(--shadow-lg);
 }
 
@@ -106,6 +106,21 @@ html.desktop-titlebar .app-shell {
   text-overflow: ellipsis;
 }
 
+/* 侧栏顶部的应用品牌块：图标 + 哲听，点击仍然是伸缩侧栏 */
+.sidebar-brand-mark {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  object-fit: contain; filter: var(--brand-icon-filter, none);
+  transition: width 0.25s var(--ease-out), height 0.25s var(--ease-out);
+}
+
+.sidebar.collapsed .sidebar-brand-mark {
+  width: 30px;
+  height: 30px;
+}
+
 .sidebar.collapsed .sidebar-avatar-btn {
   justify-content: center;
   padding: 14px 8px 10px;
@@ -148,7 +163,7 @@ html.desktop-titlebar .app-shell {
 
 .nav-group-label {
   padding: 18px 12px 6px;
-  color: color-mix(in srgb, var(--text) 44%, transparent);
+  color: color-mix(in srgb, var(--text) 58%, transparent);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.04em;
@@ -346,56 +361,10 @@ html.desktop-titlebar .app-shell {
   pointer-events: none;
 }
 
-.content-back {
-  height: 40px;
-  max-width: 40px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 2px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  overflow: hidden;
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--bg-surface) 80%, transparent);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  box-shadow: var(--shadow-md);
+.content-back-rail > .back-button {
   pointer-events: auto;
   animation: contentBackIn var(--motion-panel) var(--ease-out) backwards;
-  transition: max-width var(--motion-panel) var(--ease-out), padding var(--motion-panel) var(--ease-out), color var(--motion-release) var(--ease-out), background-color var(--motion-release) var(--ease-out);
 }
-
-/* 图标盒撑满收拢态的内容宽（40 - 2 描边 - 4 padding），静息才是正圆 */
-.content-back-icon {
-  flex: 0 0 34px;
-  display: grid;
-  place-items: center;
-}
-
-/* 标签常驻 DOM，靠父级 overflow 裁剪；用 {#if} 会丢掉过渡和无障碍名 */
-.content-back-label {
-  flex: none;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 500;
-  opacity: 0;
-  transition: opacity 0.16s var(--ease-out);
-}
-
-.content-back:hover,
-.content-back:focus-visible { max-width: 92px; padding: 0 14px 0 2px; }
-
-.content-back:hover .content-back-label,
-.content-back:focus-visible .content-back-label { opacity: 1; transition-delay: 0.12s; }
-
-.content-back:hover {
-  color: var(--text);
-  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
-}
-
-/* 与 .ly-back-capsule 的按压反馈对齐；焦点圈由 desktop-system.css 的全局规则提供 */
-.content-back:active { transform: scale(0.96); }
 
 @keyframes contentBackIn {
   from { opacity: 0; transform: translateX(8px); }

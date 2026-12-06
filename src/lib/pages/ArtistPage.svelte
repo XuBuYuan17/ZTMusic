@@ -149,9 +149,6 @@
     <div class="artist-hero">
       <div class="artist-hero-bg"></div>
       <div class="artist-hero-mask"></div>
-      <button class="artist-back" onclick={onBack} aria-label="返回">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
       <div class="artist-avatar-wrap">
         <div class="artist-avatar skeleton-block"></div>
       </div>
@@ -190,9 +187,6 @@
       <div class="artist-hero-bg" style="background-image:url({coverRectUrl(artist.cover || avatarSource, $responsive.isMobile ? 640 : 1000, $responsive.isMobile ? 360 : 500)})"></div>
       <div class="artist-hero-grain"></div>
       <div class="artist-hero-mask"></div>
-      <button class="artist-back" onclick={onBack} aria-label="返回">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
       <div class="artist-avatar-wrap">
         {#if avatarSource}
           <img class="artist-avatar" src={coverUrl(avatarSource, $responsive.isMobile ? 240 : 360)} alt={artist.name as string} loading="eager" referrerpolicy="no-referrer" />
@@ -330,8 +324,6 @@
   .artist-hero-bg { position: absolute; inset: 0; background-size: cover; background-position: center 30%; filter: blur(10px) saturate(1.2); transform: scale(1.04); opacity: 0.58; }
   .artist-hero-grain { position: absolute; inset: 0; background: radial-gradient(circle at 18% 18%, rgba(255,255,255,0.18), transparent 24%), linear-gradient(135deg, rgba(0,0,0,0.12), transparent 48%); mix-blend-mode: overlay; opacity: 0.75; }
   .artist-hero-mask { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.14), rgba(0,0,0,0.38) 54%, var(--bg) 100%), linear-gradient(90deg, rgba(0,0,0,0.38), transparent 64%); }
-  .artist-back { position: absolute; left: 32px; top: 28px; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: rgba(20,20,20,0.45); color: #fff; display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(16px); transition: transform .18s, background .18s; }
-  .artist-back:hover { transform: translateX(-2px); background: rgba(20,20,20,0.62); }
   .artist-avatar-wrap { position: relative; z-index: 1; flex-shrink: 0; }
   .artist-avatar { width: clamp(158px, 18vw, 220px); height: clamp(158px, 18vw, 220px); border-radius: var(--radius-xl); object-fit: cover; box-shadow: 18px 24px 60px rgba(0,0,0,0.42), 0 0 0 1px rgba(255,255,255,0.18); }
   .artist-avatar-placeholder { display: grid; place-items: center; background: var(--accent-bg); color: var(--accent); font-size: 48px; font-weight: 700; }
@@ -372,7 +364,6 @@
   .artist-album-meta { color: var(--text-tertiary); font-size: 11px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   :global([data-theme='light']) .artist-hero-mask { background: linear-gradient(180deg, rgba(0,0,0,0.06), rgba(0,0,0,0.24) 58%, var(--bg) 100%), linear-gradient(90deg, rgba(0,0,0,0.28), transparent 64%); }
-  :global([data-theme='light']) .artist-back { background: rgba(255,255,255,0.62); color: var(--text); border-color: rgba(0,0,0,0.08); }
   :global([data-theme='light']) .artist-avatar { box-shadow: 18px 24px 56px rgba(0,0,0,0.24), 0 0 0 1px rgba(0,0,0,0.06); }
 
   @media (max-width: 720px) {

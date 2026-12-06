@@ -20,7 +20,13 @@
 
 <style>
   .song-more-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-md); color: var(--text-secondary); background: transparent; }
-  .song-more-button:hover { background: var(--bg-hover); color: var(--text); }
-  .song-more-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* 只让三个点自己反应：悬停变深、按下缩一下。按钮本身不加底色/阴影，
+     否则触摸后 :hover 会残留一块圆角方块 */
+  .song-more-button:hover { color: var(--text); }
+  .song-more-button:active .song-more-icon { scale: .86; }
+  .song-more-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .song-more-icon { display: grid; rotate: 90deg; }
+  @media (prefers-reduced-motion: no-preference) {
+    .song-more-icon { transition: scale 120ms ease-out; }
+  }
 </style>

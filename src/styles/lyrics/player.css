@@ -752,25 +752,37 @@ html:not(.mobile-runtime) .player-morph .ly-line:focus-visible { outline: 2px so
   html:not(.mobile-runtime) .ly-back-capsule { height: 32px; max-width: 32px; }
 
   html:not(.mobile-runtime) .ly-pc-player .ly-left {
+    /* 封面和三个控制键共用一个基准尺寸：窗口缩小时一起缩，比例永远不变形 */
+    --pc-ctrl-size: 44px;
+    --pc-cover-size: calc(var(--pc-ctrl-size) * 3.4);
     padding-top: 32px;
     justify-content: flex-start;
   }
-  /* 封面按视口高度定尺寸，文字块仍然占满整栏宽度 */
+  /* 封面吃满整栏但不超过「基准 × 3.4」，文字块仍然占满整栏宽度 */
   html:not(.mobile-runtime) .ly-pc-player .ly-left-cover {
     width: 100%;
     gap: 6px;
     margin-bottom: 6px;
   }
   html:not(.mobile-runtime) .ly-pc-player .ly-cover-wrap {
-    width: min(100%, clamp(64px, 24vh, 180px));
+    width: min(100%, var(--pc-cover-size));
   }
   html:not(.mobile-runtime) .ly-pc-player .ly-track-title { font-size: 16px; }
   html:not(.mobile-runtime) .ly-pc-player .ly-track-sub { margin-top: 4px; font-size: 13px; }
   html:not(.mobile-runtime) .ly-pc-player .ly-left-controls { gap: 6px; padding: 0; }
-  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-ctrl-btn { width: 34px; height: 34px; }
-  /* 覆盖 player-morph 给播放键的 68px 方块，否则矮屏上控制条会被裁掉 */
-  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn { flex-basis: 44px; height: 44px; width: 44px; }
-  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn svg { width: 26px; height: 26px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row :is(.ly-ctrl-btn, .ly-queue-btn) {
+    flex: 0 0 calc(var(--pc-ctrl-size) * .78);
+    width: calc(var(--pc-ctrl-size) * .78);
+    height: calc(var(--pc-ctrl-size) * .78);
+  }
+  /* 选择器里多带一层 .ly-left，才压得过 app-pc.css 里同样写法、排在后面的 68px 方块 */
+  html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-play-row .ly-play-btn {
+    flex: 0 0 var(--pc-ctrl-size);
+    width: var(--pc-ctrl-size);
+    height: var(--pc-ctrl-size);
+  }
+  html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-play-row .ly-play-btn svg { width: calc(var(--pc-ctrl-size) * .59); height: calc(var(--pc-ctrl-size) * .59); }
+  html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-play-row :is(.ly-ctrl-btn, .ly-queue-btn) svg { width: calc(var(--pc-ctrl-size) * .5); height: calc(var(--pc-ctrl-size) * .5); }
   html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-star-btn { width: 26px; height: 26px; }
 }
 

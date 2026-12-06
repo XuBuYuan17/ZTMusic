@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const card = await readFile(new URL('./PlaylistCoverCard.svelte', import.meta.url), 'utf8')
+const material = await readFile(new URL('./library/PlaylistMaterial.svelte', import.meta.url), 'utf8')
 const section = await readFile(new URL('./PlaylistSection.svelte', import.meta.url), 'utf8')
 const home = await readFile(new URL('../pages/pc/Home.svelte', import.meta.url), 'utf8')
 const library = await readFile(new URL('../pages/pc/Library.svelte', import.meta.url), 'utf8')
@@ -14,7 +15,8 @@ const library = await readFile(new URL('../pages/pc/Library.svelte', import.meta
 for (const banned of ['onEdit', 'onDelete', 'onUnsubscribe', 'onOptions', 'onQueue', 'managed', 'owned', 'liked']) {
   assert.ok(!card.includes(banned), `display card must not carry ${banned}`)
 }
-assert.ok(card.includes('aspect-ratio: 1'), 'cover keeps a square aspect ratio')
+assert.ok(card.includes('<PlaylistMaterial'), 'cover goes through the shared sleeve material')
+assert.ok(material.includes('aspect-ratio: 1'), 'cover keeps a square aspect ratio')
 assert.ok(card.includes('playlist-card__fallback'), 'missing cover has a fallback')
 
 // ── 分区：标题、辅助说明与更多入口 ──

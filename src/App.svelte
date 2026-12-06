@@ -47,6 +47,8 @@
   import LyricsPageV2 from './lib/components/LyricsPageV2.svelte'
   import PlayerMorph from './lib/components/PlayerMorph.svelte'
   import LoginOverlay from './lib/components/LoginOverlay.svelte'
+import MobileNavSheet from './lib/components/MobileNavSheet.svelte'
+import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   import WallpaperLayer from './lib/components/WallpaperLayer.svelte'
   import DesktopPageHost from './lib/components/layout/DesktopPageHost.svelte'
   import { isMobileDevice, isTouchDevice, responsive } from './lib/utils/responsive.ts'
@@ -63,11 +65,11 @@
   onMount(() => { if (!isMobileRuntime()) notifyShellReady() })
 
   const hasCustomTitlebar = isTauriDesktop()
-  // 同步打标（不能等 $effect，否则首帧内容会顶到标题栏下）；供 fixed overlay 避让
-  if (hasCustomTitlebar) document.documentElement.classList.add('desktop-titlebar')
+  const previewCustomTitlebar = import.meta.env.DEV && new URLSearchParams(location.search).has('titlebar-preview')
+  // 同步打标（不能等 $effect，否则首帧标题栏样式会闪动）
+  if (hasCustomTitlebar || previewCustomTitlebar) document.documentElement.classList.add('desktop-titlebar')
   const loadMobileApp = lazyModule(() => import('./lib/components/MobileApp.svelte'))
   if (isMobileRuntime()) void loadMobileApp()
-
   // ── UI 状态 ──
   // PC 外壳窄于这个宽度时，260px 展开侧栏会把内容挤成一条，先收成图标栏
   const NARROW_SHELL_WIDTH = 900
@@ -94,6 +96,7 @@
   let messageTargetUser = $state<MessageTargetUser | null>(null)
   let notificationUnread = $state(0)
   let isMobile = $state(isMobileRuntime())
+  let showDesktopWindowControls = $derived(!isMobile && !showSheet && !playerMorph.active && !router.isSecondaryView)
   let mobileDialogOpen = $state(false)
   $effect(() => {
     if (!isMobile) return
@@ -110,14 +113,14 @@
     // 没有任何可返回的目标时不订阅，把返回键交还给系统（退出应用）。
     // 「根视图」按导航语义判断（home / explore 是两端各自的起点），不看窗口宽度。
     const atRoot = router.activeView === 'explore' || router.activeView === 'library'
-    const hasBackTarget = mobileDialogOpen || showMobileDrawer || showSheet || showQueuePanel
+    const hasBackTarget = mobileDialogOpen || showMobileDrawer || showSheet || showQueuePanel || mobileNavSheet.open
       || router.routeStack.length > 0 || !atRoot
     if (!hasBackTarget) return
     return subscribeAndroidBack(() => { requestBack() })
   })
   // 「还有地方可返回吗」：弹层、浮层、页面历史或不在根视图
   function hasBackTargetNow(): boolean {
-    if (mobileDialogOpen || showMobileDrawer || showSheet || showQueuePanel) return true
+    if (mobileDialogOpen || showMobileDrawer || showSheet || showQueuePanel || mobileNavSheet.open) return true
     if (router.routeStack.length > 0) return true
     return router.activeView !== 'explore' && router.activeView !== 'library'
   }
@@ -125,7 +128,13 @@
   // 四个返回入口（页面按钮 / 外壳 / Escape / Android）共用同一份顺序
   configureBackNavigation({ dismissDialog: dismissTopDialog, popPage: () => router.goBack() })
   registerBackLayers({
-    drawer: () => (showMobileDrawer ? (closeMobileDrawer(), true) : false),
+    // 导航卡片是移动端抽屉的替代形态，两者共用「抽屉」这一层
+    drawer: () => {
+      if (mobileNavSheet.open) { mobileNavSheet.close(); return true }
+      if (!showMobileDrawer) return false
+      closeMobileDrawer()
+      return true
+    },
     sheet: () => (showSheet ? (closeSheet(), true) : false),
     queue: () => (showQueuePanel ? (closeQueue(), true) : false),
   })
@@ -413,11 +422,7 @@
 
 <WallpaperLayer />
 
-{#if hasCustomTitlebar}
-  <WindowTitleBar />
-{/if}
-
-<main class="app-shell" inert={isMobile && (showSheet || showQueuePanel || showLogin || showFollowDialog)} use:desktopFeedback class:has-wallpaper={wallpaper.active} data-theme={theme}>
+<main class="app-shell" inert={isMobile && (showSheet || showQueuePanel || showLogin || showFollowDialog || mobileNavSheet.open)} use:desktopFeedback class:has-wallpaper={wallpaper.active} data-theme={theme}>
   <a href="#main-content" class="skip-link">跳到主要内容</a>
   <Sidebar
     activeView={router.activeView}
@@ -437,7 +442,10 @@
     <button class="mobile-sidebar-backdrop" type="button" aria-label="关闭导航菜单" onclick={() => closeMobileDrawer()}></button>
   {/if}
 
-  <div class="main-area" inert={isMobile && showMobileDrawer}>
+  <div class="main-area" inert={isMobile && showMobileDrawer} data-tauri-drag-region="">
+    {#if showDesktopWindowControls && (hasCustomTitlebar || previewCustomTitlebar)}
+      <WindowTitleBar />
+    {/if}
     {#if isMobile}
       {#await loadMobileApp() then module}
         <module.default
@@ -498,6 +506,9 @@
   />
 {/if}
 <LoginOverlay showLogin={showLogin} onClose={() => showLogin = false} />
+{#if isMobile}
+  <MobileNavSheet activeView={router.activeView} unread={notificationUnread} {theme} onToggleTheme={toggleTheme} onNavigate={(view: string) => router.handleNav(view, undefined, isMobile)} onOpenLogin={() => showLogin = true} />
+{/if}
 <FollowDialog show={showFollowDialog} user={auth.user} onClose={() => showFollowDialog = false} onOpenMessage={openMessageWithUser} />
 <QueuePanel show={showQueuePanel} onClose={closeQueue} onOpenArtist={isMobile ? openArtistFromMobileOverlay : router.goArtist} mobileVisible={isMobile} />
 <Toast />

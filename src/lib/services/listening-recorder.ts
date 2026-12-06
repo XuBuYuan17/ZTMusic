@@ -138,7 +138,11 @@ export function installListeningRecorder(onError: (message: string) => void): ()
     shownScrobbleError = scrobbleError
   }
   const flush = () => { void flushListening() }
-  const timer = setInterval(flush, 5000)
+  const timer = setInterval(() => {
+    // 后台又没有在记录的会话时不必每 5 秒落盘：移动端后台唤醒和写盘都不便宜
+    if (document.hidden && !running) return
+    flush()
+  }, 5000)
   window.addEventListener(LISTENING_CHANGE, reportError)
   document.addEventListener('visibilitychange', flush)
   window.addEventListener('pagehide', flush)

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { coverUrl } from '../../utils/image.ts'
+  import CoverImage from '../ui/CoverImage.svelte'
   import Icon from '../ui/Icon.svelte'
+  import PlaylistMaterial from './PlaylistMaterial.svelte'
 
   export interface CabinetCard {
     id: string
@@ -71,7 +72,8 @@
   // 左右各留一点余量，卡片旋转后才不会被舞台/页边切掉
   const pad = $derived(isMobile ? 6 : 10)
   const spread = $derived(isMobile ? 2 : 3)
-  const spreadY = $derived(isMobile ? 1 : 3)
+  // 翻阅模式左右各摆几张：手机上也摆到「中央 + 左右各 2 张」，少于 5 张太空
+  const spreadY = $derived(isMobile ? 2 : 3)
   const gridCols = $derived(Math.max(2, Math.min(isMobile ? 3 : 6, Math.floor((width + GAP) / (isMobile ? 132 : 158)))))
 
   function setMode(next: CabinetMode): void {
@@ -102,7 +104,8 @@
       stageHeight = Math.ceil(total / cols) * (cw + LABEL_H) + 4
       return
     }
-    const cw = Math.min(isMobile ? 137 : 166, Math.floor(W * 0.37))
+    // 手机：舞台窄，卡片按舞台宽的一半多一点取，封面和文字都看得清；桌面维持原比例
+    const cw = Math.min(isMobile ? 190 : 166, Math.floor(W * (isMobile ? 0.52 : 0.37)))
     cardWidth = cw
     // 文字压在封面上，高度只要「最远一张的纵向位移 + 封面 + 一点投影余量」，不留死空
     const top = mode === 'browse' ? (isMobile ? 11 : 17) : (isMobile ? 21 : 30)
@@ -136,19 +139,24 @@
       return `transform: translate(${x}px, ${y}px) rotate(${shown * 9}deg) scale(${1 - Math.abs(shown) * 0.035}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(shown)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
     }
     // 翻阅：先保证「中央卡 + 左右邻居」都落在舞台内，再考虑纵向层次。
-    // 半宽不够铺开时把间距压紧（卡片叠一点），这样中等宽度也能露出左右各 2~3 张，
-    // 而不是只剩最近的一张。间距下限挡住过度堆叠，上限保持大屏不变。
+    // 半宽不够铺开时把间距压紧（卡片像手牌那样叠一点），这样中等宽度也能露出左右各 2~3 张，
+    // 而不是只剩最近的一张。手机上下限放到 12px：卡大、间距小，5 张才都露得出来。
     const sideScale = isMobile ? 0.84 : 0.86
     const rotationSlack = cw * sideScale * 0.06
     const half = (W - cw) / 2 - pad - rotationSlack
-    const step = Math.max(cw * 0.34, Math.min(cw * 0.82, half / spreadY))
+    const stepFloor = isMobile ? 12 : cw * 0.34
+    const step = Math.max(stepFloor, Math.min(cw * 0.82, half / spreadY))
     const fit = Math.max(1, Math.min(spreadY, Math.floor(half / step)))
     const shown = Math.max(-fit, Math.min(fit, d))
-    const x = W / 2 - cw / 2 + shown * step + dragOffset
+    // 拖拽只跟手当前这张，后面的牌不动：整扇一起漂像在拖动一张画，
+    // 只有中间那张跟手才像手机上的翻页。
+    const centered = shown === 0
+    const x = W / 2 - cw / 2 + shown * step + (centered ? dragOffset : 0)
     const y = (isMobile ? 11 : 17) + Math.abs(shown) * 11
-    const scale = shown === 0 ? 1 : Math.max(0.7, sideScale - Math.abs(shown) * 0.04)
+    const tilt = shown * 3 + (centered ? Math.max(-7, Math.min(7, dragOffset * 0.05)) : 0)
+    const scale = centered ? 1 : Math.max(0.7, sideScale - Math.abs(shown) * 0.04)
     const hidden = Math.abs(d) > fit
-    return `transform: translate(${x}px, ${y}px) rotate(${shown * 3}deg) scale(${scale}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(shown)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
+    return `transform: translate(${x}px, ${y}px) rotate(${tilt}deg) scale(${scale}); opacity: ${hidden ? 0 : 1}; z-index: ${10 - Math.abs(shown)};${hidden ? ' pointer-events:none; visibility:hidden;' : ''}`
   }
 
   function activate(index: number, event: MouseEvent): void {
@@ -167,6 +175,13 @@
     drag = { x: event.clientX, y: event.clientY, active: false }
   }
 
+  // 跟手 1:1，越过约半张卡后加阻尼，防止把卡片拖出舞台太远
+  function rubber(dx: number): number {
+    const limit = Math.max(90, cardWidth * 0.6)
+    const over = Math.abs(dx) - limit
+    return over > 0 ? Math.sign(dx) * (limit + over * 0.3) : dx
+  }
+
   function pointerMove(event: PointerEvent): void {
     if (!drag) return
     const dx = event.clientX - drag.x
@@ -178,7 +193,7 @@
       dragging = true
       if (mode === 'stack') setMode('browse')
     }
-    if (drag.active) dragOffset = dx * 0.65
+    if (drag.active) dragOffset = rubber(dx)
   }
 
   function pointerUp(): void {
@@ -187,7 +202,8 @@
     if (drag.active) {
       skipClick = true
       setTimeout(() => { skipClick = false }, 120)
-      if (Math.abs(offset) > 38) move(offset < 0 ? 1 : -1)
+      // 门槛按卡片宽度走：手上感觉是「推过 1/4 张」，而不是固定像素
+      if (Math.abs(offset) > Math.max(26, cardWidth * 0.25)) move(offset < 0 ? 1 : -1)
       dragOffset = 0
     }
     drag = null
@@ -305,21 +321,20 @@
         <button type="button" class="cab-open" data-motion="card" data-card-id={card.id} tabindex={mode === 'grid' || index === safeFocus ? 0 : -1}
           aria-label={`打开${card.kind === 'bili' ? '收藏夹' : '歌单'} ${card.name}`}
           onclick={(event) => activate(index, event)}>
-          <span class="cab-cover">
+          <PlaylistMaterial>
             {#if card.cover}
-              <img src={coverUrl(card.cover, 400)} alt="" loading="lazy" referrerpolicy="no-referrer"
-                data-shared-cover-return={returnId && returnId === card.id ? 'true' : undefined} />
+              <CoverImage src={card.cover} size={400} slot={card.id} returnTarget={!!returnId && returnId === card.id} />
             {:else}
               <Icon name="music" size={26} />
             {/if}
             {#if card.kind === 'bili'}
               <em class="cab-badge" aria-hidden="true"><Icon name="bilibili" size={12} strokeWidth={2.2} /></em>
             {/if}
-          </span>
-          <span class="cab-meta">
-            <strong>{card.name}</strong>
-            <small>{card.count} 首</small>
-          </span>
+            <span class="cab-meta">
+              <strong>{card.name}</strong>
+              <small>{card.count} 首</small>
+            </span>
+          </PlaylistMaterial>
         </button>
         <button type="button" class="cab-more" title="歌单操作" aria-label={`更多操作 ${card.name}`} tabindex="0" onclick={(event) => manage(event, card)}><Icon name="more" size={16} /></button>
       </div>
@@ -349,15 +364,16 @@
   .cab-create-menu button { min-height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
   .cab-create-menu button:hover { background: var(--bg-hover); }
 
-  .cab-stage { position: relative; min-width: 0; touch-action: pan-y; overflow: clip; overflow-clip-margin: 18px; }
+  /* PC 上按住封面拖会触发浏览器原生图片拖拽（pointerdown 后立刻 pointercancel），
+     这样跟手就断了；禁掉原生拖拽和文字选中，两端手势才一致 */
+  .cab-stage { position: relative; min-width: 0; touch-action: pan-y; overflow: clip; overflow-clip-margin: 18px; user-select: none; -webkit-user-drag: none; }
+  .cab-stage :global(img) { -webkit-user-drag: none; }
   .cab-stage.dragging { cursor: grabbing; }
   .cab-sleeve { position: absolute; top: 0; left: 0; width: var(--cw); transition: transform 420ms cubic-bezier(.22,.78,.2,1), opacity 240ms ease; will-change: transform; }
   .cab-stage.dragging .cab-sleeve { transition: none; }
   .cab.no-motion .cab-sleeve { transition: none; }
 
   .cab-open { position: relative; display: block; width: 100%; padding: 0; border: 0; background: transparent; color: #fff; text-align: left; cursor: pointer; }
-  .cab-cover { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-tertiary); box-shadow: 0 10px 24px rgb(0 0 0 / .26); }
-  .cab-cover img { width: 100%; height: 100%; object-fit: cover; }
   .cab-badge { position: absolute; top: 7px; left: 7px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: var(--radius-xs); background: rgb(251 114 153 / .92); color: #fff; font-style: normal; }
   .cab-meta { position: absolute; inset: auto 0 0 0; display: grid; gap: 1px; min-width: 0; padding: 22px 10px 9px; border-radius: 0 0 var(--radius-md) var(--radius-md); background: linear-gradient(180deg, transparent, rgb(12 12 14 / .78)); opacity: 0; transition: opacity 200ms ease; }
   .cab-sleeve.focused .cab-meta, .cab.is-grid .cab-meta { opacity: 1; }

@@ -123,8 +123,28 @@
 .music-discovery .music-search-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .music-search-field span { overflow: hidden; font-size: var(--discover-item-size); text-overflow: ellipsis; white-space: nowrap; }
 
-.music-discovery-section { display: grid; gap: var(--discover-content-gap); min-width: 0; align-content: start; }
-.music-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--discover-content-gap); min-height: 32px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+.music-discovery-section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--discover-content-gap); min-width: 0; align-content: start; }
+/* 每个模块的内容各自一张白卡（--bg-elevated + --border + --radius-lg），
+   标题留在卡外：它是这一块的标签，不该被一块底板框住 */
+.music-discovery .music-discovery-body {
+  display: grid;
+  gap: var(--discover-content-gap);
+  align-content: space-between;
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+}
+/* 手机：页面本身已经有留白，卡片内收一档，封面能大一点 */
+html.mobile-runtime .music-discovery .music-discovery-body { padding: 10px 12px 12px; }
+/* 曲目列表已经在模块卡里面了，内层不再套第二层边框（选择器特意压过 SongList 里那条 :has 规则） */
+.music-discovery .music-discovery-body .playlist-track-surface:has(.song-list--rows) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.music-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--discover-content-gap); min-height: 32px; }
 .music-discovery .music-section-head h2 {
   min-width: 0;
   margin: 0;
@@ -139,15 +159,14 @@
 
 @container discover (min-width: 600px) {
   .discovery-ledger:not(.mobile) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--discover-grid-gap); }
-  /* 两列时两块的标题顶对齐，视觉上是一行并列，而不是谁比谁矮一截 */
-  .discovery-ledger:not(.mobile) > :global(*) { align-self: start; }
+  /* 两列都是白卡之后，两块拉成同高，底边才对得齐 */
+  .discovery-ledger:not(.mobile) > :global(*) { align-self: stretch; }
 }
 
 .music-cover-card {
   display: block;
   width: 100%;
   min-width: 0;
-  overflow: hidden;
   color: var(--text);
   text-align: left;
 }
@@ -165,9 +184,9 @@
   transition: transform 200ms var(--ease-out), border-color 200ms var(--ease-out);
 }
 
+/* 封面自己会抬起（PlaylistMaterial），这里再叠一层缩放就太跳了，只留边框反馈 */
 .music-cover-card:hover img,
 .music-cover-card:hover .music-cover-placeholder {
-  transform: scale(1.03);
   border-color: var(--border-strong);
 }
 
@@ -220,7 +239,7 @@
 .music-discovery .music-cover-card strong { min-height: 2.4em; font-size: var(--discover-item-size); font-weight: 500; line-height: 1.35; }
 .music-discovery .music-cover-card em { font-size: var(--discover-meta-size); }
 .music-discovery .music-cover-card:hover strong { color: var(--accent); }
-.music-discovery :is(.music-cover-card, .mobile-cover-item):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.music-discovery .music-cover-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 html.mobile-runtime .music-discovery { padding: 0 0 18px; }
 html.mobile-runtime .music-discovery-header { padding-bottom: 0; border-bottom: 0; }
@@ -254,6 +273,8 @@ html.mobile-runtime .music-discovery .music-search-field { width: 100%; min-heig
   font-size: var(--discover-meta-size);
   font-weight: 500;
 }
+/* 手机上「展开全部」是常用按钮，触摸目标给到 44px */
+html.mobile-runtime .music-preview-more { min-height: 44px; padding-inline: 12px; }
 
 .music-preview-more::after {
   content: '';

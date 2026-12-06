@@ -63,13 +63,15 @@ assert.ok(authStore.includes("finish(rejectPromise, new DOMException('Aborted', 
 assert.ok(!loginOverlay.includes("if (m === 'qr') startQr()"), 'QR mode changes should rely on one reactive start')
 assert.ok(mobileApp.includes('onNavigate?.(view, extra, !primaryViews.includes(view))'), 'mobile secondary navigation should preserve its source route')
 assert.ok(app.includes('const hasCustomTitlebar = isTauriDesktop()'), 'custom titlebar must be gated to Tauri desktop')
-assert.ok(app.includes('{#if hasCustomTitlebar}'), 'custom titlebar must not render in web or mobile runtimes')
-assert.ok(windowTitleBar.includes('data-tauri-drag-region="deep"'), 'desktop titlebar should expose a Tauri drag region')
+assert.ok(app.includes('{#if showDesktopWindowControls && (hasCustomTitlebar || previewCustomTitlebar)}'), 'custom titlebar must not render outside eligible desktop views')
+assert.ok(app.includes("has('titlebar-preview')"), 'development browser preview should expose the same integrated titlebar')
+assert.ok(app.includes('$derived(!isMobile && !showSheet && !playerMorph.active && !router.isSecondaryView)'), 'window controls should render only on desktop top-level views outside the lyrics surface')
+assert.ok(app.includes('data-tauri-drag-region'), 'desktop shell should expose a Tauri drag region')
 assert.ok(windowTitleBar.includes('appWindow.minimize()'), 'desktop titlebar should minimize the window')
 assert.ok(windowTitleBar.includes('appWindow.toggleMaximize()'), 'desktop titlebar should maximize or restore the window')
 assert.ok(windowTitleBar.includes('appWindow.close()'), 'desktop titlebar should close the window')
 assert.ok(app.includes("document.documentElement.classList.add('desktop-titlebar')"), 'titlebar flag must be set synchronously on <html> so overlays offset on first frame')
-assert.ok(shellCss.includes('--titlebar-h: 38px'), 'titlebar height must be one shared variable')
+assert.ok(shellCss.includes('--titlebar-h: 0px'), 'overlay window controls must not reserve layout space')
 assert.ok(shellCss.includes('html.desktop-titlebar .app-shell'), 'app shell must offset only with the desktop titlebar')
 // 内容区顶部/底部安全空间必须只有一个来源：外壳负责，页面条与页面不再自己补
 assert.ok(shellCss.includes('--app-top-inset: calc(var(--titlebar-h) + env(safe-area-inset-top'), '顶部安全空间必须由标题栏与安全区合成一个变量')
@@ -199,7 +201,7 @@ assert.ok(wallpaperLayer.includes('class="wallpaper-layer__media"'), 'wallpaper 
 assert.equal(wallpaperLayer.match(/<video/g)?.length, 1, 'video wallpaper should use one decoder')
 assert.match(wallpaperCss, /html:not\(\.mobile-runtime\) \.wallpaper-layer__media[\s\S]*?object-fit: contain/, 'desktop wallpaper foreground should preserve the complete frame')
 assert.match(wallpaperCss, /\.wallpaper-layer__media[\s\S]*?object-fit: cover/, 'mobile wallpaper should retain cover sizing')
-assert.ok(wallpaperCss.includes('--bg-surface: rgba(250, 250, 252, 0.48)'), 'desktop wallpaper mode should expose translucent surface tokens')
+assert.ok(wallpaperCss.includes('--bg-surface: rgba(252, 252, 254, 0.78)'), 'desktop wallpaper mode should expose translucent surface tokens')
 
 for (const component of lazyRoutes) {
   assert.ok(desktopHost.includes(`const load${component} = lazyModule(() => import(`), `${component} should be loaded on demand`)

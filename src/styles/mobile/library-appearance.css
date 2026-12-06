@@ -147,18 +147,11 @@ html.mobile-runtime body :is(.liked-page .liked-cover-placeholder, .recent-page 
   background: var(--md-container);
 }
 html.mobile-runtime body .listening-report .report-header nav button.active {
-  color: var(--md-primary);
-  background: var(--md-primary-container);
+  color: var(--text);
+  background: transparent;
 }
 html.mobile-runtime body .listening-report :is(.report-rhythm, .fact-list > div, .track-ranking li, footer) {
   border-color: var(--border);
-}
-html.mobile-runtime body .listening-report :is(.legacy-report, .rank-placeholder) {
-  background: var(--md-container);
-}
-html.mobile-runtime body .listening-report .artist-initial {
-  color: var(--md-primary);
-  background: var(--md-primary-container);
 }
 html.mobile-runtime body .local-page .local-btn--primary {
   color: var(--md-on-primary);

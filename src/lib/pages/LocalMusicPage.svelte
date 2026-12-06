@@ -1,14 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { fade } from 'svelte/transition'
-  import { dialogFocus, reducedMotion } from '../app/desktop-motion.ts'
-  import { mobileDrag, mobileSheet } from '../app/mobile-interaction.ts'
-  import { playlistPortal } from '../components/PlaylistActionSheet.svelte'
   import { formatDuration } from '../format.ts'
   import { player } from '../stores/player.svelte.ts'
   import { localMusic } from '../stores/local-music.svelte.ts'
   import Icon from '../components/ui/Icon.svelte'
   import ConfirmDialog from '../components/ConfirmDialog.svelte'
+  import MobileSheet from '../components/ui/MobileSheet.svelte'
 
   type LocalTrack = (typeof localMusic.tracks)[number]
 
@@ -263,28 +260,25 @@
 </div>
 
 {#if mobile && active && sheetOpen}
-  <div use:playlistPortal>
-    <button class="mobile-choice-backdrop" type="button" aria-label={'关闭' + sheetTitle} onclick={closeSheet} transition:fade={{ duration: reducedMotion() ? 0 : 200 }}></button>
-    <div class="mobile-choice-sheet local-sheet" data-bottom-panel role="dialog" aria-modal="true" aria-label={sheetTitle} tabindex="-1"
-      use:dialogFocus={closeSheet} in:mobileSheet out:mobileSheet>
-      <button class="m-sheet-handle" type="button" aria-label={'收起' + sheetTitle} onclick={closeSheet} use:mobileDrag={{ close: closeSheet, panel: true }}></button>
+  <MobileSheet title={sheetTitle} panelClass="mobile-choice-sheet local-sheet" closeLabel={'关闭' + sheetTitle} onClose={closeSheet}>
+    {#snippet header()}
       <header><h2>{sheetTitle}</h2><button class="mobile-choice-done" type="button" onclick={closeSheet}>完成</button></header>
-      <div class="mobile-choice-body">
-        {#if sheet === 'import'}
-          <button class="mobile-choice-option" type="button" onclick={() => chooseImport(fileInput)}><Icon name="add" size={20} /><span>导入文件</span></button>
-          <button class="mobile-choice-option" type="button" onclick={() => chooseImport(folderInput)}><Icon name="folder" size={20} /><span>导入文件夹</span></button>
-        {:else if sheet === 'sources'}
-          <p class="local-source-note">连接 WebDAV，扫描到的歌曲会显示在本地音乐里。</p>
-          {@render webdavForm()}
-          {@render statusMessage()}
-        {:else if selectedTrack}
-          <button class="mobile-choice-option local-remove-action" type="button" onclick={() => { deleteTarget = selectedTrack; closeSheet() }}>
-            <Icon name="trash" size={19} /><span>从曲库移除</span>
-          </button>
-        {/if}
-      </div>
+    {/snippet}
+    <div class="mobile-choice-body">
+      {#if sheet === 'import'}
+        <button class="mobile-choice-option" type="button" onclick={() => chooseImport(fileInput)}><Icon name="add" size={20} /><span>导入文件</span></button>
+        <button class="mobile-choice-option" type="button" onclick={() => chooseImport(folderInput)}><Icon name="folder" size={20} /><span>导入文件夹</span></button>
+      {:else if sheet === 'sources'}
+        <p class="local-source-note">连接 WebDAV，扫描到的歌曲会显示在本地音乐里。</p>
+        {@render webdavForm()}
+        {@render statusMessage()}
+      {:else if selectedTrack}
+        <button class="mobile-choice-option local-remove-action" type="button" onclick={() => { deleteTarget = selectedTrack; closeSheet() }}>
+          <Icon name="trash" size={19} /><span>从曲库移除</span>
+        </button>
+      {/if}
     </div>
-  </div>
+  </MobileSheet>
 {/if}
 
 <ConfirmDialog
@@ -393,10 +387,10 @@
   .local-track-menu { display: grid; place-items: center; width: 44px; height: 44px; color: var(--text-secondary); }
   .local-track-menu :global(svg) { rotate: 90deg; }
   .mobile .local-clear { justify-self: end; }
-  .local-sheet h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .local-sheet :global(.mobile-choice-option) { justify-content: flex-start; }
-  .local-sheet .local-webdav-form { grid-template-columns: 1fr; margin: 4px 8px 8px; }
-  .local-sheet .local-webdav-form input { height: 44px; }
+  :global(.local-sheet h2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(.local-sheet .mobile-choice-option) { justify-content: flex-start; }
+  :global(.local-sheet .local-webdav-form) { grid-template-columns: 1fr; margin: 4px 8px 8px; }
+  :global(.local-sheet .local-webdav-form input) { height: 44px; }
   .local-source-note { padding: 4px 8px; color: var(--text-secondary); font-size: 13px; }
-  .local-sheet .local-remove-action { color: var(--danger); }
+  :global(.local-sheet .local-remove-action) { color: var(--danger); }
 </style>

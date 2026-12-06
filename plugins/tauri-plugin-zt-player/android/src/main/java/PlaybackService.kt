@@ -54,8 +54,20 @@ class PlaybackService : MediaSessionService() {
     private var lastJournalTrackId = ""
     private val liveActivity = LiveActivityRouter()
     private val handler = Handler(Looper.getMainLooper())
+    private var lastCheckpointSignature = ""
     private val checkpoint = object : Runnable {
-        override fun run() { checkpointListening(); persistPlayback(); handler.postDelayed(this, 5000) }
+        override fun run() {
+            checkpointListening()
+            // 整条队列序列化写盘很贵：换歌、进度跨过 10 秒档、播放状态变化时才落盘
+            val step = if (player.isPlaying) 10_000L else 60_000L
+            val signature = "${player.currentMediaItem?.mediaId.orEmpty()}|${player.currentMediaIndex}|${player.currentPosition / step}|${player.isPlaying}|${player.playbackParameters.speed}"
+            if (signature != lastCheckpointSignature) {
+                lastCheckpointSignature = signature
+                persistPlayback()
+            }
+            // 暂停后放慢节奏：后台空闲时不必每 5 秒唤醒一次
+            handler.postDelayed(this, if (player.isPlaying) 5000L else 30_000L)
+        }
     }
 
     override fun onCreate() {

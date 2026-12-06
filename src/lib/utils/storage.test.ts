@@ -4,7 +4,7 @@
  * Status code: 0 = pass, 1 = fail.
  */
 
-const QUOTA_CHARS = 4000
+let QUOTA_CHARS = 4000
 const store = new Map<string, string>()
 
 function totalChars(): number {
@@ -31,7 +31,7 @@ globalThis.localStorage = {
 } as unknown as Storage
 
 const { setStorage, getStorage } = await import('./storage.ts')
-const { writeCache } = await import('./cache.ts')
+const { writeCache, readCache, getCacheStats } = await import('./cache.ts')
 export {}
 
 let passed = 0
@@ -71,6 +71,16 @@ assertEqual(store.size, 0, 'oversized payloads are not cached')
 store.clear()
 writeCache('playlist:small', { list: [1, 2, 3] }, 60_000)
 assertEqual(store.size > 0, true, 'normal payloads still cache')
+
+// 总容量预算：条数没超但总量超了，按 LRU 淘汰最旧条目
+QUOTA_CHARS = 5_000_000
+store.clear()
+for (let index = 0; index < 12; index += 1) writeCache(`bulk:${index}`, { list: 'x'.repeat(150_000) }, 600_000)
+const budgetStats = getCacheStats()
+assertEqual(budgetStats.bytes <= 1_200_000, true, 'cache stays inside the total budget')
+assertEqual(budgetStats.entries < 12, true, 'oldest entries are evicted to stay in budget')
+assertEqual(readCache('bulk:11', { allowExpired: true }) !== null, true, 'newest entry survives eviction')
+assertEqual(readCache('bulk:0', { allowExpired: true }), null, 'oldest entry is gone')
 
 console.log(`\nstorage: ${passed} passed, ${failed} failed`)
 process.exitCode = failed ? 1 : 0

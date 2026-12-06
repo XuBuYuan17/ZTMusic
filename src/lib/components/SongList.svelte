@@ -27,6 +27,8 @@
     onLoadMore,
     /** 行菜单：右键/更多/键盘/长按最终都走同一个入口 */
     onRowMenu,
+    /** 列表形态：table = 桌面表格；rows = 手机端那种「封面 + 两行文字」卡片行（任何窗口宽都生效） */
+    variant = 'table',
   }: {
     /** 已归一、已按上层策略排好序的行 */
     rows?: SongRowData[]
@@ -54,6 +56,7 @@
     onOpenAlbum?: (id: unknown) => void
     onLoadMore?: () => void
     onRowMenu?: (row: SongRowData, event: MouseEvent) => void
+    variant?: 'table' | 'rows'
   } = $props()
 
   const keyed = $derived(withRowKeys(rows))
@@ -156,7 +159,7 @@
   }
 </script>
 
-<table class="track-table" class:playlist-track-table={!skeleton} aria-label={skeleton ? skeletonLabel : undefined} aria-busy={skeleton ? 'true' : undefined}>
+<table class="track-table" class:playlist-track-table={!skeleton} class:song-list--rows={variant === 'rows'} aria-label={skeleton ? skeletonLabel : undefined} aria-busy={skeleton ? 'true' : undefined}>
   <thead>{@render header?.()}</thead>
   <tbody
     onpointerdown={handlePointerDown}
@@ -285,7 +288,8 @@
     background: transparent;
     color: var(--text-tertiary);
   }
-  :global(.playlist-track-table tbody td.col-more .m-track-more:hover) { background: var(--bg-hover); color: var(--text); }
+  /* 悬停只让点变深：加底色会在触摸后残留一块圆角方块（三点自己已有按压反馈） */
+  :global(.playlist-track-table tbody td.col-more .m-track-more:hover) { color: var(--text); }
 
   :global(.playlist-track-table .col-added) {
     color: var(--text-tertiary);
@@ -341,15 +345,31 @@
     to { opacity: 1; transform: translateX(0); }
   }
 
+  /* 行式列表：宽屏也折叠成手机端那种「封面 + 标题/歌手」两行卡片；手机上由 mobile-runtime 规则接管 */
+  :global(html:not(.mobile-runtime) .song-list--rows thead),
+  :global(html:not(.mobile-runtime) .song-list--rows .col-num),
+  :global(html:not(.mobile-runtime) .song-list--rows .col-album),
+  :global(html:not(.mobile-runtime) .song-list--rows .col-added),
+  :global(html:not(.mobile-runtime) .song-list--rows .col-dur) { display: none; }
+  :global(html:not(.mobile-runtime) .song-list--rows) { display: block; width: 100%; }
+  :global(html:not(.mobile-runtime) .song-list--rows tbody) { display: grid; width: 100%; }
+  :global(html:not(.mobile-runtime) .song-list--rows tbody tr) { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: 20px 16px; align-items: center; gap: 1px 10px; min-height: 58px; padding: 8px 44px 8px 8px; }
+  :global(html:not(.mobile-runtime) .song-list--rows tbody td) { display: block; width: auto; height: auto; min-width: 0; padding: 0; font-size: 13px; line-height: 18px; }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-cover) { grid-column: 1; grid-row: 1 / 3; }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-cover :is(.track-cover-img, .track-cover-placeholder)) { width: 40px; height: 40px; border-radius: var(--radius-sm); }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-title) { grid-column: 2; grid-row: 1; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-artist) { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 4px; overflow: hidden; color: var(--text-tertiary); white-space: nowrap; }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-more) { display: contents; }
+  :global(html:not(.mobile-runtime) .song-list--rows :is(.track-empty-row, .loading-more-row)) { display: block; }
+  :global(html:not(.mobile-runtime) .song-list--rows :is(.track-empty-row, .loading-more-row) td) { display: flex; justify-content: center; padding: 22px 0; }
+
+  /* 行形态的容器（.playlist-track-surface）在桌面也统一成圆角卡片，「最近播放」和新歌精选共用这一条 */
+  :global(html:not(.mobile-runtime) .playlist-track-surface:has(.song-list--rows)) { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }
+
   /* 窄布局：表格结构变卡片。td 在 SongRow 里，单列出来整段 global */
   :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table,
-  :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table tbody {
-    display: block;
-  }
-
-  :global(html.mobile-runtime .playlist-track-surface .track-table td) {
-    display: block;
-  }
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table tbody,
+  :global(html.mobile-runtime .playlist-track-surface .track-table td) { display: block; }
 
   :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table {
     width: 100%;

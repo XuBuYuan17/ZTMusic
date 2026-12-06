@@ -12,7 +12,9 @@ for (const method of ['moveQueueItem', 'removeQueueItem', 'clearQueue', 'replace
   assert.match(playerStore, new RegExp(`\\b${method}\\(`), `Player must expose ${method}`)
 }
 
-assert.match(playerStore, /setStorage\(STORAGE_KEYS\.PLAYER_QUEUE, this\.queue\)/, 'queue mutations must persist queue')
-assert.match(playerStore, /setStorage\(STORAGE_KEYS\.PLAYER_QI, this\.queueIndex\)/, 'queue mutations must persist queueIndex')
+assert.match(playerStore, /writePersistedQueue\(/, 'queue mutations must persist through the persistence layer')
+const persisted = await readFile(new URL('./persisted-state.ts', import.meta.url), 'utf8')
+assert.match(persisted, /setStorage\(STORAGE_KEYS\.PLAYER_QUEUE, queue\)/, 'persisted queue must be written')
+assert.match(persisted, /setStorage\(STORAGE_KEYS\.PLAYER_QI, queueIndex\)/, 'persisted queue index must be written')
 
 console.log('queue API boundary: 9 assertions passed')

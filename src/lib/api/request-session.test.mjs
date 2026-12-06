@@ -5,10 +5,13 @@ import { runInNewContext } from 'node:vm'
 
 const sessionSource = readFileSync(new URL('./session.ts', import.meta.url), 'utf8')
   .replace(/^import .*\r?\n/gm, '').replace(/^export /gm, '')
+const transportSource = readFileSync(new URL('./transport.ts', import.meta.url), 'utf8')
+  .replace(/^import(?: type)?[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
+  .replace(/^export \{.*\}\r?\n/gm, '').replace(/^export /gm, '')
 const clientSource = readFileSync(new URL('./client.ts', import.meta.url), 'utf8')
   .replace(/^import(?: type)?[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
   .replace(/^export \{.*\}\r?\n/gm, '').replace(/^export /gm, '')
-const script = stripTypeScriptTypes(sessionSource + '\n' + clientSource)
+const script = stripTypeScriptTypes(sessionSource + '\n' + transportSource + '\n' + clientSource)
 
 function deferred() {
   let resolve, reject

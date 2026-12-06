@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from './settings.ts'
+import { isAndroidRuntime } from './runtime.ts'
 
 export const LAYOUT_MODE_KEY = 'layout_mode'
 
@@ -23,7 +24,20 @@ export function isForcedMobileParam(): boolean {
 /** PC 外壳的物理下限：侧栏 260 + 外壳内边距 24 + 间隙 10 + 一点内容宽度 */
 export const DESKTOP_MIN_WIDTH = 580
 
-export function shouldUseMobileLayout(width: number, height: number, mode: string = getLayoutMode()): boolean {
+/**
+ * 窗口该用哪套外壳。
+ * @param platform `android` = APK 容器：手机永远是手持端，横屏也不切 PC 外壳（横屏是给播放页/歌词页的
+ *   两栏布局用的，那套样式只在 html.mobile-runtime 下生效）。桌面端才按窗口尺寸在两种外壳间切。
+ */
+export function shouldUseMobileLayout(
+  width: number,
+  height: number,
+  mode: string = getLayoutMode(),
+  platform: 'android' | 'other' = isAndroidRuntime() ? 'android' : 'other',
+): boolean {
+  // APK 里没有 PC 外壳这回事：横屏、平板、外接大屏都走手持端
+  if (platform === 'android') return true
+
   // URL 调试参数优先级最高，即使用户设置了 pc 也强制手持端布局
   if (isForcedMobileParam()) return true
 

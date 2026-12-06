@@ -1,9 +1,7 @@
 <script lang="ts">
-  import { fade } from 'svelte/transition'
   import { responsive } from '../utils/responsive.ts'
-  import { dialogFocus, reducedMotion } from '../app/desktop-motion.ts'
-  import { mobileDrag, mobileSheet } from '../app/mobile-interaction.ts'
   import Icon from './ui/Icon.svelte'
+  import MobileSheet from './ui/MobileSheet.svelte'
 
   let { label, description, fullRow = false, rowHint, value, options, onChange }: {
     label: string
@@ -17,11 +15,50 @@
   let open = $state(false)
   const selected = $derived(options.find(option => option.value === value))
   const selectedLabel = $derived(selected?.label || value)
-  $effect(() => { if (!$responsive.isMobile) open = false })
-  function portal(node: HTMLElement) {
-    document.body.appendChild(node)
-    return { destroy() { node.remove() } }
+  const close = () => { open = false }
+  let wrapper = $state<HTMLElement | null>(null)
+  let trigger = $state<HTMLButtonElement | null>(null)
+  let pos = $state({ left: 0, top: 0, width: 168, up: false })
+
+  function place(): void {
+    const rect = trigger?.getBoundingClientRect()
+    if (!rect) return
+    const width = Math.max(168, Math.round(rect.width))
+    const up = rect.bottom + 260 > window.innerHeight
+    pos = {
+      width,
+      up,
+      left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+      top: up ? rect.top - 6 : rect.bottom + 6,
+    }
   }
+
+  function toggle(): void {
+    if (open) { close(); return }
+    place()
+    open = true
+  }
+
+  // PC 下拉浮在弹层里（不会被设置卡片的圆角裁掉）：点外面或 Esc 关闭，滚动时跟着按钮走
+  $effect(() => {
+    if ($responsive.isMobile || !open) return
+    function dismiss(event: Event): void {
+      if (event instanceof KeyboardEvent) { if (event.key === 'Escape') open = false; return }
+      if (event.target instanceof Node && wrapper?.contains(event.target)) return
+      open = false
+    }
+    const follow = () => place()
+    window.addEventListener('pointerdown', dismiss, true)
+    window.addEventListener('keydown', dismiss)
+    window.addEventListener('scroll', follow, true)
+    window.addEventListener('resize', follow)
+    return () => {
+      window.removeEventListener('pointerdown', dismiss, true)
+      window.removeEventListener('keydown', dismiss)
+      window.removeEventListener('scroll', follow, true)
+      window.removeEventListener('resize', follow)
+    }
+  })
 </script>
 
 {#snippet optionLabel(text: string, preview?: string)}
@@ -48,32 +85,46 @@
     {/if}
   </button>
 {:else}
-  <select class="settings-select" aria-label={label} {value} onchange={event => onChange(event.currentTarget.value)}>
-    {#each options as option}<option value={option.value}>{option.label}</option>{/each}
-  </select>
+  <span class="setting-select-wrap" bind:this={wrapper}>
+    <button bind:this={trigger} class="setting-trigger" class:on={open} type="button"
+      aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}：${selectedLabel}`} onclick={toggle}>
+      {@render optionLabel(selectedLabel, selected?.preview)}
+      <Icon name="chevron-down" size={14} />
+    </button>
+    {#if open}
+      <div class="setting-popover" class:up={pos.up} role="listbox" aria-label={label}
+        style:left={`${pos.left}px`} style:top={`${pos.top}px`} style:min-width={`${pos.width}px`}>
+        {#each options as option (option.value)}
+          <button type="button" role="option" class:active={value === option.value} aria-selected={value === option.value}
+            onclick={() => { if (value !== option.value) onChange(option.value); close() }}>
+            {@render optionLabel(option.label, option.preview)}
+            {#if value === option.value}<Icon name="check" size={16} />{/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </span>
 {/if}
 
-{#if open}
-  <div class="mobile-choice-portal" use:portal>
-    <button class="mobile-choice-backdrop" type="button" aria-label={`关闭${label}`} onclick={() => open = false} transition:fade={{ duration: reducedMotion() ? 0 : 240 }}></button>
-    <div class="mobile-choice-sheet" data-bottom-panel role="dialog" aria-modal="true" aria-label={label} tabindex="-1" use:dialogFocus={() => open = false} in:mobileSheet out:mobileSheet>
-      <button class="m-sheet-handle" type="button" aria-label={`关闭${label}`} onclick={() => open = false} use:mobileDrag={{ close: () => open = false, panel: true }}></button>
+{#if open && $responsive.isMobile}
+  <MobileSheet title={label} closeLabel={`关闭${label}`} onClose={close}>
+    {#snippet header()}
       <header>
         <div class="setting-select-heading">
           <h2>{label}</h2>
           {#if description}<p>{description}</p>{/if}
         </div>
-        <button class="mobile-choice-done" type="button" onclick={() => open = false}><span class="settings-button-label">完成</span></button>
+        <button class="mobile-choice-done" type="button" onclick={close}><span class="settings-button-label">完成</span></button>
       </header>
-      <div class="mobile-choice-body" role="group" aria-label={label}>
-        {#each options as option}
-          <button class="mobile-choice-option" class:active={value === option.value} type="button" aria-pressed={value === option.value} onclick={() => { if (value !== option.value) onChange(option.value) }}>
-            {@render optionLabel(option.label, option.preview)}{#if value === option.value}<Icon name="check" size={20} />{/if}
-          </button>
-        {/each}
-      </div>
+    {/snippet}
+    <div class="mobile-choice-body" role="group" aria-label={label}>
+      {#each options as option}
+        <button class="mobile-choice-option" class:active={value === option.value} type="button" aria-pressed={value === option.value} onclick={() => { if (value !== option.value) onChange(option.value) }}>
+          {@render optionLabel(option.label, option.preview)}{#if value === option.value}<Icon name="check" size={20} />{/if}
+        </button>
+      {/each}
     </div>
-  </div>
+  </MobileSheet>
 {/if}
 
 <style>
@@ -90,4 +141,36 @@
   .setting-select-row-copy small { color: var(--text-secondary); font-size: .8125rem; line-height: 1.5; }
   .setting-select-row-value { flex: 0 1 auto; max-width: 48%; min-width: 0; color: var(--text-secondary); font-size: .9375rem; text-align: end; }
   .setting-select-heading p { margin: 4px 0 0; color: var(--text-secondary); font-size: .8125rem; line-height: 1.4; }
+
+  /* PC：值做成胶囊按钮，点开是贴住按钮的小下拉，不再用原生 select */
+  .setting-select-wrap { position: relative; display: inline-flex; min-width: 0; }
+  .setting-trigger {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 36px; max-width: 260px;
+    padding: 0 10px 0 13px; border: 1px solid var(--border); border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text);
+    font: inherit; font-size: .9375rem; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .setting-trigger:hover { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 18%, var(--border)); }
+  .setting-trigger.on { background: var(--md-primary-container); border-color: color-mix(in srgb, var(--md-primary) 45%, transparent); color: var(--md-primary); }
+  .setting-trigger:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+  .setting-trigger :global(svg) { flex: 0 0 auto; opacity: .6; transition: transform 160ms ease; }
+  .setting-trigger.on :global(svg) { transform: rotate(180deg); opacity: 1; }
+  .setting-trigger :global(.setting-option-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .setting-popover {
+    position: fixed; z-index: 60;
+    display: grid; gap: 2px; max-width: 280px; padding: 6px;
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: var(--bg-elevated); box-shadow: var(--shadow-lg);
+  }
+  .setting-popover.up { transform: translateY(-100%); }
+  .setting-popover button {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text); font: inherit; font-size: .875rem;
+    text-align: start; cursor: pointer;
+  }
+  .setting-popover button:hover { background: var(--bg-hover); }
+  .setting-popover button.active { color: var(--md-primary); }
+  .setting-popover button :global(svg) { flex: 0 0 auto; }
 </style>

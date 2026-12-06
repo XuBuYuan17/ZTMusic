@@ -44,6 +44,7 @@ assert.match(mobileCss, /:is\(\.player-bar-wrap\.floating-dock, \.mobile-tab-bar
 assert.ok(!/\.mobile-tab-bar:not\(\.floating\)\s*\{[^}]*inset:\s*0 auto 0 0/.test(mobileCss), 'the bottom tab bar never turns into a left rail')
 assert.ok(mobileCss.includes('transition: translate var(--mobile-floating-motion)') && mobileCss.includes('transition: transform var(--mobile-floating-motion)'), 'the two rows move on the same timing curve')
 assert.match(mobileCss, /html\.mobile-runtime :is\(\.mini-player-open[^)]*\)\s*\{[^}]*touch-action:\s*none/, 'draggable player surfaces must keep their pointer stream instead of page scrolling')
+assert.match(mobileCss, /html\.mobile-runtime :is\([^)]*\.mobile-tab-bar[^)]*\)\s*\{[^}]*touch-action:\s*none/, 'the bottom tab bar pulls up the navigation card, so it must own its vertical gestures')
 assert.ok(mobileApp.includes('onOpenPlaylist={(id, push, preview)'), 'playlist callbacks must preserve push and preview arguments')
 assert.ok(!app.includes('aria-label="正在加载移动端界面"'), 'mobile shell must not render the ZT loading placeholder')
 assert.ok(!loadingCss.includes("content: 'ZT'"), 'shared loading styles must not recreate the removed ZT animation')

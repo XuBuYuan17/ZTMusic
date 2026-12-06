@@ -24,7 +24,7 @@
 </script>
 
 {#if wallpaper.active}
-  <div class="wallpaper-layer" class:wallpaper-layer--video={wallpaper.kind === 'video'} aria-hidden="true">
+  <div class="wallpaper-layer" class:wallpaper-layer--video={wallpaper.kind === 'video'} class:wallpaper-layer--image={wallpaper.kind === 'image'} aria-hidden="true">
     {#if wallpaper.kind === 'image'}
       <img class="wallpaper-layer__backdrop" src={wallpaper.url} alt="" />
       <img class="wallpaper-layer__media" src={wallpaper.url} alt="" />

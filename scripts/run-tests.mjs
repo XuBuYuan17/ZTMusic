@@ -36,8 +36,8 @@ if (tests.length === 0) {
     // These self-checks install browser globals and patch module singletons. A
     // fresh process per file prevents one test's runtime from leaking into the
     // next while keeping their existing direct-execution contract intact.
-    // .ts 测试靠 Node 原生类型擦除直接执行；显式传旗兼容 Node 22.x 并静音实验警告。
-    const args = test.endsWith('.ts')
+    // .ts 测试靠原生类型擦除直接执行；Node ≥22.18 / 24 默认开启，老版本才需要显式传旗
+    const args = test.endsWith('.ts') && !process.features.typescript
       ? ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', test]
       : [test]
     const result = spawnSync(process.execPath, args, {

@@ -2,7 +2,7 @@
   import { coverRectUrl, coverUrl } from '../utils/image.ts'
   import Icon from './ui/Icon.svelte'
 
-  let { profile, follow, fans, stats, connections = [], compact = false }: {
+  let { profile, follow, fans, stats, connections = [], compact = false, backdropUrl = '', backdropHtml = '' }: {
     profile: { nickname: string; avatarUrl: string; backgroundUrl: string; identityLabel: string; signature: string; level: number | null }
     follow: string
     fans: string
@@ -11,16 +11,24 @@
     connections?: { id: string; label: string; connected: boolean; onOpen?: () => void }[]
     /** 资料库首页用的紧凑版：头像更小、留白更少 */
     compact?: boolean
+    /** 自定义背景图（本地图片），设置后不再用网易云背景 */
+    backdropUrl?: string
+    /** 自定义背景 HTML，设置后不再用网易云背景 */
+    backdropHtml?: string
   } = $props()
 
   const portrait = $derived(coverUrl(profile.avatarUrl, 192))
   const backdrop = $derived(coverRectUrl(profile.backgroundUrl, 880, 520))
+  const backdropImage = $derived(backdropUrl || backdrop)
 </script>
 
-<header class="account-card" class:account-card--compact={compact}>
-  {#if backdrop}
-    {#key backdrop}
-      <img class="account-card__backdrop" src={backdrop} alt="" decoding="async" referrerpolicy="no-referrer"
+<header class="account-card" class:account-card--compact={compact} class:account-card--custom={Boolean(backdropUrl || backdropHtml)}>
+  {#if backdropHtml}
+    <iframe class="account-card__backdrop account-card__backdrop--frame" title="自定义背景" tabindex="-1" aria-hidden="true"
+      sandbox="allow-scripts" srcdoc={backdropHtml}></iframe>
+  {:else if backdropImage}
+    {#key backdropImage}
+      <img class="account-card__backdrop" src={backdropImage} alt="" decoding="async" referrerpolicy="no-referrer"
         onerror={(event) => event.currentTarget.setAttribute('hidden', '')} />
     {/key}
   {/if}
@@ -83,18 +91,21 @@
 
   :global(html[data-theme="dark"]) .account-card { --account-backdrop-opacity: .28; }
 
-  /* 资料库首页的紧凑版：面积缩小，但信息一条不少 */
+  /* 资料库首页的紧凑版：头像放大，行距与数据区收紧，整体比之前更矮 */
   .account-card--compact {
-    --account-avatar-size: 64px;
-    gap: 14px;
-    padding: 16px 18px;
+    --account-avatar-size: 96px;
+    gap: 12px;
+    padding: 14px 16px;
   }
+  .account-card--compact .account-card__identity { gap: 18px; }
   .account-card--compact h1 { font-size: 21px; }
-  .account-card--compact .account-card__signature { margin-top: 4px; font-size: 13px; }
-  .account-card--compact .account-card__connections { margin-top: 8px; }
-  .account-card--compact .account-card__social { margin-top: 6px; }
-  .account-card--compact .account-card__stats { padding-top: 10px; }
-  .account-card--compact .account-card__stats dd { font-size: 19px; }
+  .account-card--compact .account-card__signature { margin-top: 3px; font-size: 13px; line-height: 1.5; }
+  .account-card--compact .account-card__connections { margin-top: 7px; }
+  .account-card--compact .account-card__connection { min-height: 26px; }
+  .account-card--compact .account-card__social { margin-top: 6px; font-size: 11.5px; }
+  .account-card--compact .account-card__stats { padding-top: 9px; gap: 3px; }
+  .account-card--compact .account-card__stats dt { font-size: 11px; }
+  .account-card--compact .account-card__stats dd { font-size: 17px; }
 
   .account-card__backdrop {
     position: absolute;
@@ -109,6 +120,35 @@
     pointer-events: none;
     mask-image: linear-gradient(to right, transparent, #000 78%), linear-gradient(to bottom, #000 48%, transparent);
     mask-composite: intersect;
+  }
+
+  /* 自定义 HTML 用沙箱 iframe 承载：没有 allow-same-origin，拿不到父页面和本地存储 */
+  .account-card__backdrop--frame { border: 0; background: transparent; color-scheme: normal; }
+
+  /* 自定义背景（图片 / HTML）铺满整张卡，靠一层 scrim 保住文字对比度 */
+  .account-card--custom .account-card__backdrop {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-position: center;
+    opacity: 1;
+    mask-image: none;
+  }
+
+  .account-card--custom::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background:
+      linear-gradient(to bottom, transparent 46%, color-mix(in srgb, var(--bg-surface) 62%, transparent)),
+      linear-gradient(100deg,
+        color-mix(in srgb, var(--bg-surface) 90%, transparent) 4%,
+        color-mix(in srgb, var(--bg-surface) 54%, transparent) 48%,
+        color-mix(in srgb, var(--bg-surface) 30%, transparent));
+    pointer-events: none;
   }
 
   .account-card__identity {
@@ -207,7 +247,7 @@
 
   @container (max-width: 480px) {
     .account-card__identity {
-      --account-avatar-size: 46px;
+      --account-avatar-size: 56px;
       grid-template-columns: var(--account-avatar-size) minmax(0, 1fr);
       gap: 10px;
       align-items: center;

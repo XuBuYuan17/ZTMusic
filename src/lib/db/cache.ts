@@ -15,7 +15,7 @@
  */
 
 import { ensureDB, getDB } from './init.ts'
-import { getStorage, setStorage } from '../utils/storage.ts'
+import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
 import { debugLog, describeError } from '../utils/logging.ts'
 import {
   clearCache as clearLegacyApiCache,
@@ -31,6 +31,22 @@ import type { PlayStream, SongId } from '../types/music.ts'
 
 // ==== 降级前缀 ====
 const URL_CACHE_PREFIX = 'db_fallback_url_'  // localStorage fallback for song URLs
+const URL_FALLBACK_INDEX = 'db_fallback_url_index'
+/** 降级 URL 缓存的条数上限：localStorage 只有 5MB/源，一首歌一条会无限堆积 */
+const MAX_FALLBACK_URLS = 60
+
+/**
+ * 写 URL 降级缓存，并维护一份 LRU 索引。
+ * 超上限时淘汰最久没写过的条目——丢掉只是下次重新解析一次链接，比撑爆配额安全。
+ */
+function writeFallbackUrl(songId: SongId, serialized: string): void {
+  const storageKey = URL_CACHE_PREFIX + songId
+  setStorage(storageKey, serialized)
+  const index = getStorageJson<string[]>(URL_FALLBACK_INDEX, []).filter(item => item !== storageKey)
+  index.unshift(storageKey)
+  index.slice(MAX_FALLBACK_URLS).forEach(removeStorage)
+  setStorage(URL_FALLBACK_INDEX, index.slice(0, MAX_FALLBACK_URLS))
+}
 
 // 离线保留窗口：过期但仍在窗口内的 API 缓存行会留着，供断网兜底（allowExpired）读取；
 // 超过该窗口才算真正弃用，由读取路径和会话清扫统一回收。
@@ -330,7 +346,7 @@ export const dbCache = {
       const entry: SongUrlCacheEntry = { namespace: currentContext.namespace, urls: candidates.map(candidate => candidate.url), candidates, expiresAt }
       const serialized = JSON.stringify({ namespace: entry.namespace, candidates, expiresAt })
       if (!getDB()) {
-        setStorage(URL_CACHE_PREFIX + songId, serialized)
+        writeFallbackUrl(songId, serialized)
         return entry
       }
       try {
@@ -361,7 +377,7 @@ export const dbCache = {
       const serialized = JSON.stringify({ namespace: entry.namespace, candidates, expiresAt: entry.expiresAt })
       const db = getDB()
       if (!db) {
-        setStorage(URL_CACHE_PREFIX + songId, serialized)
+        writeFallbackUrl(songId, serialized)
         return
       }
       try {

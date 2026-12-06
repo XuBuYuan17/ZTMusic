@@ -110,7 +110,8 @@
   .about-page { display: grid; gap: 14px; max-width: 820px; margin: 0 auto; padding-bottom: 28px; }
 
   .about-head { display: flex; align-items: center; gap: 18px; padding: 6px 2px 20px; }
-  .about-icon { display: block; flex: none; width: 76px; height: 76px; object-fit: cover; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+  .about-icon { display: block; flex: none; width: 76px; height: 76px; object-fit: contain; }
+  :global([data-theme="dark"]) .about-icon { filter: invert(1); }
   .about-identity { min-width: 0; display: grid; gap: 6px; }
   .about-title { display: flex; align-items: center; gap: 10px; }
   .about-title h1 { margin: 0; font-size: 26px; line-height: 1.2; }

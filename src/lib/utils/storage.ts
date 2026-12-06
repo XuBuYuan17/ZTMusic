@@ -7,7 +7,7 @@ export function getStorage(key: string, fallback: string = ''): string {
 }
 
 /** 配额满时可以整批丢弃的键：接口缓存重新拉一次就有，用户数据（设置/歌单/播放记录）不在此列 */
-const DISPOSABLE_PREFIXES = ['ncm_cache:', 'ncm_cache_index']
+const DISPOSABLE_PREFIXES = ['ncm_cache', 'db_fallback_url_']
 
 function evictDisposableStorage(): boolean {
   try {

@@ -21,27 +21,28 @@
 
 ## 📸 界面预览
 
+<img src="docs/assets/readme/desktop-showcase.png" alt="ZTmusic 深色发现页与沉浸歌词界面" width="100%"/>
+
+<p align="center"><em>发现页与沉浸歌词 · 内容和播放自然连在一起</em></p>
 
 <table>
 <tr>
 <td width="50%">
-<img src="https://github.com/user-attachments/assets/6e9a1a3d-4cb5-43e0-9f5d-cb9d85aa3450" alt="浅色主题"/>
-<p align="center"><em>浅色主题 · 发现页</em></p>
+<img src="docs/assets/readme/desktop-library-light.png" alt="ZTmusic 浅色资料库与私人歌单"/>
+<p align="center"><em>浅色资料库 · 账号、收藏与私人歌单</em></p>
 </td>
 <td width="50%">
-<img src="https://github.com/user-attachments/assets/aa340f81-c9c0-4b12-ace4-f8dc356bfc10" alt="深色主题"/>
-<p align="center"><em>深色主题 · 全屏歌词</em></p>
+<img src="docs/assets/readme/desktop-queue-dark.png" alt="ZTmusic 深色主题播放队列"/>
+<p align="center"><em>播放队列 · 当前歌曲与队列状态随时可见</em></p>
 </td>
 </tr>
 </table>
 
-<!-- 
-TODO: 后续添加更多截图
-推荐场景：
-- 播放队列展开效果
-- 多音源设置页面
-- 移动端布局
--->
+<p align="center">
+  <img src="docs/assets/readme/mobile-discovery-dark.png" alt="ZTmusic 移动端发现页" width="360"/>
+</p>
+
+<p align="center"><em>移动端布局 · 同一套资料库和播放体验</em></p>
 
 ---
 

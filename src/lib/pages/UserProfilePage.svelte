@@ -20,7 +20,6 @@
   import CompactTrackList from '../components/CompactTrackList.svelte'
   import type { CompactTrackRow } from '../components/CompactTrackList.svelte'
   import PlaylistCoverCard from '../components/PlaylistCoverCard.svelte'
-  import Icon from '../components/ui/Icon.svelte'
   import Spinner from '../components/Spinner.svelte'
 
   let { userId, onBack, onOpenUser, onOpenPlaylist, onOpenArtist, onOpenMessage }: {
@@ -103,8 +102,6 @@
 </script>
 
 <div class="user-page fade-in">
-  <button class="user-page__back" onclick={onBack}><Icon name="back" size={18} /> 返回</button>
-
   {#if loading && !profile}
     <div class="user-page__hero-skeleton skeleton-block"></div>
     <div class="user-page__loading"><Spinner /> 正在加载个人主页</div>
@@ -131,7 +128,7 @@
         {#if profile.createdPlaylists.length}
           <div class="user-page__playlists">
             {#each profile.createdPlaylists.slice(0, 8) as playlist (playlist.id)}
-              <PlaylistCoverCard title={String(playlist.name ?? '')} meta={`${playlist.trackCount ?? 0} 首`} cover={String(playlist.picUrl ?? '')} onSelect={() => onOpenPlaylist?.(playlist.id, true, playlist)} />
+              <PlaylistCoverCard title={String(playlist.name ?? '')} meta={`${playlist.trackCount ?? 0} 首`} cover={String(playlist.picUrl ?? '')} slot={playlist.id} onSelect={() => onOpenPlaylist?.(playlist.id, true, playlist)} />
             {/each}
           </div>
         {:else}<div class="user-page__empty">暂无公开歌单</div>{/if}
@@ -144,7 +141,6 @@
 
 <style>
   .user-page { display: grid; gap: 22px; }
-  .user-page__back { width: fit-content; height: 38px; display: inline-flex; align-items: center; gap: 7px; padding: 0 13px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); background: color-mix(in srgb, var(--bg-layer) 82%, transparent); font-size: 13px; font-weight: 700; }
   .user-page__hero-skeleton { min-height: 316px; border-radius: var(--radius-xl); }
   .user-page__loading, .user-page__error { min-height: 180px; display: grid; place-items: center; gap: 8px; color: var(--text-secondary); text-align: center; }
   .user-page__error button { padding: 9px 16px; border-radius: 999px; color: white; background: var(--accent); }
@@ -157,8 +153,5 @@
   .user-page__empty { min-height: 180px; display: grid; place-items: center; color: var(--text-tertiary); font-size: 12px; }
   @media (max-width: 1050px) { .user-page__grid { grid-template-columns: 1fr; } }
   :global(html.mobile-runtime) .user-page { gap: 14px; padding: 12px 14px 24px; }
-  :global(html.mobile-runtime) .user-page__back { position: sticky; top: 8px; z-index: 10; width: 38px; padding: 0; justify-content: center; color: white; background: rgba(20,20,22,.72); backdrop-filter: blur(16px); }
-  :global(html.mobile-runtime) .user-page__back :global(svg) { margin: 0; }
-  :global(html.mobile-runtime) .user-page__back { font-size: 0; }
   :global(html.mobile-runtime) .user-page__panel { padding: 16px; border-radius: var(--radius-lg); }
 </style>

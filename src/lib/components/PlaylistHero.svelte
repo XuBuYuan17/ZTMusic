@@ -34,7 +34,6 @@
     visibleCount = 0,
     totalDuration = 0,
     showMenu = $bindable(false),
-    onBack,
     onPlayAll,
     onShuffle,
     onQueue,
@@ -60,7 +59,6 @@
     visibleCount?: number
     totalDuration?: number
     showMenu?: boolean
-    onBack?: () => void
     onPlayAll?: () => void
     onShuffle?: () => void
     onQueue?: () => void
@@ -145,10 +143,6 @@
     <div class="playlist-cover skeleton-block"></div>
     <div class="playlist-hero-copy">
       <div class="playlist-hero-topline">
-        {#if onBack}<button class="playlist-back-btn" onclick={onBack} aria-label="返回">
-          <Icon name="chevron-left" size={18} strokeWidth={2.2} />
-          <span>返回</span>
-        </button>{/if}
         <div class="skeleton-line short"></div>
       </div>
       <div class="skeleton-line medium" style="height:52px;margin-bottom:12px"></div>
@@ -184,10 +178,6 @@
     {/if}
     <div class="playlist-hero-copy">
       <div class="playlist-hero-topline">
-        {#if onBack}<button class="playlist-back-btn" onclick={onBack} aria-label="返回">
-          <Icon name="chevron-left" size={18} strokeWidth={2.2} />
-          <span>返回</span>
-        </button>{/if}
         <div class="playlist-kicker">{detailType}</div>
       </div>
       <h1>{detail.name}</h1>
@@ -269,38 +259,6 @@
 
   .playlist-detail-hero--loading {
     --playlist-hero-color: var(--accent);
-  }
-
-  .playlist-back-btn {
-    min-width: 58px;
-    height: 32px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 0 13px 0 2px;
-    border: 0;
-    border-right: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-    border-radius: 0;
-    background: transparent;
-    color: var(--text-tertiary);
-    animation: playlistHeroControlIn 0.34s ease-out 0.08s both;
-    transition: color 0.18s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .playlist-back-btn:hover {
-    color: var(--text);
-    transform: translateX(-2px);
-  }
-
-  .playlist-back-btn:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 56%, transparent);
-    outline-offset: 3px;
-  }
-
-  .playlist-back-btn span {
-    font-size: 13px;
-    font-weight: 500;
   }
 
   .playlist-cover {
@@ -424,7 +382,6 @@
 
   :global(html.mobile-runtime) .playlist-detail-hero { display: flex; flex-direction: column; align-items: center; gap: 18px; margin: 0; padding: 8px 0 16px; border: 0; border-radius: 0; background: transparent; animation: none; overflow: visible; }
   :global(html.mobile-runtime) .playlist-detail-hero::after { content: none; }
-  :global(html.mobile-runtime) .playlist-back-btn { display: none; }
   :global(html.mobile-runtime) .playlist-cover { width: min(64vw, 320px); height: auto; aspect-ratio: 1; border-radius: var(--radius-md); box-shadow: var(--shadow-md); animation: none; transform: none; }
   :global(html.mobile-runtime) .playlist-cover-open { width: min(64vw, 320px); aspect-ratio: 1; height: auto; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; }
   :global(html.mobile-runtime) .playlist-cover-open .playlist-cover { display: grid; }
@@ -469,7 +426,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .playlist-detail-hero,
-    .playlist-back-btn,
     .playlist-cover,
     .playlist-hero-copy,
     .playlist-detail-hero::after {
@@ -544,17 +500,6 @@
     padding-right: 0;
     opacity: 1;
     animation: playlistHeroFade var(--motion-panel) var(--ease-out) 60ms backwards;
-  }
-
-  :global(html:not(.mobile-runtime)) .playlist-back-btn {
-    border-right-color: color-mix(in srgb, currentColor 22%, transparent);
-    color: color-mix(in srgb, currentColor 72%, transparent);
-    animation: none;
-    transition: color var(--motion-release) var(--ease-out), transform var(--motion-release) var(--ease-out);
-  }
-
-  :global(html:not(.mobile-runtime)) .playlist-back-btn:hover {
-    color: inherit;
   }
 
   :global(html:not(.mobile-runtime)) .playlist-kicker {

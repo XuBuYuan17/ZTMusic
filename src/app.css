@@ -142,8 +142,8 @@ html.desktop-titlebar .skip-link:focus {
   --mica-bg: rgba(20,20,20,0.5);
 
   --text: #f2f2f7;
-  --text-secondary: #a1a1a6;
-  --text-tertiary: #85858b;
+  --text-secondary: #b4b4ba;
+  --text-tertiary: #96969d;
   --text-disabled: #5f5f64;
 
   --accent: #ff3b30;
@@ -152,8 +152,8 @@ html.desktop-titlebar .skip-link:focus {
   --accent-bg-hover: rgba(255,59,48,0.2);
   --accent-gradient: linear-gradient(135deg, #ff453a 0%, #ff6b5e 55%, #ff9f0a 100%);
 
-  --border: rgba(255,255,255,0.06);
-  --border-strong: rgba(255,255,255,0.1);
+  --border: rgba(255,255,255,0.09);
+  --border-strong: rgba(255,255,255,0.14);
 
   --danger: #ff5449;
   --danger-hover: #ff6b60;

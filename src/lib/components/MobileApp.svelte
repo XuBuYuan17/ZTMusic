@@ -14,6 +14,9 @@
   import { buildDockItems, DOCK_TABS, type DockItem } from '../settings/mobile-dock.ts'
   import { t } from '../i18n/index.svelte.ts'
   import Icon from './ui/Icon.svelte'
+  import BackButton from './ui/BackButton.svelte'
+  import { playerSurfaceGesture } from '../player-motion/gesture.ts'
+  import { mobileNavSheet } from '../app/mobile-nav-sheet.svelte.ts'
 
   import ExplorePage from '../pages/pc/Explore.svelte'
   import LibraryPage from '../pages/pc/Library.svelte'
@@ -285,15 +288,13 @@
 <div class="mobile-app" use:mobileEdgeBack={{ enabled: () => canEdgeBack && settingsCategory(activeView) === null, onBack: () => { requestBack() } }} class:settings-view={activeView === 'settings' || settingsCategory(activeView) !== null} class:secondary={!isPrimaryView} bind:this={rootEl} use:mobileViewport>
   {#if !isPrimaryView && !coverHeaderless && !settingsCategory(activeView)}
   <header class="mobile-page-bar" class:collapsed={scrollTop > 64}>
-    <button class="mobile-page-bar__button" onclick={() => (activeChrome?.back ?? onBack)?.()} aria-label="返回上一页"><Icon name="arrow-left" fill="none" size={24} /></button>
     <h1 class:mobile-playlist-label={activeView === 'playlist' || activeView === 'album' || activeView === 'recommendation'}>{activeChrome?.title || titles[activeView] || '哲听'}</h1>
-    {#if pageBarActions.length}
-      <div class="mobile-detail-actions">
-        {#each pageBarActions as action (action.id)}
-          <button type="button" aria-label={action.label} disabled={action.disabled} onclick={action.run}><Icon name={action.icon} size={24} /></button>
-        {/each}
-      </div>
-    {/if}
+    <div class="mobile-detail-actions">
+      <BackButton onclick={() => (activeChrome?.back ?? onBack)?.()} />
+      {#each pageBarActions as action (action.id)}
+        <button type="button" aria-label={action.label} disabled={action.disabled} onclick={action.run}><Icon name={action.icon} size={24} /></button>
+      {/each}
+    </div>
   </header>
   {/if}
 
@@ -329,7 +330,7 @@
 
       {#if activeView === 'settings'}
         <div class="mobile-shared-page mobile-route-page" data-route-key="settings" class:mobile-route-outgoing={leavingKey === 'settings'} class:playlist-source-outgoing={playlistSourceKey === 'settings'} style:display={activeView === 'settings' ? 'block' : 'none'} inert={activeView !== 'settings'} aria-hidden={activeView !== 'settings'}>
-          <div class="settings-title-row"><h1 class="mobile-large-title">{titles.settings}</h1><button class="settings-menu-button" onclick={(event) => onOpenMenu?.(event.currentTarget)} aria-label="打开导航菜单"><Icon name="more" size={22} /></button></div>
+          <div class="settings-title-row"><h1 class="mobile-large-title">{titles.settings}</h1></div>
           <SettingsPage {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} onNavigate={handleNav} />
         </div>
       {/if}
@@ -339,7 +340,7 @@
         style:display={viewKey === page.key ? 'block' : 'none'} style:transform={playlistEnteringKey === page.key ? 'translate3d(0,100vh,0)' : undefined} inert={viewKey !== page.key} aria-hidden={viewKey !== page.key}>
       {#if isDetailSheetView(page.view)}
         <div class="cover-page-controls">
-          <button type="button" aria-label="返回上一页" onclick={() => (activeChrome?.back ?? onBack)?.()}><Icon name="arrow-left" fill="none" size={24} /></button>
+          <BackButton tone="overlay" onclick={() => (activeChrome?.back ?? onBack)?.()} />
         </div>
       {/if}
       {#if settingsCategory(page.view) && viewKey === page.key}
@@ -380,7 +381,8 @@
   </main>
 
   <nav class="mobile-tab-bar" class:floating={mobileDock.config.layout === 'floating'} class:icons-only={!mobileDock.config.labels}
-    style:--dock-count={dockItems.length} style:--dock-active={Math.max(0, activeDockIndex)} aria-label="主导航" use:swipeChrome>
+    style:--dock-count={dockItems.length} style:--dock-active={Math.max(0, activeDockIndex)} aria-label="主导航" use:swipeChrome
+    use:playerSurfaceGesture={{ controller: mobileNavSheet.controller, opening: true, blocked: () => mobileNavSheet.open }}>
     {#if chromeCanHide}
       <span class="dock-selection-track" aria-hidden="true">
         <span class="dock-selection" class:unselected={activeDockIndex < 0}></span>
@@ -401,10 +403,8 @@
   .library-mobile-header { max-width: 560px; margin: 0 auto 16px; padding-block: 4px 10px; border-bottom: 1px solid var(--border); }
   .library-mobile-header :global(.mobile-large-title) { margin: 0; padding: 0; border: 0; font-size: 30px; }
   .settings-title-row :global(.mobile-large-title) { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
-  .settings-menu-button { display: grid; place-items: center; flex: none; width: 48px; height: 48px; color: var(--accent); background: transparent; }
-  .settings-menu-button :global(svg) { rotate: 90deg; }
   .cover-page-controls { position: absolute; z-index: 20; top: 16px; right: max(var(--mobile-content-gutter), env(safe-area-inset-right)); pointer-events: none; }
-  .cover-page-controls button { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .35); color: white; pointer-events: auto; }
+  .cover-page-controls :global(.back-button) { pointer-events: auto; }
   .settings-view :global(.mobile-page-content) { background: var(--settings-page); }
 
   .mobile-route-page { min-height: 100%; }

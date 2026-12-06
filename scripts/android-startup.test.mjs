@@ -68,16 +68,17 @@ for (const native of [true, false]) {
   const stateContext = {
     engine: { native, setVolume() {} },
     STORAGE_KEYS: new Proxy({}, { get: (_, key) => key }),
-    parseStoredTrackId: Number,
-    getStorage: (_, fallback) => fallback,
     getSetting: (_, fallback) => fallback,
-    getStorageJson: (key, fallback) => { largeReads.push(key); return fallback },
-    replaceQueueState: (queue, queueIndex) => ({ queue, queueIndex }),
+    getBooleanSetting: (_, fallback) => fallback,
+    readPersistedSession: ({ includeQueue = true } = {}) => {
+      if (includeQueue) largeReads.push('queue')
+      return { trackId: 0, queue: [], queueIndex: -1, shuffleState: null, time: 0, title: '', artist: '', cover: '', duration: 0 }
+    },
     restoreShuffleState: () => null,
   }
   runInNewContext(stripTypeScriptTypes('function restore() {' + initialStateBody + '}'), stateContext)
   stateContext.restore.call({})
-  assert.equal(largeReads.length, native ? 0 : 2, 'Android must not parse the redundant large WebView queue')
+  assert.equal(largeReads.length, native ? 0 : 1, 'Android must not parse the redundant large WebView queue')
 }
 
 const main = await read('src/main.js')

@@ -1,6 +1,5 @@
 /* Touch adaptations for the same page components used by PC. */
 html.mobile-runtime :is(.search-page, .playlist-page, .artist-page, .user-page, .local-music-page, .listening-stats-page, .messages-page) { min-width: 0; max-width: 100%; }
-html.mobile-runtime :is(.playlist-back-btn, .artist-back, .user-page__back) { display: none; }
 html.mobile-runtime .artist-hero { flex-direction: row; align-items: center; gap: 16px; padding: 12px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 html.mobile-runtime .artist-avatar-wrap { align-self: center; }
 html.mobile-runtime .artist-avatar { width: 96px; height: 96px; aspect-ratio: 1; }
@@ -341,7 +340,6 @@ html.mobile-runtime :is(.song-menu__item, .am-more-item, .am-secondary-row):is(:
 html.mobile-runtime[data-theme] .player-bar .ctrl-btn--play { background: var(--md-primary); color: var(--md-on-primary); }
 html.mobile-runtime[data-theme] .player-bar .action-btn--queue { color: var(--text-secondary); background: transparent; }
 html.mobile-runtime .player-bar .action-btn--queue.active { background: var(--md-primary-container); color: var(--text); }
-html.mobile-runtime .mobile-page-bar__button:active { background: var(--md-primary-container); }
 html.mobile-runtime :is(.profile-home__quick > button, .music-cover-card, .library-quick-chip, .login-btn, .confirm-btn) { transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out), box-shadow 180ms var(--ease-out), scale 180ms var(--ease-out); }
 html.mobile-runtime :is(.profile-home__quick > button, .music-cover-card, .library-quick-chip, .login-btn, .confirm-btn):active { transform: none; }
 html.mobile-runtime :is(.mobile-choice-option, .am-secondary-row, .sort-sheet-option).active:is(:hover, :focus-visible) { background: var(--md-primary-container); color: var(--md-primary); }
@@ -353,29 +351,24 @@ html.mobile-runtime .listening-report p { color: var(--text-secondary); font-siz
 html.mobile-runtime .listening-report .report-header { flex-direction: column; align-items: stretch; gap: 10px; padding: 0 0 12px; margin-bottom: 0; }
 html.mobile-runtime .listening-report .report-header h1 { display: block; font-size: 25px; line-height: 1.3; }
 html.mobile-runtime .listening-report .report-header p { margin: 0; }
-html.mobile-runtime .listening-report .report-header nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); }
-html.mobile-runtime .listening-report .report-header nav button { min-width: 0; min-height: 48px; padding: 0 8px; font-size: 14px; font-weight: 700; color: var(--text-secondary); }
-html.mobile-runtime .listening-report .report-header nav button.active { color: var(--md-primary); background: var(--md-primary-container); border: 0; border-radius: 999px; box-shadow: none; }
-html.mobile-runtime .listening-report .report-hero { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 16px; gap: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); }
+html.mobile-runtime .listening-report .report-header nav { display: flex; gap: 22px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+html.mobile-runtime .listening-report .report-header nav button { min-width: 0; min-height: 44px; padding: 10px 0; font-size: 14px; font-weight: 400; color: var(--text-tertiary); }
+html.mobile-runtime .listening-report .report-header nav button.active { color: var(--text); background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+html.mobile-runtime .listening-report .report-hero { min-height: 0; padding: 22px 0 20px; gap: 12px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
 html.mobile-runtime .listening-report .hero-copy > .eyebrow { color: var(--md-primary); font-size: 13px; letter-spacing: 0; }
 html.mobile-runtime .listening-report .hero-copy h2 { margin: 12px 0 8px; font-size: clamp(28px, 8vw, 38px); line-height: 1.25; overflow-wrap: anywhere; }
 html.mobile-runtime .listening-report .hero-copy p { margin: 0; }
 html.mobile-runtime .listening-report .report-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 html.mobile-runtime .listening-report .report-numbers strong { font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
 html.mobile-runtime .listening-report .report-numbers span { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--text-secondary); }
-html.mobile-runtime .listening-report .report-covers { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 0; border: 0; }
-html.mobile-runtime .listening-report .report-covers img { position: static; width: 60px; height: 60px; border: 0; border-radius: var(--radius-sm); transform: none; box-shadow: none; }
-html.mobile-runtime .listening-report .cover-placeholder { height: auto; flex-direction: row; justify-content: flex-start; gap: 10px; color: var(--md-primary); }
-html.mobile-runtime .listening-report .cover-placeholder svg { width: 24px; height: 24px; }
-html.mobile-runtime .listening-report .cover-placeholder span { font-size: 13px; letter-spacing: 0; }
-html.mobile-runtime .listening-report .report-rhythm { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); box-shadow: none; }
+html.mobile-runtime .listening-report .report-rhythm { padding: 20px 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; }
 html.mobile-runtime .listening-report .report-rankings > section { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-html.mobile-runtime .listening-report .report-rhythm { margin: 12px 0; }
-html.mobile-runtime .listening-report :is(.report-clocks, .report-rankings) { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 12px 0; }
-html.mobile-runtime .listening-report .report-rankings { padding: 16px; }
+html.mobile-runtime .listening-report .report-rhythm { margin: 0; }
+html.mobile-runtime .listening-report :is(.report-clocks, .report-rankings) { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
+html.mobile-runtime .listening-report .report-rankings { padding: 20px 0; }
 html.mobile-runtime .listening-report .report-clocks > .report-rhythm { margin: 0; }
 html.mobile-runtime .listening-report .section-heading { align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-html.mobile-runtime .listening-report .section-heading h2 { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 700; }
+html.mobile-runtime .listening-report .section-heading h2 { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 400; }
 html.mobile-runtime .listening-report .section-heading > span { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 html.mobile-runtime .listening-report .wall-figure { min-width: 0; max-width: 100%; --wall-empty: var(--md-container-highest); }
 html.mobile-runtime .listening-report :is(.wall-months, .wall-weekdays, .wall-axis) { color: var(--text-secondary); font-size: 12px; }
@@ -389,30 +382,9 @@ html.mobile-runtime .listening-report .fact-list > div { gap: 12px; padding: 14p
 html.mobile-runtime .listening-report .fact-list dt { font-size: 13px; color: var(--text-secondary); }
 html.mobile-runtime .listening-report .fact-list dd { max-width: 55%; font-size: 14px; }
 html.mobile-runtime .listening-report small { font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
-html.mobile-runtime .listening-report .track-ranking li { display: grid; grid-template-columns: 20px 44px minmax(0, 1fr); gap: 4px 10px; min-height: 76px; padding: 12px 0; }
-html.mobile-runtime .listening-report .track-ranking .rank-number { grid-column: 1; grid-row: 1 / 3; align-self: center; font-size: 13px; }
-html.mobile-runtime .listening-report .track-ranking :is(img, .rank-placeholder) { grid-column: 2; grid-row: 1 / 3; align-self: center; border-radius: var(--radius-sm); }
-html.mobile-runtime .listening-report .rank-placeholder { background: var(--md-container-highest); color: var(--md-primary); }
-html.mobile-runtime .listening-report .rank-copy { grid-column: 3; grid-row: 1; }
-html.mobile-runtime .listening-report :is(.rank-copy strong, .artist-ranking strong) { display: block; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.mobile-runtime .listening-report .rank-copy small { margin-top: 2px; }
-html.mobile-runtime .listening-report .rank-time { grid-column: 3; grid-row: 2; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; min-width: 0; max-width: none; text-align: left; font-size: 13px; line-height: 1.5; }
-html.mobile-runtime .listening-report .rank-time small { margin: 0; }
-html.mobile-runtime .listening-report .artist-ranking li { gap: 12px; min-height: 76px; padding: 12px 0; }
-html.mobile-runtime .listening-report .artist-initial { width: 44px; height: 44px; background: var(--md-primary-container); color: var(--md-primary); }
-html.mobile-runtime .listening-report .artist-ranking .rank-number { font-size: 13px; }
-html.mobile-runtime .listening-report .artist-meter { height: 4px; background: var(--md-container-highest); }
-html.mobile-runtime .listening-report .artist-meter i { background: var(--md-primary); }
-html.mobile-runtime .listening-report .legacy-report { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; padding: 16px; background: var(--md-container); border-radius: var(--radius-lg); }
-html.mobile-runtime .listening-report .legacy-report > div:first-child { grid-column: 1 / -1; }
-html.mobile-runtime .listening-report .legacy-report h2 { font-size: 18px; margin: 0; }
-html.mobile-runtime .listening-report .legacy-report strong { font-size: 18px; overflow-wrap: anywhere; }
-html.mobile-runtime .listening-report .legacy-report > div > span:not(.eyebrow) { font-size: 13px; color: var(--text-secondary); }
 html.mobile-runtime .listening-report footer { margin-top: 16px; padding: 12px 0 0; border-top: 1px solid var(--border); }
 html.mobile-runtime .listening-report footer p { font-size: 13px; margin: 8px 0; }
 html.mobile-runtime .listening-report :is(.ranking-empty, .report-empty) { margin: 0; padding: 24px 4px; font-size: 13px; line-height: 1.65; color: var(--text-secondary); }
-html.mobile-runtime .listening-report .report-notice { flex-wrap: wrap; gap: 12px; padding: 16px; border: 0; border-radius: var(--radius-lg); background: var(--md-container); font-size: 13px; line-height: 1.65; }
-html.mobile-runtime .listening-report .report-notice button { min-height: 48px; padding: 0 16px; border-radius: 999px; background: var(--md-primary-container); color: var(--md-primary); }
 @media (min-width: 600px) {
   html.mobile-runtime .listening-report :is(.report-clocks, .report-rankings) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

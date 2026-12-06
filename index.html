@@ -6,6 +6,10 @@
     <meta name="theme-color" content="#0a0a0a" />
     <meta name="color-scheme" content="dark light" />
     <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <!-- 封面统一走 p1（utils/image.ts 会把 p1-p4 归一到这里）：提前建连，首屏封面少一次 DNS+TLS -->
+    <link rel="preconnect" href="https://p1.music.126.net" />
+    <link rel="dns-prefetch" href="https://p1.music.126.net" />
     <title>哲听</title>
     <style>
       html,

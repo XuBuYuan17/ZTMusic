@@ -9,6 +9,7 @@
   import { createPageChromeHost, setPageChromeHost } from '../../app/page-chrome.svelte.ts'
   import { openAlbumRef, openArtistRef, openPlaylistRef, openUserRef } from '../../app/nav-refs.ts'
   import Icon from '../ui/Icon.svelte'
+  import BackButton from '../ui/BackButton.svelte'
 
   let {
     theme,
@@ -104,10 +105,7 @@ let scrollEl = $state<HTMLElement | null>(null)
   <div class="content-inner">
     {#if router.isSecondaryView && !settingsCategory(router.activeView)}
       <div class="content-back-rail">
-        <button type="button" class="content-back" onclick={() => (pageChrome.current?.back ?? router.goBack)()} aria-label="返回上一页">
-          <span class="content-back-icon"><Icon name="arrow-left" size={20} strokeWidth={2} /></span>
-          <span class="content-back-label">返回</span>
-        </button>
+        <BackButton onclick={() => (pageChrome.current?.back ?? router.goBack)()} />
       </div>
     {/if}
     {#each mountedViews as view (view)}

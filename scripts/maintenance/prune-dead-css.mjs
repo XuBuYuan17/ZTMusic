@@ -164,8 +164,11 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     (result.match(/\{/g) || []).length === (result.match(/\}/g) || []).length
   )
   console.log(`括号平衡: ${balanced ? 'OK' : '失败'}`)
-  if (!balanced) {
-    console.error('拒绝写入：大括号不平衡')
+  // 括号平衡挡不住「选择器被摘空、只剩 {」——这种文件浏览器会整份丢弃，构建才报 Invalid empty selector
+  const emptySelector = outputs.find(({ result }) => /^[ \t]*\{[ \t]*$/m.test(result))
+  if (emptySelector) console.error(`出现空选择器: ${emptySelector.path}`)
+  if (!balanced || emptySelector) {
+    console.error('拒绝写入：CSS 结构被破坏')
     process.exitCode = 1
   } else if (dryRun) {
     console.log('\n--dry：未写入')

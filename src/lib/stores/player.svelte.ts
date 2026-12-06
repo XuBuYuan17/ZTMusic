@@ -13,7 +13,7 @@
 
 import { engine } from '../player/engine.ts'
 import { biliCall } from '../player/bilibili-transport.ts'
-import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
+import { setStorage } from '../utils/storage.ts'
 import { normalizeImageUrl, coverUrl } from '../utils/image.ts'
 import { getPlayableUrls, getOriginalPlayableUrls, fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
 import { resolveLxPlayback } from '../player/lx-playback.ts'
@@ -42,6 +42,7 @@ import { dbHistory } from '../db/history.ts'
 import { beginListening, initializeListening, installListeningRecorder, observeListening } from '../services/listening-recorder.ts'
 import { initNativeMedia, syncNativeMedia, destroyNativeMedia, shouldUseWebMediaSession } from '../player/native-media.ts'
 import { createPrefetchManager } from '../player/prefetch.ts'
+import { readPersistedSession, writePersistedNowPlaying, writePersistedQueue, writePersistedSession, writePersistedShuffle, writePersistedTime } from '../player/persisted-state.ts'
 import { PLAYBACK, QUALITY_ORDER, ERROR_MESSAGES, STORAGE_KEYS } from '../utils/constants.ts'
 import { ERROR_KIND, createErrorSnapshot, debugLog, swallowError } from '../utils/error.ts'
 import { getBooleanSetting, getSetting, setSetting } from '../utils/settings.ts'
@@ -275,28 +276,22 @@ class PlayerState {
   // ==========================================
 
   _restoreInitialState(): void {
-    this.id = parseStoredTrackId(getStorage(STORAGE_KEYS.PLAYER_ID, '0'))
-    this.title = getStorage(STORAGE_KEYS.PLAYER_TITLE, '')
-    this.artist = getStorage(STORAGE_KEYS.PLAYER_ARTIST, '')
-    this.cover = getStorage(STORAGE_KEYS.PLAYER_COVER, '')
-    this.duration = parseInt(getStorage(STORAGE_KEYS.PLAYER_DURATION, '0')) || 0
-    this.currentTime = parseFloat(getStorage(STORAGE_KEYS.PLAYER_TIME, '0'))
+    // Android 的权威队列来自 Media3，这里只读「上次播到哪」，不解析第二条大队列
+    const saved = readPersistedSession({ includeQueue: !engine.native })
+    this.id = saved?.trackId ?? 0
+    this.title = saved?.title ?? ''
+    this.artist = saved?.artist ?? ''
+    this.cover = saved?.cover ?? ''
+    this.duration = saved?.duration ?? 0
+    this.currentTime = saved?.time ?? 0
     this.volume = parseFloat(getSetting(STORAGE_KEYS.VOLUME, '0.8'))
     this.mode = getSetting(STORAGE_KEYS.MODE, 'list') as PlayMode
     this.preferredLevel = getSetting(STORAGE_KEYS.PREFERRED_QUALITY, 'standard') as QualityLevel
     // Android receives its authoritative queue from Media3 after the local first frame.
     // Do not synchronously parse a second large WebView queue during module construction.
-    const restoredQueue = engine.native ? replaceQueueState([], -1) : replaceQueueState(
-      getStorageJson(STORAGE_KEYS.PLAYER_QUEUE, []),
-      parseInt(getStorage(STORAGE_KEYS.PLAYER_QI, '-1')),
-    )
-    this.queue = restoredQueue.queue
-    this.queueIndex = restoredQueue.queueIndex
-    this.shuffleState = restoreShuffleState(
-      engine.native ? null : getStorageJson(STORAGE_KEYS.PLAYER_SHUFFLE, null),
-      restoredQueue.queue.length,
-      restoredQueue.queueIndex,
-    )
+    this.queue = engine.native ? [] : saved?.queue ?? []
+    this.queueIndex = engine.native ? -1 : saved?.queueIndex ?? -1
+    this.shuffleState = engine.native ? restoreShuffleState(null, 0, -1) : saved?.shuffleState ?? restoreShuffleState(null, this.queue.length, this.queueIndex)
 
     if (!engine.native) {
       engine.setVolume(this.volume)
@@ -488,7 +483,7 @@ class PlayerState {
   _debouncedSaveTime(t: number): void {
     if (this._saveTimer) return
     this._saveTimer = setTimeout(() => {
-      setStorage(STORAGE_KEYS.PLAYER_TIME, t)
+      writePersistedTime(t)
       this._saveTimer = null
     }, PLAYBACK.SAVE_INTERVAL)
   }
@@ -558,12 +553,7 @@ class PlayerState {
   }
 
   _persistState(): void {
-    setStorage(STORAGE_KEYS.PLAYER_ID, this.id)
-    setStorage(STORAGE_KEYS.PLAYER_TITLE, this.title)
-    setStorage(STORAGE_KEYS.PLAYER_ARTIST, this.artist)
-    setStorage(STORAGE_KEYS.PLAYER_COVER, this.cover)
-    setStorage(STORAGE_KEYS.PLAYER_DURATION, this.duration)
-    setStorage(STORAGE_KEYS.PLAYER_QI, this.queueIndex)
+    writePersistedNowPlaying({ id: this.id, title: this.title, artist: this.artist, cover: this.cover, duration: this.duration }, this.queueIndex)
   }
 
   _commitQueueState(state: QueueState, { clearStorage = false }: { clearStorage?: boolean } = {}): void {
@@ -577,14 +567,10 @@ class PlayerState {
       if (queueRevision === this.queueRevision && requestId === this._playRequestId) this._setPlayerError('NativeQueue', error)
     })
     if (clearStorage) {
-      removeStorage(STORAGE_KEYS.PLAYER_QUEUE)
-      removeStorage(STORAGE_KEYS.PLAYER_QI)
-      removeStorage(STORAGE_KEYS.PLAYER_SHUFFLE)
+      writePersistedQueue(this.queue, this.queueIndex, this.shuffleState, { clearStorage: true })
       return
     }
-    setStorage(STORAGE_KEYS.PLAYER_QUEUE, this.queue)
-    setStorage(STORAGE_KEYS.PLAYER_QI, this.queueIndex)
-    setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+    writePersistedQueue(this.queue, this.queueIndex, this.shuffleState)
   }
 
   _handleEnded(_state: PlayerEngineState): void {
@@ -984,7 +970,7 @@ class PlayerState {
     if (!track) return
     // 确认切歌后才推进洗牌指针，避免预取的 peek 把这一首跳过
     commitNextIndex({ mode: this.mode, shuffleState: this.shuffleState })
-    if (this.mode === 'shuffle') setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+    if (this.mode === 'shuffle') writePersistedShuffle(this.shuffleState)
     this.playTrack(track, idx)
   }
 
@@ -1039,7 +1025,7 @@ class PlayerState {
     const track = this.queue[idx]
     if (track) {
       commitPrevIndex({ mode: this.mode, shuffleState: this.shuffleState })
-      if (this.mode === 'shuffle') setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+      if (this.mode === 'shuffle') writePersistedShuffle(this.shuffleState)
       this.playTrack(track, idx)
     }
   }
@@ -1099,7 +1085,7 @@ class PlayerState {
   seek(time: number): void {
     engine.seek(time)
     this._commitProgress(time, { force: true })
-    setStorage(STORAGE_KEYS.PLAYER_TIME, time)
+    writePersistedTime(time)
     this._syncTimedMedia(time, { force: true })
   }
 
@@ -1118,7 +1104,7 @@ class PlayerState {
       const position = this.shuffleState.position
       if (position < 0 || this.shuffleState.order[position] !== this.queueIndex) {
         this.shuffleState = createShuffleState()
-        setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+        writePersistedShuffle(this.shuffleState)
       }
     }
     this.mode = setSetting(STORAGE_KEYS.MODE, m) as PlayMode
@@ -1315,35 +1301,23 @@ class PlayerState {
     }
     if (!forceRefresh && !getBooleanSetting(STORAGE_KEYS.RESTORE_SESSION, 'true')) return
 
-    const savedId = parseStoredTrackId(getStorage(STORAGE_KEYS.PLAYER_ID, '0'))
-    if (!savedId) return
+    const saved = readPersistedSession()
+    if (!saved) return
 
-    const savedQueueState = replaceQueueState(
-      getStorageJson(STORAGE_KEYS.PLAYER_QUEUE, []),
-      parseInt(getStorage(STORAGE_KEYS.PLAYER_QI, '-1')),
-    )
-    const savedQueue = savedQueueState.queue
-    const savedTime = parseFloat(getStorage(STORAGE_KEYS.PLAYER_TIME, '0'))
-    const idx = savedQueueState.queueIndex
+    const { trackId: savedId, queue: savedQueue, queueIndex: idx, time: savedTime } = saved
 
     this.queue = savedQueue
     this.queueIndex = idx
-    this.shuffleState = restoreShuffleState(
-      getStorageJson(STORAGE_KEYS.PLAYER_SHUFFLE, null),
-      savedQueue.length,
-      idx,
-    )
+    this.shuffleState = saved.shuffleState
     this.id = savedId
-    this.title = getStorage(STORAGE_KEYS.PLAYER_TITLE, '')
-    this.artist = getStorage(STORAGE_KEYS.PLAYER_ARTIST, '')
-    this.cover = getStorage(STORAGE_KEYS.PLAYER_COVER, '')
-    this.duration = parseInt(getStorage(STORAGE_KEYS.PLAYER_DURATION, '0'))
+    this.title = saved.title
+    this.artist = saved.artist
+    this.cover = saved.cover
+    this.duration = saved.duration
     this.currentTime = savedTime
     this.currentTrack = savedQueue.find(track => track?.id === savedId) || savedQueue[idx] || null
 
-    if (savedQueue.length > 0) {
-      setStorage(STORAGE_KEYS.PLAYER_QUEUE, savedQueue)
-    }
+    if (savedQueue.length > 0) writePersistedQueue(savedQueue, idx, saved.shuffleState)
 
     const requestId = ++this._playRequestId
     this._restoreSeeking = savedTime > 0
@@ -1430,9 +1404,7 @@ class PlayerState {
   /** 保存当前状态到 localStorage */
   save(): void {
     this._persistState()
-    setStorage(STORAGE_KEYS.PLAYER_QUEUE, this.queue)
-    setStorage(STORAGE_KEYS.PLAYER_TIME, this.currentTime)
-    setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+    writePersistedSession(this.queue, this.queueIndex, this.shuffleState, this.currentTime)
   }
 
   /** 销毁，释放资源 */

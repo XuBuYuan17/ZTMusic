@@ -4,6 +4,7 @@
   import { tick } from 'svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './ui/Icon.svelte'
+  import appIcon from '../../../src-tauri/icons/icon.png'
 
   let {
     activeView = 'home',
@@ -64,18 +65,12 @@
 </script>
 
 <aside class="sidebar" class:collapsed={collapsed && !inDrawer} class:in-drawer={inDrawer} class:open={inDrawer && open} aria-hidden={inDrawer && !open} inert={inDrawer && !open}>
-  <!-- 顶部头像按钮（老B站风格：点击伸缩侧栏） -->
+  <!-- 顶部品牌块（点击伸缩侧栏） -->
   {#if !inDrawer}
-  <button class="sidebar-avatar-btn" type="button" onclick={toggleCollapsed} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'}>
-    {#if auth.isLoggedIn && auth.user?.avatarUrl}
-      <img class="sidebar-avatar" src={`${coverUrl(auth.user.avatarUrl, 96)}&_=${refreshKey}`} alt="" referrerpolicy="no-referrer" />
-    {:else}
-      <div class="sidebar-avatar sidebar-avatar--placeholder">
-        <Icon name="user" size={28} strokeWidth={1.6} />
-      </div>
-    {/if}
-    {#if !collapsed && auth.isLoggedIn}
-      <span class="sidebar-avatar-name">{auth.user?.nickname}</span>
+  <button class="sidebar-avatar-btn sidebar-avatar-btn--brand" type="button" onclick={toggleCollapsed} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'}>
+    <img class="sidebar-brand-mark" src={appIcon} alt="" />
+    {#if !collapsed}
+      <span class="sidebar-avatar-name">哲听</span>
     {/if}
   </button>
   {:else}
