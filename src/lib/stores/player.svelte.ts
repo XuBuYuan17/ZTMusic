@@ -78,12 +78,6 @@ function errorMessage(err: unknown, fallback: string): string {
 type TimerHandle = ReturnType<typeof setTimeout>
 type ProgressFrame = number | TimerHandle
 
-function parseStoredTrackId(value: unknown): SongId {
-  const raw = String(value || '')
-  if (raw.startsWith('local:') || raw.startsWith('webdav:') || /^BV[0-9A-Za-z]{10}$/.test(raw)) return raw
-  return Number.parseInt(raw, 10) || 0
-}
-
 let lxConfigWarningShown = false
 
 function getWebLxConfig(): LxSourceConfig | null {
