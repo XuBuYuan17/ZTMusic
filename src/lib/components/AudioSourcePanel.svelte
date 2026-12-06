@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { player } from '../stores/player.svelte.ts'
   import { QUALITY_ORDER } from '../utils/constants.ts'
   import { QUALITY_LABELS } from '../player/quality.ts'
@@ -30,8 +31,8 @@
   $effect(() => {
     if (!active) { generation++; return }
     void player.id
-    choice = player.manualAudioSource
-    level = player.preferredLevel
+    choice = untrack(() => player.manualAudioSource)
+    level = untrack(() => player.preferredLevel)
     message = ''
     busy = false
     generation++
