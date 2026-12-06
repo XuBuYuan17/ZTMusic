@@ -1,7 +1,7 @@
 <script lang="ts">
   import { settingsCategory } from '../../pages/settings-navigation.ts'
   import { router } from '../../stores/router.svelte.ts'
-  import { pageMotion } from '../../app/desktop-motion.ts'
+  import { pageMotion, captureReturnCover, flyBackToOrigin } from '../../app/desktop-motion.ts'
   import type { AccentThemeName } from '../../theme/accent.ts'
   import { lazyModule } from '../../app/lazy-module.ts'
   import { setScrollViewport } from '../../app/scroll-viewport.ts'
@@ -9,7 +9,7 @@
   import { createPageChromeHost, setPageChromeHost } from '../../app/page-chrome.svelte.ts'
   import { openAlbumRef, openArtistRef, openPlaylistRef, openUserRef } from '../../app/nav-refs.ts'
   import Icon from '../ui/Icon.svelte'
-  import HomePage from '../../pages/pc/Home.svelte'
+  import BackButton from '../ui/BackButton.svelte'
 
   let {
     theme,
@@ -46,6 +46,23 @@ let scrollEl = $state<HTMLElement | null>(null)
   const pageChrome = createPageChromeHost()
   setPageChromeHost(pageChrome)
 
+  const PLAYLIST_VIEWS = new Set(['playlist', 'album', 'recommendation'])
+  // 从这些主页面进入详情时保留它们的 DOM，返回时不再重挂（不重新请求、不重置滚动）
+  const KEEP_ALIVE = new Set(['library', 'explore', 'recent', 'liked', 'cloud', 'dailyHistory', 'localMusic', 'listeningStats', 'settings', 'messages', 'about'])
+  const keepAlive = (view: string) => KEEP_ALIVE.has(view) || !!settingsCategory(view)
+  let cachedView = $state<string | null>(null)
+  let lastView = router.activeView
+  let mountedViews = $derived(cachedView && cachedView !== router.activeView ? [cachedView, router.activeView] : [router.activeView])
+
+  $effect.pre(() => {
+    const view = router.activeView
+    if (view === lastView) return
+    // 从主页面进详情时把上一页留在 DOM 里；回到任一主页面就不再需要旧缓存
+    if (keepAlive(view)) cachedView = null
+    else if (keepAlive(lastView)) cachedView = lastView
+    lastView = view
+  })
+
   const loadExplorePage = lazyModule(() => import('../../pages/pc/Explore.svelte'))
   const loadDailyHistoryPage = lazyModule(() => import('../../pages/pc/DailyHistory.svelte'))
   const loadSearchPage = lazyModule(() => import('../../pages/SearchPage.svelte'))
@@ -54,12 +71,21 @@ let scrollEl = $state<HTMLElement | null>(null)
   const loadLibraryPage = lazyModule(() => import('../../pages/pc/Library.svelte'))
   const loadRecentPage = lazyModule(() => import('../../pages/pc/Recent.svelte'))
   const loadLocalMusicPage = lazyModule(() => import('../../pages/LocalMusicPage.svelte'))
+  const loadCloudPage = lazyModule(() => import('../../pages/pc/CloudDisk.svelte'))
   const loadListeningStatsPage = lazyModule(() => import('../../pages/pc/ListeningReport.svelte'))
   const loadSettingsPage = lazyModule(() => import('../../pages/Settings.svelte'))
   const loadLikedPage = lazyModule(() => import('../../pages/pc/Liked.svelte'))
   const loadPlaylistPage = lazyModule(() => import('../../pages/PlaylistPage.svelte'))
   const loadAboutPage = lazyModule(() => import('../../pages/AboutPage.svelte'))
   const loadUserProfilePage = lazyModule(() => import('../../pages/UserProfilePage.svelte'))
+
+  $effect.pre(() => {
+    // 离开歌单/专辑/推荐页时先把封面位置记下来，回来后再飞到原来那张卡上
+    if (router.routeTransition !== 'back' || !PLAYLIST_VIEWS.has(router.previousView)) return
+    captureReturnCover(scrollEl?.querySelector<HTMLImageElement>('.playlist-cover') ?? null)
+    // 资料库自己会先恢复滚动位置再飞（顺序不同），这里只兜其它来源页
+    if (router.activeView !== 'library') flyBackToOrigin()
+  })
 
   // 空闲时预取常用页面 chunk，首次进入不再闪骨架
   $effect(() => {
@@ -79,26 +105,28 @@ let scrollEl = $state<HTMLElement | null>(null)
   <div class="content-inner">
     {#if router.isSecondaryView && !settingsCategory(router.activeView)}
       <div class="content-back-rail">
-        <button type="button" class="content-back" onclick={() => (pageChrome.current?.back ?? router.goBack)()} aria-label="返回上一页">
-          <span class="content-back-icon"><Icon name="arrow-left" size={20} strokeWidth={2} /></span>
-          <span class="content-back-label">返回</span>
-        </button>
+        <BackButton onclick={() => (pageChrome.current?.back ?? router.goBack)()} />
       </div>
     {/if}
-    <div class="page-enter" class:desktop-page={true} use:pageMotion={{ identity: `${router.activeView}:${router.selectedId}`, direction: router.routeTransition }}>
-      {#if router.activeView === 'home'}
-        <HomePage
-          onNavigate={router.handleNav}
-          onOpenLogin={onOpenLogin}
-          onOpenPlaylist={openPlaylistRef}
-          onOpenArtist={openArtistRef}
-          onOpenAlbum={openAlbumRef}
-          onOpenUser={openUserRef}
-        />
-      {:else if router.activeView === 'playlist' || router.activeView === 'album' || router.activeView === 'recommendation'}
+    {#each mountedViews as view (view)}
+      <div
+        class="page-enter"
+        class:desktop-page={true}
+        class:page-cache={view !== router.activeView}
+        inert={view !== router.activeView}
+        use:pageMotion={{ identity: `${view}:${view === router.activeView ? router.selectedId : ''}`, direction: router.routeTransition }}
+      >
+        {@render pageContent(view)}
+      </div>
+    {/each}
+  </div>
+</div>
+
+{#snippet pageContent(view: string)}
+      {#if view === 'playlist' || view === 'album' || view === 'recommendation'}
         {#await loadPlaylistPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default
-            recommendation={router.activeView === 'recommendation'}
+            recommendation={view === 'recommendation'}
             playlistDetail={router.playlistDetail}
             loading={router.playlistDetailLoading}
             loadingMore={router.playlistLoadingMore}
@@ -106,7 +134,7 @@ let scrollEl = $state<HTMLElement | null>(null)
             error={router.playlistDetailError}
             selectedId={router.selectedId}
             heroColor={router.heroColor}
-            detailType={router.activeView === 'album' ? '专辑' : '歌单'}
+            detailType={view === 'album' ? '专辑' : '歌单'}
             onBack={goBackFromPage}
             onPlayAll={router.playAll}
             onPlayTrack={router.playTrack}
@@ -114,13 +142,14 @@ let scrollEl = $state<HTMLElement | null>(null)
             onOpenAlbum={openAlbumRef}
             onLoadMore={router.loadMorePlaylist}
             onRetryLoad={router.retryDetail}
+            {onOpenLogin}
           />
         {/await}
-      {:else if router.activeView === 'search'}
+      {:else if view === 'search'}
         {#await loadSearchPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} onOpenPlaylist={openPlaylistRef} />
         {/await}
-      {:else if router.activeView === 'artist'}
+      {:else if view === 'artist'}
         {#await loadArtistPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default
             artist={router.artistDetail}
@@ -137,7 +166,7 @@ let scrollEl = $state<HTMLElement | null>(null)
             onToggleFollow={router.toggleArtistFollow}
           />
         {/await}
-      {:else if router.activeView === 'user'}
+      {:else if view === 'user'}
         {#await loadUserProfilePage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default
             userId={router.selectedId}
@@ -148,7 +177,7 @@ let scrollEl = $state<HTMLElement | null>(null)
             {onOpenMessage}
           />
         {/await}
-      {:else if router.activeView === 'explore'}
+      {:else if view === 'explore'}
         {#await loadExplorePage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default
             onOpenRecommendation={router.goRecommendation}
@@ -161,36 +190,41 @@ let scrollEl = $state<HTMLElement | null>(null)
             onOpenArtist={openArtistRef}
           />
         {/await}
-      {:else if router.activeView === 'dailyHistory'}
+      {:else if view === 'dailyHistory'}
         {#await loadDailyHistoryPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} />{/await}
-      {:else if router.activeView === 'library'}
+      {:else if view === 'library'}
         {#await loadLibraryPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default onOpenLogin={onOpenLogin} onOpenPlaylist={openPlaylistRef} onNavigate={router.handleNav} />
         {/await}
-      {:else if router.activeView === 'recent'}
+      {:else if view === 'recent'}
         {#await loadRecentPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} />{/await}
-      {:else if router.activeView === 'localMusic'}
+      {:else if view === 'cloud'}
+        {#await loadCloudPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} />{/await}
+      {:else if view === 'localMusic'}
         {#await loadLocalMusicPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default />{/await}
-      {:else if router.activeView === 'listeningStats'}
+      {:else if view === 'listeningStats'}
         {#await loadListeningStatsPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default />{/await}
-      {:else if router.activeView === 'messages'}
+      {:else if view === 'messages'}
         {#await loadMessagesPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default onNavigate={router.handleNav} {targetUser} {onUnreadChange} />
         {/await}
-      {:else if router.activeView === 'liked'}
+      {:else if view === 'liked'}
         {#await loadLikedPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default
             onOpenArtist={openArtistRef}
             onOpenAlbum={openAlbumRef}
           />
         {/await}
-      {:else if router.activeView === 'settings' || settingsCategory(router.activeView)}
-        {#await loadSettingsPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(router.activeView)} onNavigate={router.handleNav} onBack={router.goSettingsHome} />{/await}
-      {:else if router.activeView === 'about'}
+      {:else if view === 'settings' || settingsCategory(view)}
+        {#await loadSettingsPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(view)} onNavigate={router.handleNav} onBack={router.goSettingsHome} />{/await}
+      {:else if view === 'about'}
         {#await loadAboutPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default />
         {/await}
       {/if}
-    </div>
-  </div>
-</div>
+{/snippet}
+
+<style>
+  /* 缓存层留在 DOM 里但不可见：返回时直接复用，不重新挂载、不重新请求 */
+  .page-enter.page-cache { display: none; }
+</style>

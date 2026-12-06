@@ -21,27 +21,28 @@
 
 ## 📸 界面预览
 
+<img src="docs/assets/readme/desktop-showcase.png" alt="ZTmusic 深色发现页与沉浸歌词界面" width="100%"/>
+
+<p align="center"><em>发现页与沉浸歌词 · 内容和播放自然连在一起</em></p>
 
 <table>
 <tr>
 <td width="50%">
-<img src="https://github.com/user-attachments/assets/6e9a1a3d-4cb5-43e0-9f5d-cb9d85aa3450" alt="浅色主题"/>
-<p align="center"><em>浅色主题 · 发现页</em></p>
+<img src="docs/assets/readme/desktop-library-light.png" alt="ZTmusic 浅色资料库与私人歌单"/>
+<p align="center"><em>浅色资料库 · 账号、收藏与私人歌单</em></p>
 </td>
 <td width="50%">
-<img src="https://github.com/user-attachments/assets/aa340f81-c9c0-4b12-ace4-f8dc356bfc10" alt="深色主题"/>
-<p align="center"><em>深色主题 · 全屏歌词</em></p>
+<img src="docs/assets/readme/desktop-queue-dark.png" alt="ZTmusic 深色主题播放队列"/>
+<p align="center"><em>播放队列 · 当前歌曲与队列状态随时可见</em></p>
 </td>
 </tr>
 </table>
 
-<!-- 
-TODO: 后续添加更多截图
-推荐场景：
-- 播放队列展开效果
-- 多音源设置页面
-- 移动端布局
--->
+<p align="center">
+  <img src="docs/assets/readme/mobile-discovery-dark.png" alt="ZTmusic 移动端发现页" width="360"/>
+</p>
+
+<p align="center"><em>移动端布局 · 同一套资料库和播放体验</em></p>
 
 ---
 
@@ -56,7 +57,8 @@ TODO: 后续添加更多截图
 **解决版权问题的最佳方案**
 
 - **网易云音乐** — 主要音源，完整生态
-- **B 站音频** — 版权补充，自动匹配
+- **B 站音频** — 搜索、扫码登录、收藏夹直接并进资料库
+- **网易云云盘** — 自己上传的歌，和在线歌曲同一个列表体验
 - **本地音乐库** — 完全离线，ID3v2 解析
 - **自动回退** — VIP 歌曲降级，灰色歌曲切源
 
@@ -85,7 +87,8 @@ TODO: 后续添加更多截图
 
 **Apple Music 的视觉 + 网易云的功能**
 
-- **深色/浅色主题** — 自动跟随系统
+- **深色/浅色主题** — 自动跟随系统，浅色下压暗面板避免刺眼
+- **资料库唱片柜** — 歌单收纳 / 翻阅 / 网格三态，进出带封面过渡
 - **全屏歌词** — 沉浸式显示 + 滚动同步
 - **封面壁纸** — 自动提取主色调
 - **响应式布局** — PC / 移动端自适应
@@ -129,7 +132,7 @@ TODO: 后续添加更多截图
 | **Android** | [测试 APK](docs/guides/android.md) · 原生播放 · 后台运行 | 🧪 测试中 |
 | **macOS** | 暂无预构建包，可[自行编译](docs/development/build-and-release.md) | ⏳ 计划中 |
 
-> **开发版**：推送到 `dev` 分支会自动构建，从 [GitHub Actions](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/build.yml) 下载 Artifacts（保留 14 天）
+> **开发版**：推送到 `dev` 只跑源码检查；要安装包请在 [Build Installers](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/build.yml) 手动 Run workflow 勾选 Windows / Linux，从 Artifacts 下载（保留 14 天）
 
 ---
 

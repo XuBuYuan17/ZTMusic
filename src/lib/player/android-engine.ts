@@ -1,5 +1,5 @@
 import { invoke, addPluginListener } from '@tauri-apps/api/core'
-import type { PlayerEngine, PlayerEngineState, EngineTimeListener, EngineStateListener, EngineErrorListener, ListeningSignal, PlayMode, QualityLevel } from '../types/player.ts'
+import type { AudioSourceSwitch, PlayerEngine, PlayerEngineState, EngineTimeListener, EngineStateListener, EngineErrorListener, ListeningSignal, PlayMode, QualityLevel } from '../types/player.ts'
 import type { CompactTrack } from './queue.ts'
 import { androidPosition, androidStateReconcileInterval, parseAndroidState, type AndroidPlaybackState } from './android-state.ts'
 import { apiSession } from '../api/session.ts'
@@ -101,8 +101,8 @@ export class AndroidEngine implements PlayerEngine {
     this.handlers.error?.({ ...this.getState(), event: new Event('error'), code: 4, message: error instanceof Error ? error.message : 'Native playback failed', codecSupport: { mp3: 'native', aac: 'native', mp4: 'native', flac: 'native' } })
   }
 
-  command(action: string, data: unknown = {}): Promise<void> {
-    if (action === 'start' || action === 'play' || action === 'next' || action === 'previous' || action === 'seek') {
+  command(action: string, data: unknown = {}, reportFailure = true): Promise<void> {
+    if (action === 'switchSource' || action === 'start' || action === 'play' || action === 'next' || action === 'previous' || action === 'seek') {
       this.markStateUnsettled()
     }
     const result = this.pending.then(async () => {
@@ -110,13 +110,13 @@ export class AndroidEngine implements PlayerEngine {
       if (this.destroyed) return
       this.accept(await androidCommand(action, data))
     })
-    this.pending = result.catch(error => { this.reportError(error) })
+    this.pending = result.catch(error => { if (reportFailure) this.reportError(error) })
     return result
   }
 
   async setQueue(tracks: readonly CompactTrack[], index: number, play: boolean, options: { mode: PlayMode; quality: QualityLevel; position?: number }): Promise<void> {
     const version = ++this.generation
-    const nativeTracks = tracks.map(track => ({ ...track, nativeUri: track.source === 'local' || track.source === 'webdav' ? '' : `ztmusic://song/${track.id}` }))
+    const nativeTracks = tracks.map(track => ({ ...track, nativeUri: track.source === 'local' || track.source === 'webdav' ? '' : track.source === 'bilibili' ? `ztmusic://bili/${track.id}` : `ztmusic://song/${track.id}` }))
     for (const track of nativeTracks) {
       if (track.nativeUri) continue
       const key = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(track.id))))].map(byte => byte.toString(16).padStart(2, '0')).join('')
@@ -143,18 +143,21 @@ export class AndroidEngine implements PlayerEngine {
     await this.command(play ? 'start' : 'queue', { tracks: nativeTracks, index: Math.max(0, index), base: apiSession.getBase(), cookie: apiSession.getCookie(), quality: options.quality, mode: options.mode, position: (options.position ?? 0) * 1000 })
   }
 
+  switchSource(request: AudioSourceSwitch): Promise<void> { return this.command('switchSource', request, false) }
+
   onNativeState(listener: (state: AndroidPlaybackState) => void): void { this.handlers.state = listener }
 
   private async syncJournal(): Promise<void> {
     if (this.syncingJournal || this.destroyed) return
     this.syncingJournal = true
     try {
-      const { importNativeListening } = await import('../services/listening-recorder.ts')
+      const { importNativeListening, reportNativeScrobble } = await import('../services/listening-recorder.ts')
       let cursor = Number(getStorage('native_listening_cursor', '0')) || 0
       while (!this.destroyed) {
-        const result = await androidCommand<{ cursor: number; rows: unknown[] }>('journal', { cursor })
+        const result = await androidCommand<{ cursor: number; rows: unknown[]; cloudSyncFailed?: boolean }>('journal', { cursor })
         if (!Number.isFinite(result.cursor) || result.cursor < cursor || !Array.isArray(result.rows)) throw new Error('Invalid native listening journal')
         await importNativeListening(result.rows)
+        reportNativeScrobble(result.cloudSyncFailed === true)
         setStorage('native_listening_cursor', result.cursor)
         if (result.rows.length < 500 || result.cursor === cursor) break
         cursor = result.cursor
@@ -175,6 +178,7 @@ export class AndroidEngine implements PlayerEngine {
   toggle(): Promise<void> { return this.command(this.paused ? 'play' : 'pause') }
   seek(position: number): void { if (Number.isFinite(position)) void this.command('seek', { position: Math.max(0, position) * 1000 }).catch(() => {}) }
   setVolume(volume: number): void { if (Number.isFinite(volume)) void this.command('volume', { volume }).catch(() => {}) }
+  setLoudnessEnabled(enabled: boolean): Promise<void> { return this.command('loudness', { enabled }) }
   setMode(mode: PlayMode): void { void this.command('mode', { mode }).catch(() => {}) }
   next(): void { void this.command('next').catch(() => {}) }
   previous(): void { void this.command('previous').catch(() => {}) }

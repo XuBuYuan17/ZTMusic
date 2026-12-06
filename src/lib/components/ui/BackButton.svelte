@@ -1,0 +1,42 @@
+<script lang="ts">
+  import Icon from './Icon.svelte'
+
+  /** 页面级返回：移动端页面条、封面页悬浮、PC 顶栏共用这一个，位置一律在右侧 */
+  let { onclick, label = '返回上一页', tone = 'surface' }: {
+    onclick: () => void
+    label?: string
+    tone?: 'surface' | 'overlay'
+  } = $props()
+</script>
+
+<button type="button" class="back-button" class:back-button--overlay={tone === 'overlay'} aria-label={label} {onclick}>
+  <Icon name="arrow-left" size={22} strokeWidth={2} />
+</button>
+
+<style>
+  .back-button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    color: var(--text);
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, scale 150ms var(--ease-out);
+  }
+
+  .back-button:hover { border-color: color-mix(in srgb, var(--text) 22%, var(--border)); color: var(--text); }
+  .back-button:active { scale: .94; }
+
+  .back-button--overlay {
+    border-color: rgb(255 255 255 / .18);
+    background: rgb(0 0 0 / .35);
+    color: #fff;
+  }
+</style>

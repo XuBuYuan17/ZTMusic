@@ -14,9 +14,12 @@ const script = stripTypeScriptTypes(source.replace(/^import .*\r?\n/gm, '').repl
 for (const native of [false, true]) {
   for (const saved of [null, 'light', 'dark']) {
     const calls = []
-    const root = { dataset: {}, style: {} }
+    const removed = []
+    const root = { dataset: {}, style: {}, classList: { remove: (...names) => removed.push(...names) } }
     const body = { style: {} }
     const context = {
+      // 首帧标记用 rAF 链推迟解除启动期 class；测试里同步执行即可断言结果。
+      requestAnimationFrame: callback => callback(),
       isTauriRuntime: () => native,
       runtimePlatform: () => native ? 'Android' : 'Windows',
       // android-startup 现在复用 runtime.ts 的 isAndroidRuntime()（组合逻辑由 runtime.test.ts 覆盖）
@@ -33,6 +36,10 @@ for (const native of [false, true]) {
     }
     runInNewContext(script, context)
     context.prepareAndroidStartup()
+    assert.equal(context.useLightStatusIcons('dark', true, false), true, 'dark pages use light status icons')
+    assert.equal(context.useLightStatusIcons('light', true, false), false, 'light pages use dark status icons')
+    assert.equal(context.useLightStatusIcons('light', true, true), true, 'the fullscreen player uses light status icons')
+    assert.equal(context.useLightStatusIcons('light', false, false), false, 'desktop layout does not force light icons')
     const expected = saved || 'dark'
     assert.equal(root.dataset.theme, expected)
     assert.equal(root.style.colorScheme, expected)
@@ -42,10 +49,13 @@ for (const native of [false, true]) {
     context.announceAndroidFrame()
     context.announceAndroidFrame()
     assert.equal(calls.length, native ? 1 : 0, 'mounted shell notifies Android exactly once')
+    assert.deepEqual(removed, native ? ['android-startup-pending'] : [], '首帧后必须解除启动期 class，否则壁纸与过渡永久失效')
     if (native) {
       assert.equal(calls[0][1].payload.action, 'startupReady')
       context.syncAndroidTheme('light')
       assert.equal(calls.at(-1)[1].payload.action, 'appTheme')
+      context.syncAndroidTheme('light', true)
+      assert.equal(calls.at(-1)[1].payload.data.lightStatusIcons, true, 'immersive surfaces request light status icons')
     }
   }
 }
@@ -58,16 +68,17 @@ for (const native of [true, false]) {
   const stateContext = {
     engine: { native, setVolume() {} },
     STORAGE_KEYS: new Proxy({}, { get: (_, key) => key }),
-    parseStoredTrackId: Number,
-    getStorage: (_, fallback) => fallback,
     getSetting: (_, fallback) => fallback,
-    getStorageJson: (key, fallback) => { largeReads.push(key); return fallback },
-    replaceQueueState: (queue, queueIndex) => ({ queue, queueIndex }),
+    getBooleanSetting: (_, fallback) => fallback,
+    readPersistedSession: ({ includeQueue = true } = {}) => {
+      if (includeQueue) largeReads.push('queue')
+      return { trackId: 0, queue: [], queueIndex: -1, shuffleState: null, time: 0, title: '', artist: '', cover: '', duration: 0 }
+    },
     restoreShuffleState: () => null,
   }
   runInNewContext(stripTypeScriptTypes('function restore() {' + initialStateBody + '}'), stateContext)
   stateContext.restore.call({})
-  assert.equal(largeReads.length, native ? 0 : 2, 'Android must not parse the redundant large WebView queue')
+  assert.equal(largeReads.length, native ? 0 : 1, 'Android must not parse the redundant large WebView queue')
 }
 
 const main = await read('src/main.js')
@@ -82,6 +93,7 @@ assert.match(app, /if \(isMobileRuntime\(\)\) void loadMobileApp\(\)/, 'mobile s
 
 const activity = await read('src-tauri/android/MainActivity.kt')
 assert.ok(activity.indexOf('installSplashScreen()') < activity.indexOf('super.onCreate(savedInstanceState)'))
+assert.match(activity, /isAppearanceLightStatusBars\s*=\s*!\(lightStatusIcons\s*\?:\s*\(currentTheme\s*==\s*"dark"\)\)/, 'status bar icons follow the requested appearance with a theme fallback')
 assert.match(activity, /setKeepOnScreenCondition \{ !uiFrameSubmitted \}/)
 assert.match(activity, /setOnExitAnimationListener \{ provider -> provider\.remove\(\) \}/)
 assert.ok(!/postVisualStateCallback|ViewTreeObserver|FastOutSlowInInterpolator|ValueAnimator/.test(activity), 'custom first-frame/exit animation machinery is removed')
@@ -118,6 +130,8 @@ try {
   assert.equal(gradle.match(/core-splashscreen/g).length, 1)
   assert.equal(manifest.match(/Theme.ZTMusic.Starting/g).length, 1)
   assert.equal(manifest.match(/<activity /g).length, 1)
+  assert.equal(manifest.match(/android\.permission\.CAMERA/g).length, 1, 'the optional pairing camera permission is declared once')
+  assert.match(manifest, /android\.hardware\.camera" android:required="false"/)
   const generatedMain = await readFile(join(project, 'app/src/main/java/com/zheting/music/androidtest/MainActivity.kt'), 'utf8')
   assert.ok(generatedMain.startsWith('package com.zheting.music.androidtest'))
   assert.ok(!generatedMain.includes('__PACKAGE__'))

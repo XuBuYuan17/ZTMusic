@@ -1,8 +1,10 @@
 <script lang="ts">
   import { auth } from '../stores/auth.svelte.ts'
   import { coverUrl } from '../utils/image.ts'
+  import { tick } from 'svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './ui/Icon.svelte'
+  import appIcon from '../../../src-tauri/icons/icon.png'
 
   let {
     activeView = 'home',
@@ -31,6 +33,26 @@
   } = $props()
 
   let showLogoutConfirm = $state(false)
+  // 高亮块跟着选中项走：位置和高度都是量出来的，展开/收起/切页都会重算
+  let navEl = $state<HTMLElement | null>(null)
+  let pill = $state({ top: 0, height: 0, ready: false })
+
+  function syncPill(): void {
+    const el = navEl?.querySelector<HTMLElement>('.nav-item.active')
+    if (!navEl || !el) { pill = { ...pill, ready: false }; return }
+    const navRect = navEl.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    pill = { top: rect.top - navRect.top + navEl.scrollTop, height: rect.height, ready: true }
+  }
+
+  $effect(() => {
+    activeView; collapsed; inDrawer
+    void tick().then(syncPill)
+    if (!navEl || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(syncPill)
+    observer.observe(navEl)
+    return () => observer.disconnect()
+  })
 
   function nav(id: string): void {
     onNavigate?.(id)
@@ -43,18 +65,12 @@
 </script>
 
 <aside class="sidebar" class:collapsed={collapsed && !inDrawer} class:in-drawer={inDrawer} class:open={inDrawer && open} aria-hidden={inDrawer && !open} inert={inDrawer && !open}>
-  <!-- 顶部头像按钮（老B站风格：点击伸缩侧栏） -->
+  <!-- 顶部品牌块（点击伸缩侧栏） -->
   {#if !inDrawer}
-  <button class="sidebar-avatar-btn" type="button" onclick={toggleCollapsed} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'}>
-    {#if auth.isLoggedIn && auth.user?.avatarUrl}
-      <img class="sidebar-avatar" src={`${coverUrl(auth.user.avatarUrl, 96)}&_=${refreshKey}`} alt="" referrerpolicy="no-referrer" />
-    {:else}
-      <div class="sidebar-avatar sidebar-avatar--placeholder">
-        <Icon name="user" size={28} strokeWidth={1.6} />
-      </div>
-    {/if}
-    {#if !collapsed && auth.isLoggedIn}
-      <span class="sidebar-avatar-name">{auth.user?.nickname}</span>
+  <button class="sidebar-avatar-btn sidebar-avatar-btn--brand" type="button" onclick={toggleCollapsed} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'}>
+    <img class="sidebar-brand-mark" src={appIcon} alt="" />
+    {#if !collapsed}
+      <span class="sidebar-avatar-name">哲听</span>
     {/if}
   </button>
   {:else}
@@ -76,60 +92,54 @@
   </div>
   {/if}
 
-  <nav class="sidebar-nav">
+  <nav class="sidebar-nav" bind:this={navEl}>
+    <span class="nav-pill" class:ready={pill.ready} aria-hidden="true" style="--nav-pill-top:{pill.top}px; --nav-pill-height:{pill.height}px"></span>
     <div class="nav-group-label">资料库</div>
 
-    <button class="nav-item" class:active={activeView === 'home'} aria-current={activeView === 'home' ? 'page' : undefined} title="主页" onclick={() => nav('home')}>
+    <button class="nav-item" class:active={activeView === 'library'} aria-current={activeView === 'library' ? 'page' : undefined} title="资料库" onclick={() => nav('library')}>
       <span class="nav-icon">
-        <Icon name="home" size={22} strokeWidth={1.5}/>
+        <Icon name="home" size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">
-        <span class="nav-title">主页</span>
+        <span class="nav-title">资料库</span>
       </span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'explore'} aria-current={activeView === 'explore' ? 'page' : undefined} title="发现" onclick={() => nav('explore')}>
       <span class="nav-icon">
-        <Icon name="compass" size={22} strokeWidth={1.5}/>
+        <Icon name="compass" size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">发现</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'search'} aria-current={activeView === 'search' ? 'page' : undefined} title="搜索" onclick={() => nav('search')}>
       <span class="nav-icon">
-        <Icon name="search" size={22} strokeWidth={1.5}/>
+        <Icon name="search" size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">搜索</span>
     </button>
 
-    <button class="nav-item" class:active={activeView === 'library'} aria-current={activeView === 'library' ? 'page' : undefined} title="我的收藏" onclick={() => nav('library')}>
-      <span class="nav-icon">
-        <Icon name="liked" size={22} strokeWidth={1.5}/>
-      </span>
-      <span class="nav-label">我的收藏</span>
-    </button>
-
     <button class="nav-item" class:active={activeView === 'recent'} aria-current={activeView === 'recent' ? 'page' : undefined} title="最近播放" onclick={() => nav('recent')}>
       <span class="nav-icon">
-        <Icon name="clock" size={22} strokeWidth={1.5}/>
+        <Icon name="history" size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">最近播放</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'localMusic'} aria-current={activeView === 'localMusic' ? 'page' : undefined} title="本地音乐" onclick={() => nav('localMusic')}>
       <span class="nav-icon">
-        <Icon name="music" size={22} strokeWidth={1.5}/>
+        <Icon name="music" size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">本地音乐</span>
     </button>
 
-    <button class="nav-item" class:active={activeView === 'messages'} aria-current={activeView === 'messages' ? 'page' : undefined} title="提醒" onclick={() => nav('messages')}>
+    <button class="nav-item" class:active={activeView === 'messages'} aria-current={activeView === 'messages' ? 'page' : undefined} title="通知" onclick={() => nav('messages')}>
       <span class="nav-icon">
-        <Icon name="messages" size={22} strokeWidth={1.5}/>
-        {#if notificationUnread > 0}<span class="nav-badge" aria-label={`${notificationUnread} 条未读提醒`}>{notificationUnread > 99 ? '99+' : notificationUnread}</span>{/if}
+        <Icon name="messages" size={22} strokeWidth={1.7}/>
+        {#if notificationUnread > 0}<span class="nav-badge" aria-label={`${notificationUnread} 条未读通知`}>{notificationUnread > 99 ? '99+' : notificationUnread}</span>{/if}
       </span>
       <span class="nav-label">
-        <span class="nav-title">提醒</span>
+        <span class="nav-title">通知</span>
         <span class="nav-subtitle">新歌与音乐分享</span>
       </span>
     </button>
@@ -138,21 +148,21 @@
 
     <button class="nav-item" onclick={(event) => onToggleTheme?.(event)} title="切换主题">
       <span class="nav-icon">
-        <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={22} strokeWidth={1.5}/>
+        <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">切换主题</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'settings' || activeView.startsWith('settings-')} onclick={() => nav('settings')} title="设置">
       <span class="nav-icon">
-        <Icon name="settings" size={22} strokeWidth={1.5}/>
+        <Icon name="settings" size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">设置</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'about'} onclick={() => nav('about')} title="关于">
       <span class="nav-icon">
-        <Icon name="about" size={22} strokeWidth={1.5}/>
+        <Icon name="about" size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">关于</span>
     </button>
@@ -160,7 +170,7 @@
     {#if auth.isLoggedIn}
     <button class="nav-item" onclick={() => showLogoutConfirm = true} title="退出登录">
       <span class="nav-icon" style="color:var(--accent);">
-        <Icon name="logout" size={22} strokeWidth={1.5}/>
+        <Icon name="logout" size={22} strokeWidth={1.7}/>
       </span>
       <span class="nav-label">退出登录</span>
     </button>

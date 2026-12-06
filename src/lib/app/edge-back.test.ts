@@ -63,7 +63,7 @@ assert.ok(action.includes("window.addEventListener('resize', cancel)"), 'resize 
 assert.ok(action.includes("window.addEventListener('orientationchange', cancel)"), 'orientation change cancels it')
 assert.ok(action.includes('if (pointer !== null) { cancel(); return }'), 'a second finger cancels instead of starting over')
 assert.ok(source.includes('export function edgeBackBlockedTarget'), 'conflict zones are a single predicate')
-for (const zone of ['input', 'textarea', '[role="slider"]', '[role="dialog"]', '.mobile-cover-rail', '.music-card-rail']) {
+for (const zone of ['input', 'textarea', '[role="slider"]', '[role="dialog"]', '.mobile-cover-rail', '.music-card-rail', '.discover-page-rail']) {
   assert.ok(source.includes(zone), `conflict zone ${zone} is covered`)
 }
 

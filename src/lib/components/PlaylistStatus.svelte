@@ -8,6 +8,7 @@
     retrying = false,
     onRetry,
     onBack,
+    onOpenLogin,
   }: {
     /** loading: 详情未到；waiting: 详情已到、曲目还在补；error / empty: 页面级空态 */
     variant: 'loading' | 'waiting' | 'error' | 'empty'
@@ -15,6 +16,7 @@
     retrying?: boolean
     onRetry?: () => void
     onBack?: () => void
+    onOpenLogin?: () => void
   } = $props()
 
   const compact = $derived(variant === 'waiting')
@@ -31,6 +33,9 @@
 {:else}
   <div class="detail-state">
     <p>{variant === 'empty' ? '没有找到详情信息' : message}</p>
+    {#if variant === 'error' && onOpenLogin}
+      <button type="button" onclick={onOpenLogin}>重新登录</button>
+    {/if}
     {#if variant === 'error' && onRetry}
       <button type="button" onclick={() => onRetry?.()} disabled={retrying}>{retrying ? '正在重试…' : '重试'}</button>
     {/if}

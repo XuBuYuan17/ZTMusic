@@ -12,9 +12,9 @@ const cacheTtl = await read('../api/cache-ttl.ts')
 
 // ── 1) 两端都能看到并打开榜单 ──
 assert.equal((explore.match(/<ToplistsModule/g) ?? []).length, 1, 'one shared template renders the toplist module')
-assert.ok(explore.includes('<ToplistsModule {mobile}'), 'the module receives the layout flag so both ends get it')
-assert.ok(module.includes('aria-label="榜单"'), 'mobile section is labelled')
-assert.ok(module.includes('music-toplist-panel'), 'desktop section keeps its class')
+assert.doesNotMatch(module, /\{#if mobile/, 'both layouts use the same chart rows')
+assert.ok(module.includes('aria-label="榜单"'), 'the shared charts section is labelled')
+assert.ok(module.includes('music-toplist-panel'), 'the charts section keeps its class')
 assert.ok((module.match(/onOpenPlaylist\?\.\(chart\)/g) ?? []).length, 'cards open the chart playlist')
 assert.ok(explore.includes('onOpenPlaylist={(chart) => onOpenPlaylist?.(chart.id, true, chart)}'), 'the page keeps the original open action with preview')
 

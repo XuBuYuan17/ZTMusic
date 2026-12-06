@@ -10,7 +10,7 @@ import { SOURCE_PLUGIN_STORAGE_KEY, createSourcePlugin } from './source-plugins.
 import { ncm } from '../api/client.ts'
 import { dbCache, attachUrlCacheMetadata, getUrlCacheContext } from '../db/cache.ts'
 import { FALLBACK_URL_TEMPLATE } from '../utils/constants.ts'
-import { fillFallbackUrls, getPlayableUrls, refreshSongUrlsBg, type QualityUpgradeEvent } from './url-resolver.ts'
+import { fillFallbackUrls, getOriginalPlayableUrls, getPlayableUrls, refreshSongUrlsBg, type QualityUpgradeEvent } from './url-resolver.ts'
 
 let passed = 0
 let failed = 0
@@ -67,17 +67,52 @@ async function runTest(fn: () => Promise<void>) {
 
 await runTest(async () => {
   const calls: unknown[] = []
+  ncm.songUrl = async (id, level, unblock) => {
+    calls.push({ id, level, unblock })
+    return { data: [{ url: 'https://official.example/original', level }] }
+  }
+  ncm.songUrlMatch = async () => { throw new Error('must not request a matched song') }
+  ncm.songUrlOld = async () => { throw new Error('must not request legacy fallback') }
+  const result = await getOriginalPlayableUrls(186016, 'higher')
+  assertDeepEqual(result?.urls, ['https://official.example/original'], 'original fallback returns the same-ID official stream')
+  assertDeepEqual(calls, [{ id: 186016, level: 'higher', unblock: false }], 'original fallback only asks for the selected ID without unblock')
+})
+
+await runTest(async () => {
+  let calls = 0
+  ncm.songUrl = async () => { calls++; return { data: [{ url: '' }] } }
+  ncm.songUrlMatch = async () => { throw new Error('must not match a different song') }
+  ncm.songUrlOld = async () => { throw new Error('must not use legacy fallback') }
+  assertEqual(await getOriginalPlayableUrls(186016, 'standard'), null, 'missing official URL does not become a template or matched URL')
+  assertEqual(calls, 1, 'standard quality is not retried twice')
+})
+
+await runTest(async () => {
+  ncm.songUrl = async () => ({ data: [{ url: 'https://official.example/trial', freeTrialInfo: { start: 0, end: 30 } }] })
+  const result = await getOriginalPlayableUrls(186016, 'standard')
+  assertEqual(result?.isTrial, true, 'original fallback preserves trial status')
+})
+
+await runTest(async () => {
+  const controller = new AbortController()
+  ncm.songUrl = async () => { controller.abort(); return { data: [{ url: 'https://official.example/late' }] } }
+  assertEqual(await getOriginalPlayableUrls(186016, 'standard', {}, controller.signal), null, 'cancelled original response is discarded')
+})
+
+await runTest(async () => {
+  const calls: unknown[] = []
   dbCache.urlGetEntry = async () => null
   dbCache.urlSetEntry = async () => null
   ncm.songUrl = async (id, level, unblock) => {
     calls.push({ id, level, unblock })
-    return { data: [{ url: level === 'standard' ? 'http://m10.music.126.net/song.mp3' : '' }] }
+    return { data: [{ url: level === 'standard' ? 'http://m10.music.126.net/song.mp3' : '', gain: -9, peak: 1 }] }
   }
 
   const result = await getPlayableUrls(42, 'lossless', new Map(), 1)
 
   assertDeepEqual(result.urls, ['https://m10.music.126.net/song.mp3'], 'normalizes first official playable URL to https')
   assertEqual(result.firstUrlLevel, 'standard', 'records first successful fast level')
+  assertEqual(result.loudnessAttenuationDb, -9, 'network result keeps gain for the selected URL')
   assertEqual(calls.length, 1, 'stops fast tier loop after first non-trial URL')
 })
 
@@ -99,7 +134,7 @@ await runTest(async () => {
   const prefetchCache = new Map([[91, ['https://cdn.example/prefetched-91.mp3']]])
   const context = await getUrlCacheContext()
   attachUrlCacheMetadata(prefetchCache.get(91)!, {
-    namespace: context.namespace, urls: prefetchCache.get(91)!, candidates: [{ url: prefetchCache.get(91)![0]!, level: 'standard' }], expiresAt: Date.now() + 10000,
+    namespace: context.namespace, urls: prefetchCache.get(91)!, candidates: [{ url: prefetchCache.get(91)![0]!, level: 'standard', loudnessAttenuationDb: -7 }], expiresAt: Date.now() + 10000,
   })
   dbCache.urlGetEntry = async () => { throw new Error('prefetch hit should not read persistent cache') }
   dbCache.urlSetEntry = async () => null
@@ -108,6 +143,7 @@ await runTest(async () => {
   const result = await getPlayableUrls(91, 'standard', prefetchCache, 1)
 
   assertDeepEqual(result.urls, ['https://cdn.example/prefetched-91.mp3'], 'uses and removes same-id prefetch cache only')
+  assertEqual(result.loudnessAttenuationDb, -7, 'prefetched source retains its matching gain')
   assertEqual(prefetchCache.has(91), false, 'removes consumed prefetch cache entry')
   assertEqual(networkCalls, 0, 'does not fetch network when prefetch cache matches id')
 })

@@ -36,9 +36,11 @@
     error = '',
     currentId = null,
     showFooter = false,
+    showHeader = true,
+    skeletonLabel = '加载详情歌曲',
     emptyText = '没有匹配的歌曲',
-    sort,
-    direction,
+    sort = 'added',
+    direction = 'desc',
     rowActions = null,
     onSort,
     onPlay,
@@ -58,10 +60,12 @@
     currentId?: SongId | number | null
     /** 是否渲染底部「加载更多/追加失败」行（由页面的分页状态决定） */
     showFooter?: boolean
+    showHeader?: boolean
+    skeletonLabel?: string
     /** 空态文案由页面决定：歌单为空 / 已加载范围内没有匹配 */
     emptyText?: string
-    sort: PlaylistSortKey
-    direction: PlaylistSortDir
+    sort?: PlaylistSortKey
+    direction?: PlaylistSortDir
     rowActions?: RowBinder | null
     onSort?: (sort: PlaylistSortKey) => void
     /** 上层决定「播放哪一串」：这里把当前可见列表原样回传 */
@@ -81,7 +85,7 @@
   {loading}
   {currentId}
   {rowActions}
-  skeletonLabel="加载详情歌曲"
+  {skeletonLabel}
   {emptyText}
   {showFooter}
   {hasMore}
@@ -94,22 +98,24 @@
   onRowMenu={(row, event) => rowActions?.(row.source).oncontextmenu(event)}
 >
   {#snippet header()}
+    {#if showHeader}
     <tr>
       <th class="col-num">#</th>
       <th class="col-cover"></th>
       {#if skeleton}
-        <th>标题</th>
-        <th>歌手</th>
+        <th class="col-title">标题</th>
+        <th class="col-artist">歌手</th>
         <th class="col-album">专辑</th>
         <th class="col-added">加入时间</th>
         <th class="col-dur">时长</th>
+        <th class="col-more" aria-hidden="true"></th>
       {:else}
-        <th aria-sort={playlistAriaSort(sort, direction, 'title')}>
+        <th class="col-title" aria-sort={playlistAriaSort(sort, direction, 'title')}>
           <button type="button" class:active={sort === 'title'} class="table-sort-button" onclick={() => onSort?.('title')}>
             歌曲 <span aria-hidden="true">{sort === 'title' ? (direction === 'asc' ? '↑' : '↓') : '↕'}</span>
           </button>
         </th>
-        <th aria-sort={playlistAriaSort(sort, direction, 'artist')}>
+        <th class="col-artist" aria-sort={playlistAriaSort(sort, direction, 'artist')}>
           <button type="button" class:active={sort === 'artist'} class="table-sort-button" onclick={() => onSort?.('artist')}>
             歌手 <span aria-hidden="true">{sort === 'artist' ? (direction === 'asc' ? '↑' : '↓') : '↕'}</span>
           </button>
@@ -125,8 +131,10 @@
             时长 <span aria-hidden="true">{sort === 'duration' ? (direction === 'asc' ? '↑' : '↓') : '↕'}</span>
           </button>
         </th>
+        <th class="col-more" aria-hidden="true"></th>
       {/if}
     </tr>
+    {/if}
   {/snippet}
 </SongList>
 
@@ -146,6 +154,7 @@
     font: inherit;
     letter-spacing: inherit;
     text-transform: inherit;
+    white-space: nowrap;
     transition: color 0.16s ease, background 0.16s ease;
   }
 

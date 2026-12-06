@@ -56,6 +56,22 @@ export function adaptSQLocal(client: RawSqlClient): SqlClient {
   return client as unknown as SqlClient
 }
 
+async function ensureColumns(db: SqlClient, table: 'play_history' | 'song_urls', definitions: readonly string[]): Promise<void> {
+  const columnNames = async () => new Set((await db.sql(`PRAGMA table_info(${table})`)).map(column => String(column.name)))
+  const columns = await columnNames()
+  for (const definition of definitions) {
+    const name = definition.split(' ', 1)[0]!
+    if (columns.has(name)) continue
+    try {
+      await db.sql(`ALTER TABLE ${table} ADD COLUMN ${definition}`)
+    } catch (error) {
+      // 多窗口可能同时迁移；只有复查确认列已存在时才忽略错误。
+      if (!(await columnNames()).has(name)) throw error
+    }
+    columns.add(name)
+  }
+}
+
 export async function initDB(): Promise<boolean> {
   if (_ready) return true
   if (_errored) return false
@@ -64,7 +80,7 @@ export async function initDB(): Promise<boolean> {
   if (typeof window === 'undefined') {
     _errored = true
     _backend = 'fallback'
-    try { setStorage('db_fallback_reason', 'non_browser_runtime') } catch { /* ignore */ }
+    setStorage('db_fallback_reason', 'non_browser_runtime')
     return false
   }
 
@@ -72,7 +88,7 @@ export async function initDB(): Promise<boolean> {
     debugLog('db', 'skip SQLite without cross-origin isolation')
     _errored = true
     _backend = 'fallback'
-    try { setStorage('db_fallback_reason', 'cross_origin_isolation_unavailable') } catch { /* ignore */ }
+    setStorage('db_fallback_reason', 'cross_origin_isolation_unavailable')
     return false
   }
 
@@ -95,29 +111,15 @@ export async function initDB(): Promise<boolean> {
         source TEXT, local_id TEXT, webdav_id TEXT, remote_url TEXT,
         webdav_base_url TEXT, webdav_username TEXT, file_name TEXT, relative_path TEXT, mime TEXT, file_size INTEGER
       )`)
-      const addHistoryColumn = async (definition: string) => {
-        try { await db.sql(`ALTER TABLE play_history ADD COLUMN ${definition}`) } catch { /* already exists */ }
-      }
-      await addHistoryColumn('play_count INTEGER NOT NULL DEFAULT 1')
-      await addHistoryColumn('source TEXT')
-      await addHistoryColumn('local_id TEXT')
-      await addHistoryColumn('webdav_id TEXT')
-      await addHistoryColumn('remote_url TEXT')
-      await addHistoryColumn('webdav_base_url TEXT')
-      await addHistoryColumn('webdav_username TEXT')
-      await addHistoryColumn('file_name TEXT')
-      await addHistoryColumn('relative_path TEXT')
-      await addHistoryColumn('mime TEXT')
-      await addHistoryColumn('file_size INTEGER')
+      await ensureColumns(db, 'play_history', [
+        'play_count INTEGER NOT NULL DEFAULT 1', 'source TEXT', 'local_id TEXT', 'webdav_id TEXT', 'remote_url TEXT',
+        'webdav_base_url TEXT', 'webdav_username TEXT', 'file_name TEXT', 'relative_path TEXT', 'mime TEXT', 'file_size INTEGER',
+      ])
       await db.sql(`CREATE TABLE IF NOT EXISTS song_urls (
         song_id INTEGER PRIMARY KEY, urls TEXT NOT NULL,
         expires_at INTEGER NOT NULL DEFAULT 0, saved_at INTEGER NOT NULL
       )`)
-      try {
-        await db.sql(`ALTER TABLE song_urls ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0`)
-      } catch {
-        // 列已存在时 ALTER 抛错，忽略
-      }
+      await ensureColumns(db, 'song_urls', ['expires_at INTEGER NOT NULL DEFAULT 0'])
       await db.sql(`CREATE TABLE IF NOT EXISTS api_cache (
         key TEXT PRIMARY KEY, value TEXT NOT NULL,
         expires_at INTEGER NOT NULL, saved_at INTEGER NOT NULL
@@ -148,7 +150,7 @@ export async function initDB(): Promise<boolean> {
       _errored = true
       _db = null
       _backend = 'fallback'
-      try { setStorage('db_fallback_reason', reason.slice(0, 200)) } catch { /* ignore */ }
+      setStorage('db_fallback_reason', reason.slice(0, 200))
       return false
     }
   })()

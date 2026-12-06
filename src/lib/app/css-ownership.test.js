@@ -36,8 +36,10 @@ const weekly = await component('WeeklyListenModule')
 assert.ok(recent.includes('.profile-home__panel') && weekly.includes('.profile-home__panel'), 'panel owners declare their own chrome')
 
 // ── 2) 一个类只由一个样式文件负责 ──
-assert.equal(exploreCss.match(/\.music-preview-more/g)?.length, 3, 'explore.css owns the preview-more button (base + hover + mobile)')
-assert.ok(!appMobile.includes('music-preview-more'), 'app-mobile does not duplicate it')
+assert.equal((exploreCss.match(/^\.music-preview-more\s*\{/gm) ?? []).length, 1, 'explore.css defines the preview button geometry once')
+for (const other of [appMobile, responsive, desktopSystem, libraryAppearance]) {
+  assert.ok(!other.includes('music-preview-more'), 'no other stylesheet overrides the preview button')
+}
 assert.ok(!responsive.includes('.search-desktop-album'), 'dead search rule removed')
 
 // 资料库上下文的外观只有 library-appearance 一个来源
@@ -51,7 +53,7 @@ const importantBaseline = new Map([
 ])
 for (const [name, css] of [['app-mobile', appMobile], ['explore', exploreCss], ['responsive', responsive], ['desktop-system', desktopSystem], ['library-appearance', libraryAppearance]]) {
   const count = css.split(String.fromCharCode(10)).filter(line => line.includes('!important')).length
-  assert.equal(count, importantBaseline.get(name), `${name}.css must not add new !important lines (${count} vs ${importantBaseline.get(name)})`)
+  assert.ok(count <= importantBaseline.get(name), `${name}.css must not add new !important lines (${count} vs ${importantBaseline.get(name)})`)
 }
 for (const name of ['ProfileQuickEntries', 'CompactTrackList', 'RecentTracksModule', 'WeeklyListenModule', 'PlaylistSection', 'PreviewCard', 'ToplistsModule', 'FeaturedContent', 'SocialPreviewSection']) {
   const source = await component(name)

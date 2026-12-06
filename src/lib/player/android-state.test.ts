@@ -23,6 +23,9 @@ assert.throws(() => parseAndroidState({ ...state, playing: 'true' }))
 assert.throws(() => parseAndroidState({ ...state, volume: 2 }))
 assert.throws(() => parseAndroidState({ ...state, index: 0 }))
 assert.throws(() => parseAndroidState({ ...state, revision: NaN }))
+assert.equal(parseAndroidState({ ...state, audioSourceChoice: 'plugin:my-source' }).audioSourceChoice, 'plugin:my-source')
+assert.throws(() => parseAndroidState({ ...state, audioSourceChoice: 'https://example.org' }))
+assert.throws(() => parseAndroidState({ ...state, audioSourceNotice: 42 }))
 
 assert.equal(
   androidStateReconcileInterval({ loading: true }, 10_000, 0),

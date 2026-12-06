@@ -1,12 +1,13 @@
 import { cubicIn } from 'svelte/easing'
 import { isAndroidRuntime } from '../utils/runtime.ts'
+import { hapticTap } from '../utils/haptics.ts'
 
 export type SwipeDirection = 'horizontal' | 'vertical' | null
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 export const mobileSheetTiming = { enter: 420, exit: 300, backdrop: 240 } as const
 
-function dampedOut(t: number): number {
+export function dampedOut(t: number): number {
   const c = 0.55
   return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2)
 }
@@ -109,7 +110,7 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
   } }
 }
 
-export function mobileLongPress(node: HTMLElement, options: { enabled: () => boolean; open: () => void }) {
+export function mobileLongPress(node: HTMLElement, options: { enabled: () => boolean; open: (event: PointerEvent) => void }) {
   let pointer: number | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let start = { x: 0, y: 0 }
@@ -117,13 +118,14 @@ export function mobileLongPress(node: HTMLElement, options: { enabled: () => boo
   function cancel() { clearTimeout(timer); timer = undefined; pointer = null }
   function down(event: PointerEvent) {
     if (!options.enabled() || !event.isPrimary || event.button !== 0 || pointer !== null) return
-    if ((event.target as Element).closest('button, a, input, textarea, select')) return
+    const control = (event.target as Element).closest('button, a, input, textarea, select')
+    if (control && control !== node) return
     suppressClick = false
     pointer = event.pointerId
     start = { x: event.clientX, y: event.clientY }
     timer = setTimeout(() => {
       timer = undefined
-      if (pointer !== null && options.enabled()) { suppressClick = true; options.open() }
+      if (pointer !== null && options.enabled()) { suppressClick = true; hapticTap(12); options.open(event) }
     }, 500)
   }
   function move(event: PointerEvent) {
@@ -192,13 +194,14 @@ export function mobileViewport(_node: HTMLElement) {
  *
  * 行程为面板自身高度；拖动已完成退出时跳过补间，避免重复下落。
  */
-export function mobileSheet(node: HTMLElement, options: { duration?: number } = {}, context: { direction?: 'in' | 'out' | 'both' } = {}) {
-  if (reduced() || !document.documentElement.classList.contains('mobile-runtime')) return { duration: 0 }
+export function mobileSheet(node: HTMLElement, options: { duration?: number; desktopCentered?: boolean } = {}, context: { direction?: 'in' | 'out' | 'both' } = {}) {
+  const mobile = document.documentElement.classList.contains('mobile-runtime')
+  if (reduced() || (!mobile && !options.desktopCentered)) return { duration: 0 }
   if (node.dataset?.sheetDismissed === 'true') return { duration: 0 }
   return {
     duration: options.duration ?? (context.direction === 'out' ? mobileSheetTiming.exit : mobileSheetTiming.enter),
     easing: context.direction === 'out' ? cubicIn : dampedOut,
-    css: (t: number) => `translate: 0 ${(1 - t) * 100}%`,
+    css: (t: number) => `translate: ${!mobile && options.desktopCentered ? '-50%' : '0'} ${(1 - t) * 100}%`,
   }
 }
 
@@ -238,7 +241,7 @@ export function edgeBackBlockedTarget(target: EventTarget | null): boolean {
   if (!element) return false
   return Boolean(element.closest(
     'button, a, [role="button"], input, textarea, select, [contenteditable="true"], [role="slider"], [role="dialog"], [data-bottom-panel], ' +
-    '.mobile-cover-rail, .mobile-song-rail, .mobile-feature-rail, .daily-date-scroll, .music-card-rail, .accent-picker',
+    '.mobile-cover-rail, .mobile-song-rail, .mobile-feature-rail, .daily-date-scroll, .music-card-rail, .discover-page-rail, .accent-picker',
   ))
 }
 

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { coverUrl } from '../utils/image.ts'
+  // 平台图标统一放 src/assets/brands，两个角标只是底色的差别
+  import neteaseIcon from '../../assets/brands/netease-music.png'
+  import bilibiliIcon from '../../assets/brands/bilibili.svg'
   import Icon from './ui/Icon.svelte'
+  import SongMoreButton from './SongMoreButton.svelte'
   import type { SongRowData } from './song-row.ts'
 
   // 共享歌曲行：只接收归一后的数据与回调。
@@ -14,6 +18,8 @@
     rowActions = null,
     /** 长按刚触发过菜单时，列表会在短时间内屏蔽这一行的点击（避免松手又播放） */
     clickBlocked,
+    /** 多音源混合列表里每行都标注来源；单音源页面只给 B 站行标注 */
+    showSource = false,
     onPlay,
     onOpenArtist,
     onOpenAlbum,
@@ -24,11 +30,13 @@
     current?: boolean
     rowActions?: RowBinder | null
     clickBlocked?: () => boolean
+    showSource?: boolean
     onPlay?: (row: SongRowData) => void
     onOpenArtist?: (id: unknown) => void
     onOpenAlbum?: (id: unknown) => void
   } = $props()
 
+  const isBilibili = $derived((row.source as { source?: string } | null)?.source === 'bilibili')
   let rowEl = $state<HTMLTableRowElement | null>(null)
   // 触摸长按由列表统一处理，这里只需要区分「鼠标右键」与「触摸合成的 contextmenu」
   let lastPointerType: string | null = null
@@ -83,24 +91,26 @@
 >
   <td class="col-num">{index + 1}</td>
   <td class="col-cover">
-    {#if row.cover}
-      <img class="track-cover-img" src={coverUrl(row.cover, 80)} alt="" loading="lazy" referrerpolicy="no-referrer" />
-    {:else}
-      <div class="track-cover-placeholder">
-        <Icon name="music-note" size={16} strokeWidth={1.5} />
-      </div>
-    {/if}
+    <span class="track-cover">
+      {#if row.cover}
+        <img class="track-cover-img" src={coverUrl(row.cover, 80)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+      {:else}
+        <div class="track-cover-placeholder">
+          <Icon name="music-note" size={16} strokeWidth={1.5} />
+        </div>
+      {/if}
+      {#if isBilibili}
+        <em class="track-cover-badge track-cover-badge--bili" title="Bilibili" aria-label="Bilibili">
+          <img src={bilibiliIcon} alt="" loading="lazy" />
+        </em>
+      {:else if showSource}
+        <em class="track-cover-badge track-cover-badge--netease" title="网易云音乐" aria-label="网易云音乐">
+          <img src={neteaseIcon} alt="" loading="lazy" />
+        </em>
+      {/if}
+    </span>
   </td>
-  <td class="col-title">
-    {row.name}
-    <button
-      class="m-track-more"
-      type="button"
-      aria-label={`更多操作：${row.name}`}
-      onkeydown={(event) => event.stopPropagation()}
-      onclick={(event) => { event.stopPropagation(); openRowMenu(event) }}
-    ><Icon name="more" size={20} /></button>
-  </td>
+  <td class="col-title">{row.name}</td>
   <td class="col-artist"><div class="artist-links">
     {#if row.artists.length}
       {#each row.artists as artist, artistIndex ((artist.id ?? artist.name) + ':' + artistIndex)}
@@ -115,7 +125,7 @@
       <span class="song-row__muted">未知歌手</span>
     {/if}
   </div></td>
-  <td class="col-album">
+  <td class="col-album" data-empty={!row.album?.name}>
     {#if row.album?.id}
       {@const albumId = row.album.id}
       <button class="artist-link" onclick={(event) => { event.stopPropagation(); onOpenAlbum?.(albumId) }}>{row.album?.name}</button>
@@ -125,11 +135,18 @@
   </td>
   <td class="col-added" title={row.addedTitle}>{row.addedLabel}</td>
   <td class="col-dur" data-duration-missing={!row.durationMs}>{row.durationLabel}</td>
+  <td class="col-more"><SongMoreButton class="m-track-more" songName={row.name} onOpen={openRowMenu} /></td>
 </tr>
 
 <style>
-  /* 首屏行错峰：行本体由本组件拥有，动画与关键帧一起放在这里 */
-  .playlist-track-row {
+  /* 来源标记贴在封面右下角，多音源混排时一眼分平台 */
+  .track-cover { position: relative; display: inline-block; line-height: 0; }
+  /* 内缩 1px：贴在封面右下角，但不出封面边界 —— td 的 overflow:hidden 会裁掉溢出的部分 */
+  .track-cover-badge { position: absolute; right: 1px; bottom: 1px; display: grid; place-items: center; width: 42%; min-width: 13px; max-width: 18px; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-xs); font-style: normal; }
+  .track-cover-badge img { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .track-cover-badge--bili { background: #fb7299; color: #fff; }
+  .track-cover-badge--bili img { padding: 16%; }
+  /* 首屏行错峰：行本体由本组件拥有，动画与关键帧一起放在这里 */  .playlist-track-row {
     opacity: 0;
     animation: playlistTrackRowIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
     animation-delay: calc(0.12s + var(--playlist-row-i, 0) * 24ms);

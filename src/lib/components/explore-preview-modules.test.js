@@ -1,5 +1,5 @@
 /**
- * 发现页预览模块自检：数据/动作由页面提供，播放与跳转不变，截断可解释。
+ * 发现页预览模块自检：数据/动作由页面提供，播放、跳转和横向浏览相互独立。
  * 跑法：node src/lib/components/explore-preview-modules.test.js
  */
 import assert from 'node:assert/strict'
@@ -10,7 +10,14 @@ const explore = await read('../pages/pc/Explore.svelte')
 const songs = await read('./NewSongsModule.svelte')
 const albums = await read('./NewAlbumsModule.svelte')
 const playlists = await read('./RecommendedPlaylistsModule.svelte')
+const toplists = await read('./ToplistsModule.svelte')
 const card = await read('./PreviewCard.svelte')
+const songRow = await read('./SongRow.svelte')
+const moreButton = await read('./SongMoreButton.svelte')
+const pager = await read('./DiscoveryPager.svelte')
+const rail = await read('./DiscoveryRail.svelte')
+const personal = await read('./DiscoveryPlaylists.svelte')
+const libraryRecent = await read('../pages/pc/Library.svelte')
 
 // ── 1) 三个模块都接受数据与动作，不自己请求 ──
 for (const [name, source] of [['songs', songs], ['albums', albums], ['playlists', playlists]]) {
@@ -20,11 +27,35 @@ for (const [name, source] of [['songs', songs], ['albums', albums], ['playlists'
   assert.ok(source.includes('$props()'), `${name} module takes props`)
 }
 
+assert.match(toplists, /expanded \? \w+ : \w+\.slice\(0, limit\)/, 'charts keep their expansion')
+assert.doesNotMatch(toplists + albums, /\{#if mobile/, 'charts and albums use shared markup')
+assert.ok(songs.includes('<DiscoveryPager {items} {pageSize}'), 'songs pass their page list to the swipe pager')
+assert.ok(songs.includes('const items = $derived(mobile ? songs.slice(0, 6) : songs)'), 'mobile keeps the list vertical: one page of six songs, no horizontal paging')
+assert.ok(albums.includes('<DiscoveryRail items={row}') && albums.includes('--album-columns'), 'albums get the same two-row treatment as the playlist block')
+assert.ok(playlists.includes('<DiscoveryRail items={row}'), 'each playlist row owns its own rail so the two rows slide independently')
+assert.match(albums, /Math\.floor\(\(gridWidth \+ 12\) \/ 108\)/, 'albums size their own grid from the measured width')
+assert.doesNotMatch(songs + playlists + albums, /展开全部|aria-expanded/, 'horizontal sections do not need expansion')
+assert.match(playlists, /collection-list/, 'featured playlists use the shared square cover grid')
+assert.ok(playlists.includes('bind:clientWidth={collectionWidth}'), 'radar paging follows the actual content width')
+assert.match(playlists, /twoRows \? Math\.ceil\(shown\.length \/ 2\)/, 'narrow columns stack two square rows')
+assert.match(playlists, /max-width: 132px/, 'square covers stay small enough for two rows to match the song list height')
+assert.match(rail, /items\.slice\(index \* pageSize, \(index \+ 1\) \* pageSize\)/, 'each group owns a contiguous part of the full list')
+assert.match(rail, /scroll-snap-type: x mandatory/, 'the scroll container settles on a horizontal group')
+assert.doesNotMatch(rail + pager, /discover-page-controls|chevron/, 'horizontal sections have no visible pagination controls')
+assert.match(rail, /event\.pointerType !== 'mouse'/, 'touch continues to use native scrolling')
+assert.match(rail, /onclickcapture=\{preventDragClick\}/, 'mouse drags suppress accidental card clicks')
+assert.ok(personal.includes('onclick={() => open(playlist.key)}') && !personal.includes('discovery-hub__chevron'), 'all personal cards keep their selection action without an overlay button')
+
 // ── 2) 播放与详情跳转保持原样 ──
-assert.ok(songs.includes('onclick={() => onPlaySong?.(song)}'), 'mobile song row keeps playing the row it shows')
-assert.ok(songs.includes('onclick={() => onPlaySong?.(song)}'), 'desktop song card keeps playing its track')
-assert.ok(songs.includes('bindSongRow?.(song).oncontextmenu(event)'), 'the more button still opens the same row menu')
-assert.ok(songs.includes('<ArtistNames artists={artistsOf(song)}'), 'desktop songs still render clickable artists')
+assert.ok(songs.includes('onPlay={(row) => onPlaySong?.(row.source as SongItem)}'), 'the shared song row plays the track it shows')
+assert.ok(songs.includes('bindSongRow(track as SongItem)'), 'the more button still opens the same row menu')
+assert.ok(songRow.includes('<SongMoreButton'), 'playlist rows keep the shared menu control')
+assert.ok(songs.includes('<SongList variant="rows"'), 'the discover queue reuses the same row style as the library recent list')
+assert.ok(libraryRecent.includes('variant="rows"'), 'the library recent list is the shared row style too')
+assert.match(moreButton, /\.song-more-icon\s*\{[^}]*rotate: 90deg/, 'the shared ellipsis is vertical')
+assert.match(moreButton, /onclick=\{\(event\) => \{ event\.stopPropagation\(\); onOpen\(event\)/, 'opening the more menu cannot start playback by bubbling')
+assert.ok(songs.includes('toSongRows(page)'), 'discover rows go through the shared song-row normalizer')
+assert.ok(songRow.includes('col-artist') && songRow.includes('artist-links'), 'songs still render clickable artists')
 assert.ok(albums.includes('onSelect={() => onOpenAlbum?.(album.id)}'), 'albums keep opening by id')
 assert.ok(playlists.includes('onSelect={() => onOpenPlaylist?.(playlist)}'), 'playlists keep carrying the preview object')
 assert.equal((explore.match(/onOpenPlaylist\?\.\(playlist\.id as SongId, true, playlist\)/g) ?? []).length, 2, 'both playlist blocks still push with the preview object')
@@ -36,17 +67,12 @@ for (const state of ['songs={songs}', 'albums={exploreNewAlbums}', 'playlists={p
 assert.equal((explore.match(/<NewSongsModule/g) ?? []).length, 1, 'one shared songs module')
 assert.equal((explore.match(/<NewAlbumsModule/g) ?? []).length, 1, 'one shared albums module')
 assert.equal((explore.match(/<RecommendedPlaylistsModule/g) ?? []).length, 2, 'one playlist module for primary and one for secondary')
+assert.ok(explore.indexOf('playlists={secondaryPlaylists}') < explore.indexOf('<NewAlbumsModule'), 'radar playlists appear before albums and charts')
 
-// ── 4) 截断可解释：说明数量并给出展开入口 ──
-for (const [name, source] of [['songs', songs], ['albums', albums], ['playlists', playlists]]) {
-  assert.ok(source.includes('expanded'), `${name} module can expand`)
-  assert.ok(source.includes('aria-expanded'), `${name} module exposes the expanded state`)
-  assert.ok(/展开全部 \$\{/.test(source), `${name} module states how many items are hidden`)
-  assert.ok(source.includes('.slice(0, limit)'), `${name} module truncates explicitly`)
-}
+assert.match(albums, /grid-template-columns: repeat\(var\(--album-columns\), minmax\(0, 1fr\)\)/, 'album groups size their columns from the measured width')
 
 // ── 5) 封面回退不塌陷 ──
 assert.ok(card.includes('visibility = \'hidden\''), 'broken covers keep their box')
-assert.ok(card.includes('music-cover-placeholder') && card.includes('mobile-cover-fallback'), 'missing cover has a fallback in both layouts')
+assert.ok(card.includes('music-cover-placeholder'), 'missing cover has a placeholder that keeps the square')
 
-console.log('explore preview modules: data/actions, playback and truncation passed')
+console.log('explore preview modules: data/actions, playback and horizontal paging passed')

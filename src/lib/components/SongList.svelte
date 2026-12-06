@@ -14,6 +14,7 @@
     loading = false,
     currentId = null,
     rowActions = null,
+    showSource = false,
     emptyText = '没有匹配的歌曲',
     skeletonLabel = '加载歌曲',
     showFooter = false,
@@ -26,6 +27,8 @@
     onLoadMore,
     /** 行菜单：右键/更多/键盘/长按最终都走同一个入口 */
     onRowMenu,
+    /** 列表形态：table = 桌面表格；rows = 手机端那种「封面 + 两行文字」卡片行（任何窗口宽都生效） */
+    variant = 'table',
   }: {
     /** 已归一、已按上层策略排好序的行 */
     rows?: SongRowData[]
@@ -39,6 +42,8 @@
     /** 与播放器当前曲目一致的行（沿用播放器状态来源） */
     currentId?: SongId | number | null
     rowActions?: ((track: unknown) => { oncontextmenu: (event: MouseEvent) => void }) | null
+    /** 多音源混合列表：每行标注来源平台（单音源页面保持只有 B 站标注） */
+    showSource?: boolean
     emptyText?: string
     skeletonLabel?: string
     /** 是否渲染底部「加载更多」行（由上层根据分页状态决定） */
@@ -51,6 +56,7 @@
     onOpenAlbum?: (id: unknown) => void
     onLoadMore?: () => void
     onRowMenu?: (row: SongRowData, event: MouseEvent) => void
+    variant?: 'table' | 'rows'
   } = $props()
 
   const keyed = $derived(withRowKeys(rows))
@@ -153,7 +159,7 @@
   }
 </script>
 
-<table class="track-table" class:playlist-track-table={!skeleton} aria-label={skeleton ? skeletonLabel : undefined} aria-busy={skeleton ? 'true' : undefined}>
+<table class="track-table" class:playlist-track-table={!skeleton} class:song-list--rows={variant === 'rows'} aria-label={skeleton ? skeletonLabel : undefined} aria-busy={skeleton ? 'true' : undefined}>
   <thead>{@render header?.()}</thead>
   <tbody
     onpointerdown={handlePointerDown}
@@ -171,21 +177,22 @@
           <td class="col-album"><span class="skeleton-line narrow"></span></td>
           <td class="col-added"><span class="skeleton-line short"></span></td>
           <td class="col-dur"><span class="skeleton-line short"></span></td>
+          <td class="col-more"></td>
         </tr>
       {/each}
     {:else}
       {#if rows.length === 0 && !loading}
         <tr class="track-empty-row">
-          <td colspan="7">{emptyText}</td>
+          <td colspan="8">{emptyText}</td>
         </tr>
       {/if}
       {#each keyed as { key, row }, i (key)}
-        <SongRow {row} index={i} current={currentId === row.id} {rowActions} clickBlocked={isClickBlocked}
+        <SongRow {row} index={i} current={currentId === row.id} {rowActions} {showSource} clickBlocked={isClickBlocked}
           onPlay={() => onPlay?.(row)} {onOpenArtist} {onOpenAlbum} />
       {/each}
       {#if showFooter}
         <tr class="loading-more-row" use:loadMoreSentinel={{ hasMore: () => hasMore, loadingMore: () => loadingMore, error: () => error }}>
-          <td colspan="7">
+          <td colspan="8">
             {#if error && !loadingMore}
               <span role="status">{error}</span>
               {#if hasMore}<button type="button" onclick={() => onLoadMore?.()}>重试加载</button>{/if}
@@ -229,11 +236,14 @@
 
   :global(.playlist-track-table .col-num) { width: 46px; padding-right: 8px; }
   :global(.playlist-track-table .col-cover) { width: 56px; }
-  :global(.playlist-track-table .col-title) { width: 27%; }
-  :global(.playlist-track-table .col-artist) { width: 24%; }
-  :global(.playlist-track-table .col-album) { width: 22%; }
-  :global(.playlist-track-table .col-added) { width: 116px; }
-  :global(.playlist-track-table .col-dur) { width: 74px; }
+  /* 固定布局下表宽由表头决定；除歌曲名外都给确定宽度，歌曲名 100% 吃掉剩余空间，表格才真正铺满 */
+  :global(.playlist-track-table .col-title) { width: 100%; }
+  :global(.playlist-track-table .col-artist) { width: 150px; }
+  :global(.playlist-track-table .col-album) { width: 140px; }
+  :global(.playlist-track-table .col-added) { width: 96px; }
+  :global(.playlist-track-table .col-dur) { width: 64px; }
+  /* 行尾「更多」列：只给三点点留位置，表头与行共用同一列宽，时长才能对得上 */
+  :global(.playlist-track-table .col-more) { width: 44px; padding: 0; }
 
   /* 行与单元格的实际元素在 SongRow / 上层表头里，必须整段 global 才能命中，
      同时继续覆盖列表自己的空态行与加载更多行。 */
@@ -244,12 +254,10 @@
 
   :global(.playlist-track-table tbody tr:hover) {
     background: color-mix(in srgb, var(--bg-hover) 82%, transparent);
-    box-shadow: inset 3px 0 color-mix(in srgb, var(--accent) 38%, transparent);
   }
 
-  :global(.playlist-track-table tbody tr.active) {
-    box-shadow: inset 3px 0 var(--accent);
-  }
+  :global(html:not(.mobile-runtime) .playlist-track-table tbody tr.active) { background: color-mix(in srgb, var(--text) 7%, var(--bg-surface)); box-shadow: none; }
+  :global(html:not(.mobile-runtime) .playlist-track-table tbody tr.active .col-title) { color: var(--accent); }
 
   :global(.playlist-track-table tbody td) {
     height: 54px;
@@ -262,6 +270,26 @@
     color: var(--text);
     font-weight: 500;
   }
+
+  /* 三点点放在整行最右：td 只是 HTML 语义载体（display: contents），按钮按行尾绝对定位。
+     行布局各页不同（表格 / 网格），只有行尾是共同可用的定位基准 */
+  :global(.playlist-track-table tbody tr) { position: relative; }
+  :global(.playlist-track-table tbody td.col-more) { display: contents; }
+  :global(.playlist-track-table tbody td.col-more .m-track-more) {
+    position: absolute;
+    top: 50%;
+    right: 2px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    translate: 0 -50%;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-tertiary);
+  }
+  /* 悬停只让点变深：加底色会在触摸后残留一块圆角方块（三点自己已有按压反馈） */
+  :global(.playlist-track-table tbody td.col-more .m-track-more:hover) { color: var(--text); }
 
   :global(.playlist-track-table .col-added) {
     color: var(--text-tertiary);
@@ -317,61 +345,74 @@
     to { opacity: 1; transform: translateX(0); }
   }
 
+  /* 行式列表：宽屏也折叠成手机端那种「封面 + 标题/歌手」两行卡片；手机上由 mobile-runtime 规则接管 */
+  :global(html:not(.mobile-runtime) .song-list--rows thead),
+  :global(html:not(.mobile-runtime) .song-list--rows .col-num),
+  :global(html:not(.mobile-runtime) .song-list--rows .col-album),
+  :global(html:not(.mobile-runtime) .song-list--rows .col-added),
+  :global(html:not(.mobile-runtime) .song-list--rows .col-dur) { display: none; }
+  :global(html:not(.mobile-runtime) .song-list--rows) { display: block; width: 100%; }
+  :global(html:not(.mobile-runtime) .song-list--rows tbody) { display: grid; width: 100%; }
+  :global(html:not(.mobile-runtime) .song-list--rows tbody tr) { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: 20px 16px; align-items: center; gap: 1px 10px; min-height: 58px; padding: 8px 44px 8px 8px; }
+  :global(html:not(.mobile-runtime) .song-list--rows tbody td) { display: block; width: auto; height: auto; min-width: 0; padding: 0; font-size: 13px; line-height: 18px; }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-cover) { grid-column: 1; grid-row: 1 / 3; }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-cover :is(.track-cover-img, .track-cover-placeholder)) { width: 40px; height: 40px; border-radius: var(--radius-sm); }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-title) { grid-column: 2; grid-row: 1; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-artist) { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 4px; overflow: hidden; color: var(--text-tertiary); white-space: nowrap; }
+  :global(html:not(.mobile-runtime) .song-list--rows .col-more) { display: contents; }
+  :global(html:not(.mobile-runtime) .song-list--rows :is(.track-empty-row, .loading-more-row)) { display: block; }
+  :global(html:not(.mobile-runtime) .song-list--rows :is(.track-empty-row, .loading-more-row) td) { display: flex; justify-content: center; padding: 22px 0; }
+
+  /* 行形态的容器（.playlist-track-surface）在桌面也统一成圆角卡片，「最近播放」和新歌精选共用这一条 */
+  :global(html:not(.mobile-runtime) .playlist-track-surface:has(.song-list--rows)) { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }
+
   /* 窄布局：表格结构变卡片。td 在 SongRow 里，单列出来整段 global */
-  :global(html.mobile-runtime) :global(.playlist-detail-page) .track-table,
-  :global(html.mobile-runtime) :global(.playlist-detail-page) .track-table tbody {
-    display: block;
-  }
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table,
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table tbody,
+  :global(html.mobile-runtime .playlist-track-surface .track-table td) { display: block; }
 
-  :global(html.mobile-runtime .playlist-detail-page .track-table td) {
-    display: block;
-  }
-
-  :global(html.mobile-runtime) :global(.playlist-detail-page) .track-table {
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table {
     width: 100%;
     table-layout: fixed;
     border-collapse: separate;
     border-spacing: 0;
   }
 
-  :global(html.mobile-runtime .playlist-detail-page .track-table thead),
-  :global(html.mobile-runtime .playlist-detail-page .track-table .col-num),
-  :global(html.mobile-runtime .playlist-detail-page .track-table .col-added) {
+  :global(html.mobile-runtime .playlist-track-surface .track-table thead),
+  :global(html.mobile-runtime .playlist-track-surface .track-table .col-num),
+  :global(html.mobile-runtime .playlist-track-surface .track-table .col-added) {
     display: none !important;
   }
 
-  :global(html.mobile-runtime) :global(.playlist-detail-page) .track-table tbody {
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table tbody {
     display: grid;
     gap: 4px;
   }
 
-  :global(html.mobile-runtime) :global(.playlist-detail-page) .track-empty-row,
-  :global(html.mobile-runtime) :global(.playlist-detail-page) .loading-more-row {
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .track-empty-row,
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .loading-more-row {
     display: block !important;
     min-height: 76px !important;
   }
 
-  :global(html.mobile-runtime) :global(.playlist-detail-page) .track-empty-row td,
-  :global(html.mobile-runtime) :global(.playlist-detail-page) .loading-more-row td {
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .track-empty-row td,
+  :global(html.mobile-runtime) :global(.playlist-track-surface) .loading-more-row td {
     display: flex !important;
     justify-content: center;
     padding: 22px 0 !important;
   }
 
-  /* 列显隐同时作用于表头 th 与 SongRow 的 td */
-  @media (max-width: 1060px) and (min-width: 721px) {
-    :global(.playlist-track-table .col-album) {
+  /* 列显隐同时作用于表头 th 与 SongRow 的 td；加入时间对 B 站收藏夹恒为「—」，窄窗口先让位给歌曲名 */
+  @media (max-width: 1240px) {
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-album),
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-added) {
       display: none;
     }
-
-    :global(.playlist-track-table .col-title) { width: 34%; }
-    :global(.playlist-track-table .col-artist) { width: 30%; }
   }
 
-  @media (max-width: 820px) and (min-width: 721px) {
-    :global(.playlist-track-table .col-added) {
-      display: none;
-    }
+  @media (min-width: 1400px) {
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-artist) { width: 190px; }
+    :global(html:not(.mobile-runtime) .playlist-track-table .col-album) { width: 180px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

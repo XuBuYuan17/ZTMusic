@@ -9,11 +9,14 @@
     onOpenAlbum,
     onToast,
     onBindRow,
+    bili = null,
   }: {
     onOpenArtist?: (id: unknown) => void
     onOpenAlbum?: (id: unknown) => void
     onToast?: (message: unknown) => void
     onBindRow?: (bindRow: RowBinder) => void
+    /** 传了就是 B 站收藏夹里的曲目，右键菜单换成收藏夹操作 */
+    bili?: { folder: number; folders: { id: number; title: string }[]; onChanged?: () => void } | null
   } = $props()
 
   let menuShow = $state(false)
@@ -50,6 +53,7 @@
   track={menuTrack}
   x={menuX}
   y={menuY}
+  {bili}
   onClose={closeMenu}
   onOpenArtist={onOpenArtist}
   onOpenAlbum={onOpenAlbum}

@@ -9,7 +9,7 @@
  */
 
 import { ensureDB, getDB, isReady } from './init.ts'
-import { getStorage, setStorage, removeStorage } from '../utils/storage.ts'
+import { getStorage } from '../utils/storage.ts'
 import { debugLog, describeError } from '../utils/logging.ts'
 
 function isAvailable(): boolean {
@@ -38,18 +38,20 @@ export const dbSettings = {
   async set(key: string, value: unknown): Promise<void> {
     await ensureDB()
     if (!isAvailable()) {
-      setStorage(key, value)
+      // 通用存储工具会吞掉写入错误；这里需要让调用方提示保存失败。
+      localStorage.setItem(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
       return
     }
     try {
       const db = getDB()
-      if (!db) return
+      if (!db) throw new Error('设置数据库不可用')
       await db.sql(
         `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
         [key, String(value)]
       )
     } catch (error) {
       debugLog('db', 'settings set failed', { key, message: describeError(error) })
+      throw error
     }
   },
 
@@ -76,15 +78,16 @@ export const dbSettings = {
     await ensureDB()
     if (!isAvailable()) {
       // 保持与 get/set 一致：SQLite 不可用时清理 localStorage fallback，避免遗留脏值
-      removeStorage(key)
+      localStorage.removeItem(key)
       return
     }
     try {
       const db = getDB()
-      if (!db) return
+      if (!db) throw new Error('设置数据库不可用')
       await db.sql(`DELETE FROM settings WHERE key = ?`, [key])
     } catch (error) {
       debugLog('db', 'settings remove failed', { key, message: describeError(error) })
+      throw error
     }
   },
 }

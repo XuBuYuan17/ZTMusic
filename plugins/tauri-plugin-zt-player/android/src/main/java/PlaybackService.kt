@@ -46,12 +46,31 @@ class PlaybackService : MediaSessionService() {
     private var overlay: LyricsOverlayConnection? = null
     private val overlayPrefs by lazy { getSharedPreferences("overlay-lyrics", MODE_PRIVATE) }
     private val bluetoothLyricsPrefs by lazy { getSharedPreferences("bluetooth-lyrics", MODE_PRIVATE) }
+    private val loudnessPrefs by lazy { getSharedPreferences("playback-loudness", MODE_PRIVATE) }
+    private var userVolume = 1f
+    private var attenuationDb: Double? = null
+    private var expectedVolume = 1f
     private var revision = 0L
     private var lastJournalTrackId = ""
+    private data class SourceSwitch(val id: String, val index: Int, val previous: StreamResolver.ManualSource?, val quality: String)
+    private var sourceSwitch: SourceSwitch? = null
+    private var sourceNotice = ""
     private val liveActivity = LiveActivityRouter()
     private val handler = Handler(Looper.getMainLooper())
+    private var lastCheckpointSignature = ""
     private val checkpoint = object : Runnable {
-        override fun run() { checkpointListening(); persistPlayback(); handler.postDelayed(this, 5000) }
+        override fun run() {
+            checkpointListening()
+            // 整条队列序列化写盘很贵：换歌、进度跨过 10 秒档、播放状态变化时才落盘
+            val step = if (player.isPlaying) 10_000L else 60_000L
+            val signature = "${player.currentMediaItem?.mediaId.orEmpty()}|${player.currentMediaItemIndex}|${player.currentPosition / step}|${player.isPlaying}|${player.playbackParameters.speed}"
+            if (signature != lastCheckpointSignature) {
+                lastCheckpointSignature = signature
+                persistPlayback()
+            }
+            // 暂停后放慢节奏：后台空闲时不必每 5 秒唤醒一次
+            handler.postDelayed(this, if (player.isPlaying) 5000L else 30_000L)
+        }
     }
 
     override fun onCreate() {
@@ -59,9 +78,16 @@ class PlaybackService : MediaSessionService() {
         PlaybackDiagnostics.mark(this, "PlaybackService.onCreate")
         playbackStore = NativePlaybackStore(this)
         revision = playbackStore.silentSnapshot().optLong("revision", 0)
-        resolver = StreamResolver(this)
+        resolver = StreamResolver(this) { id, attenuation, version ->
+            handler.post {
+                if (active && resolver.isCurrent(version) && player.currentMediaItem?.mediaId == id) {
+                    attenuationDb = attenuation
+                    applyOutputVolume()
+                }
+            }
+        }
         val source = ResolvingDataSource.Factory(DefaultDataSource.Factory(this,
-            DefaultHttpDataSource.Factory().setUserAgent("ZTMusic Android").setAllowCrossProtocolRedirects(false)), resolver)
+            DefaultHttpDataSource.Factory().setUserAgent(StreamResolver.BROWSER_UA).setAllowCrossProtocolRedirects(false)), resolver)
         PlaybackDiagnostics.mark(this, "ExoPlayer.build.begin")
         player = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
             PlaybackDiagnostics.mark(this@PlaybackService, "ExoPlayer.build.end")
@@ -90,17 +116,45 @@ class PlaybackService : MediaSessionService() {
             }
             override fun onVolumeChanged(volume: Float) {
                 PlaybackDiagnostics.mark(this@PlaybackService, "playerVolume.changed")
+                if (kotlin.math.abs(volume - expectedVolume) > 0.0001f) {
+                    userVolume = volume.coerceIn(0f, 1f)
+                    applyOutputVolume()
+                }
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val id = mediaItem?.mediaId.orEmpty()
+                if (id != lastJournalTrackId || sourceSwitch?.let { it.id != id || it.index != player.currentMediaItemIndex } == true) {
+                    if (resolver.manualSource?.id != id) resolver.clearManualSource()
+                    sourceSwitch = null
+                    sourceNotice = ""
+                }
                 if (id == lastJournalTrackId) return
+                attenuationDb = resolver.cachedAttenuation(id)
+                applyOutputVolume()
                 lastJournalTrackId = id
                 try { journal.transition(player) }
                 catch (_: android.database.SQLException) { Log.w("ZTMusic", "[Listening] native storage unavailable") }
             }
             override fun onPlayerError(error: PlaybackException) {
                 Log.w("ZTMusic", "[Media3] playback error code=${error.errorCode}")
-                if (resolver.rejectCurrent(player.currentMediaItem?.mediaId.orEmpty())) { player.prepare(); player.play() }
+                attenuationDb = null
+                applyOutputVolume()
+                val id = player.currentMediaItem?.mediaId.orEmpty()
+                val rollback = sourceSwitch
+                if (rollback != null && rollback.id == id && rollback.index == player.currentMediaItemIndex) {
+                    sourceSwitch = null
+                    resolver.selectSource(rollback.previous, rollback.quality)
+                    sourceNotice = "切换失败，已恢复上一个音源"
+                    player.prepare()
+                    return
+                }
+                if (resolver.manualSource?.id == id) {
+                    resolver.clearManualSource()
+                    sourceNotice = "所选音源失效，已恢复自动解析"
+                    player.prepare()
+                    return
+                }
+                if (resolver.rejectCurrent(id)) player.prepare()
             }
         })
         val builder = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
@@ -151,6 +205,11 @@ class PlaybackService : MediaSessionService() {
         when (payload.getString("action")) {
             "state" -> {}
             "queue", "start" -> {
+                if (payload.getString("action") == "start") {
+                    sourceSwitch = null
+                    sourceNotice = ""
+                    resolver.clearManualSource()
+                }
                 resolver.configure(data)
                 playbackStore.configure(data)
                 val tracks = data.getJSONArray("tracks")
@@ -182,15 +241,18 @@ class PlaybackService : MediaSessionService() {
                 bluetoothLyrics.sync()
                 if (payload.getString("action") == "start") player.play()
             }
+            "switchSource" -> switchSource(data)
             "play" -> { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() }
             "pause" -> player.pause()
             "next" -> player.seekToNextMediaItem()
             "previous" -> player.seekToPreviousMediaItem()
             "seek" -> { val position = data.getDouble("position"); require(position.isFinite() && position >= 0); player.seekTo(position.toLong()) }
-            "volume" -> { val value = data.getDouble("volume"); require(value.isFinite()); player.volume = value.toFloat().coerceIn(0f, 1f) }
+            "volume" -> { val value = data.getDouble("volume"); require(value.isFinite()); userVolume = value.toFloat().coerceIn(0f, 1f); applyOutputVolume() }
+            "loudness" -> { require(data.has("enabled") && data.get("enabled") is Boolean); loudnessPrefs.edit().putBoolean("enabled", data.getBoolean("enabled")).apply(); applyOutputVolume() }
             "mode" -> applyMode(data.getString("mode"))
             "stop" -> {
                 bluetoothLyrics.playbackStopped()
+                sourceSwitch = null; sourceNotice = ""; resolver.clearManualSource()
                 player.stop(); player.clearMediaItems(); overlay?.close(); overlay = null; liveActivity.stop()
                 lastJournalTrackId = ""
             }
@@ -216,10 +278,47 @@ class PlaybackService : MediaSessionService() {
         return snapshot().also { playbackStore.save(it) }
     }
 
+    /** Resolve off the main thread in the UI; this command only commits a validated URL. */
+    private fun switchSource(data: JSONObject) {
+        val item = player.currentMediaItem ?: throw IllegalStateException("No track")
+        val id = data.getString("id")
+        val index = data.getInt("index")
+        require(id == item.mediaId && index == player.currentMediaItemIndex)
+        require(item.localConfiguration?.uri?.host == "song" && id.matches(Regex("[1-9][0-9]{0,18}")))
+        val choice = data.getString("choice")
+        val level = data.getString("quality")
+        require(level in setOf("standard", "higher", "exhigh", "lossless"))
+        val source = if (choice == "auto") null else {
+            require(choice == "netease" || choice.matches(Regex("plugin:[a-z0-9][a-z0-9-]{2,63}")))
+            val raw = data.getString("url")
+            require(raw.length in 1..8192)
+            val uri = java.net.URI(raw)
+            require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null && uri.fragment == null)
+            val attenuation = data.optDouble("attenuationDb", Double.NaN).takeIf { it.isFinite() && it in -60.0..0.0 }
+            StreamResolver.ManualSource(id, choice, Uri.parse(raw), attenuation)
+        }
+        val position = player.currentPosition.coerceAtLeast(0)
+        val playWhenReady = player.playWhenReady
+        sourceSwitch = SourceSwitch(id, index, resolver.manualSource, resolver.quality)
+        sourceNotice = ""
+        resolver.selectSource(source, level)
+        // Do not replace the MediaItem: its canonical ID, queue, artwork and journal stay intact.
+        player.stop()
+        player.seekTo(index, position)
+        player.prepare()
+        player.playWhenReady = playWhenReady
+    }
+
     private fun applyMode(mode: String) {
         require(mode in setOf("list", "shuffle", "repeat"))
         player.shuffleModeEnabled = mode == "shuffle"
         player.repeatMode = if (mode == "repeat") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+    }
+
+    private fun applyOutputVolume() {
+        val factor = if (loudnessPrefs.getBoolean("enabled", false)) Loudness.factor(attenuationDb) else 1f
+        expectedVolume = (userVolume * factor).coerceIn(0f, 1f)
+        if (kotlin.math.abs(player.volume - expectedVolume) > 0.0001f) player.volume = expectedVolume
     }
 
     private fun syncOverlayPermission() {
@@ -246,7 +345,7 @@ class PlaybackService : MediaSessionService() {
         require(id.isNotBlank() && id.length <= 256)
         val source = track.optString("nativeUri", "ztmusic://song/$id")
         val uri = Uri.parse(source)
-        require(uri.scheme == "ztmusic" && uri.host in setOf("song", "local"))
+        require(uri.scheme == "ztmusic" && uri.host in setOf("song", "bili", "local"))
         val artists = track.optJSONArray("ar") ?: JSONArray()
         val names = (0 until artists.length()).map { artists.optJSONObject(it)?.optString("name").orEmpty() }.joinToString(" / ")
         val album = track.optJSONObject("al") ?: JSONObject()
@@ -303,9 +402,11 @@ class PlaybackService : MediaSessionService() {
             put("loading", player.playbackState == Player.STATE_BUFFERING)
             put("ended", player.playbackState == Player.STATE_ENDED)
             put("index", if (player.mediaItemCount == 0) -1 else player.currentMediaItemIndex)
-            put("volume", player.volume)
+            put("volume", userVolume)
             put("mode", if (player.shuffleModeEnabled) "shuffle" else if (player.repeatMode == Player.REPEAT_MODE_ONE) "repeat" else "list")
             put("error", player.playerError?.errorCodeName ?: "")
+            put("audioSourceChoice", resolver.manualSource?.takeIf { it.id == player.currentMediaItem?.mediaId }?.choice ?: "auto")
+            put("audioSourceNotice", sourceNotice)
             put("tracks", JSONArray().apply { for (i in 0 until player.mediaItemCount) put(JSONObject(player.getMediaItemAt(i).mediaMetadata.extras?.getString("track") ?: "{}")) })
         }
     }
@@ -319,6 +420,8 @@ class PlaybackService : MediaSessionService() {
 
     private fun restorePausedQueue() {
         val saved = playbackStore.silentSnapshot()
+        userVolume = saved.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f)
+        applyOutputVolume()
         val tracks = saved.getJSONArray("tracks")
         if (tracks.length() == 0) return
         try {
@@ -326,7 +429,8 @@ class PlaybackService : MediaSessionService() {
             val items = (0 until tracks.length()).map { mediaItem(tracks.getJSONObject(it)) }
             player.setMediaItems(items, saved.getInt("index"), saved.getLong("anchorPosition"))
             applyMode(saved.getString("mode"))
-            player.volume = saved.getDouble("volume").toFloat()
+            userVolume = saved.getDouble("volume").toFloat().coerceIn(0f, 1f)
+            applyOutputVolume()
             PlaybackDiagnostics.mark(this, "native.queue.restored paused=true prepared=false")
         } catch (_: Exception) {
             player.clearMediaItems()

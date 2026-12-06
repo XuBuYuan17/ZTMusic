@@ -173,19 +173,32 @@ export function summarizeReport(records: ListeningRecord[], period: ReportPeriod
     }
   }
   const rank = (a: { milliseconds: number; plays: number; lastAt: number }, b: typeof a) => b.milliseconds - a.milliseconds || b.plays - a.plays || b.lastAt - a.lastAt
+  const sorted = [...days.keys()].sort()
   const chartStart = new Date(now)
   chartStart.setHours(0, 0, 0, 0)
-  // 热力图按周排：'all' 从 52 周前的那个周一开始，正好铺满 53 列 × 7 行
-  if (period === 'all') chartStart.setDate(chartStart.getDate() - (chartStart.getDay() + 6) % 7 - 52 * 7)
-  else chartStart.setTime(start.getTime())
+  const chartEnd = new Date(chartStart)
+  // 热力图按周排：'all' 从最早一条记录所在那一周的周一开始（一年一块由界面按年切开），
+  // 'month' 铺满整个自然月（月末的空格子留给界面画成「未到」），'week' 从这周周一开始。
+  if (period === 'all') {
+    const first = sorted[0]
+    if (first) chartStart.setTime(new Date(`${first}T12:00:00`).getTime())
+    chartStart.setDate(chartStart.getDate() - (chartStart.getDay() + 6) % 7)
+    chartStart.setHours(0, 0, 0, 0)
+  } else if (period === 'month') {
+    chartStart.setTime(start.getTime())
+    chartEnd.setDate(1)
+    chartEnd.setMonth(chartEnd.getMonth() + 1)
+    chartEnd.setDate(0)
+  } else {
+    chartStart.setTime(start.getTime())
+  }
   const chart: { day: string; milliseconds: number }[] = []
-  for (const date = new Date(chartStart); date.getTime() <= now; date.setDate(date.getDate() + 1)) {
+  for (const date = new Date(chartStart); date.getTime() <= chartEnd.getTime(); date.setDate(date.getDate() + 1)) {
     const day = dayKey(date.getTime())
     chart.push({ day, milliseconds: days.get(day) ?? 0 })
   }
   const weekdays = new Array<number>(7).fill(0)
   const months = new Map<string, number>()
-  const sorted = [...days.keys()].sort()
   for (const day of sorted) {
     const date = new Date(`${day}T12:00:00`)
     const weekday = (date.getDay() + 6) % 7

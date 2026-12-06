@@ -1,18 +1,36 @@
 <script lang="ts">
   import type { DisplayLyricLine } from '../services/lyrics-loader.ts';
   import { player } from '../stores/player.svelte.ts';
-  import { useLyrics } from '../composables/useLyrics.svelte.ts';
-  import { scrollLyricIntoView } from '../utils/scroll-lyric.ts';
+  import type { useLyrics } from '../composables/useLyrics.svelte.ts';
+  import { playerPresentation } from '../stores/player-presentation.svelte.ts';
+  import { cancelLyricScroll, scrollLyricIntoView } from '../utils/scroll-lyric.ts';
+  import { mobilePlayerTiming } from '../app/mobile-player-motion.ts';
+  import LyricWords from './LyricWords.svelte';
 
-  let { active = false }: { active?: boolean } = $props();
+  let { active = false, lyricState }: { active?: boolean; lyricState: ReturnType<typeof useLyrics> } = $props();
 
   let lyricsEl = $state<HTMLElement | null>(null);
-  const lyricState = useLyrics();
+  let hasPositionedActiveLyrics = false;
+  let introSettlesAt = 0;
 
-  // ---- Auto-scroll lyrics ----
+  // The cover/lyrics transition is composed of GPU transforms. During its
+  // damped tail, keep scrollTop stationary so the visual rise stays smooth.
+  // Once the artwork settles, subsequent lyric changes scroll naturally.
   $effect(() => {
-    if (!active || !lyricsEl) return;
-    scrollLyricIntoView(lyricsEl, lyricState.highlightIndex, '.am-lyric-line', 0.25);
+    if (!active || !lyricsEl) {
+      hasPositionedActiveLyrics = false;
+      introSettlesAt = 0;
+      if (lyricsEl) cancelLyricScroll(lyricsEl);
+      return;
+    }
+    void playerPresentation.showTranslation;
+    const index = lyricState.highlightIndex;
+    if (index < 0) return;
+    const firstPosition = !hasPositionedActiveLyrics;
+    if (firstPosition) introSettlesAt = performance.now() + mobilePlayerTiming.enterDuration;
+    const behavior = firstPosition || performance.now() < introSettlesAt ? 'instant' : 'smooth';
+    scrollLyricIntoView(lyricsEl, index, '.am-lyric-line', 0.25, behavior);
+    hasPositionedActiveLyrics = true;
   });
 </script>
 
@@ -20,8 +38,8 @@
   <button class="am-lyric-line" class:active={i === lyricState.highlightIndex} class:before={i < lyricState.highlightIndex}
     aria-current={i === lyricState.highlightIndex ? 'true' : undefined}
     onclick={() => { if (player.duration) player.seek(Math.max(0, Math.min(player.duration, Number(line.time)))); }}>
-    <span class="am-lyric-text">{line.text || '...'}</span>
-    {#if line.translation}
+    <span class="am-lyric-text">{#if active && i === lyricState.highlightIndex && line.words?.length}<LyricWords words={line.words} />{:else}{line.text || '...'}{/if}</span>
+    {#if playerPresentation.showTranslation && line.translation}
       <span class="am-lyric-trans">{line.translation}</span>
     {/if}
   </button>
@@ -38,6 +56,9 @@
       {/each}
     {:else}
       <div class="am-no-lyric">暂无歌词</div>
+    {/if}
+    {#if lyricState.sourceLabel && (lyricState.source !== 'netease' || lyricState.manual)}
+      <p class="am-lyric-source">歌词来源：{lyricState.sourceLabel}{lyricState.manual ? ' · 手动匹配' : ''}</p>
     {/if}
   </div>
 </div>
@@ -135,6 +156,11 @@
   }
   .am-lyric-line.active .am-lyric-trans {
     color: rgba(255,255,255,0.5);
+  }
+  .am-lyric-source {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: rgba(255,255,255,0.3);
   }
   .am-no-lyric {
     font-size: 15px;

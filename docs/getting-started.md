@@ -92,7 +92,7 @@
 
 ### 环境要求
 
-- Node.js 22+
+- Node.js 24+
 - pnpm（`npm install -g pnpm`）
 
 ### 运行

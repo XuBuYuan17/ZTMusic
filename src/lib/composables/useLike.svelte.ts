@@ -32,7 +32,7 @@ export function useLike(onMessage?: (text: string) => void) {
   // Re-check liked status whenever the current track changes.
   $effect(() => {
     const id = player.id
-    if (!id) { liked = false; return }
+    if (!id || player.currentTrack?.source === 'bilibili') { requestId++; liked = false; return }
     checkLiked(id)
   })
 
@@ -61,6 +61,7 @@ export function useLike(onMessage?: (text: string) => void) {
 
   async function toggle(): Promise<void> {
     if (!player.id) return
+    if (player.currentTrack?.source === 'bilibili') { onMessage?.('B 站歌曲暂不支持网易云收藏'); return }
     if (!auth.isLoggedIn) { onMessage?.('请先登录'); return }
     const uid = activeUid()
     if (!uid) { onMessage?.('登录状态异常'); return }
@@ -82,7 +83,7 @@ export function useLike(onMessage?: (text: string) => void) {
 
   return {
     get liked() { return liked },
-    get busy() { return busy },
+    get busy() { return busy || player.currentTrack?.source === 'bilibili' },
     toggle,
   }
 }

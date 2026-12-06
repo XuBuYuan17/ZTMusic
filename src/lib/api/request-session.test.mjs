@@ -5,10 +5,13 @@ import { runInNewContext } from 'node:vm'
 
 const sessionSource = readFileSync(new URL('./session.ts', import.meta.url), 'utf8')
   .replace(/^import .*\r?\n/gm, '').replace(/^export /gm, '')
+const transportSource = readFileSync(new URL('./transport.ts', import.meta.url), 'utf8')
+  .replace(/^import(?: type)?[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
+  .replace(/^export \{.*\}\r?\n/gm, '').replace(/^export /gm, '')
 const clientSource = readFileSync(new URL('./client.ts', import.meta.url), 'utf8')
   .replace(/^import(?: type)?[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
   .replace(/^export \{.*\}\r?\n/gm, '').replace(/^export /gm, '')
-const script = stripTypeScriptTypes(sessionSource + '\n' + clientSource)
+const script = stripTypeScriptTypes(sessionSource + '\n' + transportSource + '\n' + clientSource)
 
 function deferred() {
   let resolve, reject
@@ -33,6 +36,7 @@ function harness(mode, transport, { timeout = 15000, stale = null, cacheRead } =
     getStorage: (key, fallback) => storage.get(key) ?? fallback,
     setStorage: (key, value) => storage.set(key, value), removeStorage: key => storage.delete(key),
     isTauriRuntime: () => mode === 'invoke', normalizeError: error => error,
+    AppError: class AppError extends Error { constructor(message, options) { super(message); Object.assign(this, options) } },
     getApiCacheTtl: () => 1000, createApiCacheKey: () => 'cache-key',
     readApiCache: cacheRead ?? (async (_key, options) => options?.allowExpired ? stale : null),
     writeApiCache: async (_key, value) => { writes.push(value) }, isCacheableResponse: () => true,
@@ -43,7 +47,7 @@ function harness(mode, transport, { timeout = 15000, stale = null, cacheRead } =
     clearTimeout,
     fetch: async (url, options) => {
       const result = await transport({ endpoint: new URL(url).pathname, ...options })
-      return { ok: (result.status ?? 200) < 400, status: result.status ?? 200, json: result.json ?? (async () => result.data) }
+      return { ok: (result.status ?? 200) >= 200 && (result.status ?? 200) < 300, status: result.status ?? 200, json: result.json ?? (async () => result.data) }
     },
     mockInvoke: async (_command, { request }) => {
       const result = await transport(request)
@@ -255,6 +259,11 @@ await test('fetch: malformed JSON still returns the explicit invalid-response en
   const response = await request('/user/detail')
   assert.equal(response.code, -1)
   assert.equal(response.message, 'API response not JSON: 200')
+})
+
+await test('fetch: authentication failures retain a structured status and never use stale cache', async () => {
+  const { request } = harness('fetch', async () => ({ status: 301 }), { stale: { code: 200 } })
+  await assert.rejects(request('/playmode/intelligence/list'), error => error.code === 301 && error.kind === 'auth')
 })
 
 console.log(`\nAPI request sessions: ${passed} passed, ${failed} failed`)

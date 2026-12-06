@@ -58,8 +58,9 @@
     display: flex;
   }
 
-  .ly-left,
-  .ly-right {
+  /* 只在旧版移动全屏歌词容器里藏两栏；PC 歌词变形页（.player-morph）窄窗口下仍要显示这两栏 */
+  .ly-fullscreen .ly-left,
+  .ly-fullscreen .ly-right {
     display: none !important;
   }
 

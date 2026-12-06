@@ -81,6 +81,8 @@ ZTmusic/
 - `src/App.svelte` — 条件渲染（`{#if}/{:else if}`）
 - 页面懒加载：`lazyModule(() => import(...))`
 
+二级页面（歌单 / 专辑 / 歌手 / 歌词页 / 云盘…）共用同一套详情渲染：歌单、专辑、推荐、B 站收藏夹都走 `PlaylistDetail`，云盘走独立的 `cloud` 视图，资料库里的歌单柜由 `components/library/PlaylistCabinet.svelte` 承担收纳 / 翻阅 / 网格三态。
+
 调试：URL 加 `?mobile` 强制移动端布局。
 
 ### 布局模式
@@ -89,10 +91,12 @@ ZTmusic/
 
 决定因素（优先级从高到低）：
 
-1. 用户设置（强制 PC / 移动）
-2. `?mobile` URL 参数（调试）
-3. 触摸设备检测
-4. 窗口宽度
+1. **Android 容器：永远是移动外壳**（`isAndroidRuntime()`）——APK 里没有 PC 外壳这回事，横屏也一样；
+   横屏两栏布局（播放页 / 歌词页）是移动外壳内部的样式，不靠切外壳实现
+2. `?mobile` URL 参数（调试，强制移动）
+3. 用户设置（强制 PC / 移动）
+4. 窗口朝向：**宽 > 高走 PC 外壳，否则走移动外壳**（不看触摸、不看短边阈值）
+   —— 桌面 APP 窗口拖窄到 `< DESKTOP_MIN_WIDTH` 时会自动退回移动外壳
 
 `main.js` 订阅并同步到 `<html class="mobile-runtime">`，CSS 通过 class 门控：
 
@@ -119,7 +123,7 @@ html.mobile-runtime .some-element { ... }
 
 **关键代码**：
 
-- `src/lib/api/client.ts` 的 `isBrowserDevRuntime()` / `isTauriRuntime()` 决定走哪条
+- `src/lib/api/transport.ts` 的 `isBrowserDevRuntime()` / `isTauriRuntime()` 决定走哪条（超时、重试、缓存写入、登录态失效判定都在这里）
 - `src-tauri/src/api.rs` 实现 SSRF 白名单、Referer、重定向策略
 - IPC 命令名是 `api_request`（不是 `ncm_request`）
 
@@ -136,7 +140,7 @@ html.mobile-runtime .some-element { ... }
 - `lib/music/service.ts` — 页面该用的入口，已注册网易云 Provider
 - `lib/music/providers/netease.ts` — 把网易云字段映射成中立模型
 - `lib/types/music.ts` — 领域中立类型（`providerId/sourceId/artists/album/durationMs/coverUrl`）
-- `lib/api/client.ts` 的 `ncm` 对象 — 网易云端点、缓存、cookie
+- `lib/api/client.ts` 的 `ncm` 对象 — 网易云端点（传输细节在 `lib/api/transport.ts`）
 
 **兼容字段**：`ar/al/dt/picUrl` 播放器迁移期间还在用，别删。
 
@@ -333,6 +337,8 @@ import './app-mobile.css'    // 移动布局
 - `toast.svelte.ts` — 全局提示
 - `local-music.svelte.ts` — 本地音乐库
 
+播放器的 localStorage 持久化不写在 store 里：`lib/player/persisted-state.ts` 统一管理 `player_*` 那组键的读写、脏数据清洗和队列窗口化，store 只把内存状态递进去（`readPersistedSession` / `writePersistedQueue` / `writePersistedTime` …）。Android 传 `includeQueue: false`，避免解析第二条大队列。
+
 ---
 
 ## 桌面原生（Rust）
@@ -341,10 +347,19 @@ import './app-mobile.css'    // 移动布局
 
 | 命令 | 功能 | 文件 |
 |---|---|---|
-| `api_request` | HTTP 代理（SSRF 白名单） | `api.rs` |
-| `update_media_metadata` | 更新媒体元数据 | `media_metadata.rs` |
-| `update_playback_state` | 更新播放状态 | `media_playback.rs` |
-| `webdav_*` | WebDAV 操作 | `webdav.rs` |
+| `api_request` | HTTP 代理（provider + host 白名单，防 SSRF） | `api.rs` |
+| `updateMetadata` / `updatePlaybackState` / `pollPendingAction` | 系统媒体控制 | `media_metadata.rs` / `media_playback.rs` / `pending_action.rs` |
+| `webdav_list_audio` / `webdav_cache_audio` | WebDAV 列表与缓存 | `webdav.rs` |
+| `bili_qr_start` / `bili_qr_poll` / `bili_qr_cancel` / `bili_session` / `bili_logout` | B 站扫码登录与会话（cookie 落盘到应用数据目录，重启免扫码） | `bilibili.rs` |
+| `bili_favorites` / `bili_favorite_items` | B 站收藏夹与内容分页 | `bilibili.rs` |
+| `bili_wbi_keys` / `bili_search` | B 站 WBI 签名与搜索 | `bilibili.rs` |
+| `bili_resolve` | 取 B 站音轨地址（优先 AAC），登记到本机代理 | `bilibili.rs` |
+| `biliaudio://`（自定义协议） | 转发 B 站音频并补 `Referer`，支持 Range | `bili_audio.rs` |
+| `open_external_url` | 外部链接（HTTP/HTTPS 白名单） | `lib.rs` |
+
+> 命令名与前端 `invoke` 一一对应，参数按 Tauri 的 camelCase 约定传（`coverUrl` ↔ `cover_url`）。浏览器开发没有这些命令，统一由 `player/bilibili-transport.ts` 改走 `/__bili_preview` 辅助服务。
+
+**为什么 B 站音频要过代理**：B 站 CDN 不带 `Referer: https://www.bilibili.com/` 会直接 403，而 WebView 的 `<audio src>` 无法设请求头。`bili_resolve` 只把直链登记成 token，返回 `http://biliaudio.localhost/audio/<token>`（macOS / Linux 是 `biliaudio://localhost/audio/<token>`），由 `bili_audio.rs` 补头转发，并原样转发 `Range` 以支持拖动进度条。
 
 ### 原生模块
 
@@ -365,3 +380,16 @@ import './app-mobile.css'    // 移动布局
 - **调试技巧**：[debugging.md](debugging.md)
 - **UI 设计**：[../design/ui-design.md](../design/ui-design.md)
 - **代码约定**：[../.github/copilot-instructions.md](../.github/copilot-instructions.md)
+
+## 架构预算（重构棘轮）
+
+`scripts/architecture-budget.test.mjs` 跟着 `pnpm test` 一起跑，把当前的技术债做成只许变小不许变大的刻度：
+
+| 预算 | 现状 | 改的时候怎么办 |
+|---|---|---|
+| 单文件 ≤ 400 行 | 24 个存量文件登记在 `LEGACY_BIG_FILES` | 新逻辑开新模块；拆小一个就从名单里删一条并下调数字 |
+| 手写底部面板 ≤ 7 个 | `class="m-sheet-handle"` 的计数 | 新面板一律用 `ui/MobileSheet.svelte`（portal + 遮罩 + dialog 语义 + 抓手 + 下拉关闭） |
+| 页面直连 `api/client.ts` ≤ 18 个 | 已迁移模块应走 `music/service.ts` | 新代码走 service / provider 门面 |
+| `src/**/*.css` 总行数 ≤ 10401 | 存量样式（29 个文件） | 先删死样式再加新的，`node scripts/maintenance/find-dead-css.mjs` 可查 |
+
+确实需要放宽时（例如某个文件合理变大），改预算数字并在 PR 说明理由，别默默让它涨。

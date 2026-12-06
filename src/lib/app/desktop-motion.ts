@@ -8,7 +8,7 @@ export function reducedMotion(): boolean {
 }
 
 export function desktopPanel(node: Element, options: { duration?: number } = {}, context: { direction?: 'in' | 'out' | 'both' } = {}) {
-  if (document.documentElement.classList.contains('mobile-runtime') && node.matches('.am-more-menu, .am-secondary-sheet')) return mobileSheet(node as HTMLElement, options, context)
+  if (document.documentElement.classList.contains('mobile-runtime') && node.matches('.am-more-menu, .am-secondary-sheet, .login-card[data-bottom-panel]')) return mobileSheet(node as HTMLElement, options, context)
   if (document.documentElement.classList.contains('mobile-runtime') || reducedMotion()) return { duration: 0 }
   const isMenu = node.getAttribute('role') === 'menu'
   // WAAPI：避免 Svelte css 补间把 translate/scale 转成 matrix 后与 transform: translateX(-50%) 嵌套合成
@@ -86,9 +86,79 @@ export function desktopFeedback(node: HTMLElement) {
 // 移动端返回详情时会重新测它的当前位置，把封面反向飞回去。
 interface CoverOrigin { rect: DOMRect; src: string; radius: string; at: number; source: HTMLImageElement }
 let coverOrigin: CoverOrigin | null = null
+let returnCover: { rect: DOMRect; src: string; radius: string } | null = null
+/** 点进详情页那张卡的封面地址与卡片 id，返回时用它把封面认回去 */
+let cardCoverSrc = ''
+let cardId = ''
+
+export function captureReturnCover(hero: HTMLImageElement | null): void {
+  returnCover = null
+  if (!hero || reducedMotion() || !hero.complete || !hero.naturalWidth) return
+  const rect = hero.getBoundingClientRect()
+  if (rect.width && rect.height) returnCover = { rect, src: hero.currentSrc || hero.src, radius: getComputedStyle(hero).borderRadius }
+}
+
+export function flyReturnCover(target: HTMLImageElement | null): void {
+  const origin = returnCover
+  returnCover = null
+  if (!origin || !target || !target.isConnected || reducedMotion()) return
+  const to = target.getBoundingClientRect()
+  if (!to.width || !to.height) return
+  const clone = document.createElement('img')
+  clone.className = 'shared-cover-flight'
+  clone.src = origin.src
+  clone.alt = ''
+  clone.referrerPolicy = 'no-referrer'
+  clone.setAttribute('aria-hidden', 'true')
+  Object.assign(clone.style, { position: 'fixed', left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, objectFit: 'cover', zIndex: '1100', pointerEvents: 'none', transformOrigin: '0 0' })
+  const opacity = target.style.opacity
+  target.style.opacity = '0'
+  document.body.append(clone)
+  const sx = origin.rect.width / to.width, sy = origin.rect.height / to.height
+  const animation = clone.animate([
+    { transform: `translate(${origin.rect.left - to.left}px, ${origin.rect.top - to.top}px) scale(${sx}, ${sy})`, borderRadius: `calc(${origin.radius} / ${sx})` },
+    { transform: 'translate(0, 0) scale(1)', borderRadius: getComputedStyle(target.parentElement!).borderRadius },
+  ], { duration: motion.panel + 60, easing: 'cubic-bezier(.22,.7,.2,1)' })
+  animation.finished.catch(() => {}).finally(() => { target.style.opacity = opacity; clone.remove() })
+}
 
 function freshOrigin(): CoverOrigin | null {
   return coverOrigin && performance.now() - coverOrigin.at < 800 ? coverOrigin : null
+}
+
+/** 详情页返回：等来源卡片重新渲染出来，再把封面飞回它身上（哪来的回哪去） */
+export function flyBackToOrigin(): void {
+  if (!returnCover || reducedMotion() || document.documentElement.classList.contains('mobile-runtime')) return
+  let frames = 0
+  const step = () => {
+    const target = returnTarget()
+    if (target) { flyReturnCover(target); return }
+    if (++frames > 45 || !returnCover) { returnCover = null; return }
+    requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+
+// 返回页是重新挂载的，点进来时打的那张卡可能已经不在了：
+// 依次按「返回标记 → 卡片 id → 封面地址」找回同一张，别退化成漂到别的卡上
+function returnTarget(): HTMLImageElement | null {
+  const usable = (img: HTMLImageElement | null | undefined): img is HTMLImageElement =>
+    !!img?.isConnected && img.getBoundingClientRect().width > 0
+  const marked = document.querySelector<HTMLImageElement>('img[data-shared-cover-return="true"]')
+  if (usable(marked)) return marked
+  if (cardId) {
+    const byId = document.querySelector<HTMLImageElement>(`[data-card-id="${CSS.escape(cardId)}"] img`)
+    if (usable(byId)) return byId
+  }
+  if (!cardCoverSrc) return null
+  const want = cardCoverSrc.split('?')[0]
+  for (const img of document.querySelectorAll<HTMLImageElement>('#main-content img')) {
+    const candidates = [img.currentSrc, img.src, img.dataset.coverSource ?? '']
+    if (!candidates.some(src => src && src.split('?')[0] === want)) continue
+    if (!usable(img)) continue
+    return img
+  }
+  return null
 }
 
 export function hasCoverOrigin(): boolean { return !!freshOrigin() }
@@ -115,6 +185,8 @@ export function rememberCardOrigin(event: Event) {
   const radius = own && own !== '0px' ? own : getComputedStyle(img.parentElement!).borderRadius
   void preloadCover(img.dataset?.coverSource || img.currentSrc || img.src, 640)
   coverOrigin = { rect, src: img.currentSrc || img.src, radius, at: performance.now(), source: img }
+  cardCoverSrc = img.dataset?.coverSource || img.currentSrc || img.src
+  cardId = card?.dataset?.cardId ?? ''
 }
 
 export function flyCover(target: HTMLElement) {
@@ -175,7 +247,7 @@ export function dialogFocus(node: HTMLElement, close: () => void) {
   const mobile = document.documentElement.classList.contains('mobile-runtime')
   // The secondary sheet already owns focus/isolation. A nested comment dialog
   // must not make the sheet's header and close button inert.
-  if (mobile && node.matches('.ly-context-detail--mobile') && node.parentElement?.closest('.am-secondary-sheet')) {
+  if (mobile && node.matches('.ly-context-detail--mobile') && node.parentElement?.closest('.am-secondary-context')) {
     return { destroy() {} }
   }
   const previous = document.activeElement as HTMLElement | null

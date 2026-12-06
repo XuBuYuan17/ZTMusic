@@ -2,15 +2,24 @@
   import { untrack } from 'svelte'
   import type { SongId } from '../types/music.ts'
   import { player } from '../stores/player.svelte.ts'
+  import { auth } from '../stores/auth.svelte.ts'
+  import { router } from '../stores/router.svelte.ts'
+  import { toast } from '../stores/toast.svelte.ts'
+  import { ncm } from '../api/client.ts'
   import { coverUrl } from '../utils/image.ts'
   import SongListActions from '../components/SongListActions.svelte'
-  import { queuePlaylist, sharePlaylist } from '../components/PlaylistActionSheet.svelte'
+  import { queuePlaylist, sharePlaylist, type PlaylistAction } from '../components/PlaylistActionSheet.svelte'
   import type { CompactTrackInput } from '../player/queue.ts'
   import PlaylistHero from '../components/PlaylistHero.svelte'
+  import { toSongRows } from '../components/song-row.ts'
   import PlaylistSortSheet from '../components/PlaylistSortSheet.svelte'
   import PlaylistToolbar from '../components/PlaylistToolbar.svelte'
   import PlaylistTrackTable from '../components/PlaylistTrackTable.svelte'
   import PlaylistStatus from '../components/PlaylistStatus.svelte'
+  import BiliPromptModal from '../components/BiliPromptModal.svelte'
+  import ConfirmDialog from '../components/ConfirmDialog.svelte'
+  import { dealBiliVideo, deleteBiliFolder, loadBiliFolders, type BiliFolder } from '../player/bilibili-library.ts'
+  import { bilibiliInput } from '../player/bilibili-track.ts'
   import { getScrollViewport } from '../app/scroll-viewport.ts'
   import { getPageChromeHost, type PageAction } from '../app/page-chrome.svelte.ts'
   import { playlistViewKey, recallPlaylistView, rememberPlaylistView, type PlaylistViewKind } from './playlist-view-state.ts'
@@ -43,11 +52,15 @@
     coverImgUrl: string
     picUrl: string
     creator?: unknown
+    subscribed?: boolean
+    specialType?: unknown
+    coverTiles?: string[]
     trackCount: number
     description: string
     tracks: DetailTrackLike[]
     trackIds?: unknown[]
     tracksPartial?: boolean
+    biliFolder?: boolean
   }
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
 
@@ -69,6 +82,7 @@
     onOpenAlbum,
     onLoadMore,
     onRetryLoad,
+    onOpenLogin,
   }: {
     playlistDetail?: PlaylistDetailLike | null
     loading?: boolean
@@ -89,6 +103,7 @@
     onLoadMore?: () => void
     /** 整页失败时重新进入详情（与「追加失败」的重试区分开） */
     onRetryLoad?: () => void
+    onOpenLogin?: () => void
   } = $props()
 
   // 访问状态（搜索/排序）放在组件外：布局切换会销毁外壳并重新挂载本页
@@ -102,10 +117,28 @@
   let trackSortDir = $state<PlaylistSortDir>(initialView?.dir ?? 'desc')
   let showSortSheet = $state(false)
   let heroMenuOpen = $state(false)
+  let favoriteBusy = $state(false)
+  const creatorId = $derived(playlistDetail?.creator && typeof playlistDetail.creator === 'object' ? (playlistDetail.creator as { userId?: SongId }).userId : undefined)
+  const isBiliFolder = $derived(playlistDetail?.biliFolder === true)
+  const ownPlaylist = $derived(creatorId != null && auth.user?.userId != null && String(creatorId) === String(auth.user.userId))
+  const favoriteKnown = $derived(typeof playlistDetail?.subscribed === 'boolean')
+  // ── B 站收藏夹管理：建/删收藏夹、加入/移出/移动视频 ──
+  let biliFolders = $state<BiliFolder[]>([])
+  let biliAddOpen = $state(false)
+  let biliDeleteOpen = $state(false)
+  const biliFolderId = $derived(Number(playlistDetail?.id) || 0)
+  const biliMenu = $derived(isBiliFolder && biliFolderId
+    ? { folder: biliFolderId, folders: biliFolders.map(folder => ({ id: folder.id, title: folder.title })), onChanged: () => router.retryDetail() }
+    : null)
   let toolbar = $state<{ open: () => void } | null>(null)
   let lastViewKey = $state(initialViewKey)
   const viewKey = $derived(playlistViewKey(viewKind(), selectedId))
   const heroCover = $derived(playlistDetail?.coverImgUrl || playlistDetail?.picUrl ? coverUrl(playlistDetail.coverImgUrl || playlistDetail.picUrl, 64) : '')
+  const heroCoverTiles = $derived.by(() => {
+    if (Number(playlistDetail?.specialType) !== 5) return undefined
+    const covers = toSongRows(playlistDetail?.tracks.slice(0, 24) || []).map(row => row.cover)
+    return [...new Set([...covers, ...(playlistDetail?.coverTiles ?? [])].filter(Boolean))].slice(0, 8)
+  })
   // 上下文只在组件初始化期可读；action / effect 内部只消费这份引用
   const scrollViewport = getScrollViewport()
   const pageChrome = getPageChromeHost()
@@ -151,15 +184,57 @@
   // 不再靠查 DOM + 派发 playlist-share / playlist-more 自定义事件。
   function shareCurrent(): void {
     const detail = playlistDetail
-    if (recommendation || !detail?.id) return
+    if (recommendation || isBiliFolder || !detail?.id) return
     void sharePlaylist(detail.id, detail.name, detailType)
   }
   function openMoreMenu(): void { heroMenuOpen = true }
+  // B 站收藏夹列表只服务右键菜单的「移动到收藏夹」，进页面取一次
+  $effect(() => {
+    if (!isBiliFolder) return
+    let alive = true
+    void loadBiliFolders().then(result => { if (alive && result.status === 'ok') biliFolders = result.value })
+    return () => { alive = false }
+  })
+  async function addBiliVideo(text: string): Promise<void> {
+    const parsed = bilibiliInput(text)
+    if (!parsed) throw new Error('请输入 BV 号或 B 站视频链接')
+    const result = await dealBiliVideo(parsed.bvid, [biliFolderId])
+    if (!result.ok) throw new Error(result.message)
+    toast.success('已加入收藏夹')
+    router.retryDetail()
+  }
+  async function removeBiliFolder(): Promise<void> {
+    const result = await deleteBiliFolder(biliFolderId)
+    biliDeleteOpen = false
+    if (!result.ok) { toast.error(result.message); return }
+    toast.success('已删除收藏夹')
+    onBack?.()
+  }
+  const biliHeroMenu = $derived<PlaylistAction[]>(isBiliFolder ? [
+    { label: '添加视频', icon: 'add', onSelect: () => { biliAddOpen = true } },
+    { label: '删除收藏夹', icon: 'trash', danger: true, onSelect: () => { biliDeleteOpen = true } },
+  ] : [])
+  async function togglePlaylistFavorite(): Promise<void> {
+    const detail = playlistDetail
+    const userId = auth.user?.userId
+    if (!detail || !userId || !auth.isLoggedIn || ownPlaylist || !favoriteKnown || favoriteBusy) return
+    const next = !detail.subscribed
+    favoriteBusy = true
+    try {
+      const result = await ncm.playlistSubscribe(detail.id, next)
+      const body = result && typeof result === 'object' ? result as { code?: unknown; msg?: unknown; message?: unknown } : null
+      if (body?.code !== 200) throw new Error(String(body?.message || body?.msg || '操作失败'))
+      if (auth.user?.userId !== userId) return
+      router.setPlaylistSubscribed(detail.id, next)
+      toast.success(next ? '已收藏歌单' : '已取消收藏')
+    } catch (error) { toast.error(error instanceof Error ? error.message : '操作失败') }
+    finally { favoriteBusy = false }
+  }
   // 展开与聚焦都交给工具栏自己（它持有搜索框的本地引用），页面只负责转发一次调用
   function focusTools(): void { toolbar?.open() }
   function pageActions(): PageAction[] {
     return [
-      { id: 'share', label: `分享${detailType}`, icon: 'share', placement: 'top', disabled: recommendation || !playlistDetail?.id, run: shareCurrent },
+      { id: 'share', label: `分享${detailType}`, icon: 'share', placement: 'top', disabled: recommendation || isBiliFolder || !playlistDetail?.id, run: shareCurrent },
       { id: 'more', label: `${detailType}操作`, icon: 'more', placement: 'top', disabled: !playlistDetail, run: openMoreMenu },
       { id: 'tools', label: '搜索与排序', icon: 'search', placement: 'content', run: focusTools },
     ]
@@ -230,7 +305,7 @@
 {#key selectedId}
   <div class="playlist-detail-page" class:is-loading={loading} class:is-ready={!loading && Boolean(playlistDetail)} class:rows-intro={rowsIntro} use:heroScroll={(stuck) => toolbarStuck = stuck}>
     {#if !playlistDetail && displayState !== 'failed'}
-      <PlaylistHero {onBack} />
+      <PlaylistHero />
     {:else if playlistDetail}
       <PlaylistHero
         detail={playlistDetail}
@@ -239,17 +314,22 @@
         {heroColor}
         {detailType}
         coverIsBundled={recommendation}
+        coverTiles={heroCoverTiles}
         bind:showMenu={heroMenuOpen}
         totalCount={totalTrackCount}
         visibleCount={visibleTracks.length}
         {totalDuration}
-        {onBack}
         onPlayAll={() => onPlayAll?.(visibleTracks)}
         onShuffle={playShuffled}
         onQueue={() => void queuePlaylist(playlistDetail!.id, 'append', visibleTracks as unknown as CompactTrackInput[])}
         onNext={() => void queuePlaylist(playlistDetail!.id, 'next', visibleTracks as unknown as CompactTrackInput[])}
         onMore={openMoreMenu}
-        onShare={recommendation ? undefined : shareCurrent}
+        favorite={playlistDetail.subscribed === true}
+        favoriteDisabled={!auth.isLoggedIn || ownPlaylist || !favoriteKnown || favoriteBusy}
+        favoriteLabel={!auth.isLoggedIn ? '登录后收藏歌单' : ownPlaylist ? '自己创建的歌单' : !favoriteKnown ? '收藏状态不可用' : playlistDetail.subscribed ? '取消收藏歌单' : '收藏歌单'}
+        onFavorite={!recommendation && !isBiliFolder && detailType === '歌单' ? togglePlaylistFavorite : undefined}
+        onShare={recommendation || isBiliFolder ? undefined : shareCurrent}
+        extraMenu={biliHeroMenu}
         onTools={focusTools}
       />
     {/if}
@@ -260,7 +340,7 @@
         <PlaylistTrackTable skeleton sort={trackSort} direction={trackSortDir} />
       </div>
     {:else if displayState === 'failed'}
-      <PlaylistStatus variant="error" message={error} retrying={loading} onRetry={onRetryLoad} {onBack} />
+      <PlaylistStatus variant="error" message={error} retrying={loading} onRetry={onRetryLoad} {onBack} onOpenLogin={recommendation && error.includes('登录验证失败') ? onOpenLogin : undefined} />
     {:else if displayState === 'missing'}
       <PlaylistStatus variant="empty" {onBack} />
     {:else if displayState === 'batch-failed'}
@@ -309,8 +389,29 @@
       </div>
     {/if}
   </div>
-  <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} onBindRow={(fn) => { songActions = { bindRow: fn } }} />
+  <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} bili={biliMenu} onBindRow={(fn) => { songActions = { bindRow: fn } }} />
   <PlaylistSortSheet show={showSortSheet} sort={trackSort} direction={trackSortDir} onSort={(sort) => { if (sort !== trackSort) setSort(sort) }} onDirection={(direction) => trackSortDir = direction} onClose={() => showSortSheet = false} />
+  {#if isBiliFolder}
+    {#if biliAddOpen}
+      <BiliPromptModal
+        title="添加视频"
+        placeholder="粘贴 B 站视频链接或 BV 号"
+        maxlength={120}
+        confirmText="加入"
+        onClose={() => biliAddOpen = false}
+        onSubmit={addBiliVideo}
+      />
+    {/if}
+    <ConfirmDialog
+      show={biliDeleteOpen}
+      title="删除收藏夹"
+      message="确定要删除「{playlistDetail?.name}」吗？收藏夹里的视频会一并移除。"
+      confirmText="删除"
+      danger={true}
+      onConfirm={() => void removeBiliFolder()}
+      onCancel={() => biliDeleteOpen = false}
+    />
+  {/if}
 {/key}
 
 <style>
@@ -327,7 +428,7 @@
     overflow: hidden;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
+    background: var(--bg-surface);
     animation: playlistSurfaceIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
   }
 

@@ -29,6 +29,7 @@ assert.ok(service.includes('put("overlayVisible"'), 'requested and currently vis
 assert.ok(service.includes('put("overlaySettings"'), 'saved overlay appearance must be returned to the settings UI')
 assert.ok(overlay.includes('Settings.canDrawOverlays') && overlay.includes('AndroidSystemAdapter.overlayWindowType()'), 'overlay service must gate rendering on system permission and use the platform adapter')
 assert.ok(overlay.includes('handler.postDelayed(this, 250)') && overlay.includes('request("/lyric"'), 'native lyrics must follow player time without keeping the WebView active')
+assert.ok(service.includes('if (signature != lastCheckpointSignature)') && service.includes('else 30_000L'), 'the playback checkpoint must skip unchanged snapshots and back off while paused')
 assert.ok(settings.includes("androidCommand('overlayPermission')") && settings.includes('awaitingPermission'), 'permission must only be requested from the Android settings action')
 assert.ok(service.includes('BluetoothLyricsPublisher(player, resolver)') && service.includes('bluetoothLyrics.sync()'), 'Bluetooth lyric bridge must follow the authoritative native player')
 assert.ok(service.includes('put("bluetoothLyricsEnabled"') && service.includes('getSharedPreferences("bluetooth-lyrics"'), 'Bluetooth lyric preference must persist and be returned to settings')

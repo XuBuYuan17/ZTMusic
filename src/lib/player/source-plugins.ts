@@ -35,6 +35,7 @@ export interface ResolveSourcePluginOptions {
   isStale?: () => boolean
   fetchImpl?: typeof fetch
   stopAfterFirst?: boolean
+  pluginId?: string
 }
 
 const DEFAULT_TIMEOUT_MS = 2500
@@ -252,9 +253,9 @@ async function resolveOne(
  */
 export async function resolveWithSourcePlugins(
   request: SourcePluginResolveRequest,
-  { signal, isStale = () => false, fetchImpl = fetch, stopAfterFirst = true }: ResolveSourcePluginOptions = {},
+  { signal, isStale = () => false, fetchImpl = fetch, stopAfterFirst = true, pluginId }: ResolveSourcePluginOptions = {},
 ): Promise<SourcePluginCandidate[]> {
-  const plugins = listSourcePlugins().filter(plugin => plugin.enabled)
+  const plugins = listSourcePlugins().filter(plugin => plugin.enabled && (!pluginId || plugin.id === pluginId))
   const candidates: SourcePluginCandidate[] = []
   for (const plugin of plugins) {
     if (signal?.aborted || isStale()) return []

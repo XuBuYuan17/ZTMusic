@@ -47,10 +47,12 @@ assert.ok(settingsNav.includes("android || !('requires' in item)"), 'the android
 for (const [name, page] of [['report', report], ['messages', messages], ['local', local], ['about', about], ['settings', settings]] as const) {
   assert.ok(!page.includes('isMobileDevice'), `${name} must not gate capability on the layout`)
 }
-// 统计页只把 mobile-runtime 用在横向滚动定位上，不参与能力判断
-assert.ok(/classList\.contains\('mobile-runtime'\)\)\s*node\.scrollLeft/.test(report), 'the report only uses the runtime class for scroll positioning')
 // 样式里按 mobile-runtime 调布局是允许的；脚本与模板里不许拿它当能力开关
 const withoutStyle = (src: string) => src.replace(/<style>[\s\S]*?<\/style>/g, '')
+// 统计页只把 mobile-runtime 用在横向滚动定位上，不参与能力判断（图表已经拆到子组件里）
+const reportCharts = await read('../components/report/ListeningCharts.svelte')
+assert.ok(/classList\.contains\('mobile-runtime'\)\)\s*node\.scrollLeft/.test(reportCharts), 'the report only uses the runtime class for scroll positioning')
+assert.ok(!withoutStyle(report).includes('mobile-runtime'), 'the report page itself never branches on the runtime class')
 for (const [name, page] of [['messages', messages], ['local', local], ['about', about], ['settings', settings]] as const) {
   assert.ok(!withoutStyle(page).includes('mobile-runtime'), `${name} must not branch logic on the mobile runtime class`)
 }

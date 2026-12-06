@@ -38,6 +38,7 @@ internal class NativePlaybackStore(private val context: Context) {
             put("duration", optLong("duration", 0).coerceAtLeast(0))
             // A persisted playing flag is not evidence that a killed service is still playing.
             put("playing", false); put("loading", false); put("ended", false); put("error", "")
+            put("audioSourceChoice", "auto"); put("audioSourceNotice", "")
             put("volume", optDouble("volume", 1.0).coerceIn(0.0, 1.0))
             put("mode", optString("mode", "list").takeIf { it in setOf("list", "shuffle", "repeat") } ?: "list")
             put("overlayPermission", permission)

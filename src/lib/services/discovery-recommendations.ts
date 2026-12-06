@@ -47,25 +47,38 @@ function requireTracks(tracks: CompactTrack[], message: string): CompactTrack[] 
   return tracks
 }
 
+async function recommendationRequest(request: Promise<unknown>): Promise<unknown> {
+  try {
+    return await request
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const code = error && typeof error === 'object' && 'code' in error ? Number(error.code) : 0
+    if (code === 301 || code === 302 || /API error: 30[12]\b/.test(message)) throw new Error('此功能的登录验证失败，请尝试重新登录后重试')
+    throw error
+  }
+}
+
 export async function loadDailyRecommendations(api: RecommendationApi): Promise<CompactTrack[]> {
-  return requireTracks(recommendationTracks(await api.recommendSongs(100, { cache: false, refresh: true })), '今日推荐暂时为空，请稍后重试')
+  return requireTracks(recommendationTracks(await recommendationRequest(api.recommendSongs(100, { cache: false, refresh: true }))), '今日推荐暂时为空，请稍后重试')
 }
 
 export async function loadRoaming(api: RecommendationApi): Promise<CompactTrack[]> {
-  return requireTracks(recommendationTracks(await api.personalFm()), '漫游暂时没有新歌曲，请稍后重试')
+  return requireTracks(recommendationTracks(await recommendationRequest(api.personalFm())), '漫游暂时没有新歌曲，请稍后重试')
 }
 
-export async function loadHeartMode(api: RecommendationApi, uid: SongId, currentId?: SongId): Promise<{
+export async function loadHeartMode(api: RecommendationApi, uid: SongId, currentId?: SongId, onCover?: (url: string) => void): Promise<{
   tracks: CompactTrack[]; next: (id: SongId) => Promise<CompactTrack[]>; coverImgUrl: string
 }> {
-  const body = response(await api.userPlaylist(uid, { cache: false, refresh: true }))
+  const body = response(await recommendationRequest(api.userPlaylist(uid, { cache: false, refresh: true })))
   const playlists = Array.isArray(body.playlist) ? body.playlist : []
   const liked = playlists.map(record).find(p => Number(p.specialType) === 5 && String(record(p.creator).userId) === String(uid))
   if (!liked || !(Number(liked.id) > 0)) throw new Error('未找到喜欢的音乐，请先喜欢一首歌曲')
+  const coverImgUrl = normalizeImageUrl(liked.coverImgUrl) || normalizeImageUrl(liked.picUrl)
+  if (coverImgUrl) onCover?.(coverImgUrl)
   const pid = liked.id as SongId
-  const songs = requireTracks(recommendationTracks(await api.playlistTracks(pid, 100)), '先喜欢一首歌曲，再开启心动模式')
+  const songs = requireTracks(recommendationTracks(await recommendationRequest(api.playlistTracks(pid, 100))), '先喜欢一首歌曲，再开启心动模式')
   const seed = songs.find(song => String(song.id) === String(currentId)) || songs[0]!
   const next = async (id: SongId): Promise<CompactTrack[]> =>
-    requireTracks(recommendationTracks(await api.intelligenceList(id, pid, seed.id)), '心动模式暂时没有新歌曲，请稍后重试')
-  return { tracks: await next(seed.id), next, coverImgUrl: normalizeImageUrl(liked.coverImgUrl) }
+    requireTracks(recommendationTracks(await recommendationRequest(api.intelligenceList(id, pid, seed.id))), '心动模式暂时没有新歌曲，请稍后重试')
+  return { tracks: await next(seed.id), next, coverImgUrl }
 }

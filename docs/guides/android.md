@@ -177,7 +177,7 @@ Svelte PlayerStore → AndroidEngine → Tauri 插件 → MediaController → Pl
 
 **构建内容**：
 
-- Node 22、pnpm 10.28.1、Rust 1.88.0
+- Node 24、pnpm 10.28.1、Rust 1.88.0
 - Java 17、Android API 36、Build Tools 36.0.0、NDK 27.2.12479018
 - 运行 `pnpm install --frozen-lockfile` + `pnpm check` + `pnpm test`
 - 执行 `tauri android init`（生成 `src-tauri/gen/android`）

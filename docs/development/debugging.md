@@ -104,6 +104,18 @@ document.querySelectorAll('audio')  // 应该有 2 个
 
 ---
 
+## B 站辅助服务（仅浏览器开发）
+
+桌面端 B 站调用走 Rust IPC；浏览器开发需要本地辅助服务：
+
+```bash
+node scripts/bilibili-preview.mjs     # http://127.0.0.1:5715，Vite 代理为 /__bili_preview
+```
+
+- 扫码登录态落在 `.local/bilibili-session.json`，重启服务会清空登录态
+- 端口被占用时先关掉旧进程；辅助服务没起时 B 站相关请求会返回 502
+- 想确认前端有没有调用到后端：Network 面板筛 `__bili_preview`
+
 ## 登录态调试
 
 ### 检查 Cookie

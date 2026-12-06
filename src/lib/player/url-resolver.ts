@@ -53,6 +53,7 @@ function addUrl(urls: string[], urlOrObj: string | { url?: string } | null | und
 
 interface UrlCandidate {
   url: string
+  loudnessAttenuationDb?: number
   isTrial?: boolean
   source: string
   level?: string
@@ -164,6 +165,7 @@ async function fetchSongUrl(
     }
     return {
       url: normalizePlayUrl(item.url),
+      loudnessAttenuationDb: item.loudnessAttenuationDb,
       isTrial: Boolean(item?.isTrial),
       source: item?.source || (unblock ? 'official-unblock' : 'official'),
       level: item?.level || level,
@@ -420,6 +422,33 @@ export interface PlayableUrlsResult {
   urls: string[]
   firstUrlLevel: string
   isTrial: boolean
+  loudnessAttenuationDb?: number
+}
+
+export async function getOriginalPlayableUrls(
+  id: SongId,
+  preferredLevel: string,
+  authOpts: AuthHooks = {},
+  signal?: AbortSignal,
+): Promise<PlayableUrlsResult | null> {
+  if (signal?.aborted) return null
+  const context = await getUrlCacheContext()
+  const isActive = () => !signal?.aborted && context.isCurrent()
+  if (!isActive()) return null
+  const levels = uniqueLevels([QUALITY_ORDER.includes(preferredLevel) ? preferredLevel : 'standard', 'standard'])
+  let trial: UrlCandidate | null = null
+  for (const level of levels) {
+    const candidate = await fetchSongUrl(id, level, false, PLAYBACK.FAST_TIMEOUT, authOpts, signal)
+    if (!isActive()) return null
+    if (!candidate?.url) continue
+    try {
+      const url = new URL(candidate.url)
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) continue
+    } catch { continue }
+    if (candidate.isTrial) { trial ??= candidate; continue }
+    return { urls: [candidate.url], firstUrlLevel: candidate.level || level, isTrial: false, loudnessAttenuationDb: candidate.loudnessAttenuationDb }
+  }
+  return trial ? { urls: [trial.url], firstUrlLevel: trial.level || 'standard', isTrial: true, loudnessAttenuationDb: trial.loudnessAttenuationDb } : null
 }
 
 /**
@@ -447,7 +476,7 @@ export async function getPlayableUrls(
       const entry = getUrlCacheMetadata(cached)
       if (context.namespace && entry?.namespace === context.namespace && entry.expiresAt > Date.now()) {
         logPlayback('prefetch-hit', { id, urls: cached })
-        return { urls: cached, firstUrlLevel: entry.candidates[0]?.level || entry.candidates[0]?.source || 'prefetch', isTrial: false }
+        return { urls: cached, firstUrlLevel: entry.candidates[0]?.level || entry.candidates[0]?.source || 'prefetch', isTrial: false, loudnessAttenuationDb: entry.candidates[0]?.loudnessAttenuationDb }
       }
     }
 
@@ -457,7 +486,7 @@ export async function getPlayableUrls(
       if (!isActive()) return { urls: [], firstUrlLevel: '', isTrial: false }
       if (persisted?.urls.length) {
         logPlayback('url-cache-hit', { id })
-        return { urls: persisted.urls, firstUrlLevel: persisted.candidates[0]?.level || persisted.candidates[0]?.source || 'cache', isTrial: false }
+        return { urls: persisted.urls, firstUrlLevel: persisted.candidates[0]?.level || persisted.candidates[0]?.source || 'cache', isTrial: false, loudnessAttenuationDb: persisted.candidates[0]?.loudnessAttenuationDb }
       }
     } catch { /* swallow */ }
   }
@@ -562,5 +591,5 @@ export async function getPlayableUrls(
     dbCache.urlSetEntry(id, cacheableCandidates, { context, preserveHigherQuality: !forceRefresh, isActive }).catch((err) => swallowError('UrlResolver.cacheUrlSet', err))
   }
 
-  return { urls, firstUrlLevel, isTrial }
+  return { urls, firstUrlLevel, isTrial, loudnessAttenuationDb: candidates[0]?.loudnessAttenuationDb }
 }

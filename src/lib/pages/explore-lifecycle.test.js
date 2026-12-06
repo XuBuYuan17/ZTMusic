@@ -34,7 +34,7 @@ assert.ok(!/exploreBanners = \[\]/.test(catchBlock), 'a failed refresh must not 
 assert.ok(catchBlock.includes('error = errorMessage(e)'), 'a failed refresh records an error')
 
 // ── 4) 账号切换不混用 ──
-assert.ok(source.includes('if (exploreSnapshotOwner !== owner) {'), 'a different account clears the previous lists')
+assert.ok(source.includes('if (displayedScope !== scope) {') && source.includes('showExplore(readExploreSnapshot(scope))'), 'a different account only displays its own cached lists')
 assert.ok(source.includes('owner !== (auth.isLoggedIn && auth.cookieOk ? auth.user : null)'), 'a late response from the previous account is dropped')
 assert.ok(source.includes('if (rid !== requestId'), 'a superseded request is dropped')
 
@@ -45,6 +45,6 @@ assert.ok(source.includes('auth.user; auth.cookieOk; auth.isLoggedIn'), 'auth ch
 // ── 6) 两端一份模板 ──
 assert.ok(!/^\{#if mobile\}$/m.test(source), 'no page-level layout branch')
 assert.equal((source.match(/<NewSongsModule/g) ?? []).length, 1, 'modules are rendered once')
-assert.ok(module.includes('{#if mobile}'), 'the module owns its own layout switch')
+assert.ok(!module.includes('{#if mobile}'), 'songs share the same rows across layouts')
 
 console.log('explore lifecycle: phase, cache, failure, account switch and single template passed')

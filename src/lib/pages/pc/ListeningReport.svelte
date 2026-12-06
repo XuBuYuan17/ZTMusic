@@ -3,10 +3,9 @@
   import { loadListeningReport } from '../../services/listening-report-store.ts'
   import { summarizeReport, listeningTime, LISTENING_RETENTION_DAYS, type ReportPeriod, type ListeningRecord, type ListeningArchive } from '../../services/listening-report.ts'
   import { LISTENING_CHANGE, listeningSaveError, flushListening } from '../../services/listening-recorder.ts'
-  import { coverUrl } from '../../utils/image.ts'
-  import Icon from '../../components/ui/Icon.svelte'
+  import ListeningCharts from '../../components/report/ListeningCharts.svelte'
+  import { cellsFromChart, levelOf, monthMarksOf, slotsOf, type WallCell } from '../../components/report/chart-cells.ts'
 
-  type WallCell = { key: string; label: string; caption: string; value: number; level: number }
   let period = $state<ReportPeriod>('all')
   let records = $state<ListeningRecord[]>([])
   let archive = $state<ListeningArchive>()
@@ -17,47 +16,49 @@
   let request = 0
   const report = $derived(summarizeReport(records, period, now))
   const periods: { id: ReportPeriod; label: string }[] = [{ id: 'all', label: '累计' }, { id: 'week', label: '本周' }, { id: 'month', label: '本月' }]
-  const covers = $derived(report.tracks.filter(row => row.track.cover).slice(0, 3))
   const periodLabel = $derived(periods.find(item => item.id === period)?.label || '累计')
-  // 热力图 0 级是「没听」，1–5 级按该图最大值五等分；任何非零值至少 1 级
-  const levelOf = (value: number, max: number) => value > 0 ? Math.min(5, Math.ceil(value / max * 5)) : 0
-  const hourMax = $derived(Math.max(1, ...report.hours))
-  const weekdayMax = $derived(Math.max(1, ...report.weekdays))
-  const dayMax = $derived(Math.max(1, ...report.chart.map(day => day.milliseconds)))
-  const dayCells = $derived<WallCell[]>(report.chart.map(day => ({ key: day.day, label: day.day.slice(8), caption: day.day, value: day.milliseconds, level: levelOf(day.milliseconds, dayMax) })))
-  // 列是一周，所以首列前面要补上这段区间开始时还没到的几天，格子才对得上星期
-  const dayLead = $derived(dayCells.length ? (new Date(`${dayCells[0]!.key}T12:00:00`).getDay() + 6) % 7 : 0)
-  // 凑不满一列就说明这个周期没有第二个维度可看，横过来铺一行比竖着一根条强
-  const dayHeat = $derived(dayCells.length + dayLead > 7)
-  const dayCols = $derived(Math.ceil((dayCells.length + (dayHeat ? dayLead : 0)) / 7))
-  const daySlots = $derived<(WallCell | null)[]>(dayHeat ? [...new Array<null>(dayLead).fill(null), ...dayCells] : dayCells)
-  // 一周可能横跨两个月，取这周第一天所在的月份，和 GitHub 一个算法
-  const monthMarks = $derived.by(() => {
-    const marks: { key: string; label: string; start: number; span: number }[] = []
-    for (let col = 0; col < dayCols; col++) {
-      const cell = daySlots.slice(col * 7, col * 7 + 7).find(Boolean)
-      if (!cell) continue
-      const month = cell.key.slice(0, 7)
-      const last = marks.at(-1)
-      if (last?.key === month) last.span++
-      else marks.push({ key: month, label: `${Number(month.slice(5))} 月`, start: col, span: 1 })
-    }
-    return marks
-  })
-  const hourCells = $derived<WallCell[]>(report.hours.map((value, hour) => ({ key: String(hour), label: String(hour), caption: `${String(hour).padStart(2, '0')}:00`, value, level: levelOf(value, hourMax) })))
   const weekdayNames = ['一', '二', '三', '四', '五', '六', '日']
-  const weekdayCells = $derived<WallCell[]>(report.weekdays.map((value, index) => ({ key: weekdayNames[index]!, label: weekdayNames[index]!, caption: `周${weekdayNames[index]}`, value, level: levelOf(value, weekdayMax) })))
-  const wallLabel = $derived(`${periodLabel}聆听分布，${dayCells[0]?.key || '—'} 至 ${dayCells.at(-1)?.key || '—'}，${report.activeDays} 天有聆听记录`)
+  const todayKey = $derived.by(() => {
+    const date = new Date(now)
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  })
 
-  function revealLatestDays(node: HTMLElement) {
-    const observer = new ResizeObserver(() => {
-      if (document.documentElement.classList.contains('mobile-runtime')) node.scrollLeft = node.scrollWidth
+  // 分级用整段区间的最大值五等分，各年之间的深浅才能横向比较
+  const dayMax = $derived(Math.max(1, ...report.chart.map(day => day.milliseconds)))
+  const dayCells = $derived(cellsFromChart(report.chart, dayMax))
+
+  // 累计：一年一块热力图，绝不把多年塞进同一张图
+  const yearBlocks = $derived.by(() => {
+    const groups = new Map<string, WallCell[]>()
+    for (const cell of dayCells) {
+      const year = cell.key.slice(0, 4)
+      const list = groups.get(year)
+      if (list) list.push(cell)
+      else groups.set(year, [cell])
+    }
+    return [...groups.entries()].map(([year, cells]) => {
+      const { slots, cols } = slotsOf(cells)
+      const active = cells.filter(cell => cell.value > 0).length
+      return {
+        year,
+        cells,
+        slots,
+        cols,
+        marks: monthMarksOf(slots, cols),
+        active,
+        caption: `${year} 年 ${cells[0]!.key} 至 ${cells.at(-1)!.key}，${active} 天有聆听记录`,
+      }
     })
-    observer.observe(node)
-    const grid = node.querySelector('.wall-grid-heat')
-    if (grid) observer.observe(grid)
-    return { destroy: () => observer.disconnect() }
-  }
+  })
+
+  // 本月：整月日历；本周：周一到周日
+  const monthGrid = $derived.by(() => ({
+    slots: slotsOf(dayCells).slots,
+    caption: `${periodLabel}每日聆听，${dayCells[0]?.key || '—'} 至 ${dayCells.at(-1)?.key || '—'}`,
+  }))
+
+  const hourCells = $derived<WallCell[]>(report.hours.map((value, hour) => ({ key: `${hour}`, label: `${hour}`, caption: `${String(hour).padStart(2, '0')}:00`, value, level: levelOf(value, Math.max(1, ...report.hours)) })))
+  const weekdayCells = $derived<WallCell[]>(report.weekdays.map((value, index) => ({ key: weekdayNames[index]!, label: weekdayNames[index]!, caption: `周${weekdayNames[index]}`, value, level: levelOf(value, Math.max(1, ...report.weekdays)) })))
 
   async function load() {
     const id = ++request
@@ -82,67 +83,41 @@
 </script>
 
 <div class="listening-report">
-  <!-- ponytail: 365 个格子逐个做 tab 停靠点会毁掉键盘导航，所以整块图当成一张 role="img" 用汇总标签念，
-       逐格详情只在 title 里。要逐格键盘可达就得改成 roving tabindex。 -->
-  {#snippet heat(slots: (WallCell | null)[], cols: number, label: string)}
-    <div class="wall-figure" role="img" aria-label={label} use:revealLatestDays>
-      <div class="wall-months" style={`grid-template-columns:repeat(${cols},minmax(0,1fr))`}>
-        {#each monthMarks as mark (mark.key)}<span style={`grid-column:${mark.start + 1}/span ${mark.span}`}>{mark.label}</span>{/each}
-      </div>
-      <div class="wall-weekdays">{#each ['一', '', '三', '', '五', '', '日'] as text}<span>{text}</span>{/each}</div>
-      <div class="wall-grid wall-grid-heat" style={`aspect-ratio:${cols}/7`}>
-        {#each slots as cell, i (cell?.key ?? `blank${i}`)}
-          <span class="wall-cell" style={`--fill:${(cell?.level ?? 0) * 18}%`} title={cell ? `${cell.caption}：${listeningTime(cell.value)}` : undefined}></span>
-        {/each}
-      </div>
-    </div>
-  {/snippet}
-
-  <!-- 单行版：一格一小时 / 一格一天，刻度用 step 抽稀，否则 24 个数字糊成一片 -->
-  {#snippet strip(cells: WallCell[], step: number, label: string)}
-    <div class="wall-figure wall-figure-strip" role="img" aria-label={label}>
-      <div class="wall-grid wall-grid-strip">
-        {#each cells as cell (cell.key)}
-          <span class="wall-cell" style={`--fill:${cell.level * 18}%`} title={`${cell.caption}：${listeningTime(cell.value)}`}></span>
-        {/each}
-      </div>
-      <div class="wall-axis" style={`grid-template-columns:repeat(${cells.length},minmax(0,1fr))`}>
-        {#each cells as cell, i (cell.key)}<span>{i % step ? '' : cell.label}</span>{/each}
-      </div>
-    </div>
-  {/snippet}
-
   <header class="report-header">
-    <div><span class="eyebrow">YOUR LISTENING JOURNAL</span><h1>音乐，留下了足迹。</h1><p>本地听歌统计{#if archive} · 从 {new Date(archive.startedAt).toLocaleDateString('zh-CN')} 开始记录{/if}</p></div>
+    <div>
+      <p class="kicker">LOCAL LISTENING REPORT</p>
+      <h1>听歌报告</h1>
+      <p class="subtitle">本机播放记录{#if archive} · 自 {new Date(archive.startedAt).toLocaleDateString('zh-CN')} 起{/if}</p>
+    </div>
     <nav aria-label="统计周期">{#each periods as item}<button class:active={period === item.id} aria-pressed={period === item.id} onclick={() => { period = item.id; now = Date.now() }}>{item.label}</button>{/each}</nav>
   </header>
 
   {#if saveError}<div class="report-notice" role="status">{saveError}<button onclick={() => flushListening()}>重试保存</button></div>{/if}
   {#if error}<div class="report-notice" role="alert">{error}<button onclick={load}>重新加载</button></div>{/if}
   {#if loading}<div class="report-empty" role="status">正在整理你的聆听足迹…</div>
+  {:else if !records.length && !(archive?.legacy.playCount)}
+    <section class="report-blank">
+      <h2>还没有记录</h2>
+      <p>播放任意一首歌之后，这里会按本机记录生成一份听歌报告。听满 30 秒计一次有效播放。</p>
+    </section>
   {:else if !error || archive}
     <section class="report-hero" aria-label="聆听概览">
-      <div class="hero-copy"><span class="eyebrow">{periodLabel} · 与音乐相伴</span><h2>{listeningTime(report.milliseconds)}</h2><p>{report.trackCount ? `在 ${report.activeDays} 个日子里，与 ${report.trackCount} 首歌相遇。` : '从下一首歌开始，记录每一段真实的聆听。'}</p>
-        <div class="report-numbers"><div><strong>{report.plays}</strong><span>有效播放</span></div><div><strong>{report.trackCount}</strong><span>听过歌曲</span></div><div><strong>{report.activeDays}</strong><span>活跃天数</span></div></div>
+      <div class="hero-copy">
+        <span class="eyebrow">{periodLabel}聆听时长</span>
+        <h2>{listeningTime(report.milliseconds)}</h2>
+        <p class="lede">{report.trackCount ? `在 ${report.activeDays} 个日子里，与 ${report.trackCount} 首歌相遇。` : '从下一首歌开始，记录每一段真实的聆听。'}</p>
+        <dl class="report-numbers">
+          <div><dt>有效播放</dt><dd>{report.plays}<small>次</small></dd></div>
+          <div><dt>听过歌曲</dt><dd>{report.trackCount}<small>首</small></dd></div>
+          <div><dt>活跃天数</dt><dd>{report.activeDays}<small>天</small></dd></div>
+        </dl>
       </div>
-      <div class="report-covers" aria-hidden="true">{#each covers as row, i}<img src={coverUrl(row.track.cover, 400)} alt="" referrerpolicy="no-referrer" style={`--i:${i}`} />{/each}{#if !covers.length}<div class="cover-placeholder"><Icon name="music" size={70} strokeWidth={1} /><span>下一首，新的足迹</span></div>{/if}</div>
     </section>
 
-    <section class="report-rhythm"><div class="section-heading"><div><span class="eyebrow">DAILY RHYTHM</span><h2>聆听的日常</h2></div><span>{period === 'all' ? '最近 53 周' : periodLabel} · 一格一天</span></div>
-      {#if dayHeat}{@render heat(daySlots, dayCols, wallLabel)}{:else}{@render strip(dayCells, 1, wallLabel)}{/if}
-    </section>
-
-    <div class="report-clocks">
-      <section class="report-rhythm"><div class="section-heading"><div><span class="eyebrow">HOUR BY HOUR</span><h2>聆听的时钟</h2></div><span>{periodLabel} · 一格一小时</span></div>
-        {@render strip(hourCells, 3, `每小时聆听时长，${periodLabel}`)}
-      </section>
-      <section class="report-rhythm"><div class="section-heading"><div><span class="eyebrow">WEEK BY WEEK</span><h2>一周的分布</h2></div><span>{periodLabel} · 一格一天</span></div>
-        {@render strip(weekdayCells, 1, `每星期聆听时长，${periodLabel}`)}
-      </section>
-    </div>
+    <ListeningCharts {period} {yearBlocks} weekCells={dayCells} {monthGrid} {hourCells} {weekdayCells} {todayKey} />
 
     <div class="report-rankings report-facts">
-      <section><div class="section-heading"><div><span class="eyebrow">HABITS</span><h2>习惯</h2></div><span>{periodLabel}</span></div>
+      <section><div class="section-heading"><div><h2>习惯</h2></div><span>{periodLabel}</span></div>
         {#if report.activeDays}<dl class="fact-list">
           <div><dt>当前连续<small>最长 {report.streak.longest} 天</small></dt><dd>{report.streak.current} 天</dd></div>
           <div><dt>日均聆听<small>按有聆听的日子算</small></dt><dd>{listeningTime(report.averagePerDay)}</dd></div>
@@ -150,7 +125,7 @@
           <div><dt>单曲循环最多<small>{report.topTrack ? `${report.topTrack.plays} 次有效播放` : '—'}</small></dt><dd title={report.topTrack?.track.name || ''}>{report.topTrack?.track.name || '—'}</dd></div>
         </dl>{:else}<p class="ranking-empty">听上几天，这里会出现你的习惯。</p>{/if}
       </section>
-      <section><div class="section-heading"><div><span class="eyebrow">DISCOVERY</span><h2>发现</h2></div><span>{periodLabel}</span></div>
+      <section><div class="section-heading"><div><h2>发现</h2></div><span>{periodLabel}</span></div>
         {#if report.activeDays}<dl class="fact-list">
           <div><dt>新遇见的歌<small>第一次听</small></dt><dd>{report.discovered.tracks} 首</dd></div>
           <div><dt>新遇见的歌手<small>第一次听</small></dt><dd>{report.discovered.artists} 位</dd></div>
@@ -161,11 +136,11 @@
     </div>
 
     <div class="report-rankings">
-      <section><div class="section-heading"><div><span class="eyebrow">ON REPEAT</span><h2>反复相遇的歌</h2></div><span>TOP 10</span></div>
-        {#if !report.tracks.length}<p class="ranking-empty">这个周期还没有聆听记录。</p>{:else}<ol class="track-ranking">{#each report.tracks as row, i}<li><span class="rank-number">{String(i + 1).padStart(2, '0')}</span>{#if row.track.cover}<img src={coverUrl(row.track.cover, 120)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="rank-placeholder"><Icon name="music" size={22} /></span>{/if}<div class="rank-copy"><strong title={row.track.name}>{row.track.name}</strong><small>{row.track.artists.join(' / ') || '未知歌手'}</small></div><div class="rank-time"><span>{listeningTime(row.milliseconds)}</span><small>{row.plays} 次有效播放</small></div></li>{/each}</ol>{/if}
+      <section><div class="section-heading"><div><h2>反复相遇的歌</h2></div><span>TOP 10</span></div>
+        {#if !report.tracks.length}<p class="ranking-empty">这个周期还没有聆听记录。</p>{:else}<ol class="track-ranking">{#each report.tracks as row, i}<li><span class="rank-number">{String(i + 1).padStart(2, '0')}</span><div class="rank-copy"><strong title={row.track.name}>{row.track.name}</strong><small>{row.track.artists.join(' / ') || '未知歌手'}</small></div><div class="rank-time"><span>{listeningTime(row.milliseconds)}</span><small>{row.plays} 次</small></div></li>{/each}</ol>{/if}
       </section>
-      <section><div class="section-heading"><div><span class="eyebrow">FAMILIAR VOICES</span><h2>熟悉的声音</h2></div><span>TOP 5</span></div>
-        {#if !report.artists.length}<p class="ranking-empty">听过的声音，会慢慢汇集在这里。</p>{:else}<ol class="artist-ranking">{#each report.artists as artist, i}<li><span class="artist-initial" aria-hidden="true">{artist.name.slice(0, 1)}</span><div><strong>{artist.name}</strong><small>{listeningTime(artist.milliseconds)} · {artist.plays} 次有效播放</small><span class="artist-meter"><i style={`width:${artist.milliseconds / (report.artists[0]?.milliseconds || 1) * 100}%`}></i></span></div><span class="rank-number">{i + 1}</span></li>{/each}</ol>{/if}
+      <section><div class="section-heading"><div><h2>熟悉的声音</h2></div><span>TOP 5</span></div>
+        {#if !report.artists.length}<p class="ranking-empty">听过的声音，会慢慢汇集在这里。</p>{:else}<ol class="artist-ranking">{#each report.artists as artist, i}<li><span class="rank-number">{String(i + 1).padStart(2, '0')}</span><div><strong>{artist.name}</strong><small>{listeningTime(artist.milliseconds)} · {artist.plays} 次</small><span class="artist-meter"><i style={`width:${artist.milliseconds / (report.artists[0]?.milliseconds || 1) * 100}%`}></i></span></div></li>{/each}</ol>{/if}
       </section>
     </div>
     {#if period === 'all' && archive && archive.legacy.playCount > 0}<aside class="legacy-report"><div><span class="eyebrow">早些时候</span><h2>历史估算</h2><p>旧版保留的最近 200 首历史快照，按歌曲长度估算；未并入上方真实统计。</p></div><div><strong>{archive.legacy.playCount} 次</strong><span>旧版播放记录</span></div><div><strong>{listeningTime(archive.legacy.totalDuration)}</strong><span>估算时长</span></div></aside>{/if}
@@ -174,78 +149,110 @@
 </div>
 
 <style>
-  .listening-report { max-width: 1360px; margin: 0 auto; padding: clamp(24px, 3.5vw, 56px); color: var(--text); }
-  .report-header { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 30px; }
-  .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .16em; color: var(--accent); }
-  h1 { font-size: clamp(26px, 2.5vw, 38px); letter-spacing: -.04em; margin: 10px 0; }
-  p { color: var(--text-tertiary); font-size: 12px; line-height: 1.8; }
-  nav { display: flex; flex-shrink: 0; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-layer); }
+  /* 学术报告版式：正文用打包字体（HarmonyOS Sans SC）400 字重 + 等宽数字对齐，
+     只有报头的刊头与标题用衬线；分隔靠 1px 细线和留白，不用卡片投影。 */
+  .listening-report {
+    --serif: Georgia, 'Times New Roman', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    max-width: 980px;
+    margin: 0 auto;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── 报头：唯一使用衬线/等宽的地方 ── */
+  .report-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; padding: 0 0 18px; border-bottom: 1px solid var(--border); }
+  .kicker { margin: 0 0 6px; color: var(--text-tertiary); font-family: var(--mono); font-size: 10px; letter-spacing: .16em; }
+  h1 { margin: 0; font-family: var(--serif); font-size: clamp(26px, 2.6vw, 34px); font-weight: 400; line-height: 1.2; }
+  .subtitle { margin: 6px 0 0; color: var(--text-tertiary); font-size: 12px; }
+  nav { display: flex; flex-shrink: 0; gap: 18px; }
   button { font: inherit; cursor: pointer; }
-  nav button { border: 0; background: transparent; color: var(--text-secondary); padding: 8px 18px; font-size: 12px; border-radius: 999px; }
-  nav button.active { background: var(--bg-elevated); color: var(--text); box-shadow: 0 2px 8px #0000000c; }
+  nav button { position: relative; padding: 6px 0; border: 0; background: transparent; color: var(--text-tertiary); font-size: 12px; font-weight: 400; }
+  nav button::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: transparent; }
+  nav button:hover { color: var(--text-secondary); }
+  nav button.active { color: var(--text); }
+  nav button.active::after { background: var(--accent); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  .report-hero { position: relative; display: grid; grid-template-columns: 1.25fr 1fr; min-height: 290px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: radial-gradient(ellipse at 90% 30%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 65%), var(--bg-surface); padding: 36px; gap: 20px; }
-  .hero-copy { z-index: 1; min-width: 0; }
-  .hero-copy h2 { font-size: clamp(30px, 3.8vw, 58px); line-height: 1.2; letter-spacing: -.045em; font-weight: 700; margin: 20px 0 12px; }
-  .report-numbers { display: flex; gap: clamp(25px, 4vw, 70px); margin-top: 30px; }
-  .report-numbers strong { display: block; font-size: 23px; font-variant-numeric: tabular-nums; font-weight: 500; }
-  .report-numbers span { display: block; color: var(--text-tertiary); font-size: 11px; margin-top: 6px; }
-  .report-covers { position: relative; min-width: 0; min-height: 210px; align-self: center; }
-  .report-covers img { position: absolute; width: min(62%, 210px); aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-md); left: calc(4% + var(--i) * 17%); top: calc(10px + var(--i) * 4px); transform: rotate(calc(-8deg + var(--i) * 8deg)); box-shadow: 0 15px 35px #0003; border: 3px solid var(--bg-elevated); }
-  .cover-placeholder { height: 210px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; color: color-mix(in srgb, var(--accent) 40%, var(--text-tertiary)); }
-  .cover-placeholder span { font-size: 12px; letter-spacing: .1em; }
-  .report-rhythm { margin: 32px 0; padding: 24px 26px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
-  .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
-  .section-heading h2 { margin: 7px 0 0; font-size: 19px; font-weight: 500; }
-  .section-heading > span { color: var(--text-tertiary); font-size: 10px; flex-shrink: 0; }
-  /* 热力图：颜色深浅代替柱高。0 级格子的底色必须比卡片背景深一档 ——
-     --bg-layer(#eee) 和页面 --bg(#e8e8ed) 只差 6 个色阶，直接拿它当空格子会看不见，整块糊成散点 */
-  .wall-figure { --wall-empty: color-mix(in srgb, var(--text) 9%, var(--bg-layer)); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; }
-  .wall-months { grid-area: 1 / 2; display: grid; gap: 3px; font-size: 10px; color: var(--text-tertiary); }
-  .wall-months span { overflow: hidden; white-space: nowrap; }
-  .wall-weekdays { grid-area: 2 / 1; display: grid; grid-template-rows: repeat(7, minmax(0, 1fr)); gap: 3px; font-size: 10px; line-height: 1; color: var(--text-tertiary); text-align: right; }
-  .wall-grid { grid-area: 2 / 2; display: grid; grid-auto-flow: column; gap: 3px; }
-  .wall-grid-heat { grid-template-rows: repeat(7, minmax(0, 1fr)); grid-auto-columns: minmax(0, 1fr); }
-  .wall-grid-strip { grid-template-rows: 26px; grid-auto-columns: minmax(0, 1fr); }
-  .wall-figure-strip { grid-template-columns: minmax(0, 1fr); }
-  .wall-figure-strip .wall-grid { grid-area: 1 / 1; }
-  .wall-axis { grid-area: 2 / 1; display: grid; gap: 3px; font-size: 10px; line-height: 1; color: var(--text-tertiary); }
-  .wall-cell { border-radius: 2px; background: color-mix(in srgb, var(--accent) var(--fill), var(--wall-empty)); }
-  .report-clocks { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 20px; margin: 32px 0; }
-  .report-clocks > .report-rhythm { margin: 0; min-width: 0; }
-  .report-facts { margin: 32px 0; }
+
+  /* ── 摘要 ── */
+  .report-hero { padding: 34px 0 26px; border-bottom: 1px solid var(--border); }
+  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: .08em; }
+  .hero-copy h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 46px); font-weight: 400; line-height: 1.15; }
+  .lede { margin: 12px 0 0; max-width: 52ch; color: var(--text-secondary); font-size: 14px; line-height: 1.75; }
+  .report-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 28px; margin: 30px 0 0; }
+  .report-numbers div { padding-top: 8px; border-top: 1px solid var(--border); }
+  .report-numbers dt { color: var(--text-tertiary); font-size: 11px; }
+  .report-numbers dd { margin: 2px 0 0; font-size: clamp(24px, 3vw, 30px); font-weight: 400; line-height: 1.15; }
+  .report-numbers small { margin-left: 4px; color: var(--text-tertiary); font-size: 12px; }
+
+  /* ── 事实清单与排行 ── */
+  .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .section-heading h2 { margin: 0; font-size: 17px; font-weight: 400; }
+  .section-heading > span { flex-shrink: 0; color: var(--text-tertiary); font-size: 11px; }
+  .report-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 40px; }
+  .report-facts > section { min-width: 0; }
   .fact-list { margin: 0; padding: 0; }
-  .fact-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .fact-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--border); }
   .fact-list > div:last-child { border-bottom: 0; padding-bottom: 0; }
-  .fact-list dt { color: var(--text-tertiary); font-size: 11px; flex-shrink: 0; }
-  .fact-list dd { margin: 0; min-width: 0; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .report-rankings { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 36px; }
+  .fact-list dt { flex-shrink: 0; color: var(--text-tertiary); font-size: 11px; }
+  .fact-list dt small { display: block; margin-top: 2px; color: var(--text-tertiary); font-size: 10px; }
+  .fact-list dd { margin: 0; min-width: 0; overflow: hidden; font-size: 13px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+
+  .report-rankings { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 40px; padding: 26px 0; border-bottom: 1px solid var(--border); }
   .report-rankings > section { min-width: 0; }
   ol { padding: 0; margin: 0; list-style: none; }
-  .track-ranking li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-  .rank-number { font-size: 11px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; width: 19px; flex-shrink: 0; }
-  .track-ranking img, .rank-placeholder { width: 44px; height: 44px; border-radius: var(--radius-xs); object-fit: cover; flex-shrink: 0; }
-  .rank-placeholder { display: grid; place-items: center; background: var(--bg-layer); color: var(--text-tertiary); }
+  .track-ranking li { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .track-ranking li:last-child { border-bottom: 0; }
+  .rank-number { width: 22px; flex-shrink: 0; color: var(--text-tertiary); font-size: 11px; }
   .rank-copy { flex: 1; min-width: 0; }
-  .rank-copy strong { display: -webkit-box; line-clamp: 2; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.5; font-weight: 500; }
-  small { display: block; font-size: 10px; color: var(--text-tertiary); margin-top: 4px; }
+  .rank-copy strong { display: block; overflow: hidden; font-size: 13px; font-weight: 400; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+  small { display: block; margin-top: 2px; color: var(--text-tertiary); font-size: 10px; }
   .rank-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rank-time { max-width: 100px; font-size: 11px; text-align: right; color: var(--text-secondary); flex-shrink: 0; }
-  .artist-ranking li { display: flex; gap: 12px; align-items: center; padding: 13px 0; }
-  .artist-initial { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 10%, var(--bg-layer)); color: var(--accent); flex-shrink: 0; }
+  .rank-time { flex-shrink: 0; max-width: 108px; color: var(--text-secondary); font-size: 11px; text-align: right; }
+  .artist-ranking li { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+  .artist-ranking li:last-child { border-bottom: 0; }
   .artist-ranking li > div { flex: 1; min-width: 0; }
-  .artist-ranking strong { display: -webkit-box; line-clamp: 2; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; }
-  .artist-meter { display: block; height: 3px; background: var(--bg-layer); border-radius: 3px; margin-top: 10px; overflow: hidden; }
-  .artist-meter i { display: block; height: 100%; background: color-mix(in srgb, var(--accent) 55%, var(--bg-layer)); }
-  .legacy-report { display: flex; align-items: center; gap: 28px; margin-top: 36px; padding: 24px; border-radius: var(--radius-lg); background: var(--bg-layer); }
+  .artist-ranking strong { display: block; overflow: hidden; font-size: 13px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  .artist-meter { display: block; height: 3px; margin-top: 8px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent); border-radius: 2px; }
+  .artist-meter i { display: block; height: 100%; background: color-mix(in srgb, var(--accent) 65%, transparent); }
+
+  /* ── 旧版估算：脚注式，不抢正文 ── */
+  .legacy-report { display: flex; align-items: baseline; gap: 32px; margin: 0; padding: 18px 0; border-bottom: 1px solid var(--border); }
   .legacy-report > div:first-child { flex: 1; }
-  .legacy-report h2 { font-size: 16px; margin: 8px 0; }
-  .legacy-report strong { font-size: 16px; font-weight: 500; }
-  .legacy-report > div > span:not(.eyebrow) { display: block; font-size: 10px; color: var(--text-tertiary); margin-top: 6px; }
-  footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border); }
-  footer p { font-size: 10px; margin: 4px 0; }
-  .ranking-empty, .report-empty { padding: 35px 0; color: var(--text-tertiary); }
-  .report-notice { display: flex; gap: 16px; align-items: center; margin: 16px 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; }
-  .report-notice button { flex-shrink: 0; border: 0; background: var(--bg-layer); padding: 8px 12px; border-radius: var(--radius-xs); color: var(--text); }
-  @media (max-width: 1100px) { .report-hero { padding: 26px; } .report-rankings { gap: 24px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .legacy-report { flex-wrap: wrap; } .legacy-report > div:first-child { flex-basis: 100%; } }
+  .legacy-report h2 { margin: 6px 0 4px; font-size: 15px; font-weight: 400; }
+  .legacy-report p { margin: 0; }
+  .legacy-report strong { font-size: 17px; font-weight: 400; }
+  .legacy-report > div > span:not(.eyebrow) { display: block; margin-top: 4px; color: var(--text-tertiary); font-size: 10px; }
+
+  footer { padding: 16px 0 8px; }
+  footer p { margin: 4px 0; color: var(--text-tertiary); font-size: 11px; line-height: 1.8; }
+  .ranking-empty, .report-empty { margin: 0; padding: 32px 0; color: var(--text-tertiary); font-size: 13px; }
+  .report-blank { padding: 48px 0; }
+  .report-blank h2 { margin: 0; font-size: 20px; font-weight: 400; }
+  .report-blank p { margin: 8px 0 0; max-width: 46ch; color: var(--text-tertiary); font-size: 13px; line-height: 1.8; }
+  .report-notice { display: flex; align-items: center; gap: 16px; margin: 16px 0 0; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; }
+  .report-notice button { flex-shrink: 0; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: transparent; color: var(--text); font-size: 12px; }
+
+  @media (max-width: 900px) {
+    .report-facts, .report-rankings { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .report-facts > section + section, .report-rankings > section + section { border-top: 1px solid var(--border); }
+  }
+  @media (max-width: 680px) {
+    .report-header { flex-direction: column; align-items: stretch; gap: 12px; padding-bottom: 14px; }
+    nav { gap: 22px; }
+    nav button { padding: 10px 0; font-size: 14px; }
+    .report-hero { padding: 22px 0 20px; }
+    .hero-copy h2 { font-size: 32px; }
+    .report-numbers { gap: 6px 18px; margin-top: 22px; }
+    .report-numbers dd { font-size: 22px; }
+    .fact-list > div { padding: 13px 0; }
+    .fact-list dt { font-size: 12px; }
+    .fact-list dd { max-width: 55%; font-size: 13px; }
+    .track-ranking li, .artist-ranking li { padding: 12px 0; }
+    .rank-copy strong, .artist-ranking strong { font-size: 14px; }
+    small { font-size: 11px; }
+    .rank-time { font-size: 12px; }
+    .legacy-report { flex-wrap: wrap; gap: 12px 24px; }
+    .legacy-report > div:first-child { flex-basis: 100%; }
+  }
 </style>

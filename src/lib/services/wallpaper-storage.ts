@@ -85,11 +85,11 @@ function runRequest<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore)
   })
 }
 
-export function loadWallpaperAsset(): Promise<WallpaperAsset | undefined> {
-  return runRequest<WallpaperAsset | undefined>('readonly', (store) => store.get(ACTIVE_KEY))
+export function loadWallpaperAsset(key: string = ACTIVE_KEY): Promise<WallpaperAsset | undefined> {
+  return runRequest<WallpaperAsset | undefined>('readonly', (store) => store.get(key))
 }
 
-export async function saveWallpaperAsset(file: File): Promise<WallpaperAsset> {
+export async function saveWallpaperAsset(file: File, key: string = ACTIVE_KEY): Promise<WallpaperAsset> {
   const kind = validateWallpaperFile(file)
   const asset: WallpaperAsset = {
     blob: file,
@@ -99,13 +99,13 @@ export async function saveWallpaperAsset(file: File): Promise<WallpaperAsset> {
     type: file.type || '',
     updatedAt: Date.now(),
   }
-  await runRequest<IDBValidKey>('readwrite', (store) => store.put(asset, ACTIVE_KEY))
+  await runRequest<IDBValidKey>('readwrite', (store) => store.put(asset, key))
   try { await navigator.storage?.persist?.() } catch {}
   return asset
 }
 
-export function removeWallpaperAsset(): Promise<IDBValidKey> {
-  return runRequest<IDBValidKey>('readwrite', (store) => store.delete(ACTIVE_KEY))
+export function removeWallpaperAsset(key: string = ACTIVE_KEY): Promise<IDBValidKey> {
+  return runRequest<IDBValidKey>('readwrite', (store) => store.delete(key))
 }
 
 export function formatWallpaperSize(bytes: number): string {

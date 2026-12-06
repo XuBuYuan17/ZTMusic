@@ -72,22 +72,22 @@ html.desktop-titlebar .skip-link:focus {
   --radius-lg: 16px;
   --radius-xl: 20px;
 
-  --bg: #e8e8ed;
-  --bg-surface: #f5f5f7;
-  --bg-layer: #eeeeee;
-  --bg-hover: rgba(0,0,0,0.06);
+  --bg: #dcdde3;
+  --bg-surface: #eef0f3;
+  --bg-layer: #e4e6ea;
+  --bg-hover: rgba(0,0,0,0.055);
   --bg-active: rgba(0,0,0,0.08);
-  --bg-elevated: #ffffff;
+  --bg-elevated: #f7f8fa;
 
-  --acrylic-bg: rgba(245,245,247,0.65);
-  --acrylic-border: rgba(0,0,0,0.06);
+  --acrylic-bg: rgba(238,240,244,0.66);
+  --acrylic-border: rgba(0,0,0,0.08);
 
-  --mica-bg: rgba(245,245,247,0.4);
+  --mica-bg: rgba(238,240,244,0.45);
 
-  --text: #1d1d1f;
-  --text-secondary: #515154;
-  --text-tertiary: #6e6e73;
-  --text-disabled: #9a9a9f;
+  --text: #1a1b1f;
+  --text-secondary: #4b4c52;
+  --text-tertiary: #5f6167;
+  --text-disabled: #8e8f95;
 
   --accent: #e60012;
   --accent-hover: #c90010;
@@ -96,8 +96,8 @@ html.desktop-titlebar .skip-link:focus {
   /* Apple Music 风格红橙粉渐变:播放键/进度条/主按钮 */
   --accent-gradient: linear-gradient(135deg, #ff3b30 0%, #ff6a5e 55%, #ff9500 100%);
 
-  --border: rgba(0,0,0,0.08);
-  --border-strong: rgba(0,0,0,0.12);
+  --border: rgba(0,0,0,0.1);
+  --border-strong: rgba(0,0,0,0.16);
 
   /* 语义色：危险/删除操作，替换散落的 #e74c3c 等硬编码 */
   --danger: #e74c3c;
@@ -142,8 +142,8 @@ html.desktop-titlebar .skip-link:focus {
   --mica-bg: rgba(20,20,20,0.5);
 
   --text: #f2f2f7;
-  --text-secondary: #a1a1a6;
-  --text-tertiary: #85858b;
+  --text-secondary: #b4b4ba;
+  --text-tertiary: #96969d;
   --text-disabled: #5f5f64;
 
   --accent: #ff3b30;
@@ -152,8 +152,8 @@ html.desktop-titlebar .skip-link:focus {
   --accent-bg-hover: rgba(255,59,48,0.2);
   --accent-gradient: linear-gradient(135deg, #ff453a 0%, #ff6b5e 55%, #ff9f0a 100%);
 
-  --border: rgba(255,255,255,0.06);
-  --border-strong: rgba(255,255,255,0.1);
+  --border: rgba(255,255,255,0.09);
+  --border-strong: rgba(255,255,255,0.14);
 
   --danger: #ff5449;
   --danger-hover: #ff6b60;

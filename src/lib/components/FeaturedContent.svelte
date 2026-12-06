@@ -1,90 +1,195 @@
-<script lang="ts" generics="T extends { id?: unknown; title?: unknown; pic?: unknown }">
-  import { coverRectUrl } from '../utils/image.ts'
-  import Icon from './ui/Icon.svelte'
+<script lang="ts" generics="T extends { title: string; pic?: string; meta?: string; action: string }">
+  import { normalizeImageUrl } from '../utils/image.ts'
+  import { createMobileSwipe } from '../app/mobile-interaction.ts'
 
-  // 精选内容：banner / 编辑精选。数据与点击动作都由外面给，
-  // 宽屏是「重点卡 + 编辑精选栏」，窄屏是横滑列表——同一份数据、同一个动作。
-  let {
-    banners = [],
-    editorials = [],
-    loading = false,
-    layout = 'hero',
-    onSelect,
-  }: {
-    banners?: T[]
-    editorials?: T[]
+  let { items = [], loading = false, onSelect }: {
+    items?: T[]
     loading?: boolean
-    layout?: 'hero' | 'rail'
     onSelect?: (item: T) => void
   } = $props()
 
-  // 图片失败时保留占位尺寸，只把图片隐掉：塌陷会让整块布局跳动
-  function hideBrokenImage(event: Event): void {
-    const image = event.currentTarget
-    if (image instanceof HTMLElement) image.style.visibility = 'hidden'
+  let active = $state(0)
+  let enterDirection = $state(1)
+  const selected = $derived(Math.min(active, Math.max(items.length - 1, 0)))
+  const item = $derived(items[selected])
+  const source = $derived(normalizeImageUrl(item?.pic))
+  let failedSource = $state('')
+  // 封面当卡片背景，取不到图就退回普通表面色（文字用默认色）
+  const hasCover = $derived(Boolean(source) && failedSource !== source)
+  const swipe = createMobileSwipe(true)
+  const AUTOPLAY_MS = 10_000
+  let paused = $state(false)
+  let dragged = false
+
+  function step(by: number) {
+    if (items.length <= 1) return
+    enterDirection = by
+    active = (selected + by + items.length) % items.length
+  }
+
+  // 10 秒一张自动轮播；鼠标悬停/聚焦时暂停，标签页不可见时也不推进
+  $effect(() => {
+    if (items.length < 2 || paused) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setInterval(() => { if (!document.hidden) step(1) }, AUTOPLAY_MS)
+    return () => clearInterval(timer)
+  })
+
+  // PC 鼠标也能横向拖拽翻页：用 pointer 事件统一鼠标与触摸
+  function startDrag(event: PointerEvent) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    dragged = false
+    swipe.start(event.clientX, event.clientY)
+  }
+
+  function moveDrag(event: PointerEvent) {
+    const result = swipe.move(event.clientX, event.clientY)
+    if (result.direction === 'horizontal' && Math.abs(result.x) > 12) dragged = true
+  }
+
+  function finishDrag() {
+    const direction = swipe.end()
+    if (direction === 'next') step(1)
+    if (direction === 'previous') step(-1)
+    // 拖拽结束后紧跟的那次 click 不该被当成点卡片
+    setTimeout(() => { dragged = false })
+  }
+
+  function blockClickAfterDrag(event: MouseEvent) {
+    if (!dragged) return
+    event.stopPropagation()
+    event.preventDefault()
+  }
+
+  function hideBrokenImage({ currentTarget }: Event) {
+    if (currentTarget instanceof HTMLImageElement) {
+      currentTarget.style.visibility = 'hidden'
+      failedSource = source
+    }
+  }
+
+  function animateLoadedCover(image: HTMLImageElement) {
+    const ready = () => {
+      failedSource = ''
+      image.classList.add('cover-ready')
+    }
+    if (image.complete && image.naturalWidth > 0) ready()
+    else image.addEventListener('load', ready, { once: true })
+    return { destroy: () => image.removeEventListener('load', ready) }
   }
 </script>
 
-{#if layout === 'rail'}
-  <section class="mobile-feature-rail" aria-label="精选推荐">
-    {#if loading && !banners.length}
-      {#each Array(2) as _, index (index)}<div class="mobile-feature-item"><span class="skeleton-line"></span><span class="mobile-feature-image skeleton-block"></span></div>{/each}
-    {:else}
-      {#each banners as banner, index (`${String(banner.id)}:${index}`)}
-        <button class="mobile-feature-item" type="button" onclick={() => onSelect?.(banner)}>
-          <small>精选推荐</small><strong>{String(banner.title ?? '') || '今日推荐'}</strong>
-          <span class="mobile-feature-image">{#if banner.pic}<img src={coverRectUrl(String(banner.pic), 900, 600)} alt="" onerror={hideBrokenImage} referrerpolicy="no-referrer" loading={index ? 'lazy' : 'eager'} />{:else}<Icon name="music" size={44} />{/if}</span>
-        </button>
-      {/each}
-    {/if}
-  </section>
-{:else}
-  <section class="music-discovery-feature">
-    {#if loading && !banners.length}
-      <div class="music-feature-card primary skeleton-block" aria-label="加载精选内容"></div>
-    {:else if banners.length}
-      {@const hero = banners[0]!}
-      <button class="music-feature-card primary" data-motion="card" onclick={() => onSelect?.(hero)}>
-        {#if hero.pic}<img src={coverRectUrl(String(hero.pic), 1200, 680)} alt={String(hero.title ?? '')} loading="lazy" referrerpolicy="no-referrer" onerror={hideBrokenImage} />{/if}
-        <span class="music-feature-copy">
-          <small>编辑精选 · 今日置顶</small>
-          <strong>{String(hero.title ?? '') || '今日推荐'}</strong>
-          <em>从这里开始今天的播放</em>
-        </span>
-      </button>
-    {/if}
+{#snippet cover()}
+  {#if source}
+    {#key source}
+      <img src={source} alt="" draggable="false" use:animateLoadedCover onerror={hideBrokenImage} referrerpolicy="no-referrer" />
+    {/key}
+  {/if}
+{/snippet}
 
-    {#if loading && editorials.length === 0}
-      <div class="music-feature-stack" aria-label="加载推荐内容">
-        {#each Array(3) as _, index (index)}
-          <div class="music-feature-card compact skeleton-block"></div>
-        {/each}
-      </div>
-    {:else if editorials.length > 0}
-      <div class="music-feature-stack">
-        {#each editorials as item (item.id)}
-          <button class="music-feature-card compact" data-motion="card" onclick={() => onSelect?.(item)}>
-            {#if item.pic}<img src={coverRectUrl(String(item.pic), 520, 300)} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={hideBrokenImage} />{/if}
-            <span class="music-feature-copy">
-              <small>推荐 · 更新中</small>
-              <strong>{String(item.title ?? '') || '编辑推荐'}</strong>
-            </span>
+{#if loading || item}
+  <section class="discover-feature" aria-label="精选推荐" aria-busy={loading && !item}>
+    <div
+      class="feature-panel"
+      class:has-cover={hasCover}
+      style:--feature-enter-x={enterDirection < 0 ? '-10px' : '10px'}
+      role="group"
+      onpointerdown={startDrag}
+      onpointermove={moveDrag}
+      onpointerup={finishDrag}
+      onpointercancel={swipe.cancel}
+      onclickcapture={blockClickAfterDrag}
+      onpointerenter={() => (paused = true)}
+      onpointerleave={() => (paused = false)}
+      onfocusin={() => (paused = true)}
+      onfocusout={() => (paused = false)}
+    >
+      {#if hasCover}
+        <span class="feature-backdrop" aria-hidden="true">
+          {@render cover()}
+          <span class="feature-scrim"></span>
+        </span>
+      {/if}
+      <div class="feature-copy">
+        <p class="feature-kicker">今日精选</p>
+        {#if item}
+          <div aria-live="polite" aria-atomic="true">
+            {#key item.title}
+              <div class="feature-text">
+                <h2>{item.title}</h2>
+                {#if item.meta}<p class="feature-meta">{item.meta}</p>{/if}
+              </div>
+            {/key}
+          </div>
+          <button class="feature-action" type="button" onclick={() => onSelect?.(item)}>
+            {item.action}
           </button>
-        {/each}
+        {:else}
+          <span class="skeleton-line feature-title-placeholder"></span>
+          <span class="skeleton-line feature-meta-placeholder"></span>
+        {/if}
       </div>
-    {/if}
+    </div>
   </section>
 {/if}
 
 <style>
-  /* 横滑只吃横向手势：不把滚动传给页面，避免边缘滑动触发返回/回弹 */
-  .mobile-feature-rail { touch-action: pan-x; overscroll-behavior-x: contain; }
-
-  /* 窄屏（mobile-runtime）下的重点卡收敛：大图铺满、隐藏编辑精选栏 */
-  :global(html.mobile-runtime .music-discovery-feature) { order: 1; display: block; margin: 0; }
-  :global(html.mobile-runtime .music-feature-stack),
-  :global(html.mobile-runtime .music-feature-copy small),
-  :global(html.mobile-runtime .music-feature-copy em) { display: none; }
-  :global(html.mobile-runtime .music-discovery .music-feature-card.primary) { display: block; width: 100%; min-height: 0; aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius-sm); box-shadow: none; }
-  :global(html.mobile-runtime .music-discovery .music-feature-copy strong) { font-size: 22px; }
+  .discover-feature { display: grid; gap: 4px; min-width: 0; }
+  /* 封面铺满整卡当背景，文字压在左下角 */
+  .feature-panel {
+    --feature-inset: clamp(14px, 3cqi, 28px);
+    position: relative; isolation: isolate; display: grid; align-content: end;
+    min-height: clamp(200px, 32cqi, 300px); padding: var(--feature-inset); overflow: hidden;
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    touch-action: pan-y;
+    cursor: grab;
+    user-select: none;
+  }
+  .feature-panel:active { cursor: grabbing; }
+  .feature-backdrop { position: absolute; inset: 0; z-index: -1; display: block; background: var(--bg-layer); }
+  .feature-backdrop img { width: 100%; height: 100%; object-fit: cover; }
+  .feature-scrim {
+    position: absolute; inset: 0;
+    background: linear-gradient(to top, rgb(0 0 0 / .78), rgb(0 0 0 / .42) 46%, rgb(0 0 0 / .06));
+  }
+  .feature-copy { position: relative; z-index: 1; min-width: 0; }
+  .feature-kicker { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; color: var(--accent); font-size: var(--discover-meta-size); font-weight: 700; }
+  .feature-kicker::before { content: ''; width: 15px; height: 1px; background: currentColor; }
+  .feature-copy h2 {
+    display: -webkit-box; overflow: hidden; margin: 0; color: var(--text);
+    font-size: clamp(21px, 3.5cqi, 36px); font-weight: 700; line-height: 1.18; overflow-wrap: anywhere;
+    -webkit-box-orient: vertical; line-clamp: 3; -webkit-line-clamp: 3;
+  }
+  .feature-meta { display: -webkit-box; overflow: hidden; margin: 8px 0 0; color: var(--text-secondary); font-size: var(--discover-meta-size); line-height: 1.45; -webkit-box-orient: vertical; line-clamp: 2; -webkit-line-clamp: 2; }
+  .feature-action {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+    max-width: 100%; margin-top: clamp(10px, 1.8cqi, 18px); padding: 0 clamp(9px, 2cqi, 18px); border-radius: var(--radius-sm);
+    background: var(--text); color: var(--bg-elevated); font-size: var(--discover-control-size); font-weight: 500;
+  }
+  .feature-action:hover { background: color-mix(in srgb, var(--text) 85%, var(--bg-elevated)); }
+  .feature-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* 有封面时文字与按钮翻成浅色，保证压在图上可读 */
+  .has-cover .feature-kicker { color: white; }
+  .has-cover .feature-copy h2 { color: white; }
+  .has-cover .feature-meta { color: rgb(255 255 255 / .86); }
+  .has-cover .feature-action { background: white; color: rgb(23 23 25); }
+  .has-cover .feature-action:hover { background: rgb(255 255 255 / .88); }
+  .feature-title-placeholder, .feature-meta-placeholder { display: block; margin-block: 12px; }
+  .feature-title-placeholder { width: 75%; height: 26px; }
+  .feature-meta-placeholder { width: 46%; }
+  @media (prefers-reduced-motion: no-preference) {
+    .feature-text { animation: feature-text-in 220ms var(--discover-ease) both; }
+    .feature-backdrop img:global(.cover-ready) { animation: feature-cover-in var(--discover-enter) var(--discover-ease) both; }
+    .feature-action {
+      transition: background-color var(--discover-fast) var(--discover-ease), color var(--discover-fast) var(--discover-ease), scale var(--discover-fast) var(--discover-ease);
+    }
+    .feature-action:active { scale: .97; }
+    @keyframes feature-text-in {
+      from { opacity: .35; translate: calc(var(--feature-enter-x) * .55) 0; }
+    }
+    @keyframes feature-cover-in {
+      from { opacity: 0; scale: 1.03; }
+    }
+  }
 </style>

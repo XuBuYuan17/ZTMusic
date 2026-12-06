@@ -1,15 +1,16 @@
 <script module lang="ts">
-  import type { SearchResult } from '../types/music.ts'
+  import type { SearchResult, Song as ModuleSong } from '../types/music.ts'
   type CategoryKey = 'all' | 'songs' | 'artists' | 'playlists'
-  interface SearchSnapshot { keyword: string; results: SearchResult; activeCategory: CategoryKey; scrollTop: number; loading: boolean; searchError: string }
+  type SourceKey = 'all' | 'netease' | 'bilibili'
+  interface SearchSnapshot { keyword: string; results: SearchResult; biliResults: ModuleSong[]; activeCategory: CategoryKey; sourceFilter: SourceKey; scrollTop: number; loading: boolean; searchError: string }
   let searchSnapshot: SearchSnapshot | null = null
   let searchSnapshotOwner = 0
 </script>
 
 <script lang="ts">
   import { onMount, onDestroy, tick, untrack } from 'svelte'
-  import type { Song, HotSearchItem, SongId } from '../types/music.ts'
-  import { musicService } from '../music/service.ts'
+  import type { Song, SongId } from '../types/music.ts'
+  import { musicService, searchProvider, BILIBILI_PROVIDER_ID } from '../music/service.ts'
   import { player } from '../stores/player.svelte.ts'
   import { router } from '../stores/router.svelte.ts'
   import { formatDuration } from '../format.ts'
@@ -18,8 +19,13 @@
   import SongListActions from '../components/SongListActions.svelte'
   import { getScrollViewport } from '../app/scroll-viewport.ts'
   import SongList from '../components/SongList.svelte'
-  import { toSongRows } from '../components/song-row.ts'
+  import { toSongRows, type SongRowData } from '../components/song-row.ts'
   import Icon from '../components/ui/Icon.svelte'
+  import { biliTrack } from '../player/bilibili-track.ts'
+  import { biliPreviewAvailable } from '../player/bilibili-transport.ts'
+  import { parseMusicLink } from '../search/links.ts'
+  import { rememberSearch, readSearchHistory } from '../search/history.ts'
+  import SearchStartView from '../components/search/SearchStartView.svelte'
 
   interface ArtistRefish { id?: SongId; name: string }
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
@@ -31,32 +37,36 @@
     onOpenPlaylist?: (id: SongId, push?: boolean, preview?: unknown) => void
   } = $props()
 
-  // 快照与布局无关：换布局、返回本页都保留搜索词、分类与结果
+  // 快照与布局无关：换布局、返回本页都保留搜索词、分类、来源与结果
   const scrollViewport = getScrollViewport()
   const initial = searchSnapshot
   const snapshotOwner = ++searchSnapshotOwner
   let keyword = $state(initial?.keyword || '')
   let loading = $state(false)
   let searchError = $state(initial?.searchError || '')
+  let biliResults = $state<Song[]>(initial?.biliResults || [])
   let results = $state<SearchResult>(initial?.results || { songs: [], artists: [], playlists: [] })
-  let hotList = $state<HotSearchItem[]>([])
-  let hotSongs = $state<Song[]>([])
-  let hotLoading = $state(true)
-  let hotSongsLoading = $state(true)
   let activeCategory = $state<CategoryKey>(initial?.activeCategory || 'all')
+  let sourceFilter = $state<SourceKey>(initial?.sourceFilter || 'all')
+  let importNotice = $state('')
   let requestId = 0
   let destroyed = false
   let songActions = $state<{ bindRow: RowBinder } | null>(null)
+  let searchInput = $state<HTMLInputElement | null>(null)
+
+  function focusSearchInput(): void {
+    searchInput?.focus()
+  }
 
   function saveSnapshot(): void {
     if (!active || snapshotOwner !== searchSnapshotOwner) return
-    searchSnapshot = { keyword, results: $state.snapshot(results), activeCategory,
+    searchSnapshot = { keyword, results: $state.snapshot(results), activeCategory, sourceFilter, biliResults: $state.snapshot(biliResults),
       scrollTop: scrollViewport?.element()?.scrollTop ?? searchSnapshot?.scrollTop ?? 0, loading, searchError }
   }
 
   // 外壳可能先创建接替实例，再销毁旧实例；会话不能只在销毁时交接。
   $effect(() => {
-    keyword; results; activeCategory; loading; searchError
+    keyword; results; biliResults; activeCategory; sourceFilter; loading; searchError
     if (active) untrack(saveSnapshot)
   })
   $effect(() => {
@@ -80,20 +90,10 @@
     saveSnapshot()
   })
 
-  $effect(() => {
-    hotLoading = true
-    hotSongsLoading = true
-    musicService.getHotSearch().then(items => {
-      hotList = items
-    }).catch(() => {}).finally(() => { hotLoading = false })
-    musicService.getTopSongs(12).then(songs => {
-      hotSongs = songs
-    }).catch(() => {}).finally(() => { hotSongsLoading = false })
-  })
-
   function resetResults(): void {
     results = { songs: [], artists: [], playlists: [] }
-    activeCategory = 'all'
+    biliResults = []
+    importNotice = ''
   }
 
   function clearSearch(): void {
@@ -106,6 +106,47 @@
     resetResults()
   }
 
+  /** 只凭 BV 号也能进队列：标题用 BV 号兜底，拿到真实元数据后由播放器显示 */
+  function importedTrack(bvid: string): Song {
+    return biliTrack({ bvid, title: bvid, uploader: 'B 站视频', duration: 0 }) as unknown as Song
+  }
+
+  /** 链接导入：识别成功就直接进内容，识别失败只提示，不影响普通搜索 */
+  async function importLink(kw: string): Promise<boolean> {
+    const target = parseMusicLink(kw)
+    if (!target) return false
+    if (target.kind === 'unsupported') {
+      resetResults()
+      importNotice = target.reason
+      loading = false
+      return true
+    }
+    if (target.kind === 'bilibili') {
+      resetResults()
+      biliResults = [importedTrack(target.bvid)]
+      loading = false
+      return true
+    }
+    if (target.kind === 'netease-playlist') {
+      resetResults()
+      loading = false
+      onOpenPlaylist?.(Number(target.id), true)
+      return true
+    }
+    try {
+      const tracks = await musicService.getTracks([Number(target.id)])
+      resetResults()
+      loading = false
+      if (!tracks.length) { importNotice = '没有找到这首歌曲'; return true }
+      results = { songs: tracks, artists: [], playlists: [] }
+      player.playQueue(tracks, 0)
+    } catch {
+      loading = false
+      importNotice = '歌曲导入失败，请稍后重试'
+    }
+    return true
+  }
+
   async function doSearch(): Promise<void> {
     const kw = keyword.trim()
     if (!kw) { clearSearch(); return }
@@ -113,6 +154,17 @@
     loading = true
     searchError = ''
     resetResults()
+    if (await importLink(kw)) return
+    // 历史由起始页自己读；这里只负责写入
+    rememberSearch(kw, readSearchHistory())
+    // B 站并行、不阻塞网易云先出结果；它自己失败就只是少一段结果
+    if (biliPreviewAvailable()) {
+      void searchProvider(BILIBILI_PROVIDER_ID, kw).then(result => {
+        if (currentRequest !== requestId) return
+        const seen = new Set<string>()
+        biliResults = (result.songs as Song[]).filter(track => seen.has(String(track.id)) ? false : !!seen.add(String(track.id)))
+      }).catch(() => {})
+    }
     try {
       const searchResults = await musicService.search(kw, { songLimit: 30, artistLimit: 16, playlistLimit: 16 })
       if (currentRequest !== requestId) return
@@ -130,319 +182,458 @@
     if (currentRequest === requestId) loading = false
   }
 
-  // 结果展示交给共享列表；搜索词、分类、过滤与请求逻辑仍在本页
+  function runQuery(term: string): void {
+    keyword = term
+    void doSearch()
+  }
+
+  // 结果展示交给共享列表；搜索词、分类、来源筛选与请求逻辑仍在本页
   const songRows = $derived(toSongRows(results.songs))
-  const previewRows = $derived(songRows.slice(0, 8))
+  const biliRows = $derived(toSongRows(biliResults))
+  // 综合与单曲共用同一个混排列表：两个音源交替插入，靠行内图标分来源，不再按平台分段
+  function interleaveRows(a: SongRowData[], b: SongRowData[]): SongRowData[] {
+    const merged: SongRowData[] = []
+    for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+      const first = a[i]
+      const second = b[i]
+      if (first) merged.push(first)
+      if (second) merged.push(second)
+    }
+    return merged
+  }
 
   function playSong(track: Song | null | undefined): void {
     player.playTrack(track, 0)
   }
 
-  function playAllSongs(): void {
-    if (results.songs.length) player.playQueue(results.songs, 0)
+  /** 混排列表播放：整个列表进队列，跨音源也能连着放 */
+  function playMixed(index: number): void {
+    const tracks = mixedRows.map(row => row.source as Song)
+    if (tracks.length) player.playQueue(tracks, Math.max(0, index))
   }
 
-  function chooseHot(item: HotSearchItem): void {
-    keyword = item.keyword || ''
-    doSearch()
+  function playAllSongs(): void {
+    playMixed(0)
+  }
+
+  /** B 站视频格 / 音乐视频页：按 B 站结果自身排队 */
+  function playBili(index: number): void {
+    if (biliResults.length) player.playQueue(biliResults, Math.max(0, index))
   }
 
   function prefetchPlaylist(id: SongId): void {
     router.prefetchPlaylist(Number(id))
   }
 
-  const searchCategories = $derived<Array<{ key: CategoryKey; label: string; count: number }>>([
-    { key: 'all', label: '综合', count: results.songs.length + results.artists.length + results.playlists.length },
-    { key: 'songs', label: '歌曲', count: results.songs.length },
-    { key: 'artists', label: '歌手', count: results.artists.length },
-    { key: 'playlists', label: '歌单', count: results.playlists.length },
-  ])
+  // 音源筛选只在 B 站可用时出现：不可用就直接按「网易云」展示，不摆一个点不动的筛选项
+  const sourceOptions = $derived<Array<{ key: SourceKey; label: string }>>(biliPreviewAvailable()
+    ? [{ key: 'all', label: '全部音源' }, { key: 'netease', label: '网易云音乐' }, { key: 'bilibili', label: 'Bilibili' }]
+    : [])
+  const showNetease = $derived(sourceFilter !== 'bilibili')
+  const showBilibili = $derived(sourceFilter !== 'netease' && biliResults.length > 0)
+  // 综合与单曲共用同一个混排列表：两个音源交替插入，靠行内图标区分来源，不按平台分段
+  const mixedRows = $derived(showNetease && showBilibili
+    ? interleaveRows(songRows, biliRows)
+    : showBilibili ? biliRows : songRows)
+  const hasAnyResult = $derived(results.songs.length + results.artists.length + results.playlists.length + biliResults.length > 0)
+  const emptySourceNotice = $derived(sourceFilter === 'bilibili' && !biliResults.length)
+
+  // 最佳匹配按现有相关性结果取第一条，不强行指定平台
+  const heroTrack = $derived<{ kind: 'netease' | 'bilibili'; track: Song } | null>(
+    showNetease && results.songs.length ? { kind: 'netease', track: results.songs[0]! } : biliResults.length ? { kind: 'bilibili', track: biliResults[0]! } : null,
+  )
+
+  // 分类按当前数据动态出现；没有内容的分类不展示（专辑暂无可信数据源，故不出现在列表里）
+  const searchCategories = $derived([
+    { key: 'all' as CategoryKey, label: '综合', count: results.songs.length + biliResults.length + results.artists.length + results.playlists.length },
+    { key: 'songs' as CategoryKey, label: '单曲', count: results.songs.length + biliResults.length },
+    { key: 'artists' as CategoryKey, label: '创作者', count: results.artists.length },
+    { key: 'playlists' as CategoryKey, label: '歌单', count: results.playlists.length },
+  ].filter(category => category.key === 'all' || category.count > 0))
+
+  function selectSource(key: SourceKey): void {
+    sourceFilter = key
+    if (key === 'bilibili' && (activeCategory === 'artists' || activeCategory === 'playlists')) activeCategory = 'songs'
+  }
 </script>
 
-<div class="search-page fade-in" aria-busy={loading}>
-  <header class="search-header">
-    <div>
-      <span class="search-kicker">Search</span>
-      <h1>搜索</h1>
-      <p>查找歌曲、歌手和歌单。</p>
-    </div>
+<div class="sr-page" aria-busy={loading}>
+  <header class="sr-intro">
+    <span class="sr-eyebrow">SEARCH</span>
+    <h1>搜索</h1>
+    <p>网易云与 B 站，一起找</p>
   </header>
 
-  <form class="search-toolbar" onsubmit={(e) => { e.preventDefault(); doSearch() }}>
-    <label class="search-input-wrap" aria-label="搜索音乐">
-      <Icon name="search" size={18} strokeWidth={1.8} />
-      <input
-        class="search-input"
-        type="search"
-        placeholder="歌曲、歌手、歌单"
-        bind:value={keyword}
-        oninput={(event) => { if (!(event.currentTarget as HTMLInputElement).value.trim()) clearSearch() }}
-      />
-        {#if keyword}
-          <button type="button" class="search-clear" onclick={clearSearch} aria-label="清空搜索">
-            <Icon name="close" size={15} strokeWidth={2} />
-          </button>
-        {/if}
-    </label>
-    <button class="search-submit" type="submit" disabled={!keyword.trim() || loading}>
-      {loading ? '搜索中' : '搜索'}
-    </button>
+  <form class="sr-bar" onsubmit={(e) => { e.preventDefault(); void doSearch() }}>
+    <button class="sr-bar__submit" type="submit" disabled={!keyword.trim() || loading} aria-label="搜索"><Icon name="search" size={18} strokeWidth={1.8} /></button>
+    <input
+      class="sr-bar__input"
+      type="search"
+      aria-label="搜索音乐"
+      enterkeyhint="search"
+      placeholder="搜索歌曲、歌手、专辑或粘贴 BV 链接"
+      bind:this={searchInput}
+      bind:value={keyword}
+      oninput={(event) => { if (!(event.currentTarget as HTMLInputElement).value.trim()) clearSearch() }}
+    />
+    {#if keyword}
+      <button type="button" class="sr-bar__clear" onclick={clearSearch} aria-label="清空搜索"><Icon name="close" size={15} strokeWidth={2} /></button>
+    {/if}
   </form>
 
   {#if keyword.trim() !== '' && !loading && !searchError}
-    <nav class="search-category-tabs" aria-label="搜索结果分类">
-      {#each searchCategories as category (category.key)}
-        <button class:active={activeCategory === category.key} aria-current={activeCategory === category.key} onclick={() => activeCategory = category.key}>
-          <span>{category.label}</span>
-          <em>{category.count}</em>
-        </button>
-      {/each}
-    </nav>
+    <div class="sr-controls">
+      {#if sourceOptions.length}
+        <div class="sr-sources" role="group" aria-label="音源筛选">
+          {#each sourceOptions as option (option.key)}
+            <button type="button" class:active={sourceFilter === option.key} aria-pressed={sourceFilter === option.key} onclick={() => selectSource(option.key)}>{option.label}</button>
+          {/each}
+        </div>
+      {/if}
+      <div class="sr-cats" role="group" aria-label="内容分类">
+        {#each searchCategories as category (category.key)}
+          <button type="button" class:active={activeCategory === category.key} aria-current={activeCategory === category.key} onclick={() => activeCategory = category.key}>
+            {category.label}<em>{category.count}</em>
+          </button>
+        {/each}
+      </div>
+    </div>
   {/if}
 
   {#if loading}
-    <div class="search-loading"><div class="search-spinner"></div></div>
+    <div class="sr-loading"><span class="sr-spinner" aria-hidden="true"></span><span>正在搜索…</span></div>
   {:else if searchError}
-    <div class="m-empty-state" role="alert"><p>{searchError}</p><button class="m-primary-btn" onclick={doSearch}>重试</button></div>
+    <div class="sr-state" role="alert"><p>{searchError}</p><button type="button" class="sr-state__action" onclick={() => void doSearch()}>重试</button></div>
   {:else if keyword.trim() === ''}
-    <div class="search-empty-layout">
-      <section class="search-chart-panel">
-        <div class="search-section-header"><h2>热搜榜</h2><span>实时趋势</span></div>
-        <div class="search-hot-list">
-          {#if hotLoading}
-            {#each Array(10) as _, i}
-              <div class="search-hot-row search-chart-skeleton" class:top={i < 3} aria-hidden="true">
-                <span>{String(i + 1).padStart(2, '0')}</span>
-                <strong class="skeleton-line"></strong>
-                <em class="skeleton-line tiny"></em>
-              </div>
-            {/each}
-          {:else}
-          {#each hotList.slice(0, 10) as item, i}
-            <button class="search-hot-row" class:top={i < 3} onclick={() => chooseHot(item)}>
-              <span>{String(i + 1).padStart(2, '0')}</span>
-              <strong>{item.keyword}</strong>
-              <em>{i < 3 ? '热门' : '趋势'}</em>
-            </button>
-          {/each}
-          {/if}
-        </div>
-      </section>
-
-      <section class="search-chart-panel search-song-chart-panel">
-        <div class="search-section-header"><h2>热歌榜</h2><span>新歌热度</span></div>
-        <div class="search-chart-songs">
-          {#if hotSongsLoading}
-            {#each Array(10) as _, i}
-              <div class="search-chart-song-row search-chart-skeleton" aria-hidden="true">
-                <span class="search-chart-rank">{String(i + 1).padStart(2, '0')}</span>
-                <span class="search-song-info"><strong class="skeleton-line"></strong><em class="skeleton-line narrow"></em></span>
-                <span class="search-song-dur skeleton-line tiny"></span>
-              </div>
-            {/each}
-          {:else}
-          {#each hotSongs.slice(0, 10) as track, i (track.id)}
-            <button class="search-chart-song-row" onclick={() => playSong(track)}>
-              <span class="search-chart-rank">{String(i + 1).padStart(2, '0')}</span>
-              <span class="search-song-info"><strong>{track.name}</strong><em><ArtistNames artists={(track.ar || track.artists || []) as ArtistRefish[]} {onOpenArtist} /></em></span>
-              <span class="search-song-dur">{formatDuration(track.dt)}</span>
-            </button>
-          {/each}
-          {/if}
-        </div>
-      </section>
-    </div>
-  {:else if results.songs.length === 0 && results.artists.length === 0 && results.playlists.length === 0}
-    <div class="search-empty">
-      <Icon name="search" size={42} strokeWidth={1.2} />
-      <p>未找到相关结果</p>
-    </div>
+    <SearchStartView onQuery={runQuery} onFocusInput={focusSearchInput} {importNotice} />
+  {:else if emptySourceNotice}
+    <div class="sr-state"><Icon name="search" size={42} strokeWidth={1.2} /><p>B 站暂无可播放结果</p></div>
+  {:else if !hasAnyResult}
+    <div class="sr-state"><Icon name="search" size={42} strokeWidth={1.2} /><p>未找到相关结果</p></div>
   {:else}
-    <div class="search-results-layout">
-      {#if activeCategory === 'all'}
-        {#if results.songs.length > 0}
-          <section class="search-top-result">
-            <div class="search-section-header"><h2>最佳匹配</h2><button onclick={() => activeCategory = 'songs'}>查看歌曲</button></div>
-            <button class="search-feature-song" onclick={() => playSong(results.songs[0]!)}>
-              {#if results.songs[0]!.picUrl}<img src={imageCoverUrl(results.songs[0]!.picUrl, 220)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="search-feature-cover search-cover-placeholder">♫</span>{/if}
-              <span><small>歌曲</small><strong>{results.songs[0]!.name}</strong><em><ArtistNames artists={(results.songs[0]!.ar || results.songs[0]!.artists || []) as ArtistRefish[]} {onOpenArtist} /></em></span>
-            </button>
+    {#if importNotice}<p class="sr-notice" role="alert">{importNotice}</p>{/if}
+
+    {#if activeCategory === 'all'}
+      <div class="sr-canvas">
+        {#if heroTrack}
+          <section class="sr-hero" aria-label="最佳匹配">
+            <div class="sr-hero__feature">
+              <button type="button" class="sr-hero__art" onclick={() => mixedRows.length ? playMixed(0) : playSong(heroTrack.track)}>
+                {#if heroTrack.track.al?.picUrl || heroTrack.track.picUrl}
+                  <img src={imageCoverUrl(heroTrack.track.al?.picUrl || heroTrack.track.picUrl, 300)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                {:else}
+                  <span class="sr-ph">♫</span>
+                {/if}
+              </button>
+              <div class="sr-hero__copy">
+                <span class="sr-kicker">最佳匹配{heroTrack.kind === 'bilibili' ? ' · B 站' : ''}</span>
+                <strong>{heroTrack.track.name}</strong>
+                <em><ArtistNames artists={(heroTrack.track.ar || heroTrack.track.artists || []) as ArtistRefish[]} {onOpenArtist} /></em>
+                <div class="sr-hero__actions">
+                  <button type="button" class="sr-play" onclick={() => mixedRows.length ? playMixed(0) : playSong(heroTrack.track)}><Icon name="play" size={14} />播放</button>
+                  {#if mixedRows.length > 1}<button type="button" class="sr-ghost" onclick={playAllSongs}>播放全部</button>{/if}
+                </div>
+              </div>
+            </div>
           </section>
         {/if}
 
-        {#if results.songs.length > 0}
-          <section class="search-songs-panel">
-            <div class="search-section-header"><h2>歌曲</h2><button onclick={playAllSongs}>播放全部</button></div>
-            <SongList rows={previewRows} currentId={player.id} rowActions={songActions?.bindRow ?? null} onPlay={(row) => playSong(row.source as Song)} {onOpenArtist} {onOpenAlbum} />
+        {#if mixedRows.length}
+          <section class="sr-block">
+            <header class="sr-block-head"><h2>音乐</h2>{#if mixedRows.length > 20}<button type="button" onclick={() => activeCategory = 'songs'}>查看全部</button>{/if}</header>
+            <div class="playlist-track-surface">
+            <SongList rows={mixedRows.slice(0, 20)} currentId={player.id} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
+            </div>
           </section>
         {/if}
 
-        {#if results.artists.length > 0}
-          <section class="search-side-card">
-            <div class="search-section-header"><h2>歌手</h2><button onclick={() => activeCategory = 'artists'}>查看全部</button></div>
-            <div class="search-compact-list search-result-grid">
-              {#each results.artists.slice(0, 8) as artist (artist.id)}
-                <button onclick={() => onOpenArtist?.(artist.id)}>
-                  {#if artist.picUrl}<img src={imageCoverUrl(artist.picUrl, 120)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="search-avatar-ph">{artist.name?.charAt(0) || '?'}</span>{/if}
-                  <span><strong>{artist.name}</strong><em>{artist.musicSize || 0} 首歌曲</em></span>
+        {#if showBilibili}
+          <section class="sr-block">
+            <header class="sr-block-head"><h2>B 站音乐</h2><button type="button" onclick={() => { selectSource('bilibili'); activeCategory = 'songs' }}>查看全部</button></header>
+            <div class="sr-videos">
+              {#each biliResults.slice(0, 3) as track, i (track.id)}
+                <button type="button" class="sr-video" onclick={() => playBili(i)}>
+                  <span class="sr-video__cover">
+                    {#if track.al?.picUrl}
+                      <img src={imageCoverUrl(track.al.picUrl, 400)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                    {:else}
+                      <span class="sr-ph"><Icon name="music" size={20} /></span>
+                    {/if}
+                    <em class="sr-video__dur">{formatDuration(track.dt)}</em>
+                  </span>
+                  <strong>{track.name}</strong>
+                  <small>{track.ar?.[0]?.name || 'B 站'}</small>
                 </button>
               {/each}
             </div>
           </section>
         {/if}
 
-        {#if results.playlists.length > 0}
-          <section class="search-side-card">
-            <div class="search-section-header"><h2>歌单</h2><button onclick={() => activeCategory = 'playlists'}>查看全部</button></div>
-            <div class="search-playlist-grid">
-              {#each results.playlists.slice(0, 8) as pl (pl.id)}
-                <button
-                  onpointerenter={() => prefetchPlaylist(pl.id)}
-                  onpointerdown={() => prefetchPlaylist(pl.id)}
-                  onfocus={() => prefetchPlaylist(pl.id)}
-                  onclick={() => onOpenPlaylist?.(pl.id, true, pl)}
-                >
-                  {#if pl.picUrl}<img src={imageCoverUrl(pl.picUrl, 180)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="search-cover-placeholder">♫</span>{/if}
-                  <strong>{pl.name}</strong>
-                  <em>{pl.creator || '歌单'} · {pl.trackCount} 首</em>
-                </button>
-              {/each}
-            </div>
-          </section>
-        {/if}
-      {:else if activeCategory === 'songs'}
-        <section class="search-songs-panel">
-          <div class="search-section-header"><h2>歌曲</h2><button onclick={playAllSongs}>播放全部</button></div>
-          <SongList rows={songRows} currentId={player.id} rowActions={songActions?.bindRow ?? null} onPlay={(row) => playSong(row.source as Song)} {onOpenArtist} {onOpenAlbum} />
+        <div class="sr-split">
+          {#if showNetease && results.artists.length}
+            <section class="sr-block">
+              <header class="sr-block-head"><h2>相关创作者</h2><button type="button" onclick={() => activeCategory = 'artists'}>查看全部</button></header>
+              <div class="sr-people">
+                {#each results.artists.slice(0, 8) as artist (artist.id)}
+                  <button type="button" class="sr-person" onclick={() => onOpenArtist?.(artist.id)}>
+                    {#if artist.picUrl}<img src={imageCoverUrl(artist.picUrl, 160)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="sr-person__ph">{artist.name?.charAt(0) || '?'}</span>{/if}
+                    <strong>{artist.name}</strong>
+                    <small>{artist.musicSize || 0} 首</small>
+                  </button>
+                {/each}
+              </div>
+            </section>
+          {/if}
+
+          {#if showNetease && results.playlists.length}
+            <section class="sr-block">
+              <header class="sr-block-head"><h2>相关歌单</h2><button type="button" onclick={() => activeCategory = 'playlists'}>查看全部</button></header>
+              <div class="sr-playlists">
+                {#each results.playlists.slice(0, 8) as pl (pl.id)}
+                  <button type="button" class="sr-playlist"
+                    onpointerenter={() => prefetchPlaylist(pl.id)}
+                    onpointerdown={() => prefetchPlaylist(pl.id)}
+                    onfocus={() => prefetchPlaylist(pl.id)}
+                    onclick={() => onOpenPlaylist?.(pl.id, true, pl)}
+                  >
+                    {#if pl.picUrl}<img src={imageCoverUrl(pl.picUrl, 200)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="sr-ph">♫</span>{/if}
+                    <strong>{pl.name}</strong>
+                    <small>{pl.creator || '歌单'} · {pl.trackCount} 首</small>
+                  </button>
+                {/each}
+              </div>
+            </section>
+          {/if}
+        </div>
+      </div>
+    {:else if activeCategory === 'songs'}
+      <div class="sr-canvas">
+        <section class="sr-block">
+          <header class="sr-block-head"><h2>全部单曲</h2><button type="button" onclick={playAllSongs}>播放全部</button></header>
+          <div class="playlist-track-surface">
+          <SongList rows={mixedRows} currentId={player.id} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
+          </div>
         </section>
-      {:else if activeCategory === 'artists'}
-        <section class="search-side-card">
-          <div class="search-section-header"><h2>歌手</h2><span>{results.artists.length}</span></div>
-          <div class="search-compact-list search-result-grid">
+      </div>
+    {:else if activeCategory === 'artists'}
+      <div class="sr-canvas">
+        <section class="sr-block">
+          <header class="sr-block-head"><h2>创作者</h2><span>{results.artists.length}</span></header>
+          <div class="sr-people sr-people--grid">
             {#each results.artists as artist (artist.id)}
-              <button onclick={() => onOpenArtist?.(artist.id)}>
-                {#if artist.picUrl}<img src={imageCoverUrl(artist.picUrl, 120)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="search-avatar-ph">{artist.name?.charAt(0) || '?'}</span>{/if}
-                <span><strong>{artist.name}</strong><em>{artist.musicSize || 0} 首歌曲</em></span>
+              <button type="button" class="sr-person" onclick={() => onOpenArtist?.(artist.id)}>
+                {#if artist.picUrl}<img src={imageCoverUrl(artist.picUrl, 160)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="sr-person__ph">{artist.name?.charAt(0) || '?'}</span>{/if}
+                <strong>{artist.name}</strong>
+                <small>{artist.musicSize || 0} 首</small>
               </button>
             {/each}
           </div>
         </section>
-      {:else if activeCategory === 'playlists'}
-        <section class="search-side-card">
-          <div class="search-section-header"><h2>歌单</h2><span>{results.playlists.length}</span></div>
-          <div class="search-playlist-grid">
+      </div>
+    {:else if activeCategory === 'playlists'}
+      <div class="sr-canvas">
+        <section class="sr-block">
+          <header class="sr-block-head"><h2>歌单</h2><span>{results.playlists.length}</span></header>
+          <div class="sr-playlists sr-playlists--grid">
             {#each results.playlists as pl (pl.id)}
-              <button
+              <button type="button" class="sr-playlist"
                 onpointerenter={() => prefetchPlaylist(pl.id)}
                 onpointerdown={() => prefetchPlaylist(pl.id)}
                 onfocus={() => prefetchPlaylist(pl.id)}
                 onclick={() => onOpenPlaylist?.(pl.id, true, pl)}
               >
-                {#if pl.picUrl}<img src={imageCoverUrl(pl.picUrl, 180)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="search-cover-placeholder">♫</span>{/if}
+                {#if pl.picUrl}<img src={imageCoverUrl(pl.picUrl, 200)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="sr-ph">♫</span>{/if}
                 <strong>{pl.name}</strong>
-                <em>{pl.creator || '歌单'} · {pl.trackCount} 首</em>
+                <small>{pl.creator || '歌单'} · {pl.trackCount} 首</small>
               </button>
             {/each}
           </div>
         </section>
-      {/if}
-    </div>
+      </div>
+    {/if}
   {/if}
   <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} onBindRow={(fn) => { songActions = { bindRow: fn } }} />
 </div>
 
 <style>
-  .search-page { display: grid; gap: 18px; }
-  .search-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
-  .search-kicker { display: block; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; margin-bottom: 6px; }
-  .search-header h1 { margin: 0 0 5px; font-size: 36px; line-height: 1.08; letter-spacing: 0; }
-  .search-header p { color: var(--text-tertiary); font-size: 13px; }
-  .search-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-elevated) 76%, transparent); }
-  .search-input-wrap { min-width: 0; height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-layer); color: var(--text-tertiary); }
-  .search-input-wrap:focus-within { border-color: var(--accent); color: var(--accent); }
-  .search-input { flex: 1; min-width: 0; border: none; background: none; outline: none; font-size: 15px; color: var(--text); }
-  .search-input::placeholder { color: var(--text-tertiary); }
-  .search-clear, .search-submit { border: none; cursor: pointer; }
-  .search-clear { flex-shrink: 0; color: var(--text-tertiary); width: 36px; height: 36px; border-radius: var(--radius-sm); display: grid; place-items: center; background: transparent; }
-  .search-clear:hover { background: var(--bg-hover); }
-  .search-submit { height: 40px; min-width: 78px; padding: 0 18px; border-radius: var(--radius-md); background: var(--accent); color: white; font-size: 13px; font-weight: 700; white-space: nowrap; }
-  .search-submit:disabled { opacity: .48; cursor: default; }
-  .search-loading { display: flex; justify-content: center; padding: 72px 0; }
-  .search-spinner { width: 30px; height: 30px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  .search-category-tabs { display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; padding: 5px; border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg-elevated) 76%, transparent); overflow-x: auto; }
-  .search-category-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: none; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
-  .search-category-tabs button:hover { background: var(--bg-hover); color: var(--text); }
-  .search-category-tabs button.active { background: var(--accent-bg); color: var(--accent); }
-  .search-category-tabs em { color: inherit; font-size: 11px; font-style: normal; opacity: 0.72; }
-  .search-empty-layout { display: grid; grid-template-columns: minmax(280px, 0.82fr) minmax(0, 1.18fr); gap: 18px; align-items: start; }
-  .search-results-layout { display: grid; gap: 18px; align-items: start; }
-  .search-chart-panel, .search-top-result, .search-songs-panel, .search-side-card { border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-elevated) 76%, transparent); padding: 16px; }
-  .search-section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-  .search-section-header h2 { font-size: 18px; font-weight: 700; letter-spacing: 0; }
-  .search-section-header span, .search-section-header button { color: var(--text-tertiary); font-size: 12px; font-weight: 700; }
-  .search-section-header button { color: var(--accent); border: none; background: transparent; cursor: pointer; }
-  .search-hot-list, .search-compact-list { display: grid; gap: 5px; }
-  .search-hot-row, .search-compact-list button { display: grid; align-items: center; width: 100%; border: none; background: transparent; color: var(--text); cursor: pointer; text-align: left; border-radius: var(--radius-md); }
-  .search-hot-row { grid-template-columns: 44px minmax(0, 1fr) 58px; min-height: 44px; padding: 0 12px; }
-  .search-hot-row:hover, .search-compact-list button:hover { background: var(--bg-hover); }
-  .search-hot-row.top { background: color-mix(in srgb, var(--accent-bg) 72%, transparent); }
-  .search-hot-row.top span { color: var(--accent); }
-  .search-hot-row span { color: var(--text-tertiary); font-weight: 700; }
-  .search-hot-row strong, .search-song-info strong, .search-compact-list strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .search-hot-row em { justify-self: end; color: var(--text-tertiary); font-size: 11px; font-style: normal; }
-  .search-chart-songs { display: grid; gap: 5px; }
-  .search-chart-song-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 58px; gap: 12px; align-items: center; min-height: 44px; width: 100%; padding: 0 12px; border: none; border-radius: var(--radius-md); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
-  .search-chart-song-row:hover { background: var(--bg-hover); }
-  .search-chart-skeleton { cursor: default; pointer-events: none; }
-  .search-chart-skeleton .skeleton-line { display: block; width: 100%; height: 12px; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--bg-hover) 70%, transparent), color-mix(in srgb, var(--border) 72%, transparent), color-mix(in srgb, var(--bg-hover) 70%, transparent)); background-size: 220% 100%; animation: searchSkeleton 1.15s ease-in-out infinite; }
-  .search-chart-skeleton .skeleton-line.narrow { width: 48%; height: 10px; margin-top: 6px; }
-  .search-chart-skeleton .skeleton-line.tiny { width: 38px; height: 10px; }
-  @keyframes searchSkeleton { 0% { background-position: 100% 0; } 100% { background-position: -120% 0; } }
-  .search-chart-rank { color: var(--text-tertiary); font-size: 13px; font-weight: 700; text-align: center; }
-  .search-chart-song-row:nth-child(-n + 3) .search-chart-rank { color: var(--accent); }
-  .search-feature-song { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 15px; align-items: end; width: 100%; text-align: left; color: var(--text); cursor: pointer; border: none; background: transparent; }
-  .search-feature-song img, .search-feature-cover { width: 96px; height: 96px; object-fit: cover; border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
-  .search-feature-song span, .search-song-info, .search-compact-list span { min-width: 0; display: grid; }
-  .search-feature-song small { color: var(--accent); font-size: 12px; font-weight: 700; }
-  .search-feature-song strong { font-size: 22px; line-height: 1.14; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .search-feature-song em, .search-song-info em, .search-compact-list em, .search-playlist-grid em { color: var(--text-tertiary); font-size: 12px; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .search-cover-placeholder, .search-avatar-ph { display: grid; place-items: center; background: var(--bg-surface); color: var(--text-tertiary); }
-  .search-song-dur { color: var(--text-tertiary); font-size: 12px; justify-self: end; }
-  .search-compact-list button { grid-template-columns: 48px minmax(0, 1fr); gap: 12px; min-height: 56px; padding: 6px; }
-  .search-compact-list img, .search-avatar-ph { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; }
-  .search-result-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-  .search-playlist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .search-playlist-grid button { min-width: 0; text-align: left; cursor: pointer; color: var(--text); border: none; background: transparent; }
-  .search-playlist-grid img, .search-playlist-grid .search-cover-placeholder { width: 100%; aspect-ratio: 1; border-radius: var(--radius-md); object-fit: cover; margin-bottom: 8px; }
-  .search-playlist-grid strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-  .search-empty { display: grid; place-items: center; gap: 10px; min-height: 280px; color: var(--text-tertiary); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-elevated) 58%, transparent); }
-  @media (max-width: 980px) { .search-empty-layout { grid-template-columns: 1fr; } }
-  @media (max-width: 560px) {
-    .search-page { gap: 14px; }
-    .search-header h1 { font-size: 30px; }
-    .search-toolbar { position: sticky; top: 0; z-index: 12; grid-template-columns: minmax(0, 1fr) auto; padding: 8px; margin: 0 -2px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
-    .search-input-wrap { height: 40px; gap: 8px; padding: 0 10px; border-radius: var(--radius-md); }
-    .search-input { font-size: 15px; }
-    .search-submit { min-width: 60px; height: 40px; padding: 0 12px; }
-    .search-category-tabs { width: 100%; background: color-mix(in srgb, var(--bg-elevated) 86%, transparent); }
-    .search-chart-panel, .search-top-result, .search-songs-panel, .search-side-card { padding: 12px; border-radius: var(--radius-md); }
-    .search-empty-layout { gap: 12px; }
-    .search-song-chart-panel { padding-bottom: 10px; }
-    .search-section-header { margin-bottom: 10px; }
-    .search-section-header h2 { font-size: 16px; }
-    .search-section-header span, .search-section-header button { font-size: 11px; }
-    .search-chart-songs, .search-hot-list, .search-compact-list { gap: 3px; }
-    .search-hot-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-    .search-hot-row { grid-template-columns: 26px minmax(0, 1fr); min-height: 36px; padding: 0 8px; background: color-mix(in srgb, var(--bg-surface) 58%, transparent); }
-    .search-hot-row em { display: none; }
-    .search-chart-song-row { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; min-height: 40px; padding: 0 8px; }
-    .search-chart-rank { font-size: 12px; }
-    .search-chart-song-row .search-song-dur { display: none; }
-    .search-feature-song { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
-    .search-feature-song img, .search-feature-cover { width: 72px; height: 72px; border-radius: var(--radius-md); }
-    .search-feature-song strong { font-size: 18px; }
-    .search-song-dur { display: none; }
-    .search-playlist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
-    .search-playlist-grid img, .search-playlist-grid .search-cover-placeholder { border-radius: var(--radius-md); }
+  .sr-page { width: min(100%, 1080px); display: grid; gap: 22px; margin: 0 auto; padding-bottom: 28px; min-width: 0; overflow-x: clip; }
+  /* 搜索结果没有「添加时间」，去掉这一列，避免整列都是 — */
+  .sr-page :global(.playlist-track-table .col-added) { display: none; }
+  .sr-intro { display: grid; gap: 4px; padding: 2px 2px 0; }
+  .sr-eyebrow { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .16em; }
+  .sr-intro h1 { margin: 0; color: var(--text); font-size: clamp(26px, 2.2vw, 34px); line-height: 1.15; letter-spacing: -.03em; }
+  .sr-intro p { margin: 0; color: var(--text-secondary); font-size: 13px; }
+
+  .sr-bar { position: sticky; top: 0; z-index: 12; display: flex; align-items: center; gap: 4px; height: 56px; margin: 0; padding: 0 10px 0 2px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-surface) 96%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transition: border-color var(--dur-fast); }
+  .sr-bar:focus-within { border-color: color-mix(in srgb, var(--border) 70%, var(--text-tertiary)); }
+  .sr-bar__submit { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); cursor: pointer; }
+  .sr-bar__submit:disabled { cursor: default; }
+  .sr-bar__input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font-size: 15px; line-height: 22px; -webkit-appearance: none; appearance: none; }
+  .sr-bar__input:focus, .sr-bar__input:focus-visible { outline: none; }
+  :global(html.mobile-runtime) .sr-bar__input:focus-visible { outline: none; }
+  /* 全局 input:focus-visible 的红框优先级更高（html:not(.mobile-runtime) ...），这里用更高特指度压回去 */
+  :global(html:not(.mobile-runtime) .sr-bar .sr-bar__input:focus-visible) { outline: none; }
+  .sr-bar__input::-webkit-search-cancel-button, .sr-bar__input::-webkit-search-decoration { display: none; -webkit-appearance: none; }
+  .sr-bar__clear { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: var(--text-tertiary); cursor: pointer; }
+  .sr-bar__clear:hover { background: var(--bg-hover); color: var(--text); }
+
+  .sr-controls { display: grid; gap: 10px; min-width: 0; }
+  .sr-sources { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sr-sources button { padding: 5px 13px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+  .sr-sources button:hover { color: var(--text); }
+  .sr-sources button.active { border-color: transparent; background: var(--accent-bg); color: var(--accent); }
+  .sr-cats { display: flex; gap: 20px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+  .sr-cats::-webkit-scrollbar { display: none; }
+  .sr-cats button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 0 8px; border: 0; background: transparent; color: var(--text-tertiary); font-size: 13px; font-weight: 500; cursor: pointer; }
+  .sr-cats button::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 999px; background: transparent; }
+  .sr-cats button:hover { color: var(--text); }
+  .sr-cats button.active { color: var(--text); font-weight: 700; }
+  .sr-cats button.active::after { background: var(--accent); }
+  .sr-cats em { color: var(--text-tertiary); font-size: 10px; font-style: normal; }
+
+  .sr-canvas { display: grid; gap: 30px; min-width: 0; }
+  .sr-block { min-width: 0; display: grid; gap: 10px; align-content: start; }
+
+  /* PC 搜索结果：与移动端同一套行（封面 + 歌名/歌手 + 更多），不再铺 7 列表格。
+     整段 :global —— 行与单元格在 SongRow/SongList 里，Svelte 的作用域类挂不到它们。 */
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface) {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    overflow: hidden;
+  }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface .track-table),
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface .track-table tbody) {
+    display: block;
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface thead),
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface :is(.col-num, .col-album, .col-dur)) { display: none; }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface td) {
+    display: block;
+    width: auto;
+    height: auto;
+    padding: 0;
+    overflow: visible;
+    white-space: normal;
+  }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface tbody tr) {
+    position: relative;
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-rows: 20px 18px;
+    align-content: center;
+    align-items: center;
+    gap: 2px 12px;
+    height: auto;
+    min-height: 64px;
+    padding: 10px 52px 10px 10px;
+    border: 0;
+  }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface tbody tr::after) {
+    content: '';
+    position: absolute;
+    left: 70px;
+    right: 12px;
+    bottom: 0;
+    height: 1px;
+    background: var(--border);
+  }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface tbody tr:last-child::after) { content: none; }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface .col-cover) { grid-column: 1; grid-row: 1 / 3; width: 48px; }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface :is(.track-cover-img, .track-cover-placeholder)) { width: 48px; height: 48px; border-radius: var(--radius-sm); }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface .col-title) { grid-column: 2; grid-row: 1; overflow: hidden; font-size: 15px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface .col-artist) { grid-column: 2; grid-row: 2; display: flex; align-items: center; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 18px; white-space: nowrap; }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface .m-track-more) {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+  }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface .track-empty-row) { display: block; min-height: 96px; }
+  :global(html:not(.mobile-runtime) .sr-page .playlist-track-surface .track-empty-row td) { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-tertiary); }
+  :global(.sr-block-head) { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  :global(.sr-block-head h2) { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
+
+  .sr-hero { display: grid; gap: 14px; min-width: 0; }
+  .sr-hero__feature { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: center; min-width: 0; max-width: 640px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 7%, var(--bg-surface)), var(--bg-surface) 70%); }
+  .sr-hero__art { width: 64px; height: 64px; padding: 0; border: 0; border-radius: var(--radius-md); overflow: hidden; background: var(--bg-surface); color: var(--text-tertiary); cursor: pointer; }
+  .sr-hero__art img { width: 100%; height: 100%; object-fit: cover; }
+  .sr-hero__copy { display: grid; gap: 2px; min-width: 0; align-content: center; }
+  .sr-kicker { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+  .sr-hero__copy strong { overflow: hidden; font-size: 16px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+  .sr-hero__copy em { overflow: hidden; color: var(--text-secondary); font-size: 12px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+  .sr-hero__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .sr-play { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 13px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 500; cursor: pointer; }
+  .sr-ghost { min-height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+
+
+  .sr-videos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; min-width: 0; }
+  .sr-video { display: grid; gap: 5px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+  .sr-video__cover { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-tertiary); }
+  .sr-video__cover img { width: 100%; height: 100%; object-fit: cover; }
+  .sr-video__dur { position: absolute; right: 6px; bottom: 6px; padding: 0 5px; border-radius: var(--radius-sm); background: rgb(0 0 0 / .62); color: #fff; font-size: 11px; font-style: normal; line-height: 16px; font-variant-numeric: tabular-nums; }
+  .sr-video strong { overflow: hidden; display: -webkit-box; font-size: 13px; font-weight: 500; line-height: 18px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .sr-video small { overflow: hidden; color: var(--text-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+  .sr-split { display: grid; gap: 30px; min-width: 0; }
+  .sr-people { display: grid; grid-auto-flow: column; grid-auto-columns: 92px; gap: 14px; overflow-x: auto; padding-bottom: 4px; min-width: 0; }
+  .sr-people::-webkit-scrollbar { height: 0; }
+  .sr-people--grid { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-columns: auto; overflow: visible; }
+  /* 桌面没有「左右滑」这回事：一行排满就换行，别把第 7、8 个藏在横向滚动里 */
+  :global(html:not(.mobile-runtime)) .sr-people { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); overflow: visible; }
+  .sr-person { display: grid; justify-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+  .sr-person img, .sr-person__ph { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--bg-surface); color: var(--text-secondary); font-size: 24px; }
+  .sr-person strong { overflow: hidden; max-width: 100%; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .sr-person small { color: var(--text-tertiary); font-size: 11px; }
+
+  .sr-playlists { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 18px 12px; min-width: 0; }
+  .sr-playlists--grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .sr-playlist { display: grid; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+  .sr-playlist img, .sr-playlist .sr-ph { width: 100%; aspect-ratio: 1; border-radius: var(--radius-md); object-fit: cover; }
+  .sr-playlist strong { overflow: hidden; display: -webkit-box; font-size: 13px; line-height: 19px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .sr-playlist small { overflow: hidden; color: var(--text-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+
+  .sr-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 64px 0; color: var(--text-tertiary); font-size: 13px; }
+  .sr-spinner { width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: srSpin .8s linear infinite; }
+  @keyframes srSpin { to { transform: rotate(360deg); } }
+  .sr-state { display: grid; place-items: center; gap: 10px; min-height: 240px; color: var(--text-tertiary); }
+  .sr-state p { margin: 0; }
+  .sr-state__action { min-height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-size: 13px; cursor: pointer; }
+  :global(.sr-notice) { margin: 0; color: var(--danger); font-size: 13px; }
+  .sr-ph { display: grid; place-items: center; width: 100%; height: 100%; background: var(--bg-surface); color: var(--text-tertiary); }
+
+  /* 桌面：创作者与歌单并排；够宽才启用，窄屏自动单列 */
+  @media (min-width: 1120px) {
+    .sr-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 28px; }
+  }
+
+  /* 移动端：shell 已有大标题，去掉重复；分类改成条形控件；横向轨道贴边可滑 */
+  :global(html.mobile-runtime) .sr-page { width: 100%; gap: 18px; }
+  :global(html.mobile-runtime) .sr-videos { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  :global(html.mobile-runtime) .sr-intro { display: none; }
+  :global(html.mobile-runtime) .sr-bar { position: static; height: 52px; border-color: transparent; background: var(--bg-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :global(html.mobile-runtime) .sr-bar__input { font-size: 16px; }
+  /* 移动端胶囊按内容宽度收缩；窗口变宽时不把四个标签拉成一整条 */
+  :global(html.mobile-runtime) .sr-cats { width: fit-content; max-width: 100%; gap: 2px; padding: 3px; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); }
+  :global(html.mobile-runtime) .sr-cats button { flex: 0 0 auto; justify-content: center; gap: 4px; min-height: 34px; padding: 0 12px; border-radius: var(--radius-md); font-size: 13px; white-space: nowrap; }
+  :global(html.mobile-runtime) .sr-cats button.active { background: var(--accent-bg); }
+  :global(html.mobile-runtime) .sr-cats button::after { display: none; }
+  :global(html.mobile-runtime) .sr-canvas { gap: 24px; }
+  :global(html.mobile-runtime .sr-block-head h2) { font-size: 16px; }
+  :global(html.mobile-runtime) .sr-hero__feature { max-width: 100%; }
+  :global(html.mobile-runtime) .sr-playlists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :global(html.mobile-runtime) .sr-playlists--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :global(html.mobile-runtime) .sr-person img, :global(html.mobile-runtime) .sr-person__ph { width: 68px; height: 68px; }
+  @media (prefers-reduced-motion: reduce) {
+    .sr-spinner { animation: none; }
   }
 </style>

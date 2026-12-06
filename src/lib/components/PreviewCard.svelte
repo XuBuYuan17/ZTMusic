@@ -1,18 +1,17 @@
 <script lang="ts">
+  import PlaylistMaterial from './library/PlaylistMaterial.svelte'
   import { progressiveCover } from '../utils/image.ts'
 
-  // 封面预览卡：宽屏用网格卡，窄屏用横滑卡，只是布局不同，数据和动作一致。
+  // 封面预览卡：数据与动作都由页面给；手机端只换排布，不换卡片本身
   let {
     title = '',
     meta = '',
     cover = '',
-    mobile = false,
     onSelect,
   }: {
     title?: string
     meta?: string
     cover?: string
-    mobile?: boolean
     onSelect?: () => void
   } = $props()
 
@@ -23,22 +22,10 @@
   }
 </script>
 
-{#if mobile}
-  <button class="mobile-cover-item" type="button" data-motion="card" onclick={() => onSelect?.()}>
-    <span class="mobile-cover-image">
-      {#if cover}<img use:progressiveCover={{ source: cover, size: 360 }} alt="" onerror={hideBrokenImage} loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="mobile-cover-fallback">♪</span>{/if}
-    </span>
-    <strong>{title}</strong>
-    {#if meta}<small>{meta}</small>{/if}
-  </button>
-{:else}
-  <button class="music-cover-card" type="button" data-motion="card" onclick={() => onSelect?.()}>
+<button class="music-cover-card" type="button" data-motion="card" onclick={() => onSelect?.()}>
+  <PlaylistMaterial>
     {#if cover}<img use:progressiveCover={{ source: cover, size: 360 }} alt="" onerror={hideBrokenImage} loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="music-cover-placeholder">♪</span>{/if}
-    <strong>{title}</strong>
-    {#if meta}<em>{meta}</em>{/if}
-  </button>
-{/if}
-
-<style>
-  .mobile-cover-fallback { display: grid; place-items: center; width: 100%; height: 100%; color: var(--text-tertiary); }
-</style>
+  </PlaylistMaterial>
+  <strong>{title}</strong>
+  {#if meta}<em>{meta}</em>{/if}
+</button>

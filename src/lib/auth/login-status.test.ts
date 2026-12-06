@@ -45,5 +45,11 @@ assertEqual(classifyLoginStatus({ code: 502, data: { code: 200 } }), 'valid', 'i
 assertEqual(classifyLoginStatus({ code: 200, account: { anonimousUser: false } }), 'valid', 'explicit false is a real account')
 assertEqual(classifyLoginStatus({ code: 200, account: {} }), 'valid', 'missing flag is a real account')
 
+// 没登录时服务端回 code:200 + account:null（真机 /login/status 实测形态）。
+// 不判失效的话，cookie 丢了界面还显示「已连接」，直到必须登录的功能报 301
+assertEqual(classifyLoginStatus({ data: { code: 200, account: null, profile: null } }), 'expired', 'account null on 200')
+assertEqual(classifyLoginStatus({ code: 200, account: null }), 'expired', 'outer account null on 200')
+assertEqual(classifyLoginStatus({ code: 502, account: null }), 'unknown', 'account null on gateway error stays unknown')
+
 console.log(`\n${passed} passed, ${failed} failed${failed ? ' - FAIL' : ' - all good'}`)
 process.exitCode = failed ? 1 : 0

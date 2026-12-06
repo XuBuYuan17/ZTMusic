@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { formatListeningDuration, summarizeLocalListening } from './listening-stats.ts'
+import { formatListeningDuration, summarizeLocalListening, weeklyPlayCounts } from './listening-stats.ts'
 
 const now = new Date('2026-08-19T12:00:00+08:00').getTime()
 const stats = summarizeLocalListening([
@@ -36,4 +36,14 @@ assert.deepEqual(summarizeLocalListening(null), {
   topArtist: '暂无记录',
 })
 
-console.log('local listening stats: 9 assertions passed')
+const week = weeklyPlayCounts([
+  { id: 1, playedAt: now, playCount: 2 },
+  { id: 2, playedAt: now - 6 * 24 * 60 * 60 * 1000, playCount: 5 },
+  { id: 3, playedAt: now - 30 * 24 * 60 * 60 * 1000, playCount: 9 },
+], now)
+assert.equal(week.length, 7, 'seven buckets including today')
+assert.equal(week[6], 2, 'today lands in the last bucket')
+assert.equal(week[0], 5, 'six days ago lands in the first bucket')
+assert.equal(week.reduce((sum, n) => sum + n, 0), 7, 'older plays stay out of the week')
+
+console.log('local listening stats: 12 assertions passed')

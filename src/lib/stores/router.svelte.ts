@@ -28,6 +28,12 @@ import { isMobileDevice } from '../utils/responsive.ts'
 import { createLruCache } from '../utils/lru-cache.ts'
 import { normalizeImageUrl, preloadCover } from '../utils/image.ts'
 import { LIMITS } from '../utils/constants.ts'
+import { bannerDestination } from '../app/banner-target.ts'
+import { musicService } from '../music/service.ts'
+import { biliTrack } from '../player/bilibili-track.ts'
+import { biliCover, loadBiliFolderItems, type BiliFolder } from '../player/bilibili-library.ts'
+import { openExternal } from '../utils/open-external.ts'
+import { toast } from './toast.svelte.ts'
 
 // 详情曲目兼容播放器队列输入，另带歌单内的附加字段
 interface DetailTrack extends CompactTrackInput {
@@ -42,12 +48,17 @@ interface PlaylistDetail {
   coverImgUrl: string
   picUrl: string
   creator?: unknown
+  subscribed?: boolean
+  specialType?: unknown
+  coverTiles?: string[]
   trackCount: number
   description: string
   tracks: DetailTrack[]
   trackIds?: Array<{ id: SongId; at?: number; addTime?: number; time?: number }>
   tracksPartial?: boolean
   trackLoadCursor?: number
+  /** 数据来自 B 站收藏夹：同一个详情页，但收藏/分享等网易云操作要关掉 */
+  biliFolder?: boolean
 }
 
 interface PlaylistPreviewInput {
@@ -56,6 +67,8 @@ interface PlaylistPreviewInput {
   coverImgUrl?: string
   picUrl?: string
   cover?: string
+  specialType?: unknown
+  coverTiles?: string[]
   creator?: unknown
   trackCount?: number
   size?: number
@@ -97,6 +110,7 @@ interface RouteEntry {
 interface BannerTarget {
   targetId?: number
   targetType?: number
+  url?: string
 }
 
 function pickErrorMessage(error: unknown, fallback: string): string {
@@ -115,8 +129,8 @@ const PLAYLIST_PREFETCH_CONCURRENCY = 2
 const PLAYLIST_PREFETCH_BURST = 4
 
 // ── 导航状态 ──
-let _activeView = $state('home')
-let _previousView = $state('home')
+let _activeView = $state('library')
+let _previousView = $state('library')
 let _selectedId = $state<number | null>(null)
 let _routeStack = $state<RouteEntry[]>([])
 let _routeTransition = $state('soft')
@@ -128,6 +142,8 @@ let _playlistDetail = $state<PlaylistDetail | null>(null)
 let _playlistDetailLoading = $state(false)
 let _playlistLoadingMore = $state(false)
 let _playlistDetailError = $state('')
+// B 站收藏夹复用同一个歌单详情页：只换数据来源，视图/动画/返回全走同一条路
+let _biliFolder = $state<{ folder: BiliFolder; page: number; hasMore: boolean } | null>(null)
 
 let _artistDetail = $state<ArtistInfo | null>(null)
 let _artistSongs = $state<DetailTrack[]>([])
@@ -244,6 +260,14 @@ function invalidatePlaylist(id: SongId): void {
   if (_playlistDetail && String(_playlistDetail.id) === String(id)) _playlistDetail = null
 }
 
+function setPlaylistSubscribed(id: SongId, subscribed: boolean): void {
+  detailCache.clear('playlist:' + id)
+  if (_activeView === 'playlist' && _playlistDetail && String(_playlistDetail.id) === String(id)) {
+    _playlistDetail = { ..._playlistDetail, subscribed }
+  }
+  window.dispatchEvent(new CustomEvent(PLAYLIST_CHANGE, { detail: { id } }))
+}
+
 function createPlaylistPreview(p: PlaylistPreviewInput | null, id: number): PlaylistDetail | null {
   if (!p) return null
   return {
@@ -251,6 +275,8 @@ function createPlaylistPreview(p: PlaylistPreviewInput | null, id: number): Play
     name: p.name || '加载中',
     coverImgUrl: p.coverImgUrl || p.picUrl || p.cover || '',
     picUrl: p.picUrl || p.coverImgUrl || p.cover || '',
+    specialType: p.specialType,
+    coverTiles: p.coverTiles,
     creator: typeof p.creator === 'string' ? { nickname: p.creator } : p.creator,
     trackCount: p.trackCount || p.size || 0,
     description: p.description || p.copywriter || p.updateFrequency || '',
@@ -264,6 +290,7 @@ function createPlaylistPreview(p: PlaylistPreviewInput | null, id: number): Play
 
 async function goPlaylist(id: number | null, shouldPushRoute = true, preview: PlaylistPreviewInput | null = null): Promise<void> {
   if (!id || id <= 0) return
+  _biliFolder = null
   if (shouldPushRoute) pushRoute(); const rid = ++_detailRequestId; _routeTransition = shouldPushRoute ? 'forward' : 'back'; _previousView = _activeView
   _activeView = 'playlist'; _selectedId = id; _heroColor = '#141414'; _playlistDetail = createPlaylistPreview(preview, id)
   _playlistDetailError = ''; _playlistDetailLoading = true; _playlistLoadingMore = false
@@ -310,6 +337,41 @@ async function goPlaylist(id: number | null, shouldPushRoute = true, preview: Pl
   if (data.detail) detailCache.set(cacheKey, data)
 }
 
+/**
+ * B 站收藏夹进同一个歌单详情页：数据结构对齐 PlaylistDetail，列表/hero/返回动画都不用再写一套。
+ * ponytail: 分页按接口页（20 条）顺序追加，不做随机游标；需要跳页再接 cursor。
+ */
+async function goBiliFolder(folder: BiliFolder, shouldPushRoute = true): Promise<void> {
+  if (!folder?.id) return
+  if (shouldPushRoute) pushRoute()
+  const rid = ++_detailRequestId
+  _routeTransition = shouldPushRoute ? 'forward' : 'back'; _previousView = _activeView
+  const cover = biliCover(folder.cover)
+  _activeView = 'playlist'; _selectedId = folder.id; _heroColor = '#141414'
+  _playlistDetail = { id: folder.id, name: folder.title, coverImgUrl: cover, picUrl: cover, creator: 'B 站收藏夹', trackCount: folder.count, description: '', tracks: [], biliFolder: true }
+  _playlistDetailError = ''; _playlistDetailLoading = true; _playlistLoadingMore = false
+  _biliFolder = { folder, page: 0, hasMore: true }
+  await loadBiliPage(rid)
+}
+
+async function loadBiliPage(rid: number): Promise<void> {
+  const state = _biliFolder
+  const detail = _playlistDetail
+  if (!state || !detail) return
+  const next = state.page + 1
+  const result = await loadBiliFolderItems(state.folder.id, next)
+  if (rid !== _detailRequestId || _biliFolder !== state) return
+  if (result.status !== 'ok') {
+    _playlistDetailError = result.status === 'loggedOut' ? 'B 站登录已失效，请到设置里重新登录' : result.message
+    _playlistDetailLoading = false; _playlistLoadingMore = false
+    return
+  }
+  const tracks = result.value.items.map(item => biliTrack(item)).filter((track): track is DetailTrack => !!track)
+  _playlistDetail = { ...detail, tracks: [...detail.tracks, ...tracks] }
+  _biliFolder = { ...state, page: next, hasMore: result.value.hasMore }
+  _playlistDetailLoading = false; _playlistLoadingMore = false
+}
+
 function clearRecommendationAccount(): void {
   const owner = auth.isLoggedIn && auth.cookieOk ? auth.user : null
   if (owner === recommendationCacheOwner) return
@@ -331,6 +393,18 @@ function requestRecommendation(key: DiscoveryPlaylistKey): Promise<Recommendatio
   if (existing?.owner === owner && existing.seedId === seedId) return existing.promise
   const entry = discoveryPlaylists.find(item => item.key === key)!
   const token = {}
+  const isCurrentRequest = () => owner === auth.user && auth.isLoggedIn && auth.cookieOk && recommendationRequests.get(key)?.token === token
+  function showCover(cover: string): void {
+    if (!cover || !isCurrentRequest()) return
+    if (_recommendationCovers[key] !== cover) {
+      _recommendationCovers[key] = cover
+      void preloadCover(cover, 360)
+    }
+    if (_activeView === 'recommendation' && _selectedId === entry.routeId && recommendationOwner === owner
+      && _playlistDetailLoading && _playlistDetail && _playlistDetail.coverImgUrl !== cover) {
+      _playlistDetail = { ..._playlistDetail, coverImgUrl: cover, picUrl: cover }
+    }
+  }
   const promise = (async (): Promise<RecommendationResult> => {
     let tracks: DetailTrack[]
     let next: RecommendationResult['next'] = null
@@ -339,7 +413,7 @@ function requestRecommendation(key: DiscoveryPlaylistKey): Promise<Recommendatio
       creator: '为你推荐', trackCount: 0, description: entry.description, tracks: [] }
     if (key === 'daily') tracks = await loadDailyRecommendations(ncm)
     else if (key === 'heart') {
-      const data = await loadHeartMode(ncm, owner.userId, seedId)
+      const data = await loadHeartMode(ncm, owner.userId, seedId, showCover)
       tracks = data.tracks; next = data.next; cover = data.coverImgUrl
     } else if (key === 'roaming') {
       tracks = await loadRoaming(ncm); next = () => loadRoaming(ncm)
@@ -355,10 +429,9 @@ function requestRecommendation(key: DiscoveryPlaylistKey): Promise<Recommendatio
     detail = { ...detail, tracks, trackCount: Math.max(detail.trackCount, tracks.length),
       coverImgUrl: cover || entry.coverImgUrl, picUrl: cover || entry.coverImgUrl }
     const result = { owner, at: Date.now(), seedId, detail, next }
-    if (owner === auth.user && auth.isLoggedIn && auth.cookieOk && recommendationRequests.get(key)?.token === token) {
+    if (isCurrentRequest()) {
       recommendationCache.set(key, result)
-      _recommendationCovers[key] = cover
-      if (cover) void preloadCover(cover, 360)
+      showCover(cover)
     }
     return result
   })().finally(() => { if (recommendationRequests.get(key)?.token === token) recommendationRequests.delete(key) })
@@ -378,6 +451,8 @@ async function goRecommendation(key: DiscoveryPlaylistKey, shouldPushRoute = tru
   if (shouldPushRoute) pushRoute()
   const rid = ++_detailRequestId
   const owner = auth.user
+  clearRecommendationAccount()
+  const cover = _recommendationCovers[key] || entry.coverImgUrl
   recommendationOwner = owner
   recommendationNext = null
   _routeTransition = shouldPushRoute ? 'forward' : 'back'
@@ -387,7 +462,7 @@ async function goRecommendation(key: DiscoveryPlaylistKey, shouldPushRoute = tru
   _heroColor = '#141414'
   _playlistDetailError = ''
   _playlistLoadingMore = false
-  _playlistDetail = { id: 'recommendation:' + key, name: entry.name, coverImgUrl: entry.coverImgUrl, picUrl: entry.coverImgUrl,
+  _playlistDetail = { id: 'recommendation:' + key, name: entry.name, coverImgUrl: cover, picUrl: cover,
     creator: '为你推荐', trackCount: 0, description: entry.description, tracks: [] }
   _playlistDetailLoading = true
   try {
@@ -471,17 +546,28 @@ async function goArtist(id: number | null, shouldPushRoute = true): Promise<void
   }
 
   let data: ArtistResult
-  try { data = await loadArtistDetail(id) as unknown as ArtistResult } catch (e) {
-    if (rid !== _artistRequestId) return
+  try { data = await loadArtistDetail(id, partial => {
+    if (rid !== _artistRequestId || _activeView !== 'artist' || _selectedId !== id) return
+    if (partial.artist) _artistDetail = partial.artist as ArtistInfo
+    if (partial.songs) _artistSongs = partial.songs as DetailTrack[]
+    if (partial.albums) _artistAlbums = partial.albums
+  }) as unknown as ArtistResult } catch (e) {
+    if (rid !== _artistRequestId || _activeView !== 'artist' || _selectedId !== id) return
     data = { artist: null, songs: [], albums: [] }; _artistError = pickErrorMessage(e, '加载失败')
   }
-  if (rid !== _artistRequestId) return
+  if (rid !== _artistRequestId || _activeView !== 'artist' || _selectedId !== id) return
+  const displayedArtist = _artistDetail as ArtistInfo | null
+  if (data.artist && displayedArtist?.id === id) data.artist = { ...data.artist, followed: displayedArtist.followed }
   _artistDetail = data.artist; _artistSongs = data.songs; _artistAlbums = data.albums; _artistLoading = false
   if (data.artist) detailCache.set(cacheKey, data)
 }
 
 function goUser(id: number | null, shouldPushRoute = true): void {
   if (!id || id <= 0) return
+  if (auth.isLoggedIn && auth.user?.userId && String(id) === String(auth.user.userId)) {
+    if (_activeView !== 'library') handleNav('library')
+    return
+  }
   if (shouldPushRoute) pushRoute()
   _routeTransition = shouldPushRoute ? 'forward' : 'back'
   _previousView = _activeView
@@ -502,7 +588,18 @@ function goDailyHistory(): void {
 }
 
 function handleBannerClick(banner: BannerTarget): void {
-  const t = banner.targetId || 0; if (banner.targetType === 10 && t > 0) goAlbum(t); else if (banner.targetType === 1000 && t > 0) goPlaylist(t)
+  const target = bannerDestination(banner)
+  if (!target) { toast.info('该内容暂不支持打开'); return }
+  if (target.kind === 'album') { goAlbum(target.id); return }
+  if (target.kind === 'playlist') { goPlaylist(target.id); return }
+  if (target.kind === 'song') {
+    void musicService.getTracks([target.id]).then(tracks => {
+      if (tracks[0]) player.playTrack(tracks[0], 0)
+      else toast.info('未找到这首歌曲')
+    }).catch(() => toast.error('歌曲加载失败'))
+    return
+  }
+  void openExternal(target.url).catch(() => toast.error('无法打开活动链接'))
 }
 
 async function toggleArtistFollow(): Promise<void> {
@@ -518,8 +615,9 @@ async function toggleArtistFollow(): Promise<void> {
   try { await ncm.artistSub(artist.id, next) } catch { result = artist }
   if (artistFollowRequests.get(artist.id) !== token) return
   artistFollowRequests.delete(artist.id)
-  if (rid === _artistRequestId && _activeView === 'artist' && _artistDetail === target) _artistDetail = result
-  detailCache.set('artist:' + artist.id, { artist: result, songs, albums })
+  if (rid === _artistRequestId && _activeView === 'artist' && _artistDetail?.id === artist.id && _artistDetail.followed === next) _artistDetail = { ..._artistDetail, followed: result.followed }
+  const cached = detailCache.get('artist:' + artist.id) as ArtistResult | null
+  detailCache.set('artist:' + artist.id, { artist: cached?.artist ? { ...cached.artist, followed: result.followed } : result, songs: cached?.songs ?? songs, albums: cached?.albums ?? albums })
 }
 
 // ── 详情视图播放 wrapper（共享数据） ──
@@ -530,6 +628,7 @@ function playlistCursor(): number {
   return _playlistDetail ? getPlaylistLoadCursor(_playlistDetail as unknown as PlaylistDetailRecord) : 0
 }
 function canLoadMorePlaylist(): boolean {
+  if (_biliFolder) return _biliFolder.hasMore
   const trackIds = _playlistDetail?.trackIds
   return !!trackIds?.length && trackIds.length > playlistCursor()
 }
@@ -545,7 +644,13 @@ function requestPlaylistMore(detail: PlaylistDetail): Promise<PlaylistDetailResu
 }
 
 async function loadMorePlaylist(): Promise<void> {
-  if (_playlistLoadingMore || !_playlistDetail || !canLoadMorePlaylist()) return
+  if (_playlistLoadingMore) return
+  if (_biliFolder) {
+    _playlistLoadingMore = true; _playlistDetailError = ''
+    await loadBiliPage(_detailRequestId)
+    return
+  }
+  if (!_playlistDetail || !canLoadMorePlaylist()) return
   const rid = _detailRequestId
   const detail = _playlistDetail
   const view = _activeView, selectedId = _selectedId
@@ -575,7 +680,7 @@ function playAll(visibleTracks?: DetailTrack[] | null, shuffled = false): void {
   const fillId = ++playlistFillRequestId
   activePlaylistFillId = null
   if (_activeView === 'recommendation' && !canLoadMorePlaylist() && playRecommendation(t, 0, shuffled)) return
-  const fillRemaining = canLoadMorePlaylist() && (!visibleTracks || visibleTracks.length >= playlistLoadedCount())
+  const fillRemaining = !_biliFolder && canLoadMorePlaylist() && (!visibleTracks || visibleTracks.length >= playlistLoadedCount())
   const rid = _detailRequestId
   const view = _activeView, selectedId = _selectedId
   let detail = _playlistDetail
@@ -636,7 +741,7 @@ function playExploreSong(t: DetailTrack | null | undefined): void { if (t) playe
 
 function handleNav(view: string, extra?: number | null, preserveSource = false): void {
   invalidateDetailRequests()
-  if (view === 'profile') view = 'home'
+  if (view === 'home' || view === 'profile') view = 'library'
   if (view === 'playlist' && extra) { goPlaylist(extra); return }
   if (view === 'album' && extra) { goAlbum(extra); return }
   if (view === 'artist' && extra) { goArtist(extra); return }
@@ -648,6 +753,7 @@ function handleNav(view: string, extra?: number | null, preserveSource = false):
   _routeTransition = preserveSource ? 'forward' : 'soft'; _previousView = _activeView; _activeView = view; _selectedId = null
   _heroColor = '#141414'; _playlistDetail = null; _artistDetail = null; _artistSongs = []; _artistAlbums = []
   _playlistDetailError = ''; _playlistDetailLoading = false; _artistError = ''; _artistLoading = false
+  _biliFolder = null
 }
 
 /**
@@ -662,7 +768,10 @@ function retryDetail(): void {
   }
   if (_activeView === 'album') { void goAlbum(_selectedId, false); return }
   if (_activeView === 'artist') { void goArtist(_selectedId, false); return }
-  if (_activeView === 'playlist') { void goPlaylist(_selectedId, false); return }
+  if (_activeView === 'playlist') {
+    if (_biliFolder) { void goBiliFolder(_biliFolder.folder, false); return }
+    void goPlaylist(_selectedId, false); return
+  }
 }
 
 /** 设置子页统一回到分类首页：清掉中间的分类历史，不产生重复栈帧。 */
@@ -682,11 +791,14 @@ function goBack(): void {
     const entry = discoveryPlaylists.find(item => item.routeId === prev.id)
     if (entry) { goRecommendation(entry.key, false); return }
   }
-  if (prev.view === 'playlist') { goPlaylist(prev.id, false); return }
+  if (prev.view === 'playlist') {
+    if (_biliFolder && _biliFolder.folder.id === prev.id) { void goBiliFolder(_biliFolder.folder, false); return }
+    goPlaylist(prev.id, false); return
+  }
   if (prev.view === 'album') { goAlbum(prev.id, false); return }
   if (prev.view === 'artist') { goArtist(prev.id, false); return }
   if (prev.view === 'user') { goUser(prev.id, false); return }
-  const bv = prev.view || 'home'; _routeTransition = 'back'; _previousView = _activeView; _activeView = bv
+  const bv = !prev.view || prev.view === 'home' || prev.view === 'profile' ? 'library' : prev.view; _routeTransition = 'back'; _previousView = _activeView; _activeView = bv
   _selectedId = null; _heroColor = '#141414'; _playlistDetail = null; _artistDetail = null; _artistSongs = []; _artistAlbums = []
 }
 
@@ -716,7 +828,7 @@ export const router = {
   get artistAlbums() { return _artistAlbums }, get artistLoading() { return _artistLoading }, get artistError() { return _artistError },
 
   // 导航
-  handleNav, goBack, retryDetail, goSettingsHome, goRecommendation, syncRecommendationAccount, prefetchRecommendations, goPlaylist, goAlbum, goArtist, goUser, handleBannerClick, prefetchPlaylist, prefetchPlaylists, invalidatePlaylist,
+  handleNav, goBack, retryDetail, goSettingsHome, goRecommendation, syncRecommendationAccount, prefetchRecommendations, goPlaylist, goBiliFolder, goAlbum, goArtist, goUser, handleBannerClick, prefetchPlaylist, prefetchPlaylists, invalidatePlaylist, setPlaylistSubscribed,
 
   // 详情播放 wrapper
   playAll, playTrack, playArtistAll, playArtistTrack, playExploreSong, toggleArtistFollow,

@@ -12,9 +12,16 @@
  */
 
 import { engine } from '../player/engine.ts'
-import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
+import { biliCall } from '../player/bilibili-transport.ts'
+import { resolveWithSourcePlugins } from '../player/source-plugins.ts'
+import { setStorage } from '../utils/storage.ts'
 import { normalizeImageUrl, coverUrl } from '../utils/image.ts'
-import { getPlayableUrls, fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
+import { getPlayableUrls, getOriginalPlayableUrls, fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
+import { resolveLxPlayback } from '../player/lx-playback.ts'
+import { runWebLxSource } from '../player/lx-web-runtime.ts'
+import { isSelectedLxSourceCurrent, loadLxSources, type LxSourceConfig } from '../player/lx-sources.ts'
+import { LX_TRACK_MISMATCH } from '../player/lx-track-match.ts'
+import { isTauriRuntime } from '../utils/runtime.ts'
 import { getTrialPlaybackMessage } from '../player/trial-message.ts'
 import {
   compactTrack,
@@ -36,6 +43,7 @@ import { dbHistory } from '../db/history.ts'
 import { beginListening, initializeListening, installListeningRecorder, observeListening } from '../services/listening-recorder.ts'
 import { initNativeMedia, syncNativeMedia, destroyNativeMedia, shouldUseWebMediaSession } from '../player/native-media.ts'
 import { createPrefetchManager } from '../player/prefetch.ts'
+import { readPersistedSession, writePersistedNowPlaying, writePersistedQueue, writePersistedSession, writePersistedShuffle, writePersistedTime } from '../player/persisted-state.ts'
 import { PLAYBACK, QUALITY_ORDER, ERROR_MESSAGES, STORAGE_KEYS } from '../utils/constants.ts'
 import { ERROR_KIND, createErrorSnapshot, debugLog, swallowError } from '../utils/error.ts'
 import { getBooleanSetting, getSetting, setSetting } from '../utils/settings.ts'
@@ -74,6 +82,73 @@ function parseStoredTrackId(value: unknown): SongId {
   return Number.parseInt(raw, 10) || 0
 }
 
+let lxConfigWarningShown = false
+
+function getWebLxConfig(): LxSourceConfig | null {
+  if (typeof window === 'undefined' || isTauriRuntime() || !getBooleanSetting('lx_sources_enabled', 'false')) return null
+  try {
+    const config = loadLxSources()
+    lxConfigWarningShown = false
+    return config
+  } catch (error) {
+    debugLog('player', 'lx-config-unavailable', { message: errorMessage(error, '音源配置读取失败') })
+    if (!lxConfigWarningShown) {
+      toast.warning('音源配置读取失败，新请求将使用默认播放链')
+      lxConfigWarningShown = true
+    }
+    return null
+  }
+}
+
+function usesWebLxSource(): boolean {
+  return !!getWebLxConfig()?.selectedId
+}
+
+function isLxOrOriginalLevel(level: string): boolean {
+  return level.startsWith('manual:') || level.startsWith('lx:') || level.startsWith('lx-original:') || level === 'bilibili'
+}
+
+async function getTrackPlayableUrls(
+  track: CompactTrack | null, id: SongId, level: string, cache: Map<SongId, string[]>, requestId: number,
+  authOpts: Parameters<typeof getPlayableUrls>[4], signal: AbortSignal, forceRefresh = false,
+): ReturnType<typeof getPlayableUrls> {
+  if (track?.source === 'bilibili') {
+    const result = await biliCall<{ url: string }>('bili_resolve', { bvid: String(track.id) })
+    signal.throwIfAborted()
+    const url = new URL(result.url, window.location.origin)
+    // 浏览器开发走本地辅助服务的同源流；桌面端走 Rust 的 biliaudio 协议（它补 Referer 转发 CDN）
+    const viaPreview = url.origin === window.location.origin && url.pathname.startsWith('/__bili_preview/stream/')
+    const viaDesktop = url.pathname.startsWith('/audio/') && (url.protocol === 'biliaudio:' || url.hostname === 'biliaudio.localhost')
+    if (!viaPreview && !viaDesktop) throw new Error('B 站播放地址无效')
+    return { urls: [url.href], firstUrlLevel: 'bilibili', isTrial: false }
+  }
+  const initial = track ? getWebLxConfig() : null
+  if (track && initial?.selectedId) {
+    const selected = initial.sources.find(source => source.id === initial.selectedId && source.enabled)
+    const sourceIsCurrent = () => !!selected && getBooleanSetting('lx_sources_enabled', 'false') && isSelectedLxSourceCurrent(selected)
+    try {
+      const result = await resolveLxPlayback({
+        id: track.id, providerId: 'netease', sourceId: track.id, name: track.name,
+        artists: track.ar, album: { id: track.al.id ?? '', name: track.al.name },
+        durationMs: track.dt, coverUrl: track.picUrl, ar: track.ar.map(artist => ({ ...artist })), al: { ...track.al },
+        dt: track.dt, picUrl: track.picUrl,
+      }, level, runWebLxSource, { signal, config: initial })
+      if (result) return { urls: [result.url], firstUrlLevel: `lx:${result.quality}`, isTrial: false }
+    } catch (error) {
+      if (signal.aborted) throw new DOMException('播放解析已取消', 'AbortError')
+      if (!sourceIsCurrent()) throw new Error('音源已更改，请重新播放')
+      if (error && typeof error === 'object' && 'name' in error && error.name === 'AbortError') throw error
+      const original = await getOriginalPlayableUrls(id, level, authOpts, signal)
+      if (signal.aborted) throw new DOMException('播放解析已取消', 'AbortError')
+      if (!sourceIsCurrent()) throw new Error('音源已更改，请重新播放')
+      if (original) return { ...original, firstUrlLevel: `lx-original:${original.firstUrlLevel}` }
+      if (errorMessage(error, '') === LX_TRACK_MISMATCH) throw new Error('音源未找到原曲，网易云也未返回可播放地址')
+      throw new Error(`${errorMessage(error, '音源解析失败')}；网易云也未返回可播放地址`)
+    }
+  }
+  return getPlayableUrls(id, level, cache, requestId, authOpts, signal, forceRefresh)
+}
+
 class PlayerState {
   private _stopListening: (() => void) | undefined
   // ===== 当前歌曲 =====
@@ -96,6 +171,8 @@ class PlayerState {
   volume = $state(0.8)
   mode = $state<PlayMode>('list')
   preferredLevel = $state<QualityLevel>('standard')
+  manualAudioSource = $state('auto')
+  audioSourceNotice = $state('')
   /** Feedback belongs to explicit controls, never asynchronous native state hydration. */
   hudRequest = $state<{ kind: 'volume'; volume: number } | { kind: 'mode'; mode: PlayMode } | null>(null)
 
@@ -202,30 +279,27 @@ class PlayerState {
   // ==========================================
 
   _restoreInitialState(): void {
-    this.id = parseStoredTrackId(getStorage(STORAGE_KEYS.PLAYER_ID, '0'))
-    this.title = getStorage(STORAGE_KEYS.PLAYER_TITLE, '')
-    this.artist = getStorage(STORAGE_KEYS.PLAYER_ARTIST, '')
-    this.cover = getStorage(STORAGE_KEYS.PLAYER_COVER, '')
-    this.duration = parseInt(getStorage(STORAGE_KEYS.PLAYER_DURATION, '0')) || 0
-    this.currentTime = parseFloat(getStorage(STORAGE_KEYS.PLAYER_TIME, '0'))
+    // Android 的权威队列来自 Media3，这里只读「上次播到哪」，不解析第二条大队列
+    const saved = readPersistedSession({ includeQueue: !engine.native })
+    this.id = saved?.trackId ?? 0
+    this.title = saved?.title ?? ''
+    this.artist = saved?.artist ?? ''
+    this.cover = saved?.cover ?? ''
+    this.duration = saved?.duration ?? 0
+    this.currentTime = saved?.time ?? 0
     this.volume = parseFloat(getSetting(STORAGE_KEYS.VOLUME, '0.8'))
     this.mode = getSetting(STORAGE_KEYS.MODE, 'list') as PlayMode
     this.preferredLevel = getSetting(STORAGE_KEYS.PREFERRED_QUALITY, 'standard') as QualityLevel
     // Android receives its authoritative queue from Media3 after the local first frame.
     // Do not synchronously parse a second large WebView queue during module construction.
-    const restoredQueue = engine.native ? replaceQueueState([], -1) : replaceQueueState(
-      getStorageJson(STORAGE_KEYS.PLAYER_QUEUE, []),
-      parseInt(getStorage(STORAGE_KEYS.PLAYER_QI, '-1')),
-    )
-    this.queue = restoredQueue.queue
-    this.queueIndex = restoredQueue.queueIndex
-    this.shuffleState = restoreShuffleState(
-      engine.native ? null : getStorageJson(STORAGE_KEYS.PLAYER_SHUFFLE, null),
-      restoredQueue.queue.length,
-      restoredQueue.queueIndex,
-    )
+    this.queue = engine.native ? [] : saved?.queue ?? []
+    this.queueIndex = engine.native ? -1 : saved?.queueIndex ?? -1
+    this.shuffleState = engine.native ? restoreShuffleState(null, 0, -1) : saved?.shuffleState ?? restoreShuffleState(null, this.queue.length, this.queueIndex)
 
-    if (!engine.native) engine.setVolume(this.volume)
+    if (!engine.native) {
+      engine.setVolume(this.volume)
+      void engine.setLoudnessEnabled?.(getBooleanSetting('loudness_normalization', 'false'))
+    }
   }
 
   _setupEngineListeners(): void {
@@ -236,6 +310,7 @@ class PlayerState {
       const track = this.queue[state.index] || null
       this.currentTrack = track
       this.id = track?.id || 0
+      this.manualAudioSource = state.audioSourceChoice ?? 'auto'; this.audioSourceNotice = state.audioSourceNotice ?? ''
       this.title = track?.name || ''
       this.artist = track?.ar.map(artist => artist.name).join(' / ') || ''
       this.cover = normalizeImageUrl(track?.picUrl || track?.al.picUrl || '')
@@ -412,7 +487,7 @@ class PlayerState {
   _debouncedSaveTime(t: number): void {
     if (this._saveTimer) return
     this._saveTimer = setTimeout(() => {
-      setStorage(STORAGE_KEYS.PLAYER_TIME, t)
+      writePersistedTime(t)
       this._saveTimer = null
     }, PLAYBACK.SAVE_INTERVAL)
   }
@@ -482,12 +557,7 @@ class PlayerState {
   }
 
   _persistState(): void {
-    setStorage(STORAGE_KEYS.PLAYER_ID, this.id)
-    setStorage(STORAGE_KEYS.PLAYER_TITLE, this.title)
-    setStorage(STORAGE_KEYS.PLAYER_ARTIST, this.artist)
-    setStorage(STORAGE_KEYS.PLAYER_COVER, this.cover)
-    setStorage(STORAGE_KEYS.PLAYER_DURATION, this.duration)
-    setStorage(STORAGE_KEYS.PLAYER_QI, this.queueIndex)
+    writePersistedNowPlaying({ id: this.id, title: this.title, artist: this.artist, cover: this.cover, duration: this.duration }, this.queueIndex)
   }
 
   _commitQueueState(state: QueueState, { clearStorage = false }: { clearStorage?: boolean } = {}): void {
@@ -501,14 +571,10 @@ class PlayerState {
       if (queueRevision === this.queueRevision && requestId === this._playRequestId) this._setPlayerError('NativeQueue', error)
     })
     if (clearStorage) {
-      removeStorage(STORAGE_KEYS.PLAYER_QUEUE)
-      removeStorage(STORAGE_KEYS.PLAYER_QI)
-      removeStorage(STORAGE_KEYS.PLAYER_SHUFFLE)
+      writePersistedQueue(this.queue, this.queueIndex, this.shuffleState, { clearStorage: true })
       return
     }
-    setStorage(STORAGE_KEYS.PLAYER_QUEUE, this.queue)
-    setStorage(STORAGE_KEYS.PLAYER_QI, this.queueIndex)
-    setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+    writePersistedQueue(this.queue, this.queueIndex, this.shuffleState)
   }
 
   _handleEnded(_state: PlayerEngineState): void {
@@ -541,6 +607,16 @@ class PlayerState {
       this._shouldAutoPlay = false
       this.playing = false
       this._setPlayerError(context, error, ERROR_MESSAGES.PLAY_FAILED)
+      return
+    }
+    if (isLxOrOriginalLevel(this._firstUrlLevel)) {
+      this._fallback.removeUrl(url)
+      engine.pause()
+      this._clearLoadingTimer()
+      this.loading = false
+      this.playing = false
+      this._shouldAutoPlay = false
+      this._setPlayerError(context, error, this._firstUrlLevel === 'bilibili' ? 'B 站音频无法播放，请重试' : this._firstUrlLevel.startsWith('lx-original:') ? '网易云返回的播放地址无法播放' : '音源返回的播放地址无法播放')
       return
     }
     debugLog('player', 'source-failed', { context, trackId: this.id, message: errorMessage(error, 'audio source failed') })
@@ -632,6 +708,7 @@ class PlayerState {
     this.title = playableTrack.name
     this.artist = playableTrack.ar.map(a => a.name).join(' / ')
     this.currentTrack = playableTrack
+    this.manualAudioSource = 'auto'
     this.cover = normalizeImageUrl(playableTrack.picUrl || playableTrack.al.picUrl || '')
     // 网易云 dt 为毫秒,播放状态统一用秒(audio.duration 同单位)
     this.duration = (playableTrack.dt || 0) / 1000
@@ -679,8 +756,8 @@ class PlayerState {
 
     // 获取可播放 URL，传入 auth 状态供 url-resolver 使用（而非 url-resolver 直接 import auth）
     const authOpts = { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() }
-    getPlayableUrls(playableTrack.id, this.preferredLevel, this._prefetchCache, requestId, authOpts, signal)
-      .then(({ urls, firstUrlLevel, isTrial }) => {
+    getTrackPlayableUrls(playableTrack, playableTrack.id, this.preferredLevel, this._prefetchCache, requestId, authOpts, signal)
+      .then(({ urls, firstUrlLevel, isTrial, loudnessAttenuationDb }) => {
         if (requestId !== this._playRequestId) return
         this._firstUrlLevel = firstUrlLevel
         this._fallback.updateUrls(urls)
@@ -693,11 +770,14 @@ class PlayerState {
             debugLog('player', 'trial-url', { trackId: this.id, title: this.title, message: trialMessage })
             toast.warning(trialMessage)
           }
-          this._fillFallbackInBackground(playableTrack.id, requestId, signal)
+          if (firstUrlLevel.startsWith('lx-original:') && this._shouldAutoPlay && !(isTrial && this._authProvider.isLoggedIn())) {
+            toast.info(isTrial ? '音源未能解析，正在使用网易云试听' : '音源未能解析，已切换至网易云')
+          }
+          if (!isLxOrOriginalLevel(firstUrlLevel)) this._fillFallbackInBackground(playableTrack.id, requestId, signal)
 
           const first = this._fallback.next()
           if (first.status === 'playing') {
-            engine.load(first.url)
+            engine.load(first.url, loudnessAttenuationDb)
             if (this._shouldAutoPlay) engine.play()
               .then(() => {
                 if (requestId === this._playRequestId && this._shouldAutoPlay) this.playing = !engine.paused
@@ -721,7 +801,7 @@ class PlayerState {
         this.loading = false
         this.playing = false
         this._shouldAutoPlay = false
-        this._setPlayerError('ResolvePlayableUrlsFailed', err, ERROR_MESSAGES.NO_URL)
+        this._setPlayerError('ResolvePlayableUrlsFailed', err, errorMessage(err, ERROR_MESSAGES.NO_URL))
       })
   }
 
@@ -770,6 +850,7 @@ class PlayerState {
   }
 
   _prefetchNextTrack(reqId: number): void {
+    if (isLxOrOriginalLevel(this._firstUrlLevel) || usesWebLxSource()) return
     if (this.queue.length < 2 || this.queueIndex < 0) return
     const queueRevision = this.queueRevision
     const preferredLevel = this.preferredLevel
@@ -843,6 +924,20 @@ class PlayerState {
     }
   }
 
+  playInQueue(track: CompactTrackInput | null | undefined): void {
+    if (!track?.id) return
+    const id = String(track.id)
+    let index = this.queue.findIndex(item => String(item.id) === id)
+    if (index < 0) {
+      index = this.queue.length
+      if (this.appendQueue([track]) === 0) {
+        toast.warning('播放队列已满')
+        return
+      }
+    }
+    this.playTrack(this.queue[index], index)
+  }
+
   get playbackRevision(): number { return this._playRequestId }
 
   appendQueue(tracks: readonly CompactTrackInput[]): number {
@@ -880,7 +975,7 @@ class PlayerState {
     if (!track) return
     // 确认切歌后才推进洗牌指针，避免预取的 peek 把这一首跳过
     commitNextIndex({ mode: this.mode, shuffleState: this.shuffleState })
-    if (this.mode === 'shuffle') setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+    if (this.mode === 'shuffle') writePersistedShuffle(this.shuffleState)
     this.playTrack(track, idx)
   }
 
@@ -935,7 +1030,7 @@ class PlayerState {
     const track = this.queue[idx]
     if (track) {
       commitPrevIndex({ mode: this.mode, shuffleState: this.shuffleState })
-      if (this.mode === 'shuffle') setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+      if (this.mode === 'shuffle') writePersistedShuffle(this.shuffleState)
       this.playTrack(track, idx)
     }
   }
@@ -995,7 +1090,7 @@ class PlayerState {
   seek(time: number): void {
     engine.seek(time)
     this._commitProgress(time, { force: true })
-    setStorage(STORAGE_KEYS.PLAYER_TIME, time)
+    writePersistedTime(time)
     this._syncTimedMedia(time, { force: true })
   }
 
@@ -1014,7 +1109,7 @@ class PlayerState {
       const position = this.shuffleState.position
       if (position < 0 || this.shuffleState.order[position] !== this.queueIndex) {
         this.shuffleState = createShuffleState()
-        setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+        writePersistedShuffle(this.shuffleState)
       }
     }
     this.mode = setSetting(STORAGE_KEYS.MODE, m) as PlayMode
@@ -1022,91 +1117,95 @@ class PlayerState {
     if (this.mode !== previous) this.hudRequest = { kind: 'mode', mode: this.mode }
   }
 
-  /**
-   * 设置偏好音质。正在播的歌会立刻按新档位重取 URL，播放进度不丢。
-   *
-   * ponytail: 普通点播仍优先快速出声，手动换档优先用户指定档位；缓存保留实际音质。
-   * 若要所有新歌始终优先高音质，需同步调整点播与预取策略，并评估首次出声延迟。
-   */
+  /** 音质偏好沿用当前手动音源；普通点播仍走自动解析。 */
   setPreferredLevel(level: string): void {
     if (!QUALITY_ORDER.includes(level)) return
     const changed = this.preferredLevel !== level
     this.preferredLevel = setSetting(STORAGE_KEYS.PREFERRED_QUALITY, level) as QualityLevel
-    if (changed) {
-      this._prefetchCache.clear()
-      engine.cancelPreload()
-      void this._reloadCurrentAtPreferredLevel()
-    }
+    if (changed) { this._prefetchCache.clear(); engine.cancelPreload(); void this._reloadCurrentAtPreferredLevel() }
   }
 
-  /**
-   * 按当前偏好音质重取正在播的这首歌。
-   *
-   * 旧档位的音频继续放着，等新 URL 到手才切——所以听感上不会有静音空档。
-   * 失败就静默留在旧 URL 上，不报错：用户只是换了个偏好，歌还在正常播。
-   */
-  async _reloadCurrentAtPreferredLevel(): Promise<void> {
-    if (engine.setQueue) {
-      await engine.setQueue(this.queue, this.queueIndex, this.playing, { mode: this.mode, quality: this.preferredLevel, position: this.currentTime })
-      return
+  /** 只改变当前播放会话，不替换队列曲目身份。 */
+  async selectAudioSource(choice: string, level: string): Promise<boolean> {
+    if (!QUALITY_ORDER.includes(level) || !this.id || this.loading) return false
+    const id = this.id, index = this.queueIndex
+    const ok = await this._reloadCurrentAtPreferredLevel(choice, level)
+    if (ok && this.id === id && this.queueIndex === index) {
+      if (!engine.switchSource) this.manualAudioSource = choice
+      this.preferredLevel = setSetting(STORAGE_KEYS.PREFERRED_QUALITY, level) as QualityLevel
+      this._prefetchCache.clear(); engine.cancelPreload()
+    }
+    return ok && this.id === id && this.queueIndex === index
+  }
+
+  async _reloadCurrentAtPreferredLevel(choice = this.manualAudioSource ?? 'auto', level = this.preferredLevel as string): Promise<boolean> {
+    if (engine.setQueue && !engine.switchSource) {
+      if (choice !== 'auto') return false
+      try {
+        await engine.setQueue(this.queue, this.queueIndex, this.playing, { mode: this.mode, quality: level as QualityLevel, position: this.currentTime })
+        return true
+      } catch { return false }
     }
     const track = this.currentTrack
-    // 本地 / WebDAV 曲目没有音质档位
-    if (!this.id || !track || track.source === 'local' || track.source === 'webdav') return
-    // 音频还在加载中就别插手：下面那句 ++_playRequestId 会让 playTrack 的 .then 直接
-    // return，而这边又不调 engine.play()（那时 playing 还是 false），歌就卡在加载态
-    // 直到 15 秒超时。偏好已经存下了，这首歌保持原档位，下一首自然按新档位解析
-    if (this.loading) return
-
-    const id = this.id
-    const position = this.currentTime
-    // 顶掉上一次解析：正在跑的 fillFallback / prefetchNext 都是按旧档位发起的
+    if (!this.id || !track || ['local', 'webdav', 'bilibili'].includes(track.source ?? '') || this.loading) return false
+    const id = this.id, index = this.queueIndex
     const requestId = ++this._playRequestId
     this._abortController.abort()
     this._abortController = new AbortController()
     const signal = this._abortController.signal
-
+    const authOpts = { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() }
     try {
-      const { urls } = await getPlayableUrls(
-        id,
-        this.preferredLevel,
-        this._prefetchCache,
-        requestId,
-        { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() },
-        signal,
-        true,
-      )
-      if (requestId !== this._playRequestId || urls.length === 0) return
-
-      this._firstUrlLevel = 'quality-switch'
-      this._fallback.updateUrls(urls)
-
-      const first = this._fallback.next()
-      if (first.status !== 'playing') return
-      // 新档位拿到的还是同一个 URL（该档位不可用，解析回落了）→ 不打断当前播放
-      if (first.url === engine.src) {
-        this._prefetchNextTrack(requestId)
-        void this._fillFallbackInBackground(id, requestId, signal)
-        return
+      const nativeRequest = { id: String(id), index, choice, quality: level as QualityLevel }
+      if (engine.switchSource && choice === 'auto') { await engine.switchSource(nativeRequest); return true }
+      if (engine.switchSource && choice === 'lx') return false
+      let result: Awaited<ReturnType<typeof getPlayableUrls>> | null
+      if (choice === 'netease') result = await getOriginalPlayableUrls(id, level, authOpts, signal)
+      else if (choice.startsWith('plugin:')) {
+        const pluginId = choice.slice(7)
+        const candidates = await resolveWithSourcePlugins({ providerId: 'netease', sourceId: id, quality: level, title: track.name, artists: track.ar.map(a => a.name), album: track.al.name, durationMs: track.dt }, { signal, pluginId })
+        result = candidates.length ? { urls: candidates.map(c => c.url), firstUrlLevel: candidates[0]?.level || level, isTrial: false } : null
+      } else if (choice === 'auto' || choice === 'lx') {
+        result = await getTrackPlayableUrls(track, id, level, this._prefetchCache, requestId, authOpts, signal, true)
+        if (choice === 'lx' && !result.firstUrlLevel.startsWith('lx:')) return false
+      } else return false
+      if (!result || requestId !== this._playRequestId || signal.aborted || !result.urls.length || (choice !== 'auto' && result.isTrial)) return false
+      const { urls, firstUrlLevel, isTrial, loudnessAttenuationDb } = result
+      if (engine.switchSource) {
+        if (this.id !== id || this.queueIndex !== index) return false
+        const url = new URL(urls[0]!)
+        if (url.protocol === 'http:' && choice === 'netease') url.protocol = 'https:'
+        if (url.protocol !== 'https:' || url.username || url.password) return false
+        url.hash = ''
+        await engine.switchSource({ ...nativeRequest, url: url.href, attenuationDb: loudnessAttenuationDb })
+        return true
       }
-
-      // 到这里才读播放态：解析期间用户可能已经按了暂停，不该再把歌拉起来
-      const wasPlaying = this.playing
-      this.loading = true
-      this._clearError()
-      // 切 URL 会丢掉进度，交给 onCanPlay 里的 seek 恢复（与 _fallbackNext 同一套机制）
-      if (position > 0) this._restoreSeeking = true
-      engine.load(first.url)
-      if (wasPlaying) {
-        engine.play().catch((err) => {
+      this._firstUrlLevel = choice !== 'auto' ? 'manual:' + choice : isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
+      if (firstUrlLevel.startsWith('lx-original:')) {
+        if (isTrial) toast.warning('音源未能解析，网易云仅提供试听')
+        else toast.info('音源未能解析，已切换至网易云')
+      }
+      this._fallback.updateUrls(urls)
+      const first = this._fallback.next()
+      if (first.status !== 'playing') return false
+      if (first.url === engine.src) {
+        engine.setSourceAttenuation?.(loudnessAttenuationDb ?? null)
+      } else {
+        const wasPlaying = this.playing
+        const position = this.currentTime
+        this.loading = true; this._clearError()
+        if (position > 0) this._restoreSeeking = true
+        engine.load(first.url, loudnessAttenuationDb)
+        if (wasPlaying) engine.play().catch(err => {
           if (requestId !== this._playRequestId || engine.src !== first.url || !this._shouldAutoPlay) return
           this._sourceFailed('QualitySwitchNoUrl', err)
         })
       }
       this._prefetchNextTrack(requestId)
-      void this._fillFallbackInBackground(id, requestId, signal)
-    } catch {
-      // 静默：换档失败不该打断正在播的旧档位
+      if (choice === 'auto' && !isLxOrOriginalLevel(firstUrlLevel)) void this._fillFallbackInBackground(id, requestId, signal)
+      return true
+    } catch (error) {
+      if (!signal.aborted && requestId === this._playRequestId && usesWebLxSource()) toast.warning(errorMessage(error, '音源切换失败'))
+      return false
     }
   }
 
@@ -1202,35 +1301,23 @@ class PlayerState {
     }
     if (!forceRefresh && !getBooleanSetting(STORAGE_KEYS.RESTORE_SESSION, 'true')) return
 
-    const savedId = parseStoredTrackId(getStorage(STORAGE_KEYS.PLAYER_ID, '0'))
-    if (!savedId) return
+    const saved = readPersistedSession()
+    if (!saved) return
 
-    const savedQueueState = replaceQueueState(
-      getStorageJson(STORAGE_KEYS.PLAYER_QUEUE, []),
-      parseInt(getStorage(STORAGE_KEYS.PLAYER_QI, '-1')),
-    )
-    const savedQueue = savedQueueState.queue
-    const savedTime = parseFloat(getStorage(STORAGE_KEYS.PLAYER_TIME, '0'))
-    const idx = savedQueueState.queueIndex
+    const { trackId: savedId, queue: savedQueue, queueIndex: idx, time: savedTime } = saved
 
     this.queue = savedQueue
     this.queueIndex = idx
-    this.shuffleState = restoreShuffleState(
-      getStorageJson(STORAGE_KEYS.PLAYER_SHUFFLE, null),
-      savedQueue.length,
-      idx,
-    )
+    this.shuffleState = saved.shuffleState
     this.id = savedId
-    this.title = getStorage(STORAGE_KEYS.PLAYER_TITLE, '')
-    this.artist = getStorage(STORAGE_KEYS.PLAYER_ARTIST, '')
-    this.cover = getStorage(STORAGE_KEYS.PLAYER_COVER, '')
-    this.duration = parseInt(getStorage(STORAGE_KEYS.PLAYER_DURATION, '0'))
+    this.title = saved.title
+    this.artist = saved.artist
+    this.cover = saved.cover
+    this.duration = saved.duration
     this.currentTime = savedTime
     this.currentTrack = savedQueue.find(track => track?.id === savedId) || savedQueue[idx] || null
 
-    if (savedQueue.length > 0) {
-      setStorage(STORAGE_KEYS.PLAYER_QUEUE, savedQueue)
-    }
+    if (savedQueue.length > 0) writePersistedQueue(savedQueue, idx, saved.shuffleState)
 
     const requestId = ++this._playRequestId
     this._restoreSeeking = savedTime > 0
@@ -1277,18 +1364,18 @@ class PlayerState {
       return
     }
 
-    getPlayableUrls(savedId, this.preferredLevel, this._prefetchCache, requestId, {
+    getTrackPlayableUrls(restoredTrack, savedId, this.preferredLevel, this._prefetchCache, requestId, {
       isLoggedIn: this._authProvider.isLoggedIn(),
       checkLoginStatus: () => this._authProvider.checkLoginStatus(),
     }, signal, forceRefresh)
-      .then(({ urls, firstUrlLevel }) => {
+      .then(({ urls, firstUrlLevel, loudnessAttenuationDb }) => {
         if (requestId !== this._playRequestId) return
         this._firstUrlLevel = firstUrlLevel
         this._fallback.updateUrls(urls)
         if (urls.length > 0) {
           const first = this._fallback.next()
           if (first.status === 'playing') {
-            engine.load(first.url)
+            engine.load(first.url, loudnessAttenuationDb)
             if (this._shouldAutoPlay) {
               void engine.play().then(() => {
                 if (requestId === this._playRequestId && this._shouldAutoPlay) this.playing = !engine.paused
@@ -1298,7 +1385,7 @@ class PlayerState {
             }
           }
           // 后台填充更多 URL，避免恢复时第一条 URL 过期导致无 fallback
-          this._fillFallbackInBackground(savedId, requestId, signal)
+          if (!isLxOrOriginalLevel(firstUrlLevel)) this._fillFallbackInBackground(savedId, requestId, signal)
         } else {
           this._clearLoadingTimer()
           this.loading = false
@@ -1317,9 +1404,7 @@ class PlayerState {
   /** 保存当前状态到 localStorage */
   save(): void {
     this._persistState()
-    setStorage(STORAGE_KEYS.PLAYER_QUEUE, this.queue)
-    setStorage(STORAGE_KEYS.PLAYER_TIME, this.currentTime)
-    setStorage(STORAGE_KEYS.PLAYER_SHUFFLE, this.shuffleState)
+    writePersistedSession(this.queue, this.queueIndex, this.shuffleState, this.currentTime)
   }
 
   /** 销毁，释放资源 */

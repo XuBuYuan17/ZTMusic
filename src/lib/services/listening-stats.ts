@@ -95,3 +95,27 @@ export function summarizeLocalListening(history: unknown, now: number = Date.now
 export async function loadLocalListeningStats(): Promise<LocalListeningStats> {
   return summarizeLocalListening(await dbHistory.list())
 }
+
+/** 最近 7 天每天的播放条数（含今天，索引 0 最早），首页只用来画迷你柱状图 */
+export function weeklyPlayCounts(history: unknown, now: number = Date.now()): number[] {
+  const buckets = Array.from({ length: 7 }, () => 0)
+  const dayMs = 24 * 60 * 60 * 1000
+  const startOfToday = new Date(now)
+  startOfToday.setHours(0, 0, 0, 0)
+  const todayStart = startOfToday.getTime()
+  for (const rawEntry of Array.isArray(history) ? history : []) {
+    const entry = asRecord(rawEntry)
+    const playedAt = Number(entry.playedAt ?? entry.played_at) || 0
+    if (!playedAt) continue
+    const dayStart = new Date(playedAt)
+    dayStart.setHours(0, 0, 0, 0)
+    const daysAgo = Math.round((todayStart - dayStart.getTime()) / dayMs)
+    if (daysAgo < 0 || daysAgo > 6) continue
+    buckets[6 - daysAgo] = (buckets[6 - daysAgo] ?? 0) + positiveInteger(entry.playCount, 1)
+  }
+  return buckets
+}
+
+export async function loadWeeklyPlayCounts(): Promise<number[]> {
+  return weeklyPlayCounts(await dbHistory.list())
+}

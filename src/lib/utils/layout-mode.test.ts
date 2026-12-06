@@ -27,16 +27,29 @@ globalThis.window = {
 } as unknown as Window & typeof globalThis
 
 assertEqual(shouldUseMobileLayout(390, 844, 'auto'), true, 'auto uses mobile layout on phones')
-assertEqual(shouldUseMobileLayout(844, 390, 'auto'), false, 'landscape phones use pc layout')
-assertEqual(shouldUseMobileLayout(768, 1024, 'auto'), false, 'auto uses pc layout on tablets')
-assertEqual(shouldUseMobileLayout(390, 844, 'pc'), false, 'pc override wins on phones')
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'Android', maxTouchPoints: 5 } })
+assertEqual(shouldUseMobileLayout(844, 390, 'auto'), false, 'landscape phones use pc layout now that orientation decides')
+assertEqual(shouldUseMobileLayout(844, 390, 'pc'), false, 'pc override wins in landscape')
+assertEqual(shouldUseMobileLayout(1440, 900, 'auto'), false, 'large landscape devices keep pc layout')
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'desktop', maxTouchPoints: 0 } })
+assertEqual(shouldUseMobileLayout(844, 390, 'auto'), false, 'desktop landscape keeps pc layout')
+assertEqual(shouldUseMobileLayout(768, 1024, 'auto'), true, 'portrait tablets use mobile layout')
+assertEqual(shouldUseMobileLayout(1024, 1024, 'auto'), true, 'square windows use mobile layout')
+assertEqual(shouldUseMobileLayout(0, 0, 'auto'), false, 'unknown size falls back to pc layout')
+assertEqual(shouldUseMobileLayout(390, 844, 'pc'), true, 'pc preference falls back to mobile when the desktop shell cannot fit')
+assertEqual(shouldUseMobileLayout(1440, 900, 'pc'), false, 'pc preference stays pc on a wide window')
 assertEqual(shouldUseMobileLayout(768, 1024, 'mobile'), true, 'mobile override wins in portrait')
-assertEqual(shouldUseMobileLayout(1024, 768, 'mobile'), false, 'landscape wins over mobile override')
+assertEqual(shouldUseMobileLayout(1024, 768, 'mobile'), true, 'mobile override works in landscape')
 
-// ?mobile 在竖屏强制手持端布局，横屏仍切到 PC 外壳
+// APK 容器：横屏也走手持端 —— 播放页/歌词页的横屏两栏布局只在 html.mobile-runtime 下生效
+assertEqual(shouldUseMobileLayout(844, 390, 'auto', 'android'), true, 'the APK keeps the mobile shell in landscape')
+assertEqual(shouldUseMobileLayout(1440, 900, 'pc', 'android'), true, 'the APK ignores the pc preference')
+assertEqual(shouldUseMobileLayout(844, 390, 'auto', 'other'), false, 'the desktop shell still switches by orientation')
+
+// ?mobile 在两种方向都强制手持端布局
 locationState.search = '?mobile'
 assertEqual(shouldUseMobileLayout(900, 1440, 'pc'), true, '?mobile forces portrait mobile layout even with pc override')
-assertEqual(shouldUseMobileLayout(1440, 900, 'mobile'), false, 'landscape wins over ?mobile')
+assertEqual(shouldUseMobileLayout(1440, 900, 'pc'), true, '?mobile forces landscape mobile layout')
 locationState.search = ''
 
 console.log(`\nlayout-mode: ${passed} passed, ${failed} failed`)

@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises'
 
 const read = (file: string) => readFile(new URL(file, import.meta.url), 'utf8')
 const page = await read('./SearchPage.svelte')
+const startView = await read('../components/search/SearchStartView.svelte')
 
 // ── 1) 只统一展示与动作，不重写搜索服务 ──
 assert.ok(page.includes("from '../music/service.ts'"), 'still searches through the service')
@@ -14,7 +15,17 @@ assert.ok(!page.includes('ncm.cloudsearch') && !page.includes('ncm.search('), 'n
 assert.ok(page.includes('async function doSearch()'), 'the page still owns the search flow')
 assert.ok(page.includes("import SongList from '../components/SongList.svelte'"), 'songs use the shared list')
 assert.ok(page.includes('toSongRows(results.songs)'), 'song results are normalized once')
-assert.equal((page.match(/<SongList rows=/g) ?? []).length, 2, 'both the preview and the songs tab use it')
+assert.equal((page.match(/<SongList rows=/g) ?? []).length, 2, 'overview and the songs tab both render through the shared list')
+assert.ok(page.includes('showSource'), 'the merged list marks each row with its source platform')
+assert.ok(page.includes('toSongRows(biliResults)'), 'Bilibili results go through the same row normalization')
+assert.ok(page.includes('searchProvider(BILIBILI_PROVIDER_ID'), 'Bilibili search goes through the provider registry')
+assert.ok(page.includes("let sourceFilter = $state<SourceKey>"), 'the source filter survives remounts')
+assert.ok(!page.includes('bili-result'), 'no hand written result rows left')
+assert.ok(page.includes('parseMusicLink('), 'links are parsed before searching')
+// 起始页（历史 / 热榜 / 探索入口）已独立成组件，chip 断言跟着搬过去
+assert.ok(page.includes('<SearchStartView'), 'the start view is a component now')
+assert.ok(startView.includes('DISCOVER'), 'discover chips are real searches')
+assert.ok(startView.includes('onQuery(item.query)'), 'discover chips search for their own query')
 assert.ok(page.includes('rowActions={songActions?.bindRow ?? null}'), 'the shared row menu is kept')
 assert.ok(!page.includes('search-song-row'), 'no hand written song rows left')
 

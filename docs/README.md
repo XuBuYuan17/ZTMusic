@@ -15,7 +15,7 @@
 
 | 文档 | 说明 |
 |---|---|
-| [多音源使用指南](guides/multi-source.md) | 网易云 + B 站 + 本地音乐，多音源播放 |
+| [多音源使用指南](guides/multi-source.md) | 网易云 + B 站 + 云盘 + 本地音乐，多音源播放 |
 | [本地音乐库](guides/local-music.md) | 导入本地文件、WebDAV 同步 |
 | [播放问题排查](guides/playback-troubleshooting.md) | 常见播放错误、音质切换、缓存清理 |
 | [Android 安装与使用](guides/android.md) | Android APK 下载、安装、原生播放 |

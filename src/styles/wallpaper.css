@@ -56,9 +56,18 @@ html:not(.mobile-runtime) .wallpaper-layer__backdrop {
   transform: scale(1.08);
 }
 
+/* 图片直接铺满（cover），不用在留白处贴一张模糊副本；视频仍保留副本兜住黑边 */
+html:not(.mobile-runtime) .wallpaper-layer--image .wallpaper-layer__backdrop {
+  display: none;
+}
+
 html:not(.mobile-runtime) .wallpaper-layer__media {
   z-index: 1;
   object-fit: contain;
+}
+
+html:not(.mobile-runtime) .wallpaper-layer--image .wallpaper-layer__media {
+  object-fit: cover;
 }
 
 html:not(.mobile-runtime) .wallpaper-layer--video {
@@ -74,57 +83,60 @@ html[data-theme="dark"]:not(.mobile-runtime) .wallpaper-layer {
 }
 
 html:not(.mobile-runtime) .wallpaper-layer__scrim {
-  background: rgba(238, 238, 242, 0.16);
+  background: rgba(238, 238, 242, 0.04);
 }
 
 html[data-theme="dark"]:not(.mobile-runtime) .wallpaper-layer__scrim {
-  background: rgba(4, 4, 6, 0.24);
+  background: rgba(4, 4, 6, 0.16);
 }
 
 html:not(.mobile-runtime) .app-shell.has-wallpaper {
-  --bg-surface: rgba(250, 250, 252, 0.48);
-  --bg-layer: rgba(238, 238, 242, 0.38);
-  --bg-elevated: rgba(255, 255, 255, 0.58);
+  --bg-surface: rgba(252, 252, 254, 0.78);
+  --bg-layer: rgba(246, 246, 250, 0.6);
+  --bg-elevated: rgba(255, 255, 255, 0.88);
 }
 
-html:not(.mobile-runtime) .app-shell.has-wallpaper[data-theme="dark"] {
-  --bg-surface: rgba(24, 24, 26, 0.44);
-  --bg-layer: rgba(18, 18, 20, 0.34);
-  --bg-elevated: rgba(36, 36, 40, 0.56);
+html[data-theme="dark"]:not(.mobile-runtime) .app-shell.has-wallpaper {
+  --bg-surface: rgba(24, 24, 27, 0.72);
+  --bg-layer: rgba(16, 16, 19, 0.55);
+  --bg-elevated: rgba(34, 34, 38, 0.82);
+}
+
+/* 壁纸模式不用 backdrop-filter：shell.css 给侧栏/内容区压了 blur(40px)，
+   一糊人物就没了。这里显式关掉，只靠降低面板不透明度让图透出来。 */
+html:not(.mobile-runtime) .app-shell.has-wallpaper > .sidebar,
+html:not(.mobile-runtime) .app-shell.has-wallpaper > .main-area,
+html.mobile-runtime .app-shell.has-wallpaper > .main-area {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 html:not(.mobile-runtime) .app-shell.has-wallpaper > .sidebar {
-  background: rgba(250, 250, 252, 0.5);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  background: rgba(250, 250, 252, 0.62);
 }
 
+/* 浅色主题正文是深色字，壁纸直接透出来就看不见字了：
+   用一层不带模糊的白色薄纱压亮度，图依然清晰，只是变浅。 */
 html:not(.mobile-runtime) .app-shell.has-wallpaper > .main-area {
-  background: rgba(248, 248, 250, 0.42);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  background: rgba(248, 248, 250, 0.6);
 }
 
-html:not(.mobile-runtime) .app-shell.has-wallpaper[data-theme="dark"] > .sidebar {
-  background: rgba(18, 18, 20, 0.5);
+html[data-theme="dark"]:not(.mobile-runtime) .app-shell.has-wallpaper > .sidebar {
+  background: rgba(12, 12, 15, 0.38);
 }
 
-html:not(.mobile-runtime) .app-shell.has-wallpaper[data-theme="dark"] > .main-area {
-  background: rgba(14, 14, 16, 0.42);
-}
-
-html.custom-wallpaper:not(.mobile-runtime) .window-titlebar {
-  background: rgba(248, 248, 250, 0.5);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
-}
-
-html.custom-wallpaper[data-theme="dark"]:not(.mobile-runtime) .window-titlebar {
-  background: rgba(14, 14, 16, 0.5);
+html[data-theme="dark"]:not(.mobile-runtime) .app-shell.has-wallpaper > .main-area {
+  background: rgba(8, 8, 10, 0.24);
 }
 
 html.mobile-runtime .app-shell.has-wallpaper {
   background: transparent;
+}
+
+/* 有壁纸时取消外圈留白：整块 UI 铺满窗口，壁纸只从面板内部和栏间缝隙透出来；
+   面板本身的圆角保留 */
+html.custom-wallpaper:not(.mobile-runtime) .app-shell {
+  padding: 0;
 }
 
 html.mobile-runtime .app-shell.has-wallpaper .main-area {
