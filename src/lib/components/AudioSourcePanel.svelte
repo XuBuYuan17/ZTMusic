@@ -108,8 +108,8 @@
         if (version === generation && player.id === id) binding = value
       }
       if (version !== generation || player.id !== id) return
-      if (ok) { selected = null; message = '已提交切换，等待播放器加载' }
-      else { choice = actualChoice; selected = null; message = '音源不可用，保留原播放策略' }
+      if (ok) { selected = null; message = '已切换音源' }
+      else { choice = actualChoice; selected = null; message = '音源不可用，未保存本次选择' }
     } catch {
       if (version === generation) { choice = actualChoice; selected = null; message = '切换失败，请重试' }
     } finally { if (version === generation) busy = false }
