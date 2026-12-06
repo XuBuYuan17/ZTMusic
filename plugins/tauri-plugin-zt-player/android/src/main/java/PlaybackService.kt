@@ -124,6 +124,7 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val id = mediaItem?.mediaId.orEmpty()
                 if (id != lastJournalTrackId || sourceSwitch?.let { it.id != id || it.index != player.currentMediaItemIndex } == true) {
+                    if (id != lastJournalTrackId) resolver.allowBinding(lastJournalTrackId)
                     if (resolver.manualSource?.id != id) resolver.clearManualSource()
                     sourceSwitch = null
                     sourceNotice = ""
@@ -143,12 +144,14 @@ class PlaybackService : MediaSessionService() {
                 val rollback = sourceSwitch
                 if (rollback != null && rollback.id == id && rollback.index == player.currentMediaItemIndex) {
                     sourceSwitch = null
+                    resolver.ignoreBinding(id)
                     resolver.selectSource(rollback.previous, rollback.quality)
                     sourceNotice = "切换失败，已恢复上一个音源"
                     player.prepare()
                     return
                 }
-                if (resolver.manualSource?.id == id) {
+                if (resolver.effectiveSource(id) != null) {
+                    resolver.ignoreBinding(id)
                     resolver.clearManualSource()
                     sourceNotice = "所选音源失效，已恢复自动解析"
                     player.prepare()
@@ -209,6 +212,7 @@ class PlaybackService : MediaSessionService() {
                     sourceSwitch = null
                     sourceNotice = ""
                     resolver.clearManualSource()
+                    resolver.allowBindings()
                 }
                 resolver.configure(data)
                 playbackStore.configure(data)
@@ -284,12 +288,15 @@ class PlaybackService : MediaSessionService() {
         val id = data.getString("id")
         val index = data.getInt("index")
         require(id == item.mediaId && index == player.currentMediaItemIndex)
-        require(item.localConfiguration?.uri?.host == "song" && id.matches(Regex("[1-9][0-9]{0,18}")))
+        require(item.localConfiguration?.uri?.host in setOf("song", "bili") && (id.matches(Regex("[1-9][0-9]{0,18}")) || id.matches(Regex("BV[0-9A-Za-z]{10}"))))
         val choice = data.getString("choice")
         val level = data.getString("quality")
         require(level in setOf("standard", "higher", "exhigh", "lossless"))
-        val source = if (choice == "auto") null else {
-            require(choice == "netease" || choice.matches(Regex("plugin:[a-z0-9][a-z0-9-]{2,63}")))
+        val cross = resolver.crossSource(id, choice)
+        val remember = data.optBoolean("remember", false)
+        require(!remember || choice == "auto" || cross != null)
+        val source = if (choice == "auto") null else cross ?: run {
+            require(id.matches(Regex("[1-9][0-9]{0,18}")) && (choice == "netease" || choice.matches(Regex("plugin:[a-z0-9][a-z0-9-]{2,63}"))))
             val raw = data.getString("url")
             require(raw.length in 1..8192)
             val uri = java.net.URI(raw)
@@ -299,8 +306,10 @@ class PlaybackService : MediaSessionService() {
         }
         val position = player.currentPosition.coerceAtLeast(0)
         val playWhenReady = player.playWhenReady
-        sourceSwitch = SourceSwitch(id, index, resolver.manualSource, resolver.quality)
+        sourceSwitch = SourceSwitch(id, index, resolver.effectiveSource(id), resolver.quality)
         sourceNotice = ""
+        if (remember) resolver.rememberBinding(id, choice)
+        resolver.ignoreBinding(id)
         resolver.selectSource(source, level)
         // Do not replace the MediaItem: its canonical ID, queue, artwork and journal stay intact.
         player.stop()
@@ -405,7 +414,7 @@ class PlaybackService : MediaSessionService() {
             put("volume", userVolume)
             put("mode", if (player.shuffleModeEnabled) "shuffle" else if (player.repeatMode == Player.REPEAT_MODE_ONE) "repeat" else "list")
             put("error", player.playerError?.errorCodeName ?: "")
-            put("audioSourceChoice", resolver.manualSource?.takeIf { it.id == player.currentMediaItem?.mediaId }?.choice ?: "auto")
+            put("audioSourceChoice", resolver.effectiveSource(player.currentMediaItem?.mediaId.orEmpty())?.choice ?: "auto")
             put("audioSourceNotice", sourceNotice)
             put("tracks", JSONArray().apply { for (i in 0 until player.mediaItemCount) put(JSONObject(player.getMediaItemAt(i).mediaMetadata.extras?.getString("track") ?: "{}")) })
         }
