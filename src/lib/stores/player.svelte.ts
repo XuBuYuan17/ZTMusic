@@ -1148,13 +1148,13 @@ class PlayerState {
     if (!this.id || !track || ['local', 'webdav'].includes(track.source ?? '') || (track.source === 'bilibili' && choice !== 'auto' && !isCrossSourceFor(track, choice)) || this.loading) return false
     const id = this.id, index = this.queueIndex
     const requestId = ++this._playRequestId
-    this._abortController.abort()
+    this._abortController.abort(); this._fallback.cancelFill()
     this._abortController = new AbortController()
     const signal = this._abortController.signal
     const authOpts = { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() }
     try {
       const nativeRequest = { id: String(id), index, choice, quality: level as QualityLevel, remember }
-      if (engine.switchSource && (choice === 'auto' || isCrossSourceFor(track, choice))) { await engine.switchSource(nativeRequest); return true }
+      if (engine.switchSource && (choice === 'auto' || isCrossSourceFor(track, choice))) { await engine.switchSource(nativeRequest); return !signal.aborted && requestId === this._playRequestId }
       if (engine.switchSource && choice === 'lx') return false
       let result: Awaited<ReturnType<typeof getPlayableUrls>> | null
       if (isCrossSourceFor(track, choice)) result = await resolveCrossSource(track, choice, level, authOpts, signal)
@@ -1176,10 +1176,10 @@ class PlayerState {
         if (url.protocol !== 'https:' || url.username || url.password) return false
         url.hash = ''
         await engine.switchSource({ ...nativeRequest, url: url.href, attenuationDb: loudnessAttenuationDb })
-        return true
+        return !signal.aborted && requestId === this._playRequestId
       }
       const prepared = engine.prepareSource ? await engine.prepareSource(urls, signal) : urls[0]
-      if (!prepared || signal.aborted || requestId !== this._playRequestId || this.id !== id || this.queueIndex !== index) { this._fallback.cancelFill(); return false }
+      if (!prepared || signal.aborted || requestId !== this._playRequestId || this.id !== id || this.queueIndex !== index) return false
       this._firstUrlLevel = choice !== 'auto' ? 'manual:' + choice : isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
       if (firstUrlLevel.startsWith('lx-original:')) {
         if (isTrial) toast.warning('音源未能解析，网易云仅提供试听')
