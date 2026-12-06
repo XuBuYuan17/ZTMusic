@@ -41,6 +41,9 @@
   let input: HTMLInputElement | null = $state(null)
 
   const track = $derived(lyricState.track)
+  // Media3 refreshes track objects on every snapshot; only a new canonical key may reset the draft.
+  const trackKey = $derived(track ? track.source + ':' + String(track.id) : '')
+  let initializedKey: string | null = null
   const isBilibili = $derived(track?.source === 'bilibili')
 
   function formatTime(seconds: number): string {
@@ -66,6 +69,7 @@
 
   async function runSearch(): Promise<void> {
     if (!track) return
+    const query = keyword.trim()
     const version = ++generation
     previewGeneration++
     const target = track
@@ -74,8 +78,9 @@
     selected = null
     preview = []
     previewStatus = 'idle'
+    if (!query) { searching = false; return }
     try {
-      await searchLyricCandidates(target, keyword.trim() || undefined, filter, batch => { if (version === generation) merge(batch) })
+      await searchLyricCandidates(target, query, filter, batch => { if (version === generation) merge(batch) })
     } catch (error) {
       if (version === generation) toast(error instanceof Error ? error.message : '搜索歌词失败')
     } finally {
@@ -161,18 +166,21 @@
   }
 
   $effect(() => {
-    const key = track ? track.source + ':' + String(track.id) : ''
+    const key = trackKey
     const enabled = active
     untrack(() => {
+      if (enabled && key && initializedKey === key) return
       generation++; previewGeneration++
       candidates = []; subtitles = []; selected = null; preview = []
       searching = false; busy = false; subtitleState = 'idle'; previewStatus = 'idle'
       if (!enabled || !key) return
+      initializedKey = key
       keyword = [track?.title ?? '', track?.artist ?? ''].filter(Boolean).join(' ')
       void runSearch()
       void loadSubtitles()
     })
-    return () => { generation++; previewGeneration++; clearTimeout(messageTimer) }
+    // No cleanup on same-ID metadata changes; generations are invalidated only by actual changes.
+    if (!enabled) initializedKey = null
   })
 </script>
 
@@ -197,8 +205,9 @@
 
   <div class="lyric-panel__search">
     <input bind:this={input} bind:value={keyword} type="search" placeholder="歌名 / 歌手" aria-label="搜索歌词"
+      oninput={() => { generation++; previewGeneration++; searching = false }}
       onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void runSearch() } }} />
-    <button type="button" disabled={searching} onclick={() => void runSearch()}>{searching ? '搜索中' : '搜索'}</button>
+    <button type="button" disabled={!keyword.trim()} onclick={() => void runSearch()}>{searching ? '搜索中' : '搜索'}</button>
   </div>
 
   <div class="lyric-panel__filters" role="group" aria-label="歌词来源">
