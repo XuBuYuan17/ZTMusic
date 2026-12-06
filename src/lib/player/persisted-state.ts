@@ -31,7 +31,7 @@ export interface NowPlayingSnapshot {
 
 function parseStoredTrackId(value: unknown): SongId {
   const raw = String(value || '')
-  if (raw.startsWith('local:') || raw.startsWith('webdav:')) return raw
+  if (raw.startsWith('local:') || raw.startsWith('webdav:') || /^BV[0-9A-Za-z]{10}$/.test(raw)) return raw
   return Number.parseInt(raw, 10) || 0
 }
 
