@@ -166,6 +166,15 @@ jobs:
           VITE_DEVICE_PAIRING_URL: ${{ vars.VITE_DEVICE_PAIRING_URL }}
         run: pnpm tauri build --ci --verbose --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
+      - name: Test native Bilibili audio proxy
+        shell: pwsh
+        run: |
+          $arguments = @("test", "--locked", "--release", "--manifest-path", "src-tauri/Cargo.toml", "--target", "${{ matrix.target }}", "--lib")
+          if ("${{ needs.source-check.outputs.channel }}" -eq "dev") { $arguments += @("--features", "dev-channel") }
+          $arguments += "bili_audio::tests"
+          cargo @arguments
+          exit $LASTEXITCODE
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v5
         with:
