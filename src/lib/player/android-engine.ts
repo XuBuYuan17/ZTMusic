@@ -19,6 +19,7 @@ export class AndroidEngine implements PlayerEngine {
   private syncingJournal = false
   private sources = new Map<string, string>()
   private generation = 0
+  private sourceSequence = 0
   private lastStateReconcileAt = 0
   private stateReconcilePending = false
   private reconcileUntil = 0
@@ -143,7 +144,22 @@ export class AndroidEngine implements PlayerEngine {
     await this.command(play ? 'start' : 'queue', { tracks: nativeTracks, index: Math.max(0, index), base: apiSession.getBase(), cookie: apiSession.getCookie(), quality: options.quality, mode: options.mode, position: (options.position ?? 0) * 1000 })
   }
 
-  switchSource(request: AudioSourceSwitch): Promise<void> { return this.command('switchSource', request, false) }
+  async switchSource(request: AudioSourceSwitch): Promise<void> {
+    const token = Date.now().toString(36) + '-' + (++this.sourceSequence).toString(36) + '-' + Math.random().toString(36).slice(2)
+    await this.command('switchSource', { ...request, token }, false)
+    const deadline = Date.now() + 22000
+    while (!this.destroyed && Date.now() < deadline) {
+      const state = this.snapshot
+      if (state.index !== request.index || String(state.tracks[state.index]?.id) !== request.id) throw new Error('曲目已切换')
+      if (state.sourceSwitchToken === token) {
+        if (state.sourceSwitchStatus === 'success') return
+        if (state.sourceSwitchStatus === 'failed' || state.sourceSwitchStatus === 'cancelled') throw new Error(state.audioSourceNotice || '音源切换失败')
+      } else if (state.sourceSwitchToken) throw new Error('音源切换已被替代')
+      await new Promise<void>(resolve => setTimeout(resolve, 400))
+      await this.command('state', {}, false)
+    }
+    throw new Error('音源切换未得到确认')
+  }
 
   onNativeState(listener: (state: AndroidPlaybackState) => void): void { this.handlers.state = listener }
 
