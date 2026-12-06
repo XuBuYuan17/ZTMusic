@@ -54,6 +54,7 @@ export interface AudioSourceSwitch {
   quality: QualityLevel
   url?: string
   attenuationDb?: number | null
+  remember?: boolean
 }
 
 export interface PlayerEngine {
