@@ -5,6 +5,7 @@
  * 独立于播放状态管理，接收必要的上下文参数。
  */
 
+import { readTrackSourceBinding } from './track-source-binding.ts'
 import { musicService } from '../music/service.ts'
 import { getNextIndex, type ShuffleState } from './queue.ts'
 import { dbCache, attachUrlCacheMetadata, getUrlCacheContext, getUrlCacheMetadata, type SongUrlCacheEntry, type UrlCacheContext } from '../db/cache.ts'
@@ -118,7 +119,7 @@ export function createPrefetchManager(): PrefetchManager {
       const nextIdx = getNextIndex({ currentIndex: queueIndex, queueLength: queue.length, mode, shuffleState })
       if (nextIdx < 0 || nextIdx === queueIndex) return null
       const nextTrack = queue[nextIdx]
-      if (!nextTrack?.id) return null
+      if (!nextTrack?.id || readTrackSourceBinding(nextTrack)) return null
       if (nextTrack.source === 'local' || nextTrack.source === 'webdav' || nextTrack.source === 'bilibili') return null
 
       const memoryUrls = prefetchCache.get(nextTrack.id)
