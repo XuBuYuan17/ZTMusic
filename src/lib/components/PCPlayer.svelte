@@ -49,7 +49,7 @@
   let showLyricsVolume = $state(false);
   let showLyricTools = $state(false);
   let menuView = $state<MenuView>('main');
-  let menuWidth = $derived(menuView === 'main' ? 240 : (menuView === 'quality' || menuView === 'lyrics' ? 400 : 300));
+  let menuWidth = $derived(menuView === 'main' ? 240 : (menuView === 'quality' || menuView === 'lyrics' ? 560 : 300));
   let menuMessage = $state('');
   let actionBusy = $state('');
   let menuAnchor = $state<HTMLButtonElement | null>(null);
@@ -267,7 +267,7 @@
               <Icon name="more" size={16} strokeWidth={2} />
             </button>
             <PlayerMoreMenu open={showLyricTools} desktopAnchor={menuAnchor} {menuWidth} bind:menuElement={menuEl}
-              onClose={closeLyricTools} onDismiss={dismissMenu} items={moreMenuItems} showItems={menuView === 'main'} message={menuMessage}
+              onClose={closeLyricTools} onDismiss={dismissMenu} sourceDetail={menuView === 'quality' || menuView === 'lyrics'} items={moreMenuItems} showItems={menuView === 'main'} message={menuMessage}
               cover={player.cover ? coverUrl(player.cover, 96) : ''} title={player.title || ''} artist={player.artist || ''}>
               {#if menuView === 'quality' || menuView === 'lyrics'}
                 <SourceSelectionPanel {lyricState} initialTab={menuView === 'lyrics' ? 'lyrics' : 'audio'} onToast={showMenuMessage} onBack={() => menuView = 'main'} />
