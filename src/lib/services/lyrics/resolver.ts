@@ -114,10 +114,19 @@ function bestFrom(list: LyricCandidate[], meta: LyricMeta): LyricCandidate | nul
 async function resolveFresh(track: LyricTrack, signal?: AbortSignal): Promise<LyricsResult> {
   const EMPTY: LyricsResult = { lines: [], source: null, confidence: 0, manual: false, instrumental: false }
 
-  // 网易云原生歌曲：沿用原链路，不做匹配，行为零变化
+  // 本地文件只恢复已导入的手动歌词，不把文件 ID 发送给在线服务。
+  if (track.source === 'local' || track.source === 'webdav') return EMPTY
+  // 网易云原始歌词优先；缺失时才尝试高置信 LRCLIB 候选。
   if (track.source !== 'bilibili') {
     const lines = await loadNeteaseLyrics(track.id)
-    return { lines, source: lines.length ? 'netease' : null, confidence: lines.length ? 1 : 0, manual: false, instrumental: false }
+    if (lines.length) return { lines, source: 'netease', confidence: 1, manual: false, instrumental: false }
+    signal?.throwIfAborted()
+    const { meta } = await trackMeta(track)
+    if (meta.instrumental) return { ...EMPTY, instrumental: true }
+    const candidate = bestFrom(await searchLrclib(meta, undefined, signal), meta)
+    if (!candidate) return EMPTY
+    const matched = await candidateLines(candidate)
+    return matched.length ? toResult(candidate, matched, false) : EMPTY
   }
 
   const { meta, cid } = await trackMeta(track)
@@ -196,6 +205,7 @@ export async function resolveLyrics(track: LyricTrack, options: { force?: boolea
 
   const request = resolveFresh(track, options.signal)
     .then(async (result) => {
+      options.signal?.throwIfAborted()
       // 网络异常不会走到这里（抛出），所以能落到这的一定是「确定结果」
       const payload: CachedResult = { lines: result.lines, source: result.source, confidence: result.confidence, instrumental: result.instrumental }
       const ttl = result.lines.length ? AUTO_TTL : NEGATIVE_TTL

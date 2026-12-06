@@ -9,7 +9,6 @@
   import { useLyrics } from '../composables/useLyrics.svelte.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { PLAYER_THEME_OPTIONS, playerPresentation } from '../stores/player-presentation.svelte.ts';
-  import { QUALITY_LABELS } from '../player/quality.ts';
   import { scrollLyricIntoView } from '../utils/scroll-lyric.ts';
   import PlaybackControls from './PlaybackControls.svelte';
   import ProgressBar from './ProgressBar.svelte';
@@ -17,13 +16,13 @@
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
   import LyricMatchPanel from './LyricMatchPanel.svelte';
+  import AudioSourcePanel from './AudioSourcePanel.svelte';
   import SongContextStrip from './SongContextStrip.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import Icon from './ui/Icon.svelte';
   import { reducedMotion } from '../app/desktop-motion.ts';
   import { closeDrag } from '../app/close-drag.ts';
   import { playerMorph } from '../stores/player-morph.svelte.ts';
-  import { QUALITY_ORDER } from '../utils/constants.ts';
 
   type ContextPanel = 'songs' | 'playlists' | 'comments';
   type MenuView = 'main' | 'add' | 'remove' | 'quality' | 'theme' | 'lyrics';
@@ -51,7 +50,7 @@
   let showLyricsVolume = $state(false);
   let showLyricTools = $state(false);
   let menuView = $state<MenuView>('main');
-  let menuWidth = $derived(menuView === 'main' ? 240 : 300);
+  let menuWidth = $derived(menuView === 'main' ? 240 : (menuView === 'quality' || menuView === 'lyrics' ? 400 : 300));
   let menuMessage = $state('');
   let actionBusy = $state('');
   let menuAnchor = $state<HTMLButtonElement | null>(null);
@@ -191,14 +190,6 @@
     onOpenArtist?.(id as number | null);
   }
 
-  // QUALITY_ORDER 是 string[]，{#each} 出来的 level 收窄不到 QualityLevel，用 Record 别名索引
-  const qualityLabels: Record<string, string> = QUALITY_LABELS;
-
-  function pickQuality(level: string): void {
-    player.setPreferredLevel(level);
-    menuView = 'main';
-    showMenuMessage(`音质：${qualityLabels[level] || '标准'}`);
-  }
 
   let moreMenuItems = $derived([
     { label: like.liked ? '取消收藏' : '收藏', icon: like.liked ? 'heart-filled' : 'heart', action: like.toggle, disabled: !player.id || like.busy },
@@ -208,8 +199,8 @@
     { label: '从歌单移除', icon: 'trash', action: () => openMenuView('remove'), disabled: !player.id, keepOpen: true },
     { label: '专辑', icon: 'music', action: openAlbum, disabled: !album?.id },
     { label: '歌手', icon: 'user', action: openArtist, disabled: !firstArtist?.id },
-    { label: `音质：${qualityLabels[player.preferredLevel] || '标准'}`, icon: 'settings', action: () => openMenuView('quality'), disabled: !player.id, keepOpen: true },
-    { label: '歌词匹配', icon: 'lyrics', action: () => openMenuView('lyrics'), disabled: !player.id, keepOpen: true },
+    { label: '音源与音质', icon: 'settings', action: () => openMenuView('quality'), disabled: !player.id, keepOpen: true },
+    { label: '词源与校准', icon: 'lyrics', action: () => openMenuView('lyrics'), disabled: !player.id, keepOpen: true },
     ...(lyricState.lyrics.some(line => line.translation) ? [{ label: '显示译文', icon: 'lyrics', action: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation }, keepOpen: true, checked: playerPresentation.showTranslation }] : []),
     { label: '播放器主题', icon: 'palette', action: () => openMenuView('theme'), keepOpen: true },
     { label: '热评', icon: 'messages', action: () => openContextPanel('comments'), disabled: !player.id },
@@ -280,13 +271,8 @@
             <PlayerMoreMenu open={showLyricTools} desktopAnchor={menuAnchor} {menuWidth} bind:menuElement={menuEl}
               onClose={closeLyricTools} onDismiss={dismissMenu} items={moreMenuItems} showItems={menuView === 'main'} message={menuMessage}
               cover={player.cover ? coverUrl(player.cover, 96) : ''} title={player.title || ''} artist={player.artist || ''}>
-              <div class="pc-more-quality" hidden={menuView !== 'quality'}>
-                <button class="ly-song-menu-back" type="button" onclick={() => menuView = 'main'}><Icon name="chevron-left" size={16} /><span>音质</span></button>
-                {#each QUALITY_ORDER as level}
-                  <button type="button" role="menuitemradio" aria-checked={player.preferredLevel === level} onclick={() => pickQuality(level)}>
-                    <Icon name={player.preferredLevel === level ? 'check' : 'music'} size={16} /><span>{qualityLabels[level] || level}</span>
-                  </button>
-                {/each}
+              <div hidden={menuView !== 'quality'}>
+                <AudioSourcePanel active={menuView === 'quality'} onBack={() => menuView = 'main'} />
               </div>
               <div hidden={menuView !== 'lyrics'}>
                 <LyricMatchPanel {lyricState} active={menuView === 'lyrics'} onToast={showMenuMessage} onBack={() => menuView = 'main'} />

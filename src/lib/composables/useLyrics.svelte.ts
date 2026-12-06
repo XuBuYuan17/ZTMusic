@@ -5,6 +5,7 @@
  * 这里只管「当前曲目的歌词状态 + 时间轴偏移 + 切歌隔离」，
  * 移动端（AppleMusicPlayer）与 PC（PCPlayer / PlayerLyrics）共用。
  */
+import { untrack } from 'svelte'
 import type { DisplayLyricLine, LyricCandidate, LyricSourceId, LyricTrack } from '../services/lyrics/lyrics-types.ts'
 import { LYRIC_SOURCE_LABELS } from '../services/lyrics/lyrics-types.ts'
 import { resolveLyrics, getLyricOffset, setLyricOffset, adoptLyrics, resetLyrics, importLyricsFile } from '../services/lyrics/resolver.ts'
@@ -56,8 +57,8 @@ export function useLyrics() {
   })
 
   async function loadOffset(target: LyricTrack | null, reqId: number): Promise<void> {
-    offset = target ? await getLyricOffset(target) : 0
-    if (reqId !== requestId) offset = 0
+    const value = target ? await getLyricOffset(target) : 0
+    if (reqId === requestId) offset = value
   }
 
   async function refresh(options: { force?: boolean } = {}): Promise<void> {
@@ -70,18 +71,19 @@ export function useLyrics() {
     source = null
     manual = false
     instrumental = false
-    if (!target || target.source === 'local' || target.source === 'webdav') {
+    if (!target) {
       loading = false
       offset = 0
       return
     }
 
     loading = true
+    offset = 0
     void loadOffset(target, reqId)
 
     try {
       const result = await resolveLyrics(target, { force: options.force, signal })
-      if (reqId !== requestId || player.id !== target.id) return
+      if (reqId !== requestId || player.id !== target.id || currentTrack()?.source !== target.source) return
       rawLyrics = result.lines
       source = result.source
       manual = result.manual
@@ -113,7 +115,10 @@ export function useLyrics() {
   async function adopt(candidate: LyricCandidate): Promise<void> {
     const target = currentTrack()
     if (!target) throw new Error('当前没有播放中的歌曲')
+    const version = requestId
     const result = await adoptLyrics(target, candidate)
+    if (version !== requestId || currentTrack()?.id !== target.id || currentTrack()?.source !== target.source) throw new Error('曲目已切换')
+    controller?.abort()
     requestId++
     applyResult(result.lines, result.source, true)
   }
@@ -121,7 +126,10 @@ export function useLyrics() {
   async function importText(text: string): Promise<void> {
     const target = currentTrack()
     if (!target) throw new Error('当前没有播放中的歌曲')
+    const version = requestId
     const result = await importLyricsFile(target, text)
+    if (version !== requestId || currentTrack()?.id !== target.id || currentTrack()?.source !== target.source) throw new Error('曲目已切换')
+    controller?.abort()
     requestId++
     applyResult(result.lines, result.source, true)
   }
@@ -130,7 +138,7 @@ export function useLyrics() {
     const target = currentTrack()
     if (!target) return
     await resetLyrics(target)
-    await refresh({ force: true })
+    if (currentTrack()?.id === target.id && currentTrack()?.source === target.source) await refresh({ force: true })
   }
 
   function clear(): void {
@@ -148,7 +156,8 @@ export function useLyrics() {
   $effect(() => {
     const key = `${player.currentTrack?.source ?? ''}:${player.id ?? ''}`
     void key
-    void refresh()
+    untrack(() => { void refresh() })
+    return () => { controller?.abort(); requestId++ }
   })
 
   return {
