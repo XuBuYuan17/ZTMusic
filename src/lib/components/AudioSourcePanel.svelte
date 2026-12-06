@@ -84,7 +84,7 @@
       const ok = await player.selectAudioSource(requested, level, persist)
       if (version !== generation || player.id !== id) return
       if (ok && target && persist) {
-        const value = cross ? { choice: requested, quality: level, title: selected?.title ?? binding?.title ?? requested, artist: selected?.artist ?? binding?.artist ?? '' } : null
+        const value: ReturnType<typeof readTrackSourceBinding> = cross ? { choice: requested, quality: level, title: selected?.title ?? binding?.title ?? requested, artist: selected?.artist ?? binding?.artist ?? '' } : null
         saveTrackSourceBinding(target, value)
         binding = value
       }
@@ -127,7 +127,7 @@
       {#each QUALITY_ORDER as quality}<button type="button" class:selected={level === quality} aria-pressed={level === quality} disabled={busy} onclick={() => level = quality}>{labels[quality] || quality}</button>{/each}
     </div></div>
   {/if}
-  {#if native && !fixed}<small>由 Media3 接管播放；外部音源仅在当前曲目会话内生效。</small>{/if}
+  {#if native && !fixed}<small>由 Media3 接管播放；跨平台绑定可记住；临时插件地址仅在当前会话生效。</small>{/if}
   {#if native && player.audioSourceNotice}<small role="status">{player.audioSourceNotice}</small>{/if}
   {#if fixed}<small>本地与 WebDAV 曲目保留原始音源。</small>
   {:else}<button class="apply" type="button" disabled={busy || player.loading || !player.id} onclick={() => void apply()}>{busy ? '正在解析…' : '应用音源'}</button>{/if}
