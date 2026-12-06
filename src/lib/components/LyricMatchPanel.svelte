@@ -140,12 +140,15 @@
   }
 
   async function reset(): Promise<void> {
+    const version = generation
     busy = true
     try {
       await lyricState.reset()
-      toast('已恢复自动匹配')
+      if (version === generation) toast('已恢复自动匹配')
+    } catch (error) {
+      if (version === generation) toast(error instanceof Error ? error.message : '恢复失败')
     } finally {
-      busy = false
+      if (version === generation) busy = false
     }
   }
 
@@ -154,14 +157,17 @@
     const file = element.files?.[0]
     if (!file) return
     if (file.size > 512 * 1024) { toast('歌词文件过大'); return }
+    const version = generation, target = trackKey
     busy = true
     try {
-      await lyricState.importText(await file.text())
-      toast('已导入本地歌词')
+      const content = await file.text()
+      if (version !== generation || target !== trackKey) return
+      await lyricState.importText(content)
+      if (version === generation) toast('已导入本地歌词')
     } catch (error) {
-      toast(error instanceof Error ? error.message : '导入失败')
+      if (version === generation) toast(error instanceof Error ? error.message : '导入失败')
     } finally {
-      busy = false
+      if (version === generation) busy = false
       element.value = ''
     }
   }
