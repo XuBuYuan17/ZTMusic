@@ -117,7 +117,7 @@ fn parse_content_range(value: &str, wanted: ByteRange) -> Option<(u64, u64)> {
 }
 
 fn content_type_of(value: Option<&str>) -> Option<&str> {
-    match value {
+    match value.map(|v| v.split(';').next().unwrap_or_default().trim()) {
         Some(value) if value.starts_with("audio/") || value.starts_with("video/") => Some(value),
         Some("application/octet-stream") | None => Some("audio/mp4"),
         _ => None,
@@ -348,7 +348,7 @@ mod tests {
             let response = fetch_audio(&client, &url, wanted, true).await.unwrap();
             thread.join().unwrap();
             assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
-            assert_eq!(response.body(), b"cd");
+            assert_eq!(response.body().as_slice(), b"cd");
             let (url, thread) = mock_response("HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\nContent-Length: 6\r\nConnection: close\r\n\r\ndenied", "bytes=2-3");
             let error = fetch_audio(&client, &url, wanted, true).await.unwrap_err();
             thread.join().unwrap();
