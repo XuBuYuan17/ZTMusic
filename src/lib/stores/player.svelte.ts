@@ -1135,7 +1135,7 @@ class PlayerState {
     return ok
   }
 
-  async _reloadCurrentAtPreferredLevel(choice = this.manualAudioSource, level = this.preferredLevel as string): Promise<boolean> {
+  async _reloadCurrentAtPreferredLevel(choice = this.manualAudioSource ?? 'auto', level = this.preferredLevel as string): Promise<boolean> {
     if (engine.setQueue) {
       if (choice !== 'auto') return false
       try {
