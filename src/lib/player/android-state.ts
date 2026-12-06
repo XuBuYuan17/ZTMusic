@@ -17,6 +17,8 @@ export interface AndroidPlaybackState {
   }
   audioSourceChoice?: string
   audioSourceNotice?: string
+  sourceSwitchToken?: string
+  sourceSwitchStatus?: 'idle' | 'pending' | 'success' | 'failed' | 'cancelled'
   revision?: number
 }
 
@@ -58,5 +60,7 @@ export function parseAndroidState(value: unknown): AndroidPlaybackState {
   if (state.revision !== undefined && (!Number.isSafeInteger(state.revision) || state.revision < 0)) throw new Error('Invalid native revision')
   if (state.audioSourceChoice !== undefined && (typeof state.audioSourceChoice !== 'string' || !/^(auto|netease|plugin:[a-z0-9][a-z0-9-]{2,63}|bilibili:BV[0-9A-Za-z]{10}|netease:[1-9][0-9]{0,18})$/.test(state.audioSourceChoice))) throw new Error('Invalid native source choice')
   if (state.audioSourceNotice !== undefined && typeof state.audioSourceNotice !== 'string') throw new Error('Invalid native source notice')
+  if (state.sourceSwitchToken !== undefined && (typeof state.sourceSwitchToken !== 'string' || !/^[a-zA-Z0-9-]{0,80}$/.test(state.sourceSwitchToken))) throw new Error('Invalid source switch token')
+  if (state.sourceSwitchStatus !== undefined && !['idle', 'pending', 'success', 'failed', 'cancelled'].includes(state.sourceSwitchStatus)) throw new Error('Invalid source switch status')
   return state
 }
