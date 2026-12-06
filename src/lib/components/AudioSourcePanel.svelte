@@ -82,18 +82,18 @@
   .back { display:flex; align-items:center; gap:6px; text-align:left; color:var(--text-secondary); padding:6px 0; }
   .track { display:grid; gap:4px; padding:12px 0; border-bottom:1px solid var(--border); min-width:0; }
   .track strong { font-size:16px; overflow-wrap:anywhere; }
-  .eyebrow { font-size:11px; color:var(--text-tertiary); font-weight:600; letter-spacing:.04em; }
+  .eyebrow { font-size:11px; color:var(--text-tertiary); font-weight:500; letter-spacing:.04em; }
   small { font-size:12px; color:var(--text-secondary); line-height:1.45; }
   .group { display:grid; gap:6px; }
   .option { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:10px 12px; border:1px solid var(--border); border-radius:var(--radius-md); text-align:left; }
   .option > span:first-child { display:grid; gap:3px; min-width:0; }
-  .option strong { font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+  .option strong { font-size:14px; font-weight:500; overflow-wrap:anywhere; }
   .radio { flex:none; width:16px; height:16px; border:1px solid var(--text-tertiary); border-radius:50%; }
   .selected { background:var(--accent-bg); border-color:var(--accent)!important; }
   .selected .radio { border:5px solid var(--accent); }
   .qualities { display:flex; flex-wrap:wrap; gap:6px; }
   .qualities button { min-height:34px; padding:6px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); font-size:12px; }
-  .apply { min-height:40px; border-radius:var(--radius-md); background:var(--accent); color:#fff; font-weight:600; }
+  .apply { min-height:40px; border-radius:var(--radius-md); background:var(--accent); color:#fff; font-weight:700; }
   button:disabled { opacity:.5; }
   button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   :global(html.mobile-runtime) .option { min-height:60px; }
