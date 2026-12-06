@@ -15,8 +15,7 @@
   import ArtistNames from './ArtistNames.svelte';
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
-  import LyricMatchPanel from './LyricMatchPanel.svelte';
-  import AudioSourcePanel from './AudioSourcePanel.svelte';
+  import SourceSelectionPanel from './SourceSelectionPanel.svelte';
   import SongContextStrip from './SongContextStrip.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import Icon from './ui/Icon.svelte';
@@ -199,8 +198,7 @@
     { label: '从歌单移除', icon: 'trash', action: () => openMenuView('remove'), disabled: !player.id, keepOpen: true },
     { label: '专辑', icon: 'music', action: openAlbum, disabled: !album?.id },
     { label: '歌手', icon: 'user', action: openArtist, disabled: !firstArtist?.id },
-    { label: '音源与音质', icon: 'settings', action: () => openMenuView('quality'), disabled: !player.id, keepOpen: true },
-    { label: '词源与校准', icon: 'lyrics', action: () => openMenuView('lyrics'), disabled: !player.id, keepOpen: true },
+    { label: '音源与词源', icon: 'settings', action: () => openMenuView('quality'), disabled: !player.id, keepOpen: true },
     ...(lyricState.lyrics.some(line => line.translation) ? [{ label: '显示译文', icon: 'lyrics', action: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation }, keepOpen: true, checked: playerPresentation.showTranslation }] : []),
     { label: '播放器主题', icon: 'palette', action: () => openMenuView('theme'), keepOpen: true },
     { label: '热评', icon: 'messages', action: () => openContextPanel('comments'), disabled: !player.id },
@@ -271,12 +269,9 @@
             <PlayerMoreMenu open={showLyricTools} desktopAnchor={menuAnchor} {menuWidth} bind:menuElement={menuEl}
               onClose={closeLyricTools} onDismiss={dismissMenu} items={moreMenuItems} showItems={menuView === 'main'} message={menuMessage}
               cover={player.cover ? coverUrl(player.cover, 96) : ''} title={player.title || ''} artist={player.artist || ''}>
-              <div hidden={menuView !== 'quality'}>
-                <AudioSourcePanel active={menuView === 'quality'} onBack={() => menuView = 'main'} />
-              </div>
-              <div hidden={menuView !== 'lyrics'}>
-                <LyricMatchPanel {lyricState} active={menuView === 'lyrics'} onToast={showMenuMessage} onBack={() => menuView = 'main'} />
-              </div>
+              {#if menuView === 'quality' || menuView === 'lyrics'}
+                <SourceSelectionPanel {lyricState} initialTab={menuView === 'lyrics' ? 'lyrics' : 'audio'} onToast={showMenuMessage} onBack={() => menuView = 'main'} />
+              {/if}
               <div class="pc-more-quality" hidden={menuView !== 'theme'}>
                 <button class="ly-song-menu-back" type="button" onclick={() => menuView = 'main'}><Icon name="chevron-left" size={16} /><span>播放器主题</span></button>
                 {#each PLAYER_THEME_OPTIONS as option (option.value)}
