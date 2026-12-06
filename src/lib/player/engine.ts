@@ -128,6 +128,39 @@ export class AudioEngine implements PlayerEngine {
     this.preloadAudio.load()
   }
 
+  /** Prepare a candidate off the active audio element. Failed/cancelled probes never stop playback. */
+  async prepareSource(urls: readonly string[], signal: AbortSignal): Promise<string | null> {
+    for (const url of urls) {
+      if (signal.aborted) return null
+      if (url === this.currentUrl && !this.audio.error && this.audio.readyState >= 3) return url
+      this.preload(url)
+      const candidate = this.preloadAudio
+      const ready = await new Promise<boolean>(resolve => {
+        let settled = false
+        const finish = (ok: boolean) => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          candidate.removeEventListener('canplay', onReady)
+          candidate.removeEventListener('error', onError)
+          signal.removeEventListener('abort', onError)
+          resolve(ok && !signal.aborted && candidate === this.preloadAudio && this.preloadedUrl === url)
+        }
+        const onReady = () => finish(candidate.readyState >= 3 && !candidate.error)
+        const onError = () => finish(false)
+        const timer = setTimeout(onError, 12000)
+        candidate.addEventListener('canplay', onReady)
+        candidate.addEventListener('error', onError)
+        signal.addEventListener('abort', onError, { once: true })
+        if (signal.aborted || candidate.error) onError()
+        else if (candidate.readyState >= 3) onReady()
+      })
+      if (ready) return url
+      if (candidate === this.preloadAudio && this.preloadedUrl === url) this.cancelPreload()
+    }
+    return null
+  }
+
   /** 取消预加载并释放资源 */
   cancelPreload(): void {
     this.preloadedUrl = ''
@@ -192,6 +225,7 @@ export class AudioEngine implements PlayerEngine {
     if (this.preloadedUrl && this.preloadedUrl === nextUrl) {
       if (this._isPreloadHealthy()) {
         this.swapToPreloaded()
+        if (this.audio.readyState >= 3) this._onCanPlay?.(this.getState())
         return
       }
       // 预加载损坏：丢弃预加载，走普通 load
