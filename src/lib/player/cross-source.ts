@@ -37,7 +37,7 @@ export async function searchCrossSources(track: CompactTrack, keyword: string): 
     }))
 }
 
-export async function resolveCrossSource(track: CompactTrack, choice: string, level: string, auth: AuthHooks, signal: AbortSignal): Promise<PlayableUrlsResult | null> {
+export async function resolveCrossSource(track: CompactTrack, choice: string, level: string, auth: AuthHooks | undefined, signal: AbortSignal): Promise<PlayableUrlsResult | null> {
   if (!isCrossSourceFor(track, choice)) return null
   const target = choice.split(':')[1]!
   if (choice.startsWith('netease:')) {
@@ -55,7 +55,7 @@ export async function resolveCrossSource(track: CompactTrack, choice: string, le
 }
 
 /** A saved match is an explicit user preference, not an automatic search result. */
-export async function resolveBoundSource(track: CompactTrack | null, auth: AuthHooks, signal: AbortSignal): Promise<PlayableUrlsResult | null> {
+export async function resolveBoundSource(track: CompactTrack | null, auth: AuthHooks | undefined, signal: AbortSignal): Promise<PlayableUrlsResult | null> {
   const binding = readTrackSourceBinding(track)
   if (!track || !binding) return null
   try { return await resolveCrossSource(track, binding.choice, binding.quality, auth, signal) }
