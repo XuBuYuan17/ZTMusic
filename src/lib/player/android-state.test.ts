@@ -26,6 +26,9 @@ assert.throws(() => parseAndroidState({ ...state, revision: NaN }))
 assert.equal(parseAndroidState({ ...state, audioSourceChoice: 'plugin:my-source' }).audioSourceChoice, 'plugin:my-source')
 assert.throws(() => parseAndroidState({ ...state, audioSourceChoice: 'https://example.org' }))
 assert.throws(() => parseAndroidState({ ...state, audioSourceNotice: 42 }))
+assert.equal(parseAndroidState({ ...state, sourceSwitchToken: 'tx-1', sourceSwitchStatus: 'success' }).sourceSwitchStatus, 'success')
+assert.throws(() => parseAndroidState({ ...state, sourceSwitchToken: 'bad/token' }))
+assert.throws(() => parseAndroidState({ ...state, sourceSwitchStatus: 'unknown' }))
 
 assert.equal(
   androidStateReconcileInterval({ loading: true }, 10_000, 0),
