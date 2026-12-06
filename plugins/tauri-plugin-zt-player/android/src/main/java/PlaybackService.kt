@@ -272,7 +272,7 @@ class PlaybackService : MediaSessionService() {
         require(id.isNotBlank() && id.length <= 256)
         val source = track.optString("nativeUri", "ztmusic://song/$id")
         val uri = Uri.parse(source)
-        require(uri.scheme == "ztmusic" && uri.host in setOf("song", "local"))
+        require(uri.scheme == "ztmusic" && uri.host in setOf("song", "bili", "local"))
         val artists = track.optJSONArray("ar") ?: JSONArray()
         val names = (0 until artists.length()).map { artists.optJSONObject(it)?.optString("name").orEmpty() }.joinToString(" / ")
         val album = track.optJSONObject("al") ?: JSONObject()
