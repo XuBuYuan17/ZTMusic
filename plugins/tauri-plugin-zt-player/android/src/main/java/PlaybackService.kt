@@ -63,7 +63,7 @@ class PlaybackService : MediaSessionService() {
             checkpointListening()
             // 整条队列序列化写盘很贵：换歌、进度跨过 10 秒档、播放状态变化时才落盘
             val step = if (player.isPlaying) 10_000L else 60_000L
-            val signature = "${player.currentMediaItem?.mediaId.orEmpty()}|${player.currentMediaIndex}|${player.currentPosition / step}|${player.isPlaying}|${player.playbackParameters.speed}"
+            val signature = "${player.currentMediaItem?.mediaId.orEmpty()}|${player.currentMediaItemIndex}|${player.currentPosition / step}|${player.isPlaying}|${player.playbackParameters.speed}"
             if (signature != lastCheckpointSignature) {
                 lastCheckpointSignature = signature
                 persistPlayback()
