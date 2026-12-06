@@ -47,6 +47,44 @@
   .tabs button.active { color:var(--accent); background:var(--bg-surface); font-weight:700; box-shadow:0 1px 4px rgb(0 0 0 / .07); }
   .pane { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
   .pane[hidden] { display:none; }
+  :global(html:not(.mobile-runtime)) .source-selector {
+    height: min(70dvh, 580px);
+    padding: 12px 22px 16px;
+    gap: 12px;
+    background:
+      radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 56%),
+      linear-gradient(150deg, var(--bg-surface), color-mix(in srgb, var(--bg-layer) 65%, var(--bg-surface)));
+  }
+  :global(html:not(.mobile-runtime)) header {
+    position: relative;
+    overflow: hidden;
+    min-height: 54px;
+    padding: 4px 8px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(110deg, var(--bg-elevated), color-mix(in srgb, var(--accent) 6%, var(--bg-surface)));
+  }
+  :global(html:not(.mobile-runtime)) header::after {
+    content: '';
+    position: absolute;
+    right: -28px;
+    top: 50%;
+    width: 170px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translateY(-50%);
+    background: repeating-radial-gradient(circle, transparent 0 8px, color-mix(in srgb, var(--text) 10%, transparent) 9px 10px);
+    opacity: .55;
+    pointer-events: none;
+  }
+  :global(html:not(.mobile-runtime)) .heading { position: relative; z-index: 1; }
+  :global(html:not(.mobile-runtime)) .heading strong { font-size: 17px; }
+  :global(html:not(.mobile-runtime)) .tabs button { min-height: 42px; font-size: 14px; }
+  :global(html:not(.mobile-runtime)) .pane {
+    padding: 12px;
+    background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
   :global(html.mobile-runtime) .source-selector { height:auto; flex:1; padding:0 4px 6px; }
   :global(html.mobile-runtime) .tabs button { min-height:44px; }
   :global(html.mobile-runtime) .back { min-height:44px; }
