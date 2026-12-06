@@ -99,6 +99,15 @@ jobs:
       - name: Verify source
         run: pnpm verify
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify canonical icon resources
+        run: |
+          node scripts/sync-icons.mjs --check
+          python -m pip install Pillow==11.3.0
+          python scripts/icon-audit.py --output icon-audit/source
+
   windows:
     name: Windows installer ${{ matrix.arch }}
     needs: source-check
@@ -165,6 +174,35 @@ jobs:
         env:
           VITE_DEVICE_PAIRING_URL: ${{ vars.VITE_DEVICE_PAIRING_URL }}
         run: pnpm tauri build --ci --verbose --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Inspect embedded Windows icon resources
+        id: windows_icon_audit
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -m pip install Pillow==11.3.0 pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $release = "src-tauri/target/${{ matrix.target }}/release"
+          $executables = @(Get-ChildItem $release -File -Filter "zheting*.exe")
+          if ($executables.Count -eq 0) { throw "Packaged application EXE missing" }
+          $executables += @(Get-ChildItem "$release/bundle/nsis" -File -Filter "*.exe")
+          $arguments = @("scripts/icon-audit.py", "--output", "icon-audit/windows")
+          foreach ($exe in $executables) { $arguments += @("--windows", $exe.FullName) }
+          python @arguments
+          exit $LASTEXITCODE
+      - name: Upload Windows icon audit
+        if: ${{ always() && steps.windows_icon_audit.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: icon-audit-windows-${{ matrix.arch }}-${{ github.run_number }}
+          path: icon-audit/windows/
+          retention-days: 14
+      - name: Report Windows icon audit status
+        if: steps.windows_icon_audit.outcome == 'failure'
+        run: echo '::warning::Windows icon extraction failed; inspect the audit step before accepting visual consistency.'
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v5
@@ -303,7 +341,7 @@ jobs:
         run: pnpm tauri android init --ci --skip-targets-install --config "$ANDROID_CONFIG"
 
       - name: Generate app icons
-        run: pnpm tauri icon src-tauri/icons/icon.png
+        run: node scripts/sync-icons.mjs
 
       - name: Configure system startup
         run: node scripts/configure-android-startup.mjs
@@ -373,6 +411,30 @@ jobs:
             "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk"
             sha256sum "$apk"
           done
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Inspect launcher icons in signed APK
+        id: android_icon_audit
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python -m pip install Pillow==11.3.0
+          mapfile -t apks < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | sort)
+          args=()
+          for apk in "${apks[@]}"; do args+=(--apk "$apk"); done
+          python scripts/icon-audit.py --output icon-audit/android --aapt2 "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt2" "${args[@]}"
+      - name: Upload Android icon audit
+        if: ${{ always() && steps.android_icon_audit.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: icon-audit-android-${{ github.run_number }}
+          path: icon-audit/android/
+          retention-days: 14
+      - name: Report Android icon audit status
+        if: steps.android_icon_audit.outcome == 'failure'
+        run: echo '::warning::APK icon extraction failed; inspect the audit step before accepting visual consistency.'
 
       - name: Upload test APK
         uses: actions/upload-artifact@v5
