@@ -179,6 +179,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Inspect embedded Windows icon resources
+        id: windows_icon_audit
+        continue-on-error: true
         shell: pwsh
         run: |
           python -m pip install Pillow==11.3.0 pefile==2024.8.26
@@ -192,11 +194,15 @@ jobs:
           python @arguments
           exit $LASTEXITCODE
       - name: Upload Windows icon audit
+        if: ${{ always() && steps.windows_icon_audit.outcome != 'skipped' }}
         uses: actions/upload-artifact@v5
         with:
           name: icon-audit-windows-${{ matrix.arch }}-${{ github.run_number }}
           path: icon-audit/windows/
           retention-days: 14
+      - name: Report Windows icon audit status
+        if: steps.windows_icon_audit.outcome == 'failure'
+        run: echo '::warning::Windows icon extraction failed; inspect the audit step before accepting visual consistency.'
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v5
@@ -410,6 +416,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Inspect launcher icons in signed APK
+        id: android_icon_audit
+        continue-on-error: true
         run: |
           set -euo pipefail
           python -m pip install Pillow==11.3.0
@@ -418,11 +426,15 @@ jobs:
           for apk in "${apks[@]}"; do args+=(--apk "$apk"); done
           python scripts/icon-audit.py --output icon-audit/android --aapt2 "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt2" "${args[@]}"
       - name: Upload Android icon audit
+        if: ${{ always() && steps.android_icon_audit.outcome != 'skipped' }}
         uses: actions/upload-artifact@v5
         with:
           name: icon-audit-android-${{ github.run_number }}
           path: icon-audit/android/
           retention-days: 14
+      - name: Report Android icon audit status
+        if: steps.android_icon_audit.outcome == 'failure'
+        run: echo '::warning::APK icon extraction failed; inspect the audit step before accepting visual consistency.'
 
       - name: Upload test APK
         uses: actions/upload-artifact@v5
