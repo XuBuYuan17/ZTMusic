@@ -1,13 +1,5 @@
-//! B 站音频本地代理。
-//!
-//! B 站音频 CDN 要求带 `Referer: https://www.bilibili.com/`，不带直接 403；而 WebView 的
-//! `<audio src>` 无法自定义请求头，index.html 又是 `no-referrer`。所以把直链交给这里，
-//! 由 Rust 转发（补 Referer + UA），前端只拿到一个本机地址。
-//!
-//! 走自定义协议而不是把整首歌读进内存：`<audio>` 会发 `Range`，这里原样转发，拖动进度条
-//! 只拉需要的那一段。没有 `Range` 的请求按 [`MAX_CHUNK`] 截一段回 206，避免长视频一次性
-//! 吃满内存，播放器会自己继续要下一段。
-
+//! Bilibili audio proxy for the desktop WebView. Only server-supplied HTTPS CDN
+//! URLs are registered; no cookies or signed URLs are exposed to logs or the UI.
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -16,13 +8,18 @@ use tauri::http::{Request, Response, StatusCode};
 use tauri::{Manager, Runtime, UriSchemeResponder};
 
 pub const SCHEME: &str = "biliaudio";
-/// 单次响应最多回 8 MiB，剩下的由播放器继续要
 const MAX_CHUNK: u64 = 8 * 1024 * 1024;
 const ENTRY_TTL: Duration = Duration::from_secs(2 * 60 * 60);
 const MAX_ENTRIES: usize = 64;
+const MAX_MIRRORS: usize = 4;
+// Same CDN media-request profile as the existing Android Media3 implementation.
+// Keep APP_USER_AGENT for the app's other APIs.
+const MEDIA_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
+#[derive(Clone)]
 struct Entry {
-    url: String,
+    urls: Vec<reqwest::Url>,
+    preferred: usize,
     expires: Instant,
 }
 
@@ -33,19 +30,27 @@ pub struct AudioProxy {
 
 impl Default for AudioProxy {
     fn default() -> Self {
-        // 与 api_request 的客户端不同：这里必须跟随 CDN 的 302，也不能设总超时（音频是长响应）
         let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::limited(5))
-            .connect_timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 5 {
+                    attempt.error("audio redirect limit")
+                } else if crate::bilibili::bili_audio_url(attempt.url().as_str()).is_none() {
+                    attempt.error("untrusted audio redirect")
+                } else {
+                    attempt.follow()
+                }
+            }))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(30))
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .expect("build restricted Bilibili media client");
         Self { entries: Mutex::new(HashMap::new()), client }
     }
 }
 
 impl AudioProxy {
-    /// 记下一条直链，返回播放器可用的本机地址
-    pub fn register(&self, token: String, url: String) -> String {
+    /// All URLs must belong to the same rendition, so a seek never mixes encodings.
+    pub fn register(&self, token: String, urls: Vec<reqwest::Url>) -> String {
         if let Ok(mut entries) = self.entries.lock() {
             let now = Instant::now();
             entries.retain(|_, entry| entry.expires > now);
@@ -54,10 +59,8 @@ impl AudioProxy {
                     entries.remove(&oldest);
                 }
             }
-            entries.insert(token.clone(), Entry { url, expires: now + ENTRY_TTL });
+            entries.insert(token.clone(), Entry { urls, preferred: 0, expires: now + ENTRY_TTL });
         }
-        // Windows / Android 上 Tauri 把自定义协议映射成 http://<scheme>.localhost，
-        // macOS / Linux 保持 <scheme>://localhost
         if cfg!(any(windows, target_os = "android")) {
             format!("http://{SCHEME}.localhost/audio/{token}")
         } else {
@@ -65,98 +68,213 @@ impl AudioProxy {
         }
     }
 
-    fn lookup(&self, token: &str) -> Option<String> {
+    fn lookup(&self, token: &str) -> Option<Entry> {
         let entries = self.entries.lock().ok()?;
         let entry = entries.get(token)?;
-        (entry.expires > Instant::now()).then(|| entry.url.clone())
+        (entry.expires > Instant::now()).then(|| entry.clone())
+    }
+
+    fn remember_mirror(&self, token: &str, index: usize) {
+        if let Ok(mut entries) = self.entries.lock() {
+            if let Some(entry) = entries.get_mut(token) {
+                entry.preferred = index;
+            }
+        }
     }
 }
 
-fn failure(status: StatusCode, message: &str) -> Response<Vec<u8>> {
-    Response::builder()
-        .status(status)
-        .header("content-type", "text/plain; charset=utf-8")
-        .body(message.as_bytes().to_vec())
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ByteRange {
+    start: u64,
+    end: u64,
 }
 
-/// 客户端要的区间；没有 `Range` 时从 0 开始，最长 [`MAX_CHUNK`]
-fn wanted_range(value: Option<&str>) -> (u64, u64) {
-    let start = value
-        .and_then(|raw| raw.trim().strip_prefix("bytes="))
-        .and_then(|spec| spec.split_once('-'))
-        .and_then(|(start, _)| start.trim().parse::<u64>().ok())
-        .unwrap_or(0);
-    (start, start.saturating_add(MAX_CHUNK - 1))
-}
-
-/// CDN 常把 AAC 标成 application/octet-stream，媒体栈不会自己嗅探扩展名，这里兜成 audio/mp4
-fn content_type_of(value: Option<&str>) -> String {
-    match value {
-        Some(value) if value.starts_with("audio/") || value.starts_with("video/") => value.to_owned(),
-        _ => "audio/mp4".to_owned(),
-    }
-}
-
-async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>) -> Result<Response<Vec<u8>>, String> {
-    let token = request.uri().path().rsplit('/').next().unwrap_or_default().to_owned();
-    if token.is_empty() { return Err("音频标识缺失".into()); }
-    let proxy = app.state::<AudioProxy>();
-    let url = proxy.lookup(&token).ok_or("音频地址已失效，请重新播放".to_string())?;
-
-    let range = request.headers().get("range").and_then(|value| value.to_str().ok());
-    let (start, end) = wanted_range(range);
-    // 始终带 Range：CDN 支持分段，这里顺带把单次响应限制在一段之内
-    let upstream = proxy
-        .client
-        .get(&url)
-        .header(reqwest::header::USER_AGENT, crate::APP_USER_AGENT)
-        .header(reqwest::header::REFERER, "https://www.bilibili.com/")
-        .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
-        .send()
-        .await
-        .map_err(|error| format!("音频请求失败：{error}"))?;
-
-    let status = upstream.status();
-    let headers = upstream.headers().clone();
-    let total = headers
-        .get(reqwest::header::CONTENT_RANGE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.rsplit('/').next().map(str::to_owned))
-        .or_else(|| headers.get(reqwest::header::CONTENT_LENGTH).and_then(|value| value.to_str().ok()).map(str::to_owned));
-    let content_type = content_type_of(headers.get(reqwest::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()));
-    let bytes = upstream.bytes().await.map_err(|error| format!("读取音频失败：{error}"))?;
-
-    // 服务端没按 Range 返回（200 且整段超长）时自己截一段，避免一首长视频把内存吃满
-    let partial = !bytes.is_empty() && (status == reqwest::StatusCode::PARTIAL_CONTENT || bytes.len() as u64 > MAX_CHUNK || start > 0);
-    let body = if bytes.len() as u64 > MAX_CHUNK {
-        bytes[..MAX_CHUNK as usize].to_vec()
-    } else {
-        bytes.to_vec()
+fn wanted_range(value: Option<&str>) -> Result<ByteRange, &'static str> {
+    let (start, requested_end) = match value {
+        None => (0, u64::MAX),
+        Some(value) => {
+            let spec = value.trim().strip_prefix("bytes=").ok_or("unsupported range unit")?;
+            let (start, end) = spec.split_once('-').ok_or("invalid byte range")?;
+            // WebView requests absolute ranges. Reject suffix/multipart/malformed requests
+            // rather than silently returning the beginning of a different range.
+            let start = start.parse::<u64>().map_err(|_| "unsupported range start")?;
+            let end = if end.is_empty() { u64::MAX } else { end.parse::<u64>().map_err(|_| "invalid range end")? };
+            if end < start { return Err("range end before start"); }
+            (start, end)
+        }
     };
+    Ok(ByteRange { start, end: requested_end.min(start.saturating_add(MAX_CHUNK - 1)) })
+}
+
+fn parse_content_range(value: &str, wanted: ByteRange) -> Option<(u64, u64)> {
+    let (span, total) = value.strip_prefix("bytes ")?.split_once('/')?;
+    let (first, last) = span.split_once('-')?;
+    let (first, last, total) = (first.parse::<u64>().ok()?, last.parse::<u64>().ok()?, total.parse::<u64>().ok()?);
+    if first != wanted.start || last < first || last > wanted.end || total <= last {
+        return None;
+    }
+    Some((last, total))
+}
+
+fn content_type_of(value: Option<&str>) -> Option<&str> {
+    match value {
+        Some(value) if value.starts_with("audio/") || value.starts_with("video/") => Some(value),
+        Some("application/octet-stream") | None => Some("audio/mp4"),
+        _ => None,
+    }
+}
+
+#[derive(Debug)]
+struct ProxyError {
+    status: StatusCode,
+    reason: &'static str,
+    retryable: bool,
+    total: Option<u64>,
+}
+
+impl ProxyError {
+    fn new(status: StatusCode, reason: &'static str, retryable: bool) -> Self {
+        Self { status, reason, retryable, total: None }
+    }
+
+    fn upstream(status: StatusCode, total: Option<u64>) -> Self {
+        // Access denial is not a transport failure: surface it instead of attempting
+        // to bypass a server's authorization decision.
+        let retryable = status.is_server_error() || matches!(status.as_u16(), 404 | 408 | 410);
+        Self { status, reason: "CDN rejected audio request", retryable, total }
+    }
+
+    fn bad_response(reason: &'static str) -> Self {
+        Self::new(StatusCode::BAD_GATEWAY, reason, true)
+    }
+
+    fn response(self) -> Response<Vec<u8>> {
+        let body = self.reason.as_bytes().to_vec();
+        let mut builder = Response::builder()
+            .status(self.status)
+            .header("cache-control", "no-store")
+            .header("content-type", "text/plain; charset=utf-8")
+            .header("content-length", body.len().to_string());
+        if self.status == StatusCode::RANGE_NOT_SATISFIABLE {
+            if let Some(total) = self.total {
+                builder = builder.header("content-range", format!("bytes */{total}"));
+            }
+        }
+        builder.body(body).unwrap_or_else(|_| Response::new(Vec::new()))
+    }
+}
+
+fn media_response(body: Vec<u8>, content_type: &str, range: Option<(u64, u64, u64)>) -> Result<Response<Vec<u8>>, ProxyError> {
     let mut builder = Response::builder()
         .header("accept-ranges", "bytes")
         .header("cache-control", "no-store")
         .header("content-type", content_type)
         .header("content-length", body.len().to_string());
-    if partial {
-        let last = start + body.len().saturating_sub(1) as u64;
-        builder = builder
-            .status(StatusCode::PARTIAL_CONTENT)
-            .header("content-range", format!("bytes {start}-{last}/{}", total.unwrap_or_else(|| "*".to_owned())));
-    } else {
-        builder = builder.status(StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY));
+    if let Some((start, last, total)) = range {
+        builder = builder.status(StatusCode::PARTIAL_CONTENT)
+            .header("content-range", format!("bytes {start}-{last}/{total}"));
     }
-    builder.body(body).map_err(|error| format!("构造音频响应失败：{error}"))
+    builder.body(body).map_err(|_| ProxyError::bad_response("invalid media response"))
 }
 
-/// 注册为自定义协议的处理函数；响应在异步运行时里完成，不阻塞 WebView 线程
+/// Read only the required bytes. A 206 must have exactly its declared size;
+/// a 200 may supply a prefix only when the full object length is known.
+async fn read_bounded(response: &mut reqwest::Response, limit: u64, prefix: bool) -> Result<Vec<u8>, ProxyError> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| ProxyError::bad_response("CDN body read failed"))? {
+        let left = limit as usize - body.len();
+        if chunk.len() > left && !prefix { return Err(ProxyError::bad_response("CDN returned too many bytes")); }
+        body.extend_from_slice(&chunk[..chunk.len().min(left)]);
+        if prefix && body.len() == limit as usize { break; }
+    }
+    Ok(body)
+}
+
+async fn fetch_audio(
+    client: &reqwest::Client, url: &reqwest::Url, wanted: ByteRange, explicit_range: bool,
+) -> Result<Response<Vec<u8>>, ProxyError> {
+    let mut upstream = client.get(url.clone())
+        .header(reqwest::header::USER_AGENT, MEDIA_USER_AGENT)
+        .header(reqwest::header::REFERER, "https://www.bilibili.com/")
+        .header(reqwest::header::RANGE, format!("bytes={}-{}", wanted.start, wanted.end))
+        .send().await
+        .map_err(|_| ProxyError::bad_response("CDN audio request failed"))?;
+    let status = StatusCode::from_u16(upstream.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let header_range = upstream.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok());
+    if !status.is_success() {
+        let total = header_range.and_then(|s| s.strip_prefix("bytes */")).and_then(|s| s.parse().ok());
+        return Err(ProxyError::upstream(status, total));
+    }
+    let content_type = content_type_of(upstream.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()))
+        .ok_or_else(|| ProxyError::bad_response("CDN returned non-media content"))?.to_owned();
+    let length = upstream.content_length();
+    if status == StatusCode::PARTIAL_CONTENT {
+        let (last, total) = header_range.and_then(|s| parse_content_range(s, wanted))
+            .ok_or_else(|| ProxyError::bad_response("invalid upstream Content-Range"))?;
+        let expected = last - wanted.start + 1;
+        if length.is_some_and(|n| n != expected) {
+            return Err(ProxyError::bad_response("upstream range length mismatch"));
+        }
+        let body = read_bounded(&mut upstream, expected, false).await?;
+        if body.len() as u64 != expected { return Err(ProxyError::bad_response("truncated upstream range")); }
+        return media_response(body, &content_type, Some((wanted.start, last, total)));
+    }
+    if status != StatusCode::OK || wanted.start != 0 {
+        // Never label bytes from offset zero as a nonzero requested offset.
+        return Err(ProxyError::bad_response("CDN did not honor requested byte range"));
+    }
+    let cap = wanted.end.saturating_add(1).min(MAX_CHUNK);
+    let prefix = length.is_some_and(|n| n > cap);
+    let body = read_bounded(&mut upstream, cap, prefix).await?;
+    let actual = body.len() as u64;
+    let total = length.unwrap_or(actual);
+    if actual == 0 || actual != total.min(cap) {
+        return Err(ProxyError::bad_response("incomplete upstream audio"));
+    }
+    let range = (explicit_range || prefix).then_some((0, actual - 1, total));
+    media_response(body, &content_type, range)
+}
+
+async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>) -> Result<Response<Vec<u8>>, ProxyError> {
+    if request.method() != tauri::http::Method::GET {
+        return Err(ProxyError::new(StatusCode::METHOD_NOT_ALLOWED, "unsupported audio request method", false));
+    }
+    let token = request.uri().path().strip_prefix("/audio/").unwrap_or_default();
+    let proxy = app.state::<AudioProxy>();
+    let entry = proxy.lookup(token).ok_or_else(|| ProxyError::new(StatusCode::GONE, "audio address expired; replay the track", false))?;
+    let track = token.split('-').take(2).collect::<Vec<_>>().join("-");
+    let range_header = request.headers().get("range");
+    let range = range_header.map(|v| v.to_str().map_err(|_| ProxyError::new(StatusCode::RANGE_NOT_SATISFIABLE, "invalid range header", false))).transpose()?;
+    let wanted = wanted_range(range).map_err(|_| ProxyError::new(StatusCode::RANGE_NOT_SATISFIABLE, "unsupported or invalid byte range", false))?;
+    let mut last_error = ProxyError::bad_response("no usable CDN audio address");
+    for offset in 0..entry.urls.len().min(MAX_MIRRORS) {
+        let index = (entry.preferred + offset) % entry.urls.len();
+        let url = &entry.urls[index];
+        let host = url.host_str().unwrap_or("unknown");
+        match fetch_audio(&proxy.client, url, wanted, range.is_some()).await {
+            Ok(response) => {
+                proxy.remember_mirror(token, index);
+                log::info!("[bili-audio] track={track} host={host} mirror={index} range={}-{} status={} bytes={}",
+                    wanted.start, wanted.end, response.status().as_u16(), response.body().len());
+                return Ok(response);
+            }
+            Err(error) => {
+                log::warn!("[bili-audio] track={track} host={host} mirror={index} range={}-{} status={} reason={}",
+                    wanted.start, wanted.end, error.status.as_u16(), error.reason);
+                if !error.retryable { return Err(error); }
+                last_error = error;
+            }
+        }
+    }
+    Err(last_error)
+}
+
 pub fn respond(app: &tauri::AppHandle<impl Runtime + 'static>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let response = match serve(&app, request).await {
             Ok(response) => response,
-            Err(message) => failure(StatusCode::BAD_GATEWAY, &message),
+            Err(error) => error.response(),
         };
         responder.respond(response);
     });
@@ -164,25 +282,46 @@ pub fn respond(app: &tauri::AppHandle<impl Runtime + 'static>, request: Request<
 
 #[cfg(test)]
 mod tests {
-    use super::{content_type_of, wanted_range};
+    use super::*;
 
     #[test]
-    fn range_starts_where_the_client_asked() {
-        assert_eq!(wanted_range(Some("bytes=1000-")), (1000, 1000 + 8 * 1024 * 1024 - 1));
-        assert_eq!(wanted_range(Some("bytes=1000-1999")), (1000, 1000 + 8 * 1024 * 1024 - 1));
+    fn absolute_ranges_respect_end_and_cap() {
+        assert_eq!(wanted_range(None).unwrap(), ByteRange { start: 0, end: MAX_CHUNK - 1 });
+        assert_eq!(wanted_range(Some("bytes=1000-")).unwrap(), ByteRange { start: 1000, end: 1000 + MAX_CHUNK - 1 });
+        assert_eq!(wanted_range(Some("bytes=1000-1999")).unwrap(), ByteRange { start: 1000, end: 1999 });
+        for value in ["items=5-", "bytes=abc-", "bytes=-500", "bytes=5-4", "bytes=0-10,20-30"] {
+            assert!(wanted_range(Some(value)).is_err(), "{value}");
+        }
     }
 
     #[test]
-    fn missing_or_broken_range_starts_at_zero() {
-        assert_eq!(wanted_range(None).0, 0);
-        assert_eq!(wanted_range(Some("items=5-")).0, 0);
-        assert_eq!(wanted_range(Some("bytes=abc-")).0, 0);
+    fn content_range_requires_matching_offset_and_real_total() {
+        let wanted = ByteRange { start: 100, end: 199 };
+        assert_eq!(parse_content_range("bytes 100-149/150", wanted), Some((149, 150)));
+        for value in ["bytes 0-99/150", "bytes 100-200/300", "bytes 100-99/150", "bytes 100-149/149", "bytes 100-149/*"] {
+            assert_eq!(parse_content_range(value, wanted), None, "{value}");
+        }
     }
 
     #[test]
-    fn octet_stream_becomes_audio() {
-        assert_eq!(content_type_of(Some("application/octet-stream")), "audio/mp4");
-        assert_eq!(content_type_of(None), "audio/mp4");
-        assert_eq!(content_type_of(Some("audio/mp4")), "audio/mp4");
+    fn forbidden_is_plain_error_never_partial_audio() {
+        let error = ProxyError::upstream(StatusCode::FORBIDDEN, None);
+        assert!(!error.retryable);
+        let response = error.response();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(response.headers()["content-type"], "text/plain; charset=utf-8");
+        assert!(!response.headers().contains_key("content-range"));
+        assert!(ProxyError::upstream(StatusCode::BAD_GATEWAY, None).retryable);
+    }
+
+    #[test]
+    fn content_types_and_range_responses_are_consistent() {
+        assert_eq!(content_type_of(Some("application/octet-stream")), Some("audio/mp4"));
+        assert_eq!(content_type_of(Some("text/html")), None);
+        assert_eq!(content_type_of(Some("application/json")), None);
+        let response = media_response(vec![1, 2], "audio/mp4", Some((3, 4, 5))).unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.headers()["content-range"], "bytes 3-4/5");
+        assert_eq!(response.headers()["content-length"], "2");
     }
 }
