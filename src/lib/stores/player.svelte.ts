@@ -13,6 +13,7 @@
 
 import { engine } from '../player/engine.ts'
 import { biliCall } from '../player/bilibili-transport.ts'
+import { resolveWithSourcePlugins } from '../player/source-plugins.ts'
 import { setStorage } from '../utils/storage.ts'
 import { normalizeImageUrl, coverUrl } from '../utils/image.ts'
 import { getPlayableUrls, getOriginalPlayableUrls, fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
@@ -104,7 +105,7 @@ function usesWebLxSource(): boolean {
 }
 
 function isLxOrOriginalLevel(level: string): boolean {
-  return level.startsWith('lx:') || level.startsWith('lx-original:') || level === 'bilibili'
+  return level.startsWith('manual:') || level.startsWith('lx:') || level.startsWith('lx-original:') || level === 'bilibili'
 }
 
 async function getTrackPlayableUrls(
@@ -170,6 +171,7 @@ class PlayerState {
   volume = $state(0.8)
   mode = $state<PlayMode>('list')
   preferredLevel = $state<QualityLevel>('standard')
+  manualAudioSource = $state('auto')
   /** Feedback belongs to explicit controls, never asynchronous native state hydration. */
   hudRequest = $state<{ kind: 'volume'; volume: number } | { kind: 'mode'; mode: PlayMode } | null>(null)
 
@@ -704,6 +706,7 @@ class PlayerState {
     this.title = playableTrack.name
     this.artist = playableTrack.ar.map(a => a.name).join(' / ')
     this.currentTrack = playableTrack
+    this.manualAudioSource = 'auto'
     this.cover = normalizeImageUrl(playableTrack.picUrl || playableTrack.al.picUrl || '')
     // 网易云 dt 为毫秒,播放状态统一用秒(audio.duration 同单位)
     this.duration = (playableTrack.dt || 0) / 1000
@@ -1112,100 +1115,82 @@ class PlayerState {
     if (this.mode !== previous) this.hudRequest = { kind: 'mode', mode: this.mode }
   }
 
-  /**
-   * 设置偏好音质。正在播的歌会立刻按新档位重取 URL，播放进度不丢。
-   *
-   * ponytail: 普通点播仍优先快速出声，手动换档优先用户指定档位；缓存保留实际音质。
-   * 若要所有新歌始终优先高音质，需同步调整点播与预取策略，并评估首次出声延迟。
-   */
+  /** 音质偏好沿用当前手动音源；普通点播仍走自动解析。 */
   setPreferredLevel(level: string): void {
     if (!QUALITY_ORDER.includes(level)) return
     const changed = this.preferredLevel !== level
     this.preferredLevel = setSetting(STORAGE_KEYS.PREFERRED_QUALITY, level) as QualityLevel
-    if (changed) {
-      this._prefetchCache.clear()
-      engine.cancelPreload()
-      void this._reloadCurrentAtPreferredLevel()
-    }
+    if (changed) { this._prefetchCache.clear(); engine.cancelPreload(); void this._reloadCurrentAtPreferredLevel() }
   }
 
-  /**
-   * 按当前偏好音质重取正在播的这首歌。
-   *
-   * 旧档位的音频继续放着，等新 URL 到手才切——所以听感上不会有静音空档。
-   * 失败就静默留在旧 URL 上，不报错：用户只是换了个偏好，歌还在正常播。
-   */
-  async _reloadCurrentAtPreferredLevel(): Promise<void> {
+  /** 只改变当前播放会话，不替换队列曲目身份。 */
+  async selectAudioSource(choice: string, level: string): Promise<boolean> {
+    if (!QUALITY_ORDER.includes(level) || !this.id || this.loading) return false
+    const ok = await this._reloadCurrentAtPreferredLevel(choice, level)
+    if (ok) {
+      this.manualAudioSource = choice
+      this.preferredLevel = setSetting(STORAGE_KEYS.PREFERRED_QUALITY, level) as QualityLevel
+      this._prefetchCache.clear(); engine.cancelPreload()
+    }
+    return ok
+  }
+
+  async _reloadCurrentAtPreferredLevel(choice = this.manualAudioSource, level = this.preferredLevel as string): Promise<boolean> {
     if (engine.setQueue) {
-      await engine.setQueue(this.queue, this.queueIndex, this.playing, { mode: this.mode, quality: this.preferredLevel, position: this.currentTime })
-      return
+      if (choice !== 'auto') return false
+      try {
+        await engine.setQueue(this.queue, this.queueIndex, this.playing, { mode: this.mode, quality: level as QualityLevel, position: this.currentTime })
+        return true
+      } catch { return false }
     }
     const track = this.currentTrack
-    // 本地 / WebDAV 曲目没有音质档位
-    if (!this.id || !track || track.source === 'local' || track.source === 'webdav' || track.source === 'bilibili') return
-    // 音频还在加载中就别插手：下面那句 ++_playRequestId 会让 playTrack 的 .then 直接
-    // return，而这边又不调 engine.play()（那时 playing 还是 false），歌就卡在加载态
-    // 直到 15 秒超时。偏好已经存下了，这首歌保持原档位，下一首自然按新档位解析
-    if (this.loading) return
-
+    if (!this.id || !track || ['local', 'webdav', 'bilibili'].includes(track.source ?? '') || this.loading) return false
     const id = this.id
-    const position = this.currentTime
-    // 顶掉上一次解析：正在跑的 fillFallback / prefetchNext 都是按旧档位发起的
     const requestId = ++this._playRequestId
     this._abortController.abort()
     this._abortController = new AbortController()
     const signal = this._abortController.signal
-
+    const authOpts = { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() }
     try {
-      const { urls, firstUrlLevel, isTrial, loudnessAttenuationDb } = await getTrackPlayableUrls(
-        track,
-        id,
-        this.preferredLevel,
-        this._prefetchCache,
-        requestId,
-        { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() },
-        signal,
-        true,
-      )
-      if (requestId !== this._playRequestId || urls.length === 0) return
-
-      this._firstUrlLevel = isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
+      let result: Awaited<ReturnType<typeof getPlayableUrls>> | null
+      if (choice === 'netease') result = await getOriginalPlayableUrls(id, level, authOpts, signal)
+      else if (choice.startsWith('plugin:')) {
+        const pluginId = choice.slice(7)
+        const candidates = await resolveWithSourcePlugins({ providerId: 'netease', sourceId: id, quality: level, title: track.name, artists: track.ar.map(a => a.name), album: track.al.name, durationMs: track.dt }, { signal, pluginId })
+        result = candidates.length ? { urls: candidates.map(c => c.url), firstUrlLevel: candidates[0]?.level || level, isTrial: false } : null
+      } else if (choice === 'auto' || choice === 'lx') {
+        result = await getTrackPlayableUrls(track, id, level, this._prefetchCache, requestId, authOpts, signal, true)
+        if (choice === 'lx' && !result.firstUrlLevel.startsWith('lx:')) return false
+      } else return false
+      if (!result || requestId !== this._playRequestId || signal.aborted || !result.urls.length || (choice !== 'auto' && result.isTrial)) return false
+      const { urls, firstUrlLevel, isTrial, loudnessAttenuationDb } = result
+      this._firstUrlLevel = choice !== 'auto' ? 'manual:' + choice : isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
       if (firstUrlLevel.startsWith('lx-original:')) {
         if (isTrial) toast.warning('音源未能解析，网易云仅提供试听')
         else toast.info('音源未能解析，已切换至网易云')
       }
       this._fallback.updateUrls(urls)
-
       const first = this._fallback.next()
-      if (first.status !== 'playing') return
-      // 新档位拿到的还是同一个 URL（该档位不可用，解析回落了）→ 不打断当前播放
+      if (first.status !== 'playing') return false
       if (first.url === engine.src) {
         engine.setSourceAttenuation?.(loudnessAttenuationDb ?? null)
-        this._prefetchNextTrack(requestId)
-        if (!isLxOrOriginalLevel(firstUrlLevel)) void this._fillFallbackInBackground(id, requestId, signal)
-        return
-      }
-
-      // 到这里才读播放态：解析期间用户可能已经按了暂停，不该再把歌拉起来
-      const wasPlaying = this.playing
-      this.loading = true
-      this._clearError()
-      // 切 URL 会丢掉进度，交给 onCanPlay 里的 seek 恢复（与 _fallbackNext 同一套机制）
-      if (position > 0) this._restoreSeeking = true
-      engine.load(first.url, loudnessAttenuationDb)
-      if (wasPlaying) {
-        engine.play().catch((err) => {
+      } else {
+        const wasPlaying = this.playing
+        const position = this.currentTime
+        this.loading = true; this._clearError()
+        if (position > 0) this._restoreSeeking = true
+        engine.load(first.url, loudnessAttenuationDb)
+        if (wasPlaying) engine.play().catch(err => {
           if (requestId !== this._playRequestId || engine.src !== first.url || !this._shouldAutoPlay) return
           this._sourceFailed('QualitySwitchNoUrl', err)
         })
       }
       this._prefetchNextTrack(requestId)
-      if (!isLxOrOriginalLevel(firstUrlLevel)) void this._fillFallbackInBackground(id, requestId, signal)
+      if (choice === 'auto' && !isLxOrOriginalLevel(firstUrlLevel)) void this._fillFallbackInBackground(id, requestId, signal)
+      return true
     } catch (error) {
-      if (!signal.aborted && requestId === this._playRequestId && usesWebLxSource()) {
-        toast.warning(errorMessage(error, '音源切换音质失败'))
-      }
-      // 换档失败不打断正在播放的旧档位。
+      if (!signal.aborted && requestId === this._playRequestId && usesWebLxSource()) toast.warning(errorMessage(error, '音源切换失败'))
+      return false
     }
   }
 
