@@ -24,7 +24,7 @@
 <section class="source-selector" aria-label="音源与词源">
   <header>
     {#if onBack}<button class="back" type="button" onclick={onBack} aria-label="返回"><Icon name="chevron-left" size={18}/></button>{/if}
-    <div class="heading"><strong>{player.title || '当前曲目'}</strong><small>{player.artist || '音源与词源'}</small></div>
+    <div class="heading"><strong>{onBack ? '音源与词源' : player.title || '当前曲目'}</strong>{#if !onBack}<small>{player.artist || '音源与词源'}</small>{/if}</div>
   </header>
   <div class="tabs" role="group" aria-label="资源类型">
     <button type="button" class:active={tab === 'audio'} aria-pressed={tab === 'audio'} onclick={() => show('audio')}>音源</button>
