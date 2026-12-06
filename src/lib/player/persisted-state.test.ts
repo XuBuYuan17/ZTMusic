@@ -65,6 +65,12 @@ check('本地曲目的字符串 id 不会被数字化成 0', () => {
   assert.equal(readPersistedSession()?.trackId, 'local:abc')
 })
 
+check('B 站 BV 曲目 ID 能原样恢复', () => {
+  store.clear()
+  writePersistedNowPlaying({ id: 'BV1xx411c7mD', title: 'demo', artist: '', cover: '', duration: 0 }, 0)
+  assert.equal(readPersistedSession()?.trackId, 'BV1xx411c7mD')
+})
+
 check('清空队列会同时清掉队列/进度/随机态', () => {
   store.clear()
   writePersistedNowPlaying({ id: 7, title: 'x', artist: '', cover: '', duration: 0 }, 0)
