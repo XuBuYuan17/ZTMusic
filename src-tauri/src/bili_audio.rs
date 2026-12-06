@@ -314,6 +314,52 @@ mod tests {
         assert!(ProxyError::upstream(StatusCode::BAD_GATEWAY, None).retryable);
     }
 
+    // Loopback HTTP only: regression tests do not depend on Bilibili or user credentials.
+    fn mock_response(raw: &'static str, requested: &'static str) -> (reqwest::Url, std::thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let thread = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                assert!(request.len() < 16384);
+                assert_eq!(stream.read(&mut byte).unwrap(), 1);
+                request.push(byte[0]);
+            }
+            let request = String::from_utf8(request).unwrap().to_ascii_lowercase();
+            assert!(request.contains(&format!("range: {requested}")));
+            assert!(request.contains(&format!("user-agent: {}", MEDIA_USER_AGENT.to_ascii_lowercase())));
+            assert!(request.contains("referer: https://www.bilibili.com/"));
+            assert!(!request.contains("cookie:"));
+            stream.write_all(raw.as_bytes()).unwrap();
+        });
+        (reqwest::Url::parse(&format!("http://{address}/audio")).unwrap(), thread)
+    }
+
+    #[test]
+    fn upstream_http_regression() {
+        tauri::async_runtime::block_on(async {
+            let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+            let wanted = ByteRange { start: 2, end: 3 };
+            let (url, thread) = mock_response("HTTP/1.1 206 Partial Content\r\nContent-Type: audio/mp4\r\nContent-Range: bytes 2-3/4\r\nContent-Length: 2\r\nConnection: close\r\n\r\ncd", "bytes=2-3");
+            let response = fetch_audio(&client, &url, wanted, true).await.unwrap();
+            thread.join().unwrap();
+            assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+            assert_eq!(response.body(), b"cd");
+            let (url, thread) = mock_response("HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\nContent-Length: 6\r\nConnection: close\r\n\r\ndenied", "bytes=2-3");
+            let error = fetch_audio(&client, &url, wanted, true).await.unwrap_err();
+            thread.join().unwrap();
+            assert_eq!(error.status, StatusCode::FORBIDDEN);
+            let (url, thread) = mock_response("HTTP/1.1 200 OK\r\nContent-Type: audio/mp4\r\nContent-Length: 4\r\nConnection: close\r\n\r\nabcd", "bytes=2-3");
+            let error = fetch_audio(&client, &url, wanted, true).await.unwrap_err();
+            thread.join().unwrap();
+            assert_eq!(error.status, StatusCode::BAD_GATEWAY);
+        });
+    }
+
     #[test]
     fn content_types_and_range_responses_are_consistent() {
         assert_eq!(content_type_of(Some("application/octet-stream")), Some("audio/mp4"));
