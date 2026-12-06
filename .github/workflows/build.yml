@@ -204,6 +204,15 @@ jobs:
         if: steps.windows_icon_audit.outcome == 'failure'
         run: echo '::warning::Windows icon extraction failed; inspect the audit step before accepting visual consistency.'
 
+      - name: Test native Bilibili audio proxy
+        shell: pwsh
+        run: |
+          $arguments = @("test", "--locked", "--release", "--manifest-path", "src-tauri/Cargo.toml", "--target", "${{ matrix.target }}", "--lib")
+          if ("${{ needs.source-check.outputs.channel }}" -eq "dev") { $arguments += @("--features", "dev-channel") }
+          $arguments += "bili_audio::tests"
+          cargo @arguments
+          exit $LASTEXITCODE
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v5
         with:
