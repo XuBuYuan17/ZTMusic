@@ -21,8 +21,8 @@ ZTmusic Android 版本（测试阶段）提供原生播放体验。
 
 ### GitHub Actions 下载
 
-1. 前往 [GitHub Actions - Android APK](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/android.yml)
-2. 选择最新的成功运行
+1. 前往 [GitHub Actions - Build Installers](https://github.com/XuBuYuan17/ZTMusic/actions/workflows/build.yml)
+2. 选择包含 Android arm64 test APK 成功任务的运行
 3. 下载 **Artifacts** 中的 `zheting-android-arm64-debug-...` 或 `zheting-android-arm64-release-...`（需登录 GitHub）
 4. 解压 ZIP，得到 `.apk` 文件
 5. 将 APK 传输到手机
@@ -49,9 +49,9 @@ ZTmusic Android 版本（测试阶段）提供原生播放体验。
 如果你想自己构建（无需本地安装 Android SDK）：
 
 1. Fork 仓库
-2. 确保默认分支包含 `.github/workflows/android.yml`
-3. 进入 **Actions → Android APK → Run workflow**
-4. 选择分支和构建类型（debug / release）
+2. 确保默认分支包含 `.github/workflows/build.yml`
+3. 进入 **Actions → Build Installers → Run workflow**
+4. 选择分支，勾选 `build_android`，选择构建类型（debug / release）
 5. 等待构建完成，下载 Artifacts
 
 详见 [构建说明](#构建流程)。
@@ -164,14 +164,14 @@ Svelte PlayerStore → AndroidEngine → Tauri 插件 → MediaController → Pl
 
 ### 云端构建（推荐）
 
-通过 `.github/workflows/android.yml` 在 GitHub Actions 构建：
+通过 `.github/workflows/build.yml` 在 GitHub Actions 构建：
 
 **触发步骤**：
 
 1. 提交并推送改动到仓库
-2. 确保默认分支包含 `android.yml`
-3. 进入 **Actions → Android APK → Run workflow**
-4. 选择分支和构建类型（`debug` / `release`）
+2. 确保默认分支包含 `build.yml`
+3. 进入 **Actions → Build Installers → Run workflow**
+4. 选择分支，勾选 `build_android`，选择构建类型（`debug` / `release`）
 5. 等待构建完成
 6. 下载 **Artifacts**
 
@@ -187,9 +187,9 @@ Svelte PlayerStore → AndroidEngine → Tauri 插件 → MediaController → Pl
 
 **签名**：
 
-- 测试版使用 Android debug 签名
-- 工作流缓存 `~/.android/debug.keystore`
-- 正式版需配置 release keystore（通过 GitHub Secrets）
+- 两种测试构建均使用 GitHub Secrets 中的持久测试签名密钥
+- 签名密钥仅在签名步骤临时解码，不进入缓存或 Artifacts
+- 正式版签名与测试版独立
 
 ### 本地构建（不推荐）
 
