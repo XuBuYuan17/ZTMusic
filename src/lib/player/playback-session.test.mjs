@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { compactTrack, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
 import { createFallbackController } from './fallback.ts'
-import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS } from '../utils/constants.ts'
+import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS, QUALITY_ORDER } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
   src = ''
@@ -65,7 +65,8 @@ function harness() {
   const context = {
     engine, URL, AbortController, DOMException, createFallbackController, compactTrack, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
-    PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS,
+    PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
+    setSetting: (key, value) => { storage.set(key, value); return value },
     ERROR_KIND: { TIMEOUT: 'timeout' },
     setTimeout: callback => { timers.push(callback); return timers.length },
     clearTimeout: handle => { timers[handle - 1] = null },
@@ -197,6 +198,29 @@ await test('quality fallback labels an official trial correctly', async () => {
   await player._reloadCurrentAtPreferredLevel()
   assert.equal(engine.src, 'https://audio.test/trial')
   assert.deepEqual(notices, ['音源未能解析，网易云仅提供试听'])
+})
+
+await test('explicit original selection rejects a trial without interrupting the old stream', async () => {
+  const { player, engine, useOriginal } = harness()
+  engine.load('https://audio.test/old')
+  player.playing = true
+  useOriginal(async () => ({ urls: ['https://audio.test/trial'], firstUrlLevel: 'standard', isTrial: true }))
+  assert.equal(await player.selectAudioSource('netease', 'standard'), false)
+  assert.equal(engine.src, 'https://audio.test/old')
+})
+
+await test('explicit original selection keeps the queue identity', async () => {
+  const { player, engine, useOriginal } = harness()
+  engine.load('https://audio.test/old')
+  player.playing = true
+  player.currentTime = 42
+  useOriginal(async id => ({ urls: ['https://audio.test/original-' + id], firstUrlLevel: 'standard', isTrial: false }))
+  assert.equal(await player.selectAudioSource('netease', 'standard'), true)
+  assert.equal(engine.src, 'https://audio.test/original-1')
+  assert.equal(player.id, 1)
+  assert.equal(player.queueIndex, 0)
+  assert.equal(player.manualAudioSource, 'netease')
+  assert.equal(player._restoreSeeking, true)
 })
 
 await test('disabling the LX source discards a pending original fallback', async () => {
