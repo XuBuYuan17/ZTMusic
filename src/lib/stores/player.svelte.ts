@@ -1178,12 +1178,14 @@ class PlayerState {
         await engine.switchSource({ ...nativeRequest, url: url.href, attenuationDb: loudnessAttenuationDb })
         return true
       }
+      const prepared = engine.prepareSource ? await engine.prepareSource(urls, signal) : urls[0]
+      if (!prepared || signal.aborted || requestId !== this._playRequestId || this.id !== id || this.queueIndex !== index) { this._fallback.cancelFill(); return false }
       this._firstUrlLevel = choice !== 'auto' ? 'manual:' + choice : isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
       if (firstUrlLevel.startsWith('lx-original:')) {
         if (isTrial) toast.warning('音源未能解析，网易云仅提供试听')
         else toast.info('音源未能解析，已切换至网易云')
       }
-      this._fallback.updateUrls(urls)
+      this._fallback.updateUrls([prepared, ...urls.filter(url => url !== prepared)])
       const first = this._fallback.next()
       if (first.status !== 'playing') return false
       if (first.url === engine.src) {
@@ -1208,9 +1210,7 @@ class PlayerState {
     }
   }
 
-  // ==========================================
   // 队列控制
-  // ==========================================
 
   /** 清空队列 */
   clearQueue(): void {
