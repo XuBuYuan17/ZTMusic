@@ -29,14 +29,28 @@ export function scheduleCacheSweep(serialized: string, trim: () => Promise<void>
   void trim()
 }
 
+let sweep: Promise<void> | undefined
+let sweepAgain = false
+
 /** Capacity is a payload budget, not the physical database file size. */
-export async function trimCacheBudget(cleanExpired: () => Promise<void>): Promise<void> {
-  writesSinceSweep = bytesSinceSweep = 0
-  await cleanExpired()
-  const budget = Number(getSetting('cache_limit_mb')) * 1024 * 1024
-  const db = getDB()
-  if (!db) { await dbTrimApiCache(budget); return }
+export function trimCacheBudget(cleanExpired: () => Promise<void>): Promise<void> {
+  if (sweep) { sweepAgain = true; return sweep }
+  sweep = (async () => {
+    do {
+      sweepAgain = false
+      writesSinceSweep = bytesSinceSweep = 0
+      await sweepCache(cleanExpired)
+    } while (sweepAgain)
+  })().finally(() => { sweep = undefined })
+  return sweep
+}
+
+async function sweepCache(cleanExpired: () => Promise<void>): Promise<void> {
   try {
+    await cleanExpired()
+    const budget = Number(getSetting('cache_limit_mb')) * 1024 * 1024
+    const db = getDB()
+    if (!db) { await dbTrimApiCache(budget); return }
     await db.sql(`DELETE FROM song_urls WHERE expires_at <= ?`, [Date.now()])
     const apiBudget = Math.floor(budget * .9), urlBudget = budget - apiBudget
     await db.sql(CACHE_PRUNE_SQL[0], [apiBudget, apiBudget, apiBudget])

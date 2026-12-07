@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { dbCache, OFFLINE_RETENTION_MS } from './cache.ts'
-import { CACHE_PRUNE_SQL } from './cache-budget.ts'
+import { CACHE_PRUNE_SQL, trimCacheBudget } from './cache-budget.ts'
 import { DatabaseSync } from 'node:sqlite'
 
 let passed = 0
@@ -91,3 +91,22 @@ await dbCache.clearAll()
 assert.equal([...storage.keys()].some(key => key.startsWith('db_fallback_url_')), false, 'clear persistent cache includes URL fallback')
 assert.equal(await dbCache.urlGetEntry(169, context), null)
 console.log('cache budgets: SQL byte eviction and fallback clearing passed')
+
+// Concurrent trim requests share one sweep and a single trailing pass.
+let sweepPasses = 0
+let releaseSweep!: () => void
+const clean = () => {
+  sweepPasses++
+  return sweepPasses === 1 ? new Promise<void>(resolve => { releaseSweep = resolve }) : Promise.resolve()
+}
+const firstSweep = trimCacheBudget(clean)
+const secondSweep = trimCacheBudget(clean)
+assert.equal(trimCacheBudget(clean), firstSweep)
+assert.equal(secondSweep, firstSweep)
+assert.equal(sweepPasses, 1, 'only one maintenance pass is active')
+releaseSweep()
+await Promise.all([firstSweep, secondSweep])
+assert.equal(sweepPasses, 2, 'concurrent requests coalesce into one trailing pass')
+await trimCacheBudget(clean)
+assert.equal(sweepPasses, 3, 'a later explicit trim runs independently')
+console.log('cache sweeps: serialized maintenance and coalesced follow-up passed')
