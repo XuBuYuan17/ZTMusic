@@ -140,7 +140,7 @@ try {
   assert.ok(generatedMain.startsWith('package com.zheting.music.androidtest'))
   assert.ok(!generatedMain.includes('__PACKAGE__'))
   const bytes = await readFile(join(project, 'app/src/main/res/drawable/zt_portrait.png'))
-  const original = await readFile(new URL('../src-tauri/icons/icon.png', import.meta.url))
+  const original = await readFile(new URL('../src-tauri/icons/android-foreground.png', import.meta.url))
   assert.ok(bytes.equals(original), 'keep the selected portrait unchanged')
   assert.equal(await readFile(join(project, 'app/src/main/res/drawable/zt_launcher_foreground.xml'), 'utf8'), foreground, 'copy the safe-zone foreground on every build')
   assert.equal(await readFile(join(project, 'app/src/main/res/drawable/zt_startup_empty.xml'), 'utf8'), emptyIcon, 'generator must copy the transparent system startup drawable')

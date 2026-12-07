@@ -15,7 +15,7 @@ const activityPath = resolve(mainDirectory, 'java', ...packageName.split('.'), '
 await mkdir(dirname(activityPath), { recursive: true })
 await writeFile(activityPath, (await readFile(resolve(source, 'MainActivity.kt'), 'utf8')).replace('__PACKAGE__', packageName))
 await cp(resolve(source, 'res'), resolve(mainDirectory, 'res'), { recursive: true })
-await copyFile(resolve(root, 'src-tauri/icons/icon.png'), resolve(mainDirectory, 'res/drawable/zt_portrait.png'))
+await copyFile(resolve(root, 'src-tauri/icons/android-foreground.png'), resolve(mainDirectory, 'res/drawable/zt_portrait.png'))
 
 const manifestPath = resolve(mainDirectory, 'AndroidManifest.xml')
 let manifest = await readFile(manifestPath, 'utf8')

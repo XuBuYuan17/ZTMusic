@@ -60,7 +60,7 @@ def write_icon(source, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--source", type=Path, default=ROOT / "public/icon.png")
+    parser.add_argument("--source", type=Path, default=ROOT / "src-tauri/icons/icon.png")
     parser.add_argument("--output", type=Path, default=ROOT / "src-tauri/icons/icon.ico")
     args = parser.parse_args()
     write_icon(args.source, args.output)

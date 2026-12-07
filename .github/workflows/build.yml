@@ -104,8 +104,8 @@ jobs:
           python-version: '3.12'
       - name: Verify canonical icon resources
         run: |
-          node scripts/sync-icons.mjs --check
           python -m pip install Pillow==11.3.0
+          node scripts/sync-icons.mjs --check
           python scripts/icon-audit.py --output icon-audit/source
           python scripts/windows-icon.py --output icon-audit/source/generated-windows.ico
 
@@ -356,8 +356,13 @@ jobs:
       - name: Initialize Android project
         run: pnpm tauri android init --ci --skip-targets-install --config "$ANDROID_CONFIG"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Generate app icons
-        run: node scripts/sync-icons.mjs
+        run: |
+          python -m pip install Pillow==11.3.0
+          node scripts/sync-icons.mjs
 
       - name: Configure system startup
         run: node scripts/configure-android-startup.mjs

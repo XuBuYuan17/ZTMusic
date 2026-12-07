@@ -1,0 +1,58 @@
+name: Generate UI application icons
+
+on:
+  push:
+    branches: [UI]
+    paths:
+      - 'public/icon.png'
+      - 'scripts/generate-app-icons.py'
+      - 'scripts/sync-icons.mjs'
+      - '.github/workflows/ui-icons.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-icon-generation
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/UI'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.28.1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile
+      - run: python -m pip install Pillow==11.3.0
+      - name: Regenerate and validate application icon resources
+        run: |
+          node scripts/sync-icons.mjs
+          node scripts/sync-icons.mjs --check
+          python scripts/icon-audit.py --output icon-audit/source
+          git diff --exit-code -- public/icon.png README.md
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ui-icon-preview
+          path: icon-audit/source/
+      - name: Commit generated assets to UI only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- public/app-icon.png public/favicon.png src-tauri/icons
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "chore(ui): regenerate application icon assets"
+          git push origin HEAD:refs/heads/UI
