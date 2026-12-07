@@ -111,6 +111,10 @@ for (const [directory, color] of [['values', '#ffffff'], ['values-night', '#1111
 }
 const adaptive = await read('src-tauri/android/res/mipmap-anydpi-v26/ic_launcher.xml')
 assert.match(adaptive, /<adaptive-icon[\s\S]*<background[\s\S]*<foreground/)
+const foreground = await read('src-tauri/android/res/drawable/zt_launcher_foreground.xml')
+assert.match(foreground, /<inset[\s\S]*android:inset="26%"/)
+assert.match(foreground, /android:src="@drawable\/zt_portrait"/)
+assert.doesNotMatch(foreground, /android:(width|height)="80dp"/)
 assert.ok(!activity.includes('SplashActivity'))
 const emptyIcon = await read('src-tauri/android/res/drawable/zt_startup_empty.xml')
 assert.match(emptyIcon, /android:fillColor="@android:color\/transparent"/)
@@ -138,6 +142,7 @@ try {
   const bytes = await readFile(join(project, 'app/src/main/res/drawable/zt_portrait.png'))
   const original = await readFile(new URL('../src-tauri/icons/icon.png', import.meta.url))
   assert.ok(bytes.equals(original), 'keep the selected portrait unchanged')
+  assert.equal(await readFile(join(project, 'app/src/main/res/drawable/zt_launcher_foreground.xml'), 'utf8'), foreground, 'copy the safe-zone foreground on every build')
   assert.equal(await readFile(join(project, 'app/src/main/res/drawable/zt_startup_empty.xml'), 'utf8'), emptyIcon, 'generator must copy the transparent system startup drawable')
 } finally {
   await rm(project, { recursive: true, force: true })

@@ -107,6 +107,7 @@ jobs:
           node scripts/sync-icons.mjs --check
           python -m pip install Pillow==11.3.0
           python scripts/icon-audit.py --output icon-audit/source
+          python scripts/windows-icon.py --output icon-audit/source/generated-windows.ico
 
   windows:
     name: Windows installer ${{ matrix.arch }}
@@ -161,6 +162,16 @@ jobs:
           pnpm tauri --version
           echo "target=${{ matrix.target }} bundles=${{ matrix.bundles }}"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate native transparent Windows icon
+        run: |
+          python -m pip install Pillow==11.3.0 pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/windows-icon.py
+          exit $LASTEXITCODE
+
       - name: Build Windows development installer
         if: needs.source-check.outputs.channel == 'dev'
         env:
@@ -175,22 +186,18 @@ jobs:
           VITE_DEVICE_PAIRING_URL: ${{ vars.VITE_DEVICE_PAIRING_URL }}
         run: pnpm tauri build --ci --verbose --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Inspect embedded Windows icon resources
         id: windows_icon_audit
-        continue-on-error: true
         shell: pwsh
         run: |
-          python -m pip install Pillow==11.3.0 pefile==2024.8.26
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $release = "src-tauri/target/${{ matrix.target }}/release"
           $executables = @(Get-ChildItem $release -File -Filter "zheting*.exe")
           if ($executables.Count -eq 0) { throw "Packaged application EXE missing" }
-          $executables += @(Get-ChildItem "$release/bundle/nsis" -File -Filter "*.exe")
+          $installers = @(Get-ChildItem "$release/bundle/nsis" -File -Filter "*.exe")
+          if ($installers.Count -eq 0) { throw "Windows installer EXE missing" }
           $arguments = @("scripts/icon-audit.py", "--output", "icon-audit/windows")
-          foreach ($exe in $executables) { $arguments += @("--windows", $exe.FullName) }
+          foreach ($exe in $executables) { $arguments += @("--windows-app", $exe.FullName) }
+          foreach ($exe in $installers) { $arguments += @("--windows", $exe.FullName) }
           python @arguments
           exit $LASTEXITCODE
       - name: Upload Windows icon audit
@@ -202,7 +209,7 @@ jobs:
           retention-days: 14
       - name: Report Windows icon audit status
         if: steps.windows_icon_audit.outcome == 'failure'
-        run: echo '::warning::Windows icon extraction failed; inspect the audit step before accepting visual consistency.'
+        run: echo '::error::Windows icon verification failed; do not distribute this build.'
 
       - name: Test native Bilibili audio proxy
         shell: pwsh
