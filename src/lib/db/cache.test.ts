@@ -10,7 +10,8 @@
 
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { dbCache, OFFLINE_RETENTION_MS } from './cache.ts'
+import { dbCache, OFFLINE_RETENTION_MS, CACHE_PRUNE_SQL } from './cache.ts'
+import { DatabaseSync } from 'node:sqlite'
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -70,3 +71,21 @@ assert.equal(storage.has('db_fallback_url_100'), false, 'oldest fallback entry g
 assert.equal(storage.has('db_fallback_url_169'), true, 'newest fallback entry stays cached')
 
 console.log(`cache retention: ${passed} passed${process.exitCode ? ', 有失败' : ', 0 failed'}`)
+
+// Exercise the real SQL budget statements with UTF-8 byte sizes and saved order.
+const sql = new DatabaseSync(':memory:')
+sql.exec('CREATE TABLE api_cache (key TEXT PRIMARY KEY, value TEXT, saved_at INTEGER); CREATE TABLE song_urls (song_id INTEGER PRIMARY KEY, urls TEXT, saved_at INTEGER)')
+const insertApi = sql.prepare('INSERT INTO api_cache VALUES (?, ?, ?)')
+insertApi.run('old', 'aaaa', 1)
+insertApi.run('middle', '你好', 2)
+insertApi.run('new', 'abc', 3)
+sql.prepare(CACHE_PRUNE_SQL[0]).run(9)
+assert.deepEqual(sql.prepare('SELECT key FROM api_cache ORDER BY saved_at').all().map(row => row.key), ['middle', 'new'])
+sql.exec("INSERT INTO song_urls VALUES (1, '12345', 1), (2, '67890', 2)")
+sql.prepare(CACHE_PRUNE_SQL[1]).run(5)
+assert.deepEqual(sql.prepare('SELECT song_id FROM song_urls').all().map(row => row.song_id), [2])
+sql.close()
+await dbCache.clearAll()
+assert.equal([...storage.keys()].some(key => key.startsWith('db_fallback_url_')), false, 'clear persistent cache includes URL fallback')
+assert.equal(await dbCache.urlGetEntry(169, context), null)
+console.log('cache budgets: SQL byte eviction and fallback clearing passed')

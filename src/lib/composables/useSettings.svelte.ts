@@ -84,7 +84,7 @@ export function useSettings() {
     try {
       const stats = await dbCache.getStats()
       idbCacheText = stats.available
-        ? `API ${stats.apiCache} 项 · 歌曲 ${stats.urlCache} 首`
+        ? `${stats.bytes === undefined ? '' : formatBytes(stats.bytes) + ' · '}API ${stats.apiCache} 项 · 歌曲 ${stats.urlCache} 首`
         : '不可用'
     } catch { idbCacheText = '不可用' }
   }
@@ -124,6 +124,7 @@ export function useSettings() {
     if (key === 'locale') { setLocale(String(value)); return }
     if (key === 'preferred_quality') { player.setPreferredLevel(String(value)); return }
     values[key] = key === 'layout_mode' ? setLayoutMode(String(value)) : setSetting(key, value)
+    if (key === 'cache_limit_mb') void dbCache.trimToBudget().then(refreshIdbCache)
     const definition = SETTING_DEFINITIONS[key]
     if ('changeEvent' in definition) window.dispatchEvent(new CustomEvent(definition.changeEvent, { detail: fieldValue(key) }))
   }
@@ -144,7 +145,7 @@ export function useSettings() {
 
   async function handleClearIdbCache(): Promise<void> {
     await dbCache.clearAll()
-    await refreshIdbCache()
+    await Promise.all([refreshCacheSize(), refreshIdbCache()])
     idbCleared = '已清除'
     safeTimeout(() => idbCleared = '', 2000)
   }

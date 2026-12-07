@@ -15,6 +15,7 @@
  */
 
 import { ensureDB, getDB } from './init.ts'
+import { getSetting } from '../utils/settings.ts'
 import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
 import { debugLog, describeError } from '../utils/logging.ts'
 import {
@@ -24,7 +25,7 @@ import {
   readCache,
   writeCache,
 } from '../utils/cache.ts'
-import { dbApiClear, dbApiRead, dbApiWrite, dbCleanExpired, dbClearAll, dbGetStats } from '../utils/dbcache.ts'
+import { dbApiClear, dbApiRead, dbApiWrite, dbCleanExpired, dbClearAll, dbGetStats, dbTrimApiCache } from '../utils/dbcache.ts'
 import { apiSession } from '../api/session.ts'
 import { QUALITY_ORDER } from '../utils/constants.ts'
 import type { PlayStream, SongId } from '../types/music.ts'
@@ -66,6 +67,7 @@ export interface DbCacheStats {
   apiCache: number
   urlCache: number
   available?: boolean
+  bytes?: number
 }
 
 export interface UrlCacheContext {
@@ -140,12 +142,28 @@ function readUrlCacheEntry(value: unknown, namespace: string): SongUrlCacheEntry
   return { namespace, candidates, urls: candidates.map(candidate => candidate.url), expiresAt: record.expiresAt }
 }
 
-// 每个会话只在首次成功写入后清扫一次过期项；写路径本已 ensureDB，不违背懒加载
 let _expiredSwept = false
-function scheduleExpiredSweep(): void {
-  if (_expiredSwept) return
+// Evict in batches, not on every read/write. Keep the most recently saved data;
+// the existing TTL/offline retention policy still decides whether a hit is usable.
+export const CACHE_PRUNE_SQL = [
+  `DELETE FROM api_cache WHERE key IN (
+    SELECT key FROM (SELECT key, SUM(length(CAST(value AS BLOB))) OVER
+      (ORDER BY saved_at DESC, key DESC ROWS UNBOUNDED PRECEDING) AS bytes FROM api_cache)
+    WHERE bytes > ?)`,
+  `DELETE FROM song_urls WHERE song_id IN (
+    SELECT song_id FROM (SELECT song_id, SUM(length(CAST(urls AS BLOB))) OVER
+      (ORDER BY saved_at DESC, song_id DESC ROWS UNBOUNDED PRECEDING) AS bytes FROM song_urls)
+    WHERE bytes > ?)`,
+] as const
+
+let writesSinceSweep = 0
+let bytesSinceSweep = 0
+function scheduleCacheSweep(serialized: string): void {
+  writesSinceSweep++
+  bytesSinceSweep += serialized.length * 2
+  if (_expiredSwept && writesSinceSweep < 32 && bytesSinceSweep < 4 * 1024 * 1024) return
   _expiredSwept = true
-  void dbCache.apiCleanExpired()
+  void dbCache.trimToBudget()
 }
 
 export const dbCache = {
@@ -196,11 +214,13 @@ export const dbCache = {
   /** 写入 API 缓存；ttl 单位毫秒 */
   async apiSet(key: string, value: unknown, ttl: number): Promise<void> {
     if (!key || !ttl || ttl <= 0) return
+    const serialized = JSON.stringify(value)
+    if (serialized === undefined) return
     await ensureDB()
     if (!getDB()) {
       writeCache(key, value, ttl)
-      dbApiWrite(key, value, ttl).catch(() => {})
-      scheduleExpiredSweep()
+      await dbApiWrite(key, value, ttl)
+      scheduleCacheSweep(serialized)
       return
     }
     try {
@@ -208,12 +228,26 @@ export const dbCache = {
       if (!db) return
       await db.sql(
         `INSERT INTO api_cache (key, value, expires_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at, saved_at = excluded.saved_at`,
-        [key, JSON.stringify(value), Date.now() + ttl, Date.now()]
+        [key, serialized, Date.now() + ttl, Date.now()]
       )
-      scheduleExpiredSweep()
+      scheduleCacheSweep(serialized)
     } catch (error) {
       debugLog('db', 'apiSet SQLite failed', { key: key?.slice(0, 32), message: describeError(error) })
     }
+  },
+
+  /** Capacity is a payload budget, not the physical database file size. */
+  async trimToBudget(): Promise<void> {
+    writesSinceSweep = bytesSinceSweep = 0
+    await dbCache.apiCleanExpired()
+    const budget = Number(getSetting('cache_limit_mb')) * 1024 * 1024
+    const db = getDB()
+    if (!db) { await dbTrimApiCache(budget); return }
+    try {
+      await db.sql(`DELETE FROM song_urls WHERE expires_at <= ?`, [Date.now()])
+      await db.sql(CACHE_PRUNE_SQL[0], [Math.floor(budget * .9)])
+      await db.sql(CACHE_PRUNE_SQL[1], [Math.floor(budget * .1)])
+    } catch (error) { debugLog('db', 'cache trim failed', { message: describeError(error) }) }
   },
 
   /** 删除过期 API 缓存 */
@@ -356,6 +390,7 @@ export const dbCache = {
           `INSERT INTO song_urls (song_id, urls, expires_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(song_id) DO UPDATE SET urls = excluded.urls, expires_at = excluded.expires_at, saved_at = excluded.saved_at`,
           [songId, serialized, expiresAt, Date.now()]
         )
+        scheduleCacheSweep(serialized)
         return entry
       } catch (error) {
         debugLog('db', 'urlSet SQLite failed', { songId, message: describeError(error) })
@@ -393,14 +428,17 @@ export const dbCache = {
     await ensureDB()
     const db = getDB()
     if (!db) {
-      return dbGetStats()
+      const stats = await dbGetStats()
+      const fallback = getStorageJson<string[]>(URL_FALLBACK_INDEX, [])
+      return { ...stats, urlCache: stats.urlCache + fallback.length, available: stats.available || fallback.length > 0 }
     }
     try {
-      const apiResult = await db.sql(`SELECT COUNT(*) as cnt FROM api_cache`)
-      const urlResult = await db.sql(`SELECT COUNT(*) as cnt FROM song_urls`)
+      const apiResult = await db.sql(`SELECT COUNT(*) as cnt, COALESCE(SUM(length(CAST(value AS BLOB))), 0) as bytes FROM api_cache`)
+      const urlResult = await db.sql(`SELECT COUNT(*) as cnt, COALESCE(SUM(length(CAST(urls AS BLOB))), 0) as bytes FROM song_urls`)
       return {
         apiCache: (apiResult[0]?.cnt as number | undefined) || 0,
         urlCache: (urlResult[0]?.cnt as number | undefined) || 0,
+        bytes: Number(apiResult[0]?.bytes ?? 0) + Number(urlResult[0]?.bytes ?? 0),
         available: true,
       }
     } catch { return { apiCache: 0, urlCache: 0, available: true } }
@@ -410,6 +448,8 @@ export const dbCache = {
   async clearAll(): Promise<void> {
     await ensureDB()
     clearLegacyApiCache()
+    getStorageJson<string[]>(URL_FALLBACK_INDEX, []).forEach(removeStorage)
+    removeStorage(URL_FALLBACK_INDEX)
     await dbClearAll().catch(() => {})
     const db = getDB()
     if (!db) return

@@ -148,7 +148,6 @@
     return id;
   }
 
-  // ---- Enter animation on mount ----
   $effect(() => {
     safeTimeout(() => { entered = true; }, 30);
     return () => timers.forEach(id => clearTimeout(id));
@@ -374,7 +373,6 @@
 
 <div class="apple-music-player" style:--player-surface={surfaceColor} bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:closing={closing} class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
 
-  <!-- Blurred background -->
   <div class="am-bg">
     <div class="am-bg-cover" style="background-image: url({coverUrl(displayCover, 600)})"></div>
     <div class="am-bg-overlay"></div>

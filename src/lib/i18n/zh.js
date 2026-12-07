@@ -32,6 +32,8 @@ export const zh = {
   'settings.summary.loggedIn': '已登录',
   'settings.summary.loggedOut': '未登录',
   'settings.summary.advanced': 'API 与缓存',
+  'settings.cacheLimit': '持久数据缓存容量',
+  'settings.cacheLimitDesc': '接口响应与播放地址的目标容量；分批淘汰较旧数据，不包含下载歌曲或图片缓存。',
   'settings.playbackNote': '音质按可用音源选择。记住上次播放会在启动时恢复进度；歌词模糊分别使用封面生成背景、弱化非当前行。',
   'quality.lossless': '无损',
   'quality.exhigh': '极高',
