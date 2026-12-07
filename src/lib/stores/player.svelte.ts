@@ -15,13 +15,12 @@ import { engine } from '../player/engine.ts'
 import { playbackDiagnostics } from '../player/playback-diagnostics.ts'
 import { createPlaybackSession } from '../player/playback-session.ts'
 import { observeNativeDiagnostics, type NativeDiagnosticTarget } from '../player/native-playback-diagnostics.ts'
-import { errorMessage, getTrackPlayableUrls, isLxOrOriginalLevel, usesWebLxSource } from '../player/track-playback-resolver.ts'
-import { resolveCrossSource } from '../player/cross-source.ts'
+import { errorMessage, getTrackPlayableUrls, getTrackFileUrl, resolveSelectedTrackUrls, isLxOrOriginalLevel, usesWebLxSource } from '../player/track-playback-resolver.ts'
+import { sourceRecoveryPolicy } from '../player/source-recovery-policy.ts'
 import { isCrossSourceFor } from '../player/track-source-binding.ts'
-import { resolveWithSourcePlugins } from '../player/source-plugins.ts'
 import { setStorage } from '../utils/storage.ts'
 import { normalizeImageUrl, coverUrl } from '../utils/image.ts'
-import { getPlayableUrls, getOriginalPlayableUrls, fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
+import { fillFallbackUrls, invalidatePlayableUrl } from '../player/url-resolver.ts'
 import { getTrialPlaybackMessage } from '../player/trial-message.ts'
 import {
   compactTrack,
@@ -50,8 +49,7 @@ import { getBooleanSetting, getSetting, setSetting } from '../utils/settings.ts'
 import { createFallbackController } from '../player/fallback.ts'
 import { abortAllRequests } from '../utils/request.ts'
 import { toast } from './toast.svelte.js'
-import { getLocalPlayableUrl } from '../local-music/storage.ts'
-import { getWebDavPlayableUrl, subscribeWebDavDownloadProgress } from '../local-music/webdav.ts'
+import { subscribeWebDavDownloadProgress } from '../local-music/webdav.ts'
 import type { SongId } from '../types/music.ts'
 import type { PlayMode, QualityLevel, PlayerEngineState } from '../types/player.ts'
 import { projectNativePlayback, type AndroidPlaybackState } from '../player/android-state.ts'
@@ -573,14 +571,15 @@ class PlayerState {
       this._setPlayerError(context, error, ERROR_MESSAGES.PLAY_FAILED)
       return
     }
-    if (isLxOrOriginalLevel(this._firstUrlLevel)) {
+    const recovery = sourceRecoveryPolicy(this._firstUrlLevel)
+    if (!recovery.onlineFallback) {
       this._fallback.removeUrl(url)
       engine.pause()
       this._clearLoadingTimer()
       this.loading = false
       this.playing = false
       this._shouldAutoPlay = false
-      this._setPlayerError(context, error, this._firstUrlLevel === 'bilibili' ? 'B 站音频无法播放，请重试' : this._firstUrlLevel.startsWith('lx-original:') ? '网易云返回的播放地址无法播放' : '音源返回的播放地址无法播放')
+      this._setPlayerError(context, error, recovery.message)
       return
     }
     debugLog('player', 'source-failed', { context, trackId: this.id, message: errorMessage(error, 'audio source failed') })
@@ -780,37 +779,19 @@ class PlayerState {
       })
   }
 
-  async _playLocalTrack(track: CompactTrack, requestId: number): Promise<void> {
-    try {
-      const url = await getLocalPlayableUrl(track.localId || track.id)
-      if (requestId !== this._playRequestId) return
-      this._firstUrlLevel = 'local'
-      playbackDiagnostics.mark(requestId, 'resolved', 'local')
-      this._fallback.updateUrls([url])
-      const first = this._fallback.next()
-      if (first.status !== 'playing') throw new Error('Local audio URL is unavailable')
-      engine.load(first.url)
-      this._prefetchNextTrack(requestId)
-      if (this._shouldAutoPlay && await this._session.play(engine, requestId)) this.playing = !engine.paused
-    } catch (error) {
-      if (requestId !== this._playRequestId || (!this._shouldAutoPlay && error instanceof DOMException && error.name === 'AbortError')) return
-      this._clearLoadingTimer()
-      this.loading = false
-      this.playing = false
-      this._shouldAutoPlay = false
-      this._setPlayerError('LocalPlaybackFailed', error, errorMessage(error, '本地音频播放失败'))
-    }
-  }
+  _playLocalTrack(track: CompactTrack, requestId: number): Promise<void> { return this._playFileTrack(track, requestId) }
+  _playWebDavTrack(track: CompactTrack, requestId: number): Promise<void> { return this._playFileTrack(track, requestId) }
 
-  async _playWebDavTrack(track: CompactTrack, requestId: number): Promise<void> {
+  async _playFileTrack(track: CompactTrack, requestId: number): Promise<void> {
+    const webdav = track.source === 'webdav'
     try {
-      const url = await getWebDavPlayableUrl(track)
+      const url = await getTrackFileUrl(track)
       if (requestId !== this._playRequestId) return
-      this._firstUrlLevel = 'webdav'
-      playbackDiagnostics.mark(requestId, 'resolved', 'webdav')
+      this._firstUrlLevel = webdav ? 'webdav' : 'local'
+      playbackDiagnostics.mark(requestId, 'resolved', this._firstUrlLevel)
       this._fallback.updateUrls([url])
       const first = this._fallback.next()
-      if (first.status !== 'playing') throw new Error('WebDAV audio URL is unavailable')
+      if (first.status !== 'playing') throw new Error('File audio URL is unavailable')
       engine.load(first.url)
       this._prefetchNextTrack(requestId)
       if (this._shouldAutoPlay && await this._session.play(engine, requestId)) this.playing = !engine.paused
@@ -820,7 +801,7 @@ class PlayerState {
       this.loading = false
       this.playing = false
       this._shouldAutoPlay = false
-      this._setPlayerError('WebDavPlaybackFailed', error, errorMessage(error, 'WebDAV 音频播放失败'))
+      this._setPlayerError(webdav ? 'WebDavPlaybackFailed' : 'LocalPlaybackFailed', error, errorMessage(error, webdav ? 'WebDAV 音频播放失败' : '本地音频播放失败'))
     }
   }
 
@@ -1134,18 +1115,8 @@ class PlayerState {
       const nativeRequest = { id: String(id), index, choice, quality: level as QualityLevel, remember }
       if (engine.switchSource && (choice === 'auto' || isCrossSourceFor(track, choice))) { await engine.switchSource(nativeRequest); return !signal.aborted && requestId === this._playRequestId }
       if (engine.switchSource && choice === 'lx') return false
-      let result: Awaited<ReturnType<typeof getPlayableUrls>> | null
-      if (isCrossSourceFor(track, choice)) result = await resolveCrossSource(track, choice, level, authOpts, signal)
-      else if (choice === 'netease') result = await getOriginalPlayableUrls(id, level, authOpts, signal)
-      else if (choice.startsWith('plugin:')) {
-        const pluginId = choice.slice(7)
-        const candidates = await resolveWithSourcePlugins({ providerId: 'netease', sourceId: id, quality: level, title: track.name, artists: track.ar.map(a => a.name), album: track.al.name, durationMs: track.dt }, { signal, pluginId })
-        result = candidates.length ? { urls: candidates.map(c => c.url), firstUrlLevel: candidates[0]?.level || level, isTrial: false } : null
-      } else if (choice === 'auto' || choice === 'lx') {
-        result = await getTrackPlayableUrls(track, id, level, this._prefetchCache, requestId, authOpts, signal, true, false)
-        if (choice === 'lx' && !result.firstUrlLevel.startsWith('lx:')) return false
-      } else return false
-      if (!result || requestId !== this._playRequestId || signal.aborted || !result.urls.length || (choice !== 'auto' && result.isTrial)) return false
+      const result = await resolveSelectedTrackUrls(track, choice, level, this._prefetchCache, requestId, authOpts, signal)
+      if (!result || requestId !== this._playRequestId || signal.aborted) return false
       const { urls, firstUrlLevel, isTrial, loudnessAttenuationDb } = result
       if (engine.switchSource) {
         if (this.id !== id || this.queueIndex !== index) return false
@@ -1324,10 +1295,8 @@ class PlayerState {
     abortAllRequests()
     const restoredTrack = this.currentTrack
     if (restoredTrack?.source === 'local' || restoredTrack?.source === 'webdav') {
-      const resolver = restoredTrack.source === 'webdav'
-        ? getWebDavPlayableUrl(restoredTrack)
-        : getLocalPlayableUrl(restoredTrack.localId || savedId)
-      resolver
+      this._firstUrlLevel = restoredTrack.source
+      getTrackFileUrl(restoredTrack)
         .then((url) => {
           if (requestId !== this._playRequestId) return
           this._fallback.updateUrls([url])

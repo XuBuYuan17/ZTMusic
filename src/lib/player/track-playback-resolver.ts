@@ -1,5 +1,9 @@
 import { biliCall } from './bilibili-transport.ts'
-import { resolveBoundSource } from './cross-source.ts'
+import { resolveBoundSource, resolveCrossSource } from './cross-source.ts'
+import { isCrossSourceFor } from './track-source-binding.ts'
+import { resolveWithSourcePlugins } from './source-plugins.ts'
+import { getLocalPlayableUrl } from '../local-music/storage.ts'
+import { getWebDavPlayableUrl } from '../local-music/webdav.ts'
 import { getPlayableUrls, getOriginalPlayableUrls } from './url-resolver.ts'
 import { resolveLxPlayback } from './lx-playback.ts'
 import { runWebLxSource } from './lx-web-runtime.ts'
@@ -51,7 +55,8 @@ export async function getTrackPlayableUrls(
   track: CompactTrack | null, id: SongId, level: string, cache: Map<SongId, string[]>, requestId: number,
   authOpts: Parameters<typeof getPlayableUrls>[4], signal: AbortSignal, forceRefresh = false, useBinding = true,
 ): ReturnType<typeof getPlayableUrls> {
-  if (useBinding) { const bound = await resolveBoundSource(track, authOpts, signal); if (bound) return bound }
+  signal.throwIfAborted()
+  if (useBinding) { const bound = await resolveBoundSource(track, authOpts, signal); signal.throwIfAborted(); if (bound) return bound }
   if (track?.source === 'bilibili') {
     const result = await biliCall<{ url: string }>('bili_resolve', { bvid: String(track.id) })
     signal.throwIfAborted()
@@ -89,3 +94,30 @@ export async function getTrackPlayableUrls(
   return getPlayableUrls(id, level, cache, requestId, authOpts, signal, forceRefresh)
 }
 
+
+/** Local and WebDAV URLs are resolved outside the online cache namespace. */
+export async function getTrackFileUrl(track: CompactTrack): Promise<string> {
+  if (track.source === 'webdav') return getWebDavPlayableUrl(track)
+  if (track.source === 'local') return getLocalPlayableUrl(track.localId || track.id)
+  throw new Error('Not a file-backed track')
+}
+
+/** Explicit selection never silently substitutes another source or a trial. */
+export async function resolveSelectedTrackUrls(
+  track: CompactTrack, choice: string, level: string, cache: Map<SongId, string[]>, requestId: number,
+  authOpts: Parameters<typeof getPlayableUrls>[4], signal: AbortSignal,
+): Promise<Awaited<ReturnType<typeof getPlayableUrls>> | null> {
+  signal.throwIfAborted()
+  let result: Awaited<ReturnType<typeof getPlayableUrls>> | null
+  if (isCrossSourceFor(track, choice)) result = await resolveCrossSource(track, choice, level, authOpts, signal)
+  else if (choice === 'netease') result = await getOriginalPlayableUrls(track.id, level, authOpts, signal)
+  else if (choice.startsWith('plugin:')) {
+    const candidates = await resolveWithSourcePlugins({ providerId: 'netease', sourceId: track.id, quality: level, title: track.name, artists: track.ar.map(a => a.name), album: track.al.name, durationMs: track.dt }, { signal, pluginId: choice.slice(7) })
+    result = candidates.length ? { urls: candidates.map(c => c.url), firstUrlLevel: candidates[0]?.level || level, isTrial: false } : null
+  } else if (choice === 'auto' || choice === 'lx') {
+    result = await getTrackPlayableUrls(track, track.id, level, cache, requestId, authOpts, signal, true, false)
+    if (choice === 'lx' && !result.firstUrlLevel.startsWith('lx:')) return null
+  } else return null
+  signal.throwIfAborted()
+  return result?.urls.length && (choice === 'auto' || !result.isTrial) ? result : null
+}

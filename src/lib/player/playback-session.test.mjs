@@ -7,6 +7,7 @@ import { createFallbackController } from './fallback.ts'
 import { createPlaybackDiagnostics } from './playback-diagnostics.ts'
 import { createPlaybackSession } from './playback-session.ts'
 import { projectNativePlayback } from './android-state.ts'
+import { sourceRecoveryPolicy } from './source-recovery-policy.ts'
 import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS, QUALITY_ORDER } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
@@ -67,7 +68,7 @@ function harness() {
     return { urls, firstUrlLevel: 'standard', isTrial: false }
   }
   const context = {
-    engine, projectNativePlayback, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
+    engine, projectNativePlayback, sourceRecoveryPolicy, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
@@ -991,4 +992,19 @@ await test('native buffering retains play intent and compatibility events cannot
   accept({ ...state, loading: false, playing: true })
   engine._onPause(engine.getState())
   assert.equal(player.playing, true)
+})
+
+await test('local and WebDAV media failures never invalidate the online song cache', async () => {
+  for (const source of ['local', 'webdav']) {
+    const { player, engine, errors, invalidated } = harness()
+    const selected = compactTrack({ ...track(1), source })
+    player.playTrack(selected, 0)
+    await settle()
+    assert.equal(player._firstUrlLevel, source)
+    player._sourceFailed('FileMediaError', new Error('file unavailable'))
+    assert.deepEqual(invalidated, [])
+    assert.deepEqual(errors, ['FileMediaError'])
+    assert.equal(engine.paused, true)
+    assert.equal(player.loading, false)
+  }
 })
