@@ -220,7 +220,7 @@ class PlaybackService : MediaSessionService() {
         val data = payload.optJSONObject("data") ?: JSONObject()
         PlaybackDiagnostics.mark(this, "service.command=" + payload.optString("action"))
         when (payload.getString("action")) {
-            "state" -> {}
+            "state" -> return snapshot()
             "lyricsSync" -> {
                 val accepted = lyrics.accept(player, data)
                 if (accepted) { bluetoothLyrics.sync(); overlay?.trackChanged() }

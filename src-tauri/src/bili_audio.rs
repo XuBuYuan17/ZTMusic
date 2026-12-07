@@ -180,7 +180,7 @@ fn media_response(body: Vec<u8>, content_type: &str, range: Option<(u64, u64, u6
 /// Read only the required bytes. A 206 must have exactly its declared size;
 /// a 200 may supply a prefix only when the full object length is known.
 async fn read_bounded(response: &mut reqwest::Response, limit: u64, prefix: bool) -> Result<Vec<u8>, ProxyError> {
-    let mut body = Vec::new();
+    let mut body = Vec::with_capacity(response.content_length().unwrap_or(0).min(limit) as usize);
     while let Some(chunk) = response.chunk().await.map_err(|_| ProxyError::bad_response("CDN body read failed"))? {
         let left = limit as usize - body.len();
         if chunk.len() > left && !prefix { return Err(ProxyError::bad_response("CDN returned too many bytes")); }
