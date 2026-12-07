@@ -193,6 +193,7 @@ async function resolveFresh(track: LyricTrack, signal?: AbortSignal): Promise<Ly
 export async function resolveLyrics(track: LyricTrack, options: { force?: boolean; signal?: AbortSignal } = {}): Promise<LyricsResult> {
   const key = lyricTrackKey(track)
   if (!track.id) return { lines: [], source: null, confidence: 0, manual: false, instrumental: false }
+  options.signal?.throwIfAborted()
 
   if (!options.force) {
     const manual = await dbSettings.getJson<ManualBinding>(MANUAL_PREFIX + key)
@@ -204,12 +205,17 @@ export async function resolveLyrics(track: LyricTrack, options: { force?: boolea
       return { lines: cached.lines, source: cached.source ?? null, confidence: Number(cached.confidence) || 0, manual: false, instrumental: Boolean(cached.instrumental) }
     }
     const active = inflight.get(key)
-    if (active) return active
+    if (active) {
+      const result = await active
+      options.signal?.throwIfAborted()
+      return result
+    }
   }
 
-  const request = resolveFresh(track, options.signal)
+  // The shared request outlives any individual UI consumer's AbortSignal.
+  const request = resolveFresh(track)
     .then(async (result) => {
-      options.signal?.throwIfAborted()
+      if (inflight.get(key) !== request) return result
       // 网络异常不会走到这里（抛出），所以能落到这的一定是「确定结果」
       const payload: CachedResult = { lines: result.lines, source: result.source, confidence: result.confidence, instrumental: result.instrumental }
       const ttl = result.lines.length ? AUTO_TTL : NEGATIVE_TTL
@@ -219,7 +225,9 @@ export async function resolveLyrics(track: LyricTrack, options: { force?: boolea
     .finally(() => { if (inflight.get(key) === request) inflight.delete(key) })
 
   inflight.set(key, request)
-  return request
+  const result = await request
+  options.signal?.throwIfAborted()
+  return result
 }
 
 export async function getLyricOffset(track: LyricTrack): Promise<number> {
@@ -248,6 +256,7 @@ export async function adoptLyrics(track: LyricTrack, candidate: LyricCandidate):
     lines,
     at: Date.now(),
   }
+  inflight.delete(lyricTrackKey(track))
   await dbSettings.setJson(MANUAL_PREFIX + lyricTrackKey(track), binding)
   notifyLyricsChanged(track)
   return { lines, source: candidate.source, confidence: 1, manual: true, instrumental: false }
@@ -268,6 +277,7 @@ export async function importLyricsFile(track: LyricTrack, text: string): Promise
   const lines = parseImportedLyrics(text)
   if (!lines.length) throw new Error('歌词文件里没有可用内容')
   const binding: ManualBinding = { source: 'local', key: 'import', title: track.title, artist: track.artist, duration: track.durationMs / 1000, lines, at: Date.now() }
+  inflight.delete(lyricTrackKey(track))
   await dbSettings.setJson(MANUAL_PREFIX + lyricTrackKey(track), binding)
   notifyLyricsChanged(track)
   return { lines, source: 'local', confidence: 1, manual: true, instrumental: false }

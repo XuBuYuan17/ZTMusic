@@ -10,12 +10,14 @@ import androidx.media3.common.Player
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /** One service-owned lyric cache for every system output. All state is main-thread confined. */
 internal class NativeLyricsRepository(context: Context, private val resolver: StreamResolver) {
     companion object {
         private const val MAX_ENTRIES = 12
         private const val MAX_BYTES = 192 * 1024
+        private const val MAX_CACHE_BYTES = 512 * 1024
         private const val DAY = 24 * 60 * 60 * 1000L
         fun key(item: MediaItem?): String {
             if (item == null) return ""
@@ -29,7 +31,7 @@ internal class NativeLyricsRepository(context: Context, private val resolver: St
     }
     private data class Entry(val lines: List<NativeLyricLine>, val expires: Long, val authoritative: Boolean)
     private data class Retry(val count: Int, val next: Long)
-    private val prefs = context.getSharedPreferences("native-lyrics-v1", Context.MODE_PRIVATE)
+    private val prefs by lazy { context.getSharedPreferences("native-lyrics-v1", Context.MODE_PRIVATE) }
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val cache = LinkedHashMap<String, Entry>(16, 0.75f, true)
@@ -37,12 +39,16 @@ internal class NativeLyricsRepository(context: Context, private val resolver: St
     private var currentKey = ""
     private var generation = 0L
     private var inFlight = false
+    private var request: Future<*>? = null
+    private var loaded = false
     private var closed = false
 
-    init {
+    private fun loadCache() {
+        if (loaded) return
+        loaded = true
         runCatching {
             val stored = JSONArray(prefs.getString("entries", "[]"))
-            for (i in 0 until minOf(stored.length(), MAX_ENTRIES)) {
+            for (i in (0 until minOf(stored.length(), MAX_ENTRIES)).reversed()) {
                 val row = stored.getJSONObject(i)
                 val expires = row.getLong("expires")
                 if (expires > System.currentTimeMillis()) cache[row.getString("key")] =
@@ -70,23 +76,37 @@ internal class NativeLyricsRepository(context: Context, private val resolver: St
     private fun store(key: String, entry: Entry) {
         cache[key] = entry
         while (cache.size > MAX_ENTRIES) cache.remove(cache.keys.first())
+        persist()
+    }
+
+    private fun persist() {
         val rows = JSONArray()
+        var bytes = 2
         for ((k, value) in cache.entries.toList().asReversed()) {
             val row = JSONObject().put("key", k).put("expires", value.expires)
                 .put("authoritative", value.authoritative).put("lines", encode(value.lines))
-            if (row.toString().toByteArray(Charsets.UTF_8).size <= MAX_BYTES) rows.put(row)
+            val size = row.toString().toByteArray(Charsets.UTF_8).size
+            if (size <= MAX_BYTES && bytes + size + 1 <= MAX_CACHE_BYTES) {
+                rows.put(row); bytes += size + 1
+            }
         }
         prefs.edit().putString("entries", rows.toString()).apply()
+    }
+
+    private fun cancelFallback() {
+        generation++; inFlight = false
+        request?.cancel(true); request = null
     }
 
     /** Frontend result wins over an in-flight native fallback. Reject a late result from another song. */
     fun accept(player: Player, data: JSONObject): Boolean {
         val key = data.getString("key")
-        if (closed || key.isEmpty() || key != key(player.currentMediaItem)) return false
+        if (closed || key.isEmpty() || key != Companion.key(player.currentMediaItem)) return false
+        loadCache()
         require(data.toString().toByteArray(Charsets.UTF_8).size <= MAX_BYTES)
         val lines = decode(data.getJSONArray("lines"))
         if (lines.isEmpty() && !data.optBoolean("instrumental")) return true
-        if (currentKey == key) { generation++; inFlight = false }
+        if (currentKey == key) cancelFallback()
         retries.remove(key)
         store(key, Entry(lines, System.currentTimeMillis() + 30 * DAY, true))
         Log.d("ZTMusic", "[NativeLyrics] shared result accepted lines=${lines.size}")
@@ -94,15 +114,12 @@ internal class NativeLyricsRepository(context: Context, private val resolver: St
     }
 
     fun invalidate(player: Player, key: String) {
-        if (key != key(player.currentMediaItem)) return
-        generation++; inFlight = false
+        if (closed || key != Companion.key(player.currentMediaItem)) return
+        loadCache()
+        cancelFallback()
         cache.remove(key)
         retries.remove(key)
-        // Persist the removal without retaining stale manual lyrics after restart.
-        val rows = JSONArray()
-        for ((k, value) in cache) rows.put(JSONObject().put("key", k).put("expires", value.expires)
-            .put("authoritative", value.authoritative).put("lines", encode(value.lines)))
-        prefs.edit().putString("entries", rows.toString()).apply()
+        persist()
     }
 
     fun lines(player: Player): List<NativeLyricLine> {
@@ -110,20 +127,21 @@ internal class NativeLyricsRepository(context: Context, private val resolver: St
         val key = key(player.currentMediaItem)
         if (key != currentKey) {
             currentKey = key
-            generation++
-            inFlight = false
+            cancelFallback()
             retries.clear()
         }
         if (key.isEmpty()) return emptyList()
+        loadCache()
         cache[key]?.takeIf { it.expires > System.currentTimeMillis() }?.let { return it.lines }
         if (!player.isPlaying || inFlight || !key.matches(Regex("netease:[1-9][0-9]{0,18}"))) return emptyList()
         val retry = retries[key]
         if (retry != null && (retry.count >= 3 || SystemClock.elapsedRealtime() < retry.next)) return emptyList()
         val version = generation
         inFlight = true
-        executor.execute {
+        request = executor.submit {
             val result = runCatching {
                 val response = resolver.request("/lyric", JSONObject().put("id", key.substringAfter(':')).put("lv", -1))
+                check(response.optInt("code", 200) == 200) { "Lyric API rejected request" }
                 val translated = NativeLyricTimeline.parse(response.optJSONObject("tlyric")?.optString("lyric").orEmpty()).associateBy { it.at }
                 NativeLyricTimeline.parse(response.optJSONObject("lrc")?.optString("lyric").orEmpty())
                     .map { it.copy(translation = translated[it.at]?.text.orEmpty()) }
@@ -131,9 +149,10 @@ internal class NativeLyricsRepository(context: Context, private val resolver: St
             handler.post {
                 if (closed || version != generation || currentKey != key) return@post
                 inFlight = false
+                request = null
                 val found = result.getOrNull()
-                if (!found.isNullOrEmpty()) {
-                    store(key, Entry(found, System.currentTimeMillis() + DAY, false))
+                if (found != null) {
+                    store(key, Entry(found, System.currentTimeMillis() + if (found.isEmpty()) 5 * 60_000L else DAY, false))
                     retries.remove(key)
                     Log.d("ZTMusic", "[NativeLyrics] fallback ready lines=${found.size}")
                 } else {
@@ -147,7 +166,7 @@ internal class NativeLyricsRepository(context: Context, private val resolver: St
     }
 
     fun close() {
-        closed = true; generation++
+        closed = true; cancelFallback()
         handler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
     }

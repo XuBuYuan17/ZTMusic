@@ -106,7 +106,11 @@ export class AndroidEngine implements PlayerEngine {
 
   private lyricsChanged = (event: Event): void => {
     const key = (event as CustomEvent<string>).detail
-    if (key !== this.lyricKey) return
+    const track = this.snapshot.tracks[this.snapshot.index]
+    if (!track) return
+    const source = String(track.source ?? 'online')
+    const kind = ['bilibili', 'local', 'webdav'].includes(source) ? source : 'netease'
+    if (key !== kind + ':' + String(track.id)) return
     const version = ++this.lyricGeneration
     this.lyricPending = true
     void androidCommand('lyricsInvalidate', { key }).catch(() => {}).finally(() => {
@@ -136,7 +140,8 @@ export class AndroidEngine implements PlayerEngine {
     void (async () => {
       const { resolveLyrics, getLyricOffset } = await import('../services/lyrics/resolver.ts')
       const target = { source, id: track.id, title: track.name, artist: track.ar.map(a => a.name).join(' / '), durationMs: track.dt }
-      const [result, offset] = await Promise.all([resolveLyrics(target), getLyricOffset(target)])
+      const result = await resolveLyrics(target)
+      const offset = await getLyricOffset(target)
       if (this.destroyed || version !== this.lyricGeneration) return
       const lines = result.lines.slice(0, 6000).map(line => ({
         at: Math.round((Number(line.time) + offset) * 1000),
@@ -145,7 +150,9 @@ export class AndroidEngine implements PlayerEngine {
       const data = { key, lines, instrumental: result.instrumental }
       if (new TextEncoder().encode(JSON.stringify(data)).length > 192 * 1024) throw new Error('Native lyric payload too large')
       const response = await androidCommand<{ accepted: boolean }>('lyricsSync', data)
-      if (version === this.lyricGeneration) this.lyricRetryAt = response.accepted ? Number.POSITIVE_INFINITY : Date.now() + 5000
+      if (version === this.lyricGeneration) this.lyricRetryAt = response.accepted
+        ? (lines.length || result.instrumental ? Number.POSITIVE_INFINITY : Date.now() + 60000)
+        : Date.now() + 5000
     })().catch(() => {
       if (version === this.lyricGeneration) this.lyricRetryAt = Date.now() + 5000
     }).finally(() => {

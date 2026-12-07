@@ -54,7 +54,7 @@ internal class BluetoothLyricsPublisher(
         enabled = value
         if (value) {
             syncTrack(force = true)
-            scheduleTick()
+            sync()
         } else {
             restoreTrack(trackId, identity)
             resetTrack()
@@ -66,6 +66,7 @@ internal class BluetoothLyricsPublisher(
     fun sync() {
         if (closed || !enabled) return
         // Post rather than mutating a MediaItem inside its own listener callback.
+        if (ticking && !player.isPlaying) stopTicking()
         if (!ticking) { ticking = true; handler.post(tick) }
     }
 
@@ -97,11 +98,16 @@ internal class BluetoothLyricsPublisher(
 
     private fun publishCurrentLine() {
         if (!enabled || trackId.isEmpty()) return
+        if (!player.isPlaying) {
+            if (lastPublishedTitle != null) restoreTrack(trackId, identity)
+            lastPublishedTitle = null
+            return
+        }
         val lines = lyrics.lines(player)
         val position = player.currentPosition.coerceAtLeast(0)
         val index = NativeLyricTimeline.indexAt(lines, position)
         val line = lines.getOrNull(index)?.text?.trim().orEmpty()
-        if (!player.isPlaying || line.isEmpty()) {
+        if (line.isEmpty()) {
             if (lastPublishedTitle != null) restoreTrack(trackId, identity)
             lastPublishedTitle = null
             return
