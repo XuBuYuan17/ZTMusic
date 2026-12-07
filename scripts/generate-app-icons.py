@@ -129,15 +129,17 @@ def generate(root):
     icons = root / "src-tauri/icons"
     save_png(master, root / "public/app-icon.png")
     save_png(master, icons / "icon.png")
-    save_png(master.resize((128,128), RESAMPLE), root / "public/favicon.png")
-    for size, name in ((32, "32x32.png"), (128, "128x128.png"), (256, "128x128@2x.png")):
-        save_png(master.resize((size,size), RESAMPLE), icons / name)
     # Native Windows frames: BGRA + AND mask for 16..128, PNG for 256.
     spec = importlib.util.spec_from_file_location("windows_icon", ROOT / "scripts/windows-icon.py")
     windows = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(windows)
+    resize = windows.resize_icon
+    save_png(resize(master, 128), root / "public/favicon.png")
+    for size, name in ((32, "32x32.png"), (128, "128x128.png"), (256, "128x128@2x.png")):
+        save_png(resize(master, size), icons / name)
     windows.write_icon(icons / "icon.png", icons / "icon.ico")
-    master.save(icons / "icon.icns", format="ICNS")
+    master.save(icons / "icon.icns", format="ICNS",
+                append_images=[resize(master, size) for size in (32,64,128,256,512,1024)])
     # Android adaptive launchers use an OS-selected mask, not the desktop plate.
     # The 66dp safe circle inside the 108dp layer protects the original Logo.
     circle = lambda x, y: 33*N/108 - math.hypot(x-N/2, y-N/2)
@@ -152,9 +154,9 @@ def generate(root):
                                            ("xhdpi",96,216),("xxhdpi",144,324),
                                            ("xxxhdpi",192,432)):
         path = icons / "android" / ("mipmap-"+density)
-        save_png(master.resize((legacy,legacy),RESAMPLE), path / "ic_launcher.png")
-        save_png(round_icon.resize((legacy,legacy),RESAMPLE), path / "ic_launcher_round.png")
-        save_png(foreground.resize((adaptive_size,adaptive_size),RESAMPLE),
+        save_png(resize(master, legacy), path / "ic_launcher.png")
+        save_png(resize(round_icon, legacy), path / "ic_launcher_round.png")
+        save_png(resize(foreground, adaptive_size),
                  path / "ic_launcher_foreground.png")
     if SOURCE.read_bytes() != source_bytes:
         raise ValueError("README Logo changed during generation")
