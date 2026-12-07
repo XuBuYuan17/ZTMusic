@@ -53,7 +53,7 @@
   let lyricsMode = $state(untrack(() => initialLyrics));
   let playerRoot: HTMLElement;
   const modeMotion = createMobilePlayerMotion();
-  onDestroy(modeMotion.destroy);
+  onDestroy(() => { modeMotion.destroy(); lyricsPressEnd(); });
   $effect(() => {
     if (!playerRoot) return;
     const root = playerRoot;
@@ -75,7 +75,6 @@
   let secondaryPanel = $state<Panel | null>(null);
   const lyricState = useSurfaceLyrics();
   let entered = $state(false);
-  let closing = $state(false);
   let swipeStartX = 0;
   let swipeStartY = 0;
   let swipeActive = false;
@@ -118,12 +117,6 @@
     safeTimeout(() => { entered = true; }, 30);
     return () => timers.forEach(id => clearTimeout(id));
   });
-
-  function handleClose() {
-    if ($responsive.isMobile) { onClose?.(); return; }
-    closing = true;
-    safeTimeout(() => { onClose?.(); }, 220);
-  }
 
   function toggleLyricsMode(): void {
     if ($responsive.isMobile && surfaceController && surfaceController.phase !== 'open') return;
@@ -284,7 +277,7 @@
 
 </script>
 
-<div class="apple-music-player" data-player-background={playerPresentation.background} bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:closing={closing} class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
+<div class="apple-music-player" data-player-background={playerPresentation.background} bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
 
   <div class="am-bg"><PlayerBackground cover={displayCover} /></div>
 
@@ -381,10 +374,6 @@
     opacity: 1;
     transition: opacity 0.25s cubic-bezier(0.32, 0.94, 0.6, 1), transform 0.25s cubic-bezier(0.32, 0.94, 0.6, 1);
     transform: scale(1);
-  }
-  .apple-music-player.closing {
-    opacity: 0;
-    transform: scale(0.96);
   }
 
   .am-bg {

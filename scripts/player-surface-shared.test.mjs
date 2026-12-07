@@ -21,6 +21,9 @@ for (const surface of [pc, mobile]) {
   assert.doesNotMatch(surface, /\{#each lyricState\.lyrics/)
 }
 assert.match(lyrics, /<LyricWords\b/)
+assert.doesNotMatch(lyrics, /am-lyrics-fade-top/, 'the permanently hidden top fade is not mounted')
+assert.doesNotMatch(mobile, /function handleClose\(/, 'the mobile surface controller owns close transitions')
+assert.match(mobile, /onDestroy\(\(\) => \{ modeMotion\.destroy\(\); lyricsPressEnd\(\); \}\)/, 'unmount cancels a pending lyric long press')
 assert.match(lyrics, /\{#each lyricState\.lyrics/)
 assert.match(artwork, /use:progressiveCover/)
 const slot = css.match(/\.ly-cover-wrap\s*\{([^}]+)\}/g)?.find(rule => rule.includes('aspect-ratio'))

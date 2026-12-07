@@ -95,7 +95,6 @@
 </div>
 <!-- Gradient overlays replace mask-image for better mobile performance -->
 {#if !desktop}
-  <div class="am-lyrics-fade-top"></div>
   <div class="am-lyrics-fade-bottom"></div>
 {/if}
 
@@ -125,7 +124,6 @@
   .am-lyrics-area::-webkit-scrollbar { display: none; }
 
   /* Gradient fade overlays — GPU-friendly alternative to mask-image */
-  .am-lyrics-fade-top,
   .am-lyrics-fade-bottom {
     content: '';
     position: absolute;
@@ -134,10 +132,6 @@
     height: 96px;
     z-index: 6;
     pointer-events: none;
-  }
-  .am-lyrics-fade-top {
-    top: -48px;
-    display: none;
   }
   .am-lyrics-fade-bottom {
     bottom: -40px;

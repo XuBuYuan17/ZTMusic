@@ -73,7 +73,7 @@ html.mobile-runtime .ly-container .am-lyric-text { font-size: clamp(24px, 6.4vw,
 html.mobile-runtime .ly-container .am-lyric-line.active .am-lyric-text { color: white; font-size: clamp(24px, 6.4vw, 28px); }
 html.mobile-runtime .ly-container .am-lyric-trans { font-size: clamp(16px, 4.3vw, 18px); font-weight: 700; line-height: 1.45; color: rgba(255,255,255,.25); }
 html.mobile-runtime .ly-container .am-lyric-line.active .am-lyric-trans { color: rgba(255,255,255,.88); }
-html.mobile-runtime .ly-container .am-lyrics-fade-top, html.mobile-runtime .ly-container .am-lyrics-fade-bottom { display: none; }
+html.mobile-runtime .ly-container .am-lyrics-fade-bottom { display: none; }
 html.mobile-runtime .ly-container .am-more-shell { position: relative; inset: auto; grid-row: 2; grid-column: 1; align-self: center; justify-self: end; width: 44px; }
 html.mobile-runtime .ly-container .am-more-btn { width: 44px; height: 44px; background: rgba(255,255,255,.14); border-radius: 50%; box-shadow: none; backdrop-filter: none; }
 html.mobile-runtime .m-player-dismiss { position: absolute; top: calc(var(--player-titlebar-offset, 0px) + env(safe-area-inset-top)); left: calc(50% - 48px); width: 96px; height: 48px; z-index: 1001; display: grid; place-items: center; background: none; touch-action: none; }

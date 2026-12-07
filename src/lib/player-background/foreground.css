@@ -7,5 +7,5 @@ html body [data-player-background="paper"] :is(.ly-star-btn,.ly-glass-icon-btn,.
 html body [data-player-background="paper"] :is(.pb-rail,.am-progress-track) { background:rgba(56,43,28,.18); }
 html body [data-player-background="paper"] :is(.pb-fill,.pb-thumb,.am-progress-fill,.am-progress-thumb) { background:#645341; }
 html body [data-player-background="paper"] .lyric-word { background-image:linear-gradient(90deg,#2a2926 var(--word-progress),#756a5a var(--word-progress)); }
-html body [data-player-background="paper"] :is(.am-lyrics-fade-top,.am-lyrics-fade-bottom) { display:none; }
+html body [data-player-background="paper"] .am-lyrics-fade-bottom { display:none; }
 html body [data-player-background="paper"] :is(.ly-context-strip,.ly-context-trigger,.ly-context-tab) { color:#514a40; }
