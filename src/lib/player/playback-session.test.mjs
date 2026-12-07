@@ -1039,3 +1039,34 @@ await test('restoring a file identity never substitutes an online song with the 
   assert.equal(player.loading, false)
   assert.equal(player.currentTrack, null)
 })
+
+await test('unchanged native queue snapshots retain queue reference and skip metadata persistence', async () => {
+  const { player, engine } = harness()
+  engine.native = true
+  let accept
+  engine.onNativeState = listener => { accept = listener }
+  player._setupEngineListeners()
+  player._commitProgress = time => { player.currentTime = time }
+  let writes = 0
+  player._persistState = () => { writes++ }
+  const state = { tracks: player.queue, queueRevision: 1, index: 0, duration: 180000, volume: .8, mode: 'list', error: '', playing: true, loading: false, ended: false, playWhenReady: true }
+  accept(state)
+  const queue = player.queue
+  const first = player.currentTrack
+  accept({ ...state, tracks: structuredClone(state.tracks), anchorPosition: 5000 })
+  assert.equal(player.queue, queue)
+  assert.equal(player.currentTrack, first)
+  assert.equal(writes, 1)
+  accept({ ...state, index: 1 })
+  assert.equal(player.queue, queue)
+  assert.equal(player.id, 2)
+  assert.equal(writes, 2)
+  accept({ ...state, queueRevision: 2, tracks: [track(3)] })
+  assert.notEqual(player.queue, queue)
+  assert.equal(player.id, 3)
+  assert.equal(writes, 3)
+  player.queue = [track(2)]
+  player.queueRevision++
+  accept({ ...state, queueRevision: 2, tracks: [track(3)] })
+  assert.equal(player.queue[0].id, 3, 'native state remains authoritative after local queue edit')
+})

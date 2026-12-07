@@ -13,6 +13,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -52,6 +53,9 @@ class PlaybackService : MediaSessionService() {
     private var attenuationDb: Double? = null
     private var expectedVolume = 1f
     private var revision = 0L
+    private var queueTimeline: Timeline? = null
+    private var queueRevision = 0L
+    private var snapshotTracks = JSONArray()
     private var lastJournalTrackId = ""
     private data class SourceSwitch(val id: String, val index: Int, val previous: StreamResolver.ManualSource?, val quality: String, val token: String, val choice: String, val remember: Boolean, val position: Long)
     private var sourceSwitch: SourceSwitch? = null
@@ -437,6 +441,12 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun snapshot(): JSONObject {
+        val timeline = player.currentTimeline
+        if (timeline !== queueTimeline) {
+            queueTimeline = timeline
+            queueRevision = revision + 1
+            snapshotTracks = JSONArray().apply { for (i in 0 until player.mediaItemCount) put(JSONObject(player.getMediaItemAt(i).mediaMetadata.extras?.getString("track") ?: "{}")) }
+        }
         syncOverlayPermission()
         val overlayPermission = android.provider.Settings.canDrawOverlays(this)
         val overlayRequested = overlayPrefs.getBoolean("enabled", false)
@@ -471,7 +481,8 @@ class PlaybackService : MediaSessionService() {
             put("audioSourceNotice", sourceNotice)
             put("sourceSwitchToken", sourceSwitchToken)
             put("sourceSwitchStatus", sourceSwitchStatus)
-            put("tracks", JSONArray().apply { for (i in 0 until player.mediaItemCount) put(JSONObject(player.getMediaItemAt(i).mediaMetadata.extras?.getString("track") ?: "{}")) })
+            put("queueRevision", queueRevision)
+            put("tracks", snapshotTracks)
         }
     }
 

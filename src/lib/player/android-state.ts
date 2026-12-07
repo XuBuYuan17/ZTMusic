@@ -23,6 +23,8 @@ export interface AndroidPlaybackState {
   sourceSwitchToken?: string
   sourceSwitchStatus?: 'idle' | 'pending' | 'success' | 'failed' | 'cancelled'
   revision?: number
+  /** Changes when the native timeline/queue changes, not on progress snapshots. */
+  queueRevision?: number
 }
 
 /**

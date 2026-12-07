@@ -223,18 +223,28 @@ class PlayerState {
   }
 
   _setupEngineListeners(): void {
+    let nativeQueueRevision: number | undefined
+    let appliedLocalRevision = -1
     engine.onNativeState?.((state: AndroidPlaybackState) => {
       const previousTrack = this.currentTrack
+      const previousIndex = this.queueIndex, previousDuration = this.duration
       const observed = projectNativePlayback(state)
-      this.queue = compactQueue(state.tracks)
+      const queueChanged = state.queueRevision === undefined || state.queueRevision !== nativeQueueRevision || appliedLocalRevision !== this.queueRevision
+      if (queueChanged) {
+        this.queue = compactQueue(state.tracks)
+        nativeQueueRevision = state.queueRevision
+        appliedLocalRevision = this.queueRevision
+      }
       this.queueIndex = state.index
       const track = this.queue[state.index] || null
       this.currentTrack = track
       this.id = track?.id || 0
       this.manualAudioSource = state.audioSourceChoice ?? 'auto'; this.audioSourceNotice = state.audioSourceNotice ?? ''
-      this.title = track?.name || ''
-      this.artist = track?.ar.map(artist => artist.name).join(' / ') || ''
-      this.cover = normalizeImageUrl(track?.picUrl || track?.al.picUrl || '')
+      if (queueChanged || track !== previousTrack) {
+        this.title = track?.name || ''
+        this.artist = track?.ar.map(artist => artist.name).join(' / ') || ''
+        this.cover = normalizeImageUrl(track?.picUrl || track?.al.picUrl || '')
+      }
       this.duration = state.duration / 1000
       this.playing = observed.playing
       this.loading = observed.loading
@@ -247,7 +257,7 @@ class PlayerState {
       if (trackIdentity(track) !== trackIdentity(previousTrack)) {
         this._cancelProgressTimers(); this._commitProgress(track ? engine.currentTime : 0, { force: true })
       }
-      this._persistState()
+      if (queueChanged || track !== previousTrack || state.index !== previousIndex || this.duration !== previousDuration) this._persistState()
       this._observeNativeDiagnostics()
       if (track && !sameTrack(track, previousTrack)) void dbHistory.add(track)
     })

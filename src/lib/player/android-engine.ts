@@ -47,7 +47,7 @@ export class AndroidEngine implements PlayerEngine {
       this.lastStateReconcileAt = Date.now()
       this.progressTimer = setInterval(() => {
         if (document.hidden) return
-        this.handlers.time?.(this.currentTime)
+        if (this.snapshot.playing) this.handlers.time?.(this.currentTime)
         const now = Date.now()
         const interval = androidStateReconcileInterval(this.snapshot, now, this.reconcileUntil)
         if (now - this.lastStateReconcileAt >= interval) void this.reconcileNativeState(now)
@@ -95,7 +95,9 @@ export class AndroidEngine implements PlayerEngine {
     this.snapshot = state
     this.syncLyrics()
     if (state.playing && !state.loading) this.reconcileUntil = 0
-    for (const track of state.tracks) if (track.nativeUri) this.sources.set(String(track.id), track.nativeUri)
+    if (state.queueRevision === undefined || state.queueRevision !== previous.queueRevision) {
+      for (const track of state.tracks) if (track.nativeUri) this.sources.set(String(track.id), track.nativeUri)
+    }
     this.handlers.state?.(state)
     const engineState = this.getState()
     this.handlers.time?.(this.currentTime)
