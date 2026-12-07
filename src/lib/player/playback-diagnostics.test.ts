@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict'
+import { createPlaybackDiagnostics } from './playback-diagnostics.ts'
+
+let time = 100
+const diagnostics = createPlaybackDiagnostics(() => time)
+diagnostics.begin(1, 'netease', false)
+assert.equal(diagnostics.snapshot().attempts.length, 0)
+diagnostics.setEnabled(true)
+diagnostics.begin(1, 'netease', false)
+time += 100
+diagnostics.mark(1, 'resolved', 'lx:https://secret.example/token')
+time += 50
+diagnostics.mark(1, 'ready')
+diagnostics.mark(1, 'ready')
+time += 50
+diagnostics.mark(1, 'playing')
+diagnostics.mark(1, 'source-failed')
+diagnostics.mark(1, 'fallback')
+assert.equal(diagnostics.snapshot().attempts[0]?.resolveMs, 100)
+assert.equal(diagnostics.snapshot().attempts[0]?.readyMs, 150)
+assert.equal(diagnostics.snapshot().attempts[0]?.playingMs, 200)
+assert.equal(diagnostics.snapshot().attempts[0]?.fallbacks, 1)
+assert.equal(diagnostics.snapshot().attempts[0]?.events.filter(e => e.event === 'ready').length, 1)
+assert.ok(!diagnostics.report().includes('secret.example'))
+diagnostics.begin(2, 'https://private.example/song', true)
+diagnostics.mark(1, 'failed')
+diagnostics.mark(2, 'native-ack')
+time += 20
+diagnostics.mark(2, 'native-playing')
+assert.equal(diagnostics.snapshot().attempts[0]?.resolveMs, null)
+assert.equal(diagnostics.snapshot().attempts[0]?.playingMs, 20)
+assert.equal(diagnostics.snapshot().attempts[1]?.events.at(-1)?.event, 'superseded')
+assert.ok(!diagnostics.report().includes('private.example'))
+const snapshot = diagnostics.snapshot()
+snapshot.attempts[0]?.events.pop()
+assert.equal(diagnostics.snapshot().attempts[0]?.events.at(-1)?.event, 'native-playing')
+for (let i = 0; i < 40; i++) diagnostics.mark(2, 'fallback')
+assert.equal(diagnostics.snapshot().attempts[0]?.events.length, 32)
+assert.equal(diagnostics.snapshot().attempts[0]?.fallbacks, 40)
+for (let i = 3; i < 40; i++) diagnostics.begin(i, 'local', false)
+assert.equal(diagnostics.snapshot().attempts.length, 24)
+diagnostics.clear()
+diagnostics.mark(39, 'playing')
+assert.equal(diagnostics.snapshot().attempts.length, 0)
+diagnostics.begin(40, 'webdav', false)
+diagnostics.setEnabled(false)
+assert.equal(diagnostics.snapshot().attempts.length, 0)
+console.log('playback diagnostics: privacy, request isolation, bounds and timing passed')

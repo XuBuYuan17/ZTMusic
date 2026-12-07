@@ -12,6 +12,7 @@
  */
 
 import { engine } from '../player/engine.ts'
+import { playbackDiagnostics } from '../player/playback-diagnostics.ts'
 import { biliCall } from '../player/bilibili-transport.ts'
 import { resolveBoundSource, resolveCrossSource } from '../player/cross-source.ts'
 import { isCrossSourceFor } from '../player/track-source-binding.ts'
@@ -197,6 +198,7 @@ class PlayerState {
   _loadingTimer: TimerHandle | null = null
   /** 播放请求 ID（用于竞态控制） */
   _playRequestId = 0
+  private _diagnosticNativeTarget: { request: number; id: SongId; source: CompactTrack['source']; accepted: boolean } | null = null
   /** 首条 URL 的音质等级 */
   _firstUrlLevel = ''
   /** 自动切歌锁 */
@@ -320,27 +322,38 @@ class PlayerState {
       this._restoreSeeking = false
       this._clearLoadingTimer()
       this._persistState()
+      this._observeNativeDiagnostics()
       if (track && track.id !== previousId) void dbHistory.add(track)
     })
     this._stopListening = installListeningRecorder(message => toast.warning(message))
-    engine.onListening((signal, state) => observeListening(signal, state, this.currentTrack))
+    engine.onListening((signal, state) => {
+      observeListening(signal, state, this.currentTrack)
+      if (!engine.native && signal === 'resume' && this._shouldAutoPlay && !state.paused && this._fallback.getUrls().includes(state.src)) {
+        playbackDiagnostics.mark(this._playRequestId, 'playing')
+      }
+    })
     engine.onTimeUpdate((t) => {
       this._scheduleProgressUpdate(t)
     })
 
     engine.onEnded((state: PlayerEngineState) => {
       this.playing = false
-      if (!engine.native) this._handleEnded(state)
+      if (!engine.native) {
+        if (this._fallback.getUrls().includes(state.src)) playbackDiagnostics.mark(this._playRequestId, 'ended')
+        this._handleEnded(state)
+      }
     })
 
     engine.onLoadStart((state) => {
       if (!engine.native && !this._fallback.getUrls().includes(state.src)) return
+      if (!engine.native) playbackDiagnostics.mark(this._playRequestId, 'buffering')
       this.loading = true
       this._startLoadingTimeout()
     })
 
     engine.onCanPlay((state: PlayerEngineState) => {
       if (!engine.native && (state.readyState < 3 || !this._fallback.getUrls().includes(state.src))) return
+      if (!engine.native) playbackDiagnostics.mark(this._playRequestId, 'ready')
       this.loading = false
       this._clearLoadingTimer()
       this.duration = engine.duration
@@ -377,6 +390,23 @@ class PlayerState {
       this._setWebPlaybackState('paused')
       this._syncTimedMedia(this.currentTime, { force: true })
     })
+  }
+
+  private _observeNativeDiagnostics(): void {
+    const target = this._diagnosticNativeTarget
+    if (!target?.accepted || target.request !== this._playRequestId) return
+    const track = this.currentTrack
+    if (!track || track.id !== target.id || track.source !== target.source) {
+      this._diagnosticNativeTarget = null
+      playbackDiagnostics.mark(target.request, 'superseded')
+      return
+    }
+    if (this.loading) playbackDiagnostics.mark(target.request, 'native-buffering')
+    else if (this.playing) {
+      playbackDiagnostics.mark(target.request, 'native-ready')
+      playbackDiagnostics.mark(target.request, 'native-playing')
+      this._diagnosticNativeTarget = null
+    }
   }
 
   _initMediaSession(): void {
@@ -537,6 +567,7 @@ class PlayerState {
     // silent = 后台失败（补链等），歌还在正常放，只留日志不上屏。
     // 以前只挡 toast 却照样写 this.error，而 PlayerBar 把它当艺术家名渲染 → 整首歌挂着「播放失败」
     if (extra?.silent) return
+    if (!engine.native || context === 'NativePlayback' || this._diagnosticNativeTarget?.accepted) playbackDiagnostics.mark(this._playRequestId, 'failed')
     this.error = userMessage || ERROR_MESSAGES.PLAY_FAILED
     toast.error(this.error)
   }
@@ -600,6 +631,7 @@ class PlayerState {
       try { if (new URL(error.src).href !== new URL(url).href) return } catch { return }
     }
     if (!url || !this._fallback.getUrls().includes(url)) return
+    playbackDiagnostics.mark(this._playRequestId, 'source-failed')
     if (error && typeof error === 'object' && 'name' in error && error.name === 'NotAllowedError') {
       this._shouldAutoPlay = false
       this.playing = false
@@ -633,6 +665,7 @@ class PlayerState {
     const result = this._fallback.next()
 
     if (result.status === 'playing') {
+      playbackDiagnostics.mark(requestId, 'fallback')
       this._waitingForFill = false
       this.loading = true
       this._clearError()
@@ -693,6 +726,8 @@ class PlayerState {
     if (!prefetchedUrls?.includes(engine.preloadedSrc)) engine.cancelPreload()
 
     const requestId = ++this._playRequestId
+    playbackDiagnostics.begin(requestId, playableTrack.source, engine.native === true)
+    this._diagnosticNativeTarget = null
     if (!engine.native) {
       observeListening('suspend', engine.getState(), this.currentTrack)
       beginListening(playableTrack)
@@ -734,7 +769,15 @@ class PlayerState {
     this._syncTimedMedia(this.currentTime, { force: true })
 
     if (engine.setQueue) {
+      this._diagnosticNativeTarget = { request: requestId, id: playableTrack.id, source: playableTrack.source, accepted: false }
+      playbackDiagnostics.mark(requestId, 'native-dispatched')
       void engine.setQueue(this.queue, this.queueIndex, true, { mode: this.mode, quality: this.preferredLevel })
+        .then(() => {
+          if (requestId !== this._playRequestId || this._diagnosticNativeTarget?.request !== requestId) return
+          this._diagnosticNativeTarget.accepted = true
+          playbackDiagnostics.mark(requestId, 'native-ack')
+          this._observeNativeDiagnostics()
+        })
         .catch(error => {
           if (requestId !== this._playRequestId) return
           this.loading = false; this._clearLoadingTimer(); this._setPlayerError('NativePlayback', error)
@@ -761,6 +804,7 @@ class PlayerState {
         this._fallback.updateUrls(urls)
 
         if (urls.length > 0) {
+          playbackDiagnostics.mark(requestId, 'resolved', firstUrlLevel)
           // 试听片段：只弹一次 toast（仍播放试听）。这是「一次性告知」，
           // 不该写进 player.error —— 那会顶掉 LCD 的歌手名并常驻整首歌
           if (isTrial && this._authProvider.isLoggedIn()) {
@@ -808,6 +852,7 @@ class PlayerState {
       const url = await getLocalPlayableUrl(track.localId || track.id)
       if (requestId !== this._playRequestId) return
       this._firstUrlLevel = 'local'
+      playbackDiagnostics.mark(requestId, 'resolved', 'local')
       this._fallback.updateUrls([url])
       const first = this._fallback.next()
       if (first.status !== 'playing') throw new Error('Local audio URL is unavailable')
@@ -830,6 +875,7 @@ class PlayerState {
       const url = await getWebDavPlayableUrl(track)
       if (requestId !== this._playRequestId) return
       this._firstUrlLevel = 'webdav'
+      playbackDiagnostics.mark(requestId, 'resolved', 'webdav')
       this._fallback.updateUrls([url])
       const first = this._fallback.next()
       if (first.status !== 'playing') throw new Error('WebDAV audio URL is unavailable')
@@ -1045,6 +1091,7 @@ class PlayerState {
 
   /** 暂停 */
   pause(): void {
+    playbackDiagnostics.mark(this._playRequestId, 'paused')
     this._shouldAutoPlay = false
     engine.pause()
     this.playing = false
@@ -1147,6 +1194,8 @@ class PlayerState {
     const track = this.currentTrack
     if (!this.id || !track || ['local', 'webdav'].includes(track.source ?? '') || (track.source === 'bilibili' && choice !== 'auto' && !isCrossSourceFor(track, choice)) || this.loading) return false
     const id = this.id, index = this.queueIndex
+    playbackDiagnostics.finish()
+    this._diagnosticNativeTarget = null
     const requestId = ++this._playRequestId
     this._abortController.abort(); this._fallback.cancelFill()
     this._abortController = new AbortController()
@@ -1276,6 +1325,8 @@ class PlayerState {
   }
 
   _clearCurrentTrack(): void {
+    playbackDiagnostics.finish()
+    this._diagnosticNativeTarget = null
     this.id = 0
     this.title = ''
     this.artist = ''
@@ -1318,6 +1369,8 @@ class PlayerState {
 
     if (savedQueue.length > 0) writePersistedQueue(savedQueue, idx, saved.shuffleState)
 
+    playbackDiagnostics.finish()
+    this._diagnosticNativeTarget = null
     const requestId = ++this._playRequestId
     this._restoreSeeking = savedTime > 0
     this._waitingForFill = false
@@ -1409,6 +1462,8 @@ class PlayerState {
 
   /** 销毁，释放资源 */
   destroy(): void {
+    playbackDiagnostics.finish()
+    this._diagnosticNativeTarget = null
     this._playRequestId++
     this._abortController.abort()
     this._unsubscribeWebDavProgress?.()
