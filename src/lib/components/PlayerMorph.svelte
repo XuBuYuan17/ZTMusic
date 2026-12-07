@@ -3,7 +3,7 @@
   import { dialogFocus } from '../app/desktop-motion.ts'
   import { lerp } from '../app/morph-geometry.ts'
   import { coverFrame } from '../player-motion/geometry.ts'
-  import { coverUrl } from '../utils/image.ts'
+  import { cachedCover, coverUrl, preloadCover } from '../utils/image.ts'
   import { player } from '../stores/player.svelte.ts'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import PCPlayer from './PCPlayer.svelte'
@@ -92,11 +92,12 @@
   $effect(() => {
     const c = player.cover
     if (!c || !playerMorph.active) { fcoverSrc = ''; return }
-    fcoverSrc = coverUrl(c, 88)
-    const img = new Image()
-    img.onload = () => { fcoverSrc = coverUrl(c, 600) }
-    img.src = coverUrl(c, 600)
-    return () => { img.onload = null }
+    const cached = cachedCover(c)
+    fcoverSrc = cached?.url ?? coverUrl(c, 88)
+    if (cached && cached.size >= 600) return
+    let current = true
+    void preloadCover(c, 600).then(url => { if (current && url) fcoverSrc = url })
+    return () => { current = false }
   })
 </script>
 

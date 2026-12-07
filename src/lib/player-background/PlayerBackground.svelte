@@ -4,11 +4,12 @@
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import { coverUrl } from '../utils/image.ts'
   import { DEFAULT_PALETTE, extractPalette, darkColor, cssColor, type CoverPalette } from './palette.ts'
-  import type { BackgroundPreset } from './presets.ts'
+  import { usesCoverPalette, type BackgroundPreset } from './presets.ts'
   let { cover = '', paused = false }: { cover?: string; paused?: boolean } = $props()
   type Layer = { preset: BackgroundPreset; palette: CoverPalette }
   let palette = $state<CoverPalette>(DEFAULT_PALETTE)
-  let layers = $state<Layer[]>([{ preset: playerPresentation.background, palette: DEFAULT_PALETTE },{ preset: playerPresentation.background, palette: DEFAULT_PALETTE }])
+  const initialPreset = untrack(() => playerPresentation.background)
+  let layers = $state<Layer[]>([{ preset: initialPreset, palette: DEFAULT_PALETTE },{ preset: initialPreset, palette: DEFAULT_PALETTE }])
   let active = $state(0)
   let instant = $state(true)
   let hidden = $state(false)
@@ -23,15 +24,17 @@
     media.addEventListener('change',update)
     return ()=>{document.removeEventListener('visibilitychange',update);media.removeEventListener('change',update)}
   })
+  const paletteUrl = $derived(usesCoverPalette(playerPresentation.background) ? coverUrl(cover,100) : '')
   $effect(()=>{
-    const url=coverUrl(cover,100)
+    const url=paletteUrl
     let current=true
     if(!url)palette=DEFAULT_PALETTE
     else void extractPalette(url).then(result=>{if(current)palette=result??DEFAULT_PALETTE})
     return ()=>{current=false}
   })
   $effect(()=>{
-    const next={preset:playerPresentation.background,palette}
+    const preset = playerPresentation.background
+    const next={preset,palette:usesCoverPalette(preset) ? palette : DEFAULT_PALETTE}
     untrack(()=>{
       const previous=layers[active]!
       instant=(previous.preset==='paper') !== (next.preset==='paper') || reduced

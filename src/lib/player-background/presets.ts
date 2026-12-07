@@ -7,6 +7,9 @@ export const BACKGROUND_PRESETS = [
   { value: 'minimal', label: '纯净', preview: 'linear-gradient(135deg,#151517,#151517)' },
 ] as const
 export type BackgroundPreset = typeof BACKGROUND_PRESETS[number]['value']
+export function usesCoverPalette(preset: BackgroundPreset): boolean {
+  return preset !== 'paper' && preset !== 'minimal'
+}
 export const BACKGROUND_MOTION = [
   { value: 'off', label: '静止' }, { value: 'slow', label: '舒缓' }, { value: 'full', label: '动态' },
 ] as const
