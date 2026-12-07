@@ -7,6 +7,8 @@ from pathlib import Path
 import struct
 import subprocess
 import zipfile
+import xml.etree.ElementTree as ET
+import math
 
 from PIL import Image, ImageDraw, ImageOps
 
@@ -122,6 +124,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--windows", type=Path, action="append", default=[])
+    parser.add_argument("--windows-app", type=Path, action="append", default=[])
     parser.add_argument("--apk", type=Path, action="append", default=[])
     parser.add_argument("--macos-app", type=Path, action="append", default=[])
     parser.add_argument("--aapt2")
@@ -143,8 +146,27 @@ def main():
                 raise SystemExit(f"Unexpected icon geometry: {name}")
             if not data["transparent"] or not data["partial_alpha"]:
                 raise SystemExit(f"Lost alpha channel: {name}")
-    for exe in args.windows:
-        items.extend((f"{exe.name} {name}", im) for name, im in pe_frames(exe))
+    errors = []
+    expected = {im.size: im.tobytes() for _, im in frames(ROOT / "src-tauri/icons/icon.ico")}
+    for exe in [*args.windows_app, *args.windows]:
+        extracted = list(pe_frames(exe))
+        items.extend((f"{exe.name} {name}", im) for name, im in extracted)
+        if exe in args.windows_app:
+            groups = {}
+            for name, im in extracted:
+                groups.setdefault(name.rsplit("/", 1)[0], {})[im.size] = im.tobytes()
+            if not any(all(group.get(size) == pixels for size, pixels in expected.items()) for group in groups.values()):
+                errors.append(f"{exe.name}: no embedded icon group matches the generated ICO")
+    # Validate Android foreground geometry against a conservative circular safe zone.
+    foreground = ET.parse(ROOT / "src-tauri/android/res/drawable/zt_launcher_foreground.xml").getroot()
+    inset = foreground.attrib["{http://schemas.android.com/apk/res/android}inset"]
+    scale = 108 * (1 - 2 * float(inset.rstrip("%")) / 100)
+    alpha = items[0][1].getchannel("A")
+    w, h = alpha.size
+    radius = max((math.hypot((x + 0.5 - w / 2) / w, (y + 0.5 - h / 2) / h) * scale
+                  for y in range(h) for x in range(w) if alpha.getpixel((x, y)) >= 128), default=0)
+    if radius > 33:
+        errors.append(f"Android logo exceeds 66dp circular safe zone: radius {radius:.2f}dp")
     for app in args.macos_app:
         import plistlib
         with (app / "Contents/Info.plist").open("rb") as f:
@@ -159,7 +181,8 @@ def main():
         if not assets:
             raise SystemExit(f"No named launcher raster resources in {apk.name}; inspect resource table")
         items.extend((f"{apk.name} {name}", im) for name, im in assets)
-    report = {"canonical_sha256": hashlib.sha256(original).hexdigest(), "icons": []}
+    report = {"canonical_sha256": hashlib.sha256(original).hexdigest(), "icons": [],
+              "android_foreground_dp": scale, "android_opaque_radius_dp": radius, "errors": errors}
     for i, (name, im) in enumerate(items):
         filename = f"icon-{i:03d}.png"
         im.save(out / filename)
@@ -167,6 +190,8 @@ def main():
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     contact_sheet(items, out)
     print(json.dumps(report, indent=2))
+    if errors:
+        raise SystemExit("; ".join(errors))
 
 
 if __name__ == "__main__":
