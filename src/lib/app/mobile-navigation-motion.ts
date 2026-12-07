@@ -1,4 +1,5 @@
 import { takeCoverOrigin } from './desktop-motion.ts'
+import { frameDiagnostics } from './frame-diagnostics.ts'
 import { dampedOut, mobileSheetTiming } from './mobile-interaction.ts'
 
 export type MobileNavigationKind = 'tab' | 'push' | 'pop'
@@ -193,6 +194,7 @@ function attachPlaylistDismiss(
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return
       if (dy <= 0 || Math.abs(dy) <= Math.abs(dx) * 1.25) { pointer = null; return }
       active = true
+      frameDiagnostics.mark('playlist-drag')
       suppressClick = true
       box = copyRect(page.getBoundingClientRect())
       travel = Math.max(240, Math.min(box.height * .68, window.innerHeight * .62))
@@ -357,6 +359,7 @@ export function createMobileNavigationMotion() {
       }
 
       if (reduced) { if (surface && kind === 'pop') clearSharedCoverReturn(); done(); return }
+      frameDiagnostics.mark(kind === 'push' ? 'navigation-push' : kind === 'pop' ? 'navigation-pop' : 'navigation-tab')
 
       const source = surface ? sharedCoverSource() : null
       const sourceRect = kind === 'push' && snapshot?.origin ? snapshot.origin.rect : source?.getBoundingClientRect() ?? null

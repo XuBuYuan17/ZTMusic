@@ -1,4 +1,5 @@
 import { tick } from 'svelte'
+import { frameDiagnostics } from './frame-diagnostics.ts'
 import { reducedMotion, replaceAnimation } from './desktop-motion.ts'
 
 export const mobilePlayerTiming = {
@@ -93,6 +94,7 @@ export function createMobilePlayerMotion() {
       if (suspended) return
       const entering = intendedLyrics === null ? !node.classList.contains('lyrics-mode') : !intendedLyrics
       intendedLyrics = entering
+      frameDiagnostics.mark(entering ? 'lyrics-open' : 'lyrics-close')
       const cover = node.querySelector<HTMLElement>('.am-flying-cover')
       const title = node.querySelector<HTMLElement>(entering ? '.am-track-info' : '.am-corner-info')
       const from = cover?.getBoundingClientRect()
