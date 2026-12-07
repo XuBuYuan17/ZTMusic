@@ -362,7 +362,7 @@ pub async fn bili_subtitles(
 }
 
 /// 校验 B 站音频直链：只放行 https + 官方 CDN 域名（CDN 会 302 到 akamai / mcdn，由播放器跟随）
-fn bili_audio_url(value: &str) -> Option<reqwest::Url> {
+pub(crate) fn bili_audio_url(value: &str) -> Option<reqwest::Url> {
     let url = reqwest::Url::parse(value).ok()?;
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() { return None; }
     let host = url.host_str()?;
@@ -421,13 +421,18 @@ pub async fn bili_resolve(
         let base = item.get("baseUrl").and_then(Value::as_str).or_else(|| item.get("base_url").and_then(Value::as_str));
         let backups = item.get("backupUrl").and_then(Value::as_array).or_else(|| item.get("backup_url").and_then(Value::as_array));
         let candidates = base.into_iter().chain(backups.into_iter().flat_map(|list| list.iter().filter_map(Value::as_str)));
-        for candidate in candidates {
-            if let Some(url) = bili_audio_url(candidate) {
-                let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|value| value.as_nanos()).unwrap_or_default();
-                let token = format!("{bvid}-{cid}-{nanos:x}");
-                let local = proxy.register(token, url.to_string());
-                return Ok(serde_json::json!({ "url": local }));
-            }
+        let mut urls = Vec::new();
+        for url in candidates.filter_map(bili_audio_url) {
+            if !urls.contains(&url) { urls.push(url); }
+            if urls.len() == 4 { break; }
+        }
+        if !urls.is_empty() {
+            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|value| value.as_nanos()).unwrap_or_default();
+            let token = format!("{bvid}-{cid}-{nanos:x}");
+            log::info!("[bili-audio] resolve bvid={bvid} cid={cid} rendition={} mirrors={}",
+                item.get("id").and_then(Value::as_i64).unwrap_or_default(), urls.len());
+            let local = proxy.register(token, urls);
+            return Ok(serde_json::json!({ "url": local }));
         }
     }
     Err("当前视频没有可用音频".into())

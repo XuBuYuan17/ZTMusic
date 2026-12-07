@@ -139,6 +139,9 @@ class ZtPlayerPlugin(private val activity: Activity): Plugin(activity) {
             invoke.resolve()
             return
         }
+        if (action in setOf("lyricsSync", "lyricsInvalidate") && !PlaybackService.active) {
+            invoke.resolve(JSObject().put("accepted", false) as JSObject); return
+        }
         if (action == "state" && !PlaybackService.active) {
             PlaybackDiagnostics.mark(activity, "state.restore silent=true service=false")
             invoke.resolve(JSObject(NativePlaybackStore(activity).silentSnapshot().toString()))

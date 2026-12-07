@@ -48,6 +48,7 @@ export function useLyrics() {
   const lyrics = $derived(applyOffset(rawLyrics, offset))
   const sourceLabel = $derived(source ? LYRIC_SOURCE_LABELS[source] : '')
   const track = $derived(currentTrack())
+  const trackKey = $derived(`${player.currentTrack?.source ?? ''}:${player.id ?? ''}`)
 
   let highlightIndex = $derived.by((): number => {
     if (lyrics.length === 0) return -1
@@ -154,8 +155,7 @@ export function useLyrics() {
 
   // 切歌自动刷新；同一首歌的其它字段变化（标题回填）不重复请求
   $effect(() => {
-    const key = `${player.currentTrack?.source ?? ''}:${player.id ?? ''}`
-    void key
+    void trackKey
     untrack(() => { void refresh() })
     return () => { controller?.abort(); requestId++ }
   })

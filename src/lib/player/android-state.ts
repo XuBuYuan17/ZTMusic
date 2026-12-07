@@ -5,6 +5,7 @@ export interface AndroidPlaybackState {
   anchorPosition: number; anchorTimestamp: number; playbackSpeed: number; duration: number
   playing: boolean; loading: boolean; ended: boolean; index: number; volume: number; mode: PlayMode; error: string
   tracks: Array<CompactTrack & { nativeUri?: string }>
+  bluetoothLyricsEnabled?: boolean
   overlayEnabled?: boolean
   overlayVisible?: boolean
   overlaySettings?: {
@@ -17,6 +18,8 @@ export interface AndroidPlaybackState {
   }
   audioSourceChoice?: string
   audioSourceNotice?: string
+  sourceSwitchToken?: string
+  sourceSwitchStatus?: 'idle' | 'pending' | 'success' | 'failed' | 'cancelled'
   revision?: number
 }
 
@@ -56,7 +59,9 @@ export function parseAndroidState(value: unknown): AndroidPlaybackState {
   if (!['playing', 'loading', 'ended'].every(key => typeof (value as Record<string, unknown>)[key] === 'boolean') || typeof state.error !== 'string') throw new Error('Invalid native playback flags')
   if (state.anchorPosition < 0 || state.duration < 0 || state.playbackSpeed <= 0 || state.volume < 0 || state.volume > 1 || !Number.isInteger(state.index) || state.index < -1 || state.index >= state.tracks.length) throw new Error('Invalid native playback bounds')
   if (state.revision !== undefined && (!Number.isSafeInteger(state.revision) || state.revision < 0)) throw new Error('Invalid native revision')
-  if (state.audioSourceChoice !== undefined && (typeof state.audioSourceChoice !== 'string' || !/^(auto|netease|plugin:[a-z0-9][a-z0-9-]{2,63})$/.test(state.audioSourceChoice))) throw new Error('Invalid native source choice')
+  if (state.audioSourceChoice !== undefined && (typeof state.audioSourceChoice !== 'string' || !/^(auto|netease|plugin:[a-z0-9][a-z0-9-]{2,63}|bilibili:BV[0-9A-Za-z]{10}|netease:[1-9][0-9]{0,18})$/.test(state.audioSourceChoice))) throw new Error('Invalid native source choice')
   if (state.audioSourceNotice !== undefined && typeof state.audioSourceNotice !== 'string') throw new Error('Invalid native source notice')
+  if (state.sourceSwitchToken !== undefined && (typeof state.sourceSwitchToken !== 'string' || !/^[a-zA-Z0-9-]{0,80}$/.test(state.sourceSwitchToken))) throw new Error('Invalid source switch token')
+  if (state.sourceSwitchStatus !== undefined && !['idle', 'pending', 'success', 'failed', 'cancelled'].includes(state.sourceSwitchStatus)) throw new Error('Invalid source switch status')
   return state
 }

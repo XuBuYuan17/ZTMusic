@@ -4,6 +4,7 @@ import type { CompactTrack } from './queue.ts'
 import { androidPosition, androidStateReconcileInterval, parseAndroidState, type AndroidPlaybackState } from './android-state.ts'
 import { apiSession } from '../api/session.ts'
 import { getStorage, setStorage } from '../utils/storage.ts'
+import { nativeLyricKey, nativeLyricPayload } from './native-lyrics.ts'
 
 export const androidCommand = <T = unknown>(action: string, data: unknown = {}): Promise<T> => invoke<T>('plugin:zt-player|execute', { payload: { action, data } })
 
@@ -18,7 +19,12 @@ export class AndroidEngine implements PlayerEngine {
   private journalTimer: ReturnType<typeof setInterval> | undefined
   private syncingJournal = false
   private sources = new Map<string, string>()
+  private lyricGeneration = 0
+  private lyricKey = ''
+  private lyricPending = false
+  private lyricRetryAt = 0
   private generation = 0
+  private sourceSequence = 0
   private lastStateReconcileAt = 0
   private stateReconcilePending = false
   private reconcileUntil = 0
@@ -47,6 +53,7 @@ export class AndroidEngine implements PlayerEngine {
       }, 250)
       this.journalTimer = setInterval(() => { if (!document.hidden) void this.syncJournal() }, 10000)
       document.addEventListener('visibilitychange', this.visibility)
+      window.addEventListener('ztmusic:lyrics-changed', this.lyricsChanged)
       void this.syncJournal()
     })().catch(async error => {
       await this.listener?.unregister().catch(() => {})
@@ -85,6 +92,7 @@ export class AndroidEngine implements PlayerEngine {
     const state = parseAndroidState(value)
     if (state.revision != null && previous.revision != null && state.revision < previous.revision) return
     this.snapshot = state
+    this.syncLyrics()
     if (state.playing && !state.loading) this.reconcileUntil = 0
     for (const track of state.tracks) if (track.nativeUri) this.sources.set(String(track.id), track.nativeUri)
     this.handlers.state?.(state)
@@ -95,6 +103,54 @@ export class AndroidEngine implements PlayerEngine {
     if (state.playing !== previous.playing) (state.playing ? this.handlers.play : this.handlers.pause)?.(engineState)
     if (state.ended && !previous.ended) this.handlers.ended?.(engineState)
     if (state.error && state.error !== previous.error) this.reportError(new Error(state.error))
+  }
+
+  private lyricsChanged = (event: Event): void => {
+    const key = (event as CustomEvent<string>).detail
+    const track = this.snapshot.tracks[this.snapshot.index]
+    if (!track) return
+    if (key !== nativeLyricKey(track.source, track.id)) return
+    const version = ++this.lyricGeneration
+    this.lyricPending = true
+    void androidCommand('lyricsInvalidate', { key }).catch(() => {}).finally(() => {
+      if (this.destroyed || version !== this.lyricGeneration) return
+      this.lyricPending = false
+      this.lyricRetryAt = 0
+      this.syncLyrics()
+    })
+  }
+
+  private syncLyrics(): void {
+    const state = this.snapshot
+    const track = state.tracks[state.index]
+    const source = String(track?.source ?? 'online')
+    const key = track && (state.bluetoothLyricsEnabled || state.overlayEnabled) ? nativeLyricKey(source, track.id) : ''
+    if (key !== this.lyricKey) {
+      this.lyricKey = key
+      this.lyricGeneration++
+      this.lyricPending = false
+      this.lyricRetryAt = 0
+    }
+    if (!track || !key || this.lyricPending || Date.now() < this.lyricRetryAt || this.destroyed) return
+    if (!state.playing && !state.loading && document.hidden) return
+    const version = this.lyricGeneration
+    this.lyricPending = true
+    void (async () => {
+      const { resolveLyrics, getLyricOffset } = await import('../services/lyrics/resolver.ts')
+      const target = { source, id: track.id, title: track.name, artist: track.ar.map(a => a.name).join(' / '), durationMs: track.dt }
+      const result = await resolveLyrics(target)
+      const offset = await getLyricOffset(target)
+      if (this.destroyed || version !== this.lyricGeneration) return
+      const data = nativeLyricPayload(key, result.lines, offset, result.instrumental)
+      const response = await androidCommand<{ accepted: boolean }>('lyricsSync', data)
+      if (version === this.lyricGeneration) this.lyricRetryAt = response.accepted
+        ? (data.lines.length || result.instrumental ? Number.POSITIVE_INFINITY : Date.now() + 60000)
+        : Date.now() + 5000
+    })().catch(() => {
+      if (version === this.lyricGeneration) this.lyricRetryAt = Date.now() + 5000
+    }).finally(() => {
+      if (version === this.lyricGeneration) this.lyricPending = false
+    })
   }
 
   private reportError(error: unknown): void {
@@ -143,7 +199,22 @@ export class AndroidEngine implements PlayerEngine {
     await this.command(play ? 'start' : 'queue', { tracks: nativeTracks, index: Math.max(0, index), base: apiSession.getBase(), cookie: apiSession.getCookie(), quality: options.quality, mode: options.mode, position: (options.position ?? 0) * 1000 })
   }
 
-  switchSource(request: AudioSourceSwitch): Promise<void> { return this.command('switchSource', request, false) }
+  async switchSource(request: AudioSourceSwitch): Promise<void> {
+    const token = Date.now().toString(36) + '-' + (++this.sourceSequence).toString(36) + '-' + Math.random().toString(36).slice(2)
+    await this.command('switchSource', { ...request, token }, false)
+    const deadline = Date.now() + 22000
+    while (!this.destroyed && Date.now() < deadline) {
+      const state = this.snapshot
+      if (state.index !== request.index || String(state.tracks[state.index]?.id) !== request.id) throw new Error('曲目已切换')
+      if (state.sourceSwitchToken === token) {
+        if (state.sourceSwitchStatus === 'success') return
+        if (state.sourceSwitchStatus === 'failed' || state.sourceSwitchStatus === 'cancelled') throw new Error(state.audioSourceNotice || '音源切换失败')
+      } else if (state.sourceSwitchToken) throw new Error('音源切换已被替代')
+      await new Promise<void>(resolve => setTimeout(resolve, 400))
+      await this.command('state', {}, false)
+    }
+    throw new Error('音源切换未得到确认')
+  }
 
   onNativeState(listener: (state: AndroidPlaybackState) => void): void { this.handlers.state = listener }
 
@@ -195,7 +266,8 @@ export class AndroidEngine implements PlayerEngine {
   onListening(_listener: (signal: ListeningSignal, state: PlayerEngineState) => void): void {}
 
   destroy(): void {
-    this.destroyed = true; this.generation++
+    this.destroyed = true; this.generation++; this.lyricGeneration++
+    window.removeEventListener('ztmusic:lyrics-changed', this.lyricsChanged)
     clearInterval(this.progressTimer); clearInterval(this.journalTimer)
     document.removeEventListener('visibilitychange', this.visibility)
     void this.listener?.unregister()

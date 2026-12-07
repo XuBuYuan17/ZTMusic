@@ -42,6 +42,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var resolver: StreamResolver
     private lateinit var journal: ListeningJournal
     private lateinit var bluetoothLyrics: BluetoothLyricsPublisher
+    private lateinit var lyrics: NativeLyricsRepository
     private var session: MediaSession? = null
     private var overlay: LyricsOverlayConnection? = null
     private val overlayPrefs by lazy { getSharedPreferences("overlay-lyrics", MODE_PRIVATE) }
@@ -52,9 +53,11 @@ class PlaybackService : MediaSessionService() {
     private var expectedVolume = 1f
     private var revision = 0L
     private var lastJournalTrackId = ""
-    private data class SourceSwitch(val id: String, val index: Int, val previous: StreamResolver.ManualSource?, val quality: String)
+    private data class SourceSwitch(val id: String, val index: Int, val previous: StreamResolver.ManualSource?, val quality: String, val token: String, val choice: String, val remember: Boolean, val position: Long)
     private var sourceSwitch: SourceSwitch? = null
     private var sourceNotice = ""
+    private var sourceSwitchToken = ""
+    private var sourceSwitchStatus = "idle"
     private val liveActivity = LiveActivityRouter()
     private val handler = Handler(Looper.getMainLooper())
     private var lastCheckpointSignature = ""
@@ -97,10 +100,21 @@ class PlaybackService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
         }
         journal = ListeningJournal(this)
-        bluetoothLyrics = BluetoothLyricsPublisher(player, resolver).apply {
+        lyrics = NativeLyricsRepository(this, resolver)
+        bluetoothLyrics = BluetoothLyricsPublisher(player, lyrics).apply {
             setEnabled(bluetoothLyricsPrefs.getBoolean("enabled", false))
         }
         player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    val pending = sourceSwitch ?: return
+                    if (pending.id != player.currentMediaItem?.mediaId || pending.index != player.currentMediaItemIndex) { cancelSourceSwitch(); return }
+                    if (pending.remember) resolver.rememberBinding(pending.id, pending.choice)
+                    sourceSwitch = null
+                    sourceSwitchStatus = "success"
+                    sourceNotice = ""
+                }
+            }
             override fun onEvents(player: Player, events: Player.Events) {
                 persistPlayback()
                 checkpointListening()
@@ -124,8 +138,9 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val id = mediaItem?.mediaId.orEmpty()
                 if (id != lastJournalTrackId || sourceSwitch?.let { it.id != id || it.index != player.currentMediaItemIndex } == true) {
+                    if (id != lastJournalTrackId) resolver.allowBinding(lastJournalTrackId)
                     if (resolver.manualSource?.id != id) resolver.clearManualSource()
-                    sourceSwitch = null
+                    cancelSourceSwitch()
                     sourceNotice = ""
                 }
                 if (id == lastJournalTrackId) return
@@ -142,13 +157,11 @@ class PlaybackService : MediaSessionService() {
                 val id = player.currentMediaItem?.mediaId.orEmpty()
                 val rollback = sourceSwitch
                 if (rollback != null && rollback.id == id && rollback.index == player.currentMediaItemIndex) {
-                    sourceSwitch = null
-                    resolver.selectSource(rollback.previous, rollback.quality)
-                    sourceNotice = "切换失败，已恢复上一个音源"
-                    player.prepare()
+                    rollbackSourceSwitch(rollback)
                     return
                 }
-                if (resolver.manualSource?.id == id) {
+                if (resolver.effectiveSource(id) != null) {
+                    resolver.ignoreBinding(id)
                     resolver.clearManualSource()
                     sourceNotice = "所选音源失效，已恢复自动解析"
                     player.prepare()
@@ -204,11 +217,22 @@ class PlaybackService : MediaSessionService() {
         PlaybackDiagnostics.mark(this, "service.command=" + payload.optString("action"))
         when (payload.getString("action")) {
             "state" -> {}
+            "lyricsSync" -> {
+                val accepted = lyrics.accept(player, data)
+                if (accepted) { bluetoothLyrics.sync(); overlay?.trackChanged() }
+                return JSONObject().put("accepted", accepted)
+            }
+            "lyricsInvalidate" -> {
+                lyrics.invalidate(player, data.getString("key"))
+                bluetoothLyrics.sync(); overlay?.trackChanged()
+                return JSONObject().put("accepted", true)
+            }
             "queue", "start" -> {
                 if (payload.getString("action") == "start") {
-                    sourceSwitch = null
+                    cancelSourceSwitch()
                     sourceNotice = ""
                     resolver.clearManualSource()
+                    resolver.allowBindings()
                 }
                 resolver.configure(data)
                 playbackStore.configure(data)
@@ -252,7 +276,7 @@ class PlaybackService : MediaSessionService() {
             "mode" -> applyMode(data.getString("mode"))
             "stop" -> {
                 bluetoothLyrics.playbackStopped()
-                sourceSwitch = null; sourceNotice = ""; resolver.clearManualSource()
+                cancelSourceSwitch(); sourceNotice = ""; resolver.clearManualSource()
                 player.stop(); player.clearMediaItems(); overlay?.close(); overlay = null; liveActivity.stop()
                 lastJournalTrackId = ""
             }
@@ -266,7 +290,7 @@ class PlaybackService : MediaSessionService() {
                 if (data.optBoolean("enabled")) {
                     require(android.provider.Settings.canDrawOverlays(this))
                     overlayPrefs.edit().putBoolean("enabled", true).apply()
-                    if (overlay == null) overlay = LyricsOverlayConnection(this, player, resolver)
+                    if (overlay == null) overlay = LyricsOverlayConnection(this, player, lyrics)
                     overlay?.configure(data)
                 } else {
                     overlayPrefs.edit().putBoolean("enabled", false).apply()
@@ -284,12 +308,17 @@ class PlaybackService : MediaSessionService() {
         val id = data.getString("id")
         val index = data.getInt("index")
         require(id == item.mediaId && index == player.currentMediaItemIndex)
-        require(item.localConfiguration?.uri?.host == "song" && id.matches(Regex("[1-9][0-9]{0,18}")))
+        require(item.localConfiguration?.uri?.host in setOf("song", "bili") && (id.matches(Regex("[1-9][0-9]{0,18}")) || id.matches(Regex("BV[0-9A-Za-z]{10}"))))
+        val token = data.getString("token")
+        require(token.matches(Regex("[a-zA-Z0-9-]{1,80}")) && sourceSwitch == null)
         val choice = data.getString("choice")
         val level = data.getString("quality")
         require(level in setOf("standard", "higher", "exhigh", "lossless"))
-        val source = if (choice == "auto") null else {
-            require(choice == "netease" || choice.matches(Regex("plugin:[a-z0-9][a-z0-9-]{2,63}")))
+        val cross = resolver.crossSource(id, choice)
+        val remember = data.optBoolean("remember", false)
+        require(!remember || choice == "auto" || cross != null)
+        val source = if (choice == "auto") null else cross ?: run {
+            require(id.matches(Regex("[1-9][0-9]{0,18}")) && (choice == "netease" || choice.matches(Regex("plugin:[a-z0-9][a-z0-9-]{2,63}"))))
             val raw = data.getString("url")
             require(raw.length in 1..8192)
             val uri = java.net.URI(raw)
@@ -299,14 +328,43 @@ class PlaybackService : MediaSessionService() {
         }
         val position = player.currentPosition.coerceAtLeast(0)
         val playWhenReady = player.playWhenReady
-        sourceSwitch = SourceSwitch(id, index, resolver.manualSource, resolver.quality)
+        val pending = SourceSwitch(id, index, resolver.effectiveSource(id), resolver.quality, token, choice, remember, position)
+        sourceSwitch = pending
+        sourceSwitchToken = token
+        sourceSwitchStatus = "pending"
         sourceNotice = ""
+        resolver.ignoreBinding(id)
         resolver.selectSource(source, level)
         // Do not replace the MediaItem: its canonical ID, queue, artwork and journal stay intact.
         player.stop()
         player.seekTo(index, position)
         player.prepare()
         player.playWhenReady = playWhenReady
+        handler.postDelayed({
+            if (sourceSwitch?.token == token) {
+                if (player.currentMediaItem?.mediaId == id && player.currentMediaItemIndex == index) rollbackSourceSwitch(pending)
+                else cancelSourceSwitch()
+                persistPlayback()
+            }
+        }, 15000L)
+    }
+
+    private fun cancelSourceSwitch() {
+        if (sourceSwitch != null) sourceSwitchStatus = "cancelled"
+        sourceSwitch = null
+    }
+
+    private fun rollbackSourceSwitch(pending: SourceSwitch) {
+        sourceSwitch = null
+        sourceSwitchStatus = "failed"
+        resolver.ignoreBinding(pending.id)
+        resolver.selectSource(pending.previous, pending.quality)
+        sourceNotice = "切换失败，正在恢复上一个音源"
+        val resume = player.playWhenReady
+        player.stop()
+        player.seekTo(pending.index, pending.position)
+        player.prepare()
+        player.playWhenReady = resume
     }
 
     private fun applyMode(mode: String) {
@@ -329,7 +387,7 @@ class PlaybackService : MediaSessionService() {
             overlay = null
             return
         }
-        if (requested && overlay == null) overlay = LyricsOverlayConnection(this, player, resolver)
+        if (requested && overlay == null) overlay = LyricsOverlayConnection(this, player, lyrics)
         if (!requested && overlay != null) {
             overlay?.close()
             overlay = null
@@ -405,8 +463,10 @@ class PlaybackService : MediaSessionService() {
             put("volume", userVolume)
             put("mode", if (player.shuffleModeEnabled) "shuffle" else if (player.repeatMode == Player.REPEAT_MODE_ONE) "repeat" else "list")
             put("error", player.playerError?.errorCodeName ?: "")
-            put("audioSourceChoice", resolver.manualSource?.takeIf { it.id == player.currentMediaItem?.mediaId }?.choice ?: "auto")
+            put("audioSourceChoice", resolver.effectiveSource(player.currentMediaItem?.mediaId.orEmpty())?.choice ?: "auto")
             put("audioSourceNotice", sourceNotice)
+            put("sourceSwitchToken", sourceSwitchToken)
+            put("sourceSwitchStatus", sourceSwitchStatus)
             put("tracks", JSONArray().apply { for (i in 0 until player.mediaItemCount) put(JSONObject(player.getMediaItemAt(i).mediaMetadata.extras?.getString("track") ?: "{}")) })
         }
     }
@@ -445,6 +505,7 @@ class PlaybackService : MediaSessionService() {
         checkpointListening(); journal.close()
         bluetoothLyrics.close()
         overlay?.close(); liveActivity.stop()
+        lyrics.close()
         session?.release(); session = null
         player.release()
         super.onDestroy()

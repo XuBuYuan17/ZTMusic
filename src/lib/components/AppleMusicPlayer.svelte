@@ -131,9 +131,8 @@
     { label: '热评', icon: 'messages', action: () => openSecondaryPanel('comments'), disabled: !player.id, keepOpen: $responsive.isMobile },
     { label: '相似歌曲', icon: 'music', action: () => openSecondaryPanel('songs'), disabled: !player.id, keepOpen: $responsive.isMobile },
     { label: '相似歌单', icon: 'library-music', action: () => openSecondaryPanel('playlists'), disabled: !player.id, keepOpen: $responsive.isMobile },
-    { label: '音源与音质', icon: 'audio-quality', action: () => openSecondaryPanel('quality'), group: '播放与外观', keepOpen: $responsive.isMobile },
+    { label: '音源与词源', icon: 'audio-quality', action: () => openSecondaryPanel('quality'), disabled: !player.id, group: '播放与外观', keepOpen: $responsive.isMobile },
     ...(lyricState.lyrics.some(line => line.translation) ? [{ label: '显示译文', icon: 'lyrics', action: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation }, keepOpen: true, checked: playerPresentation.showTranslation }] : []),
-    { label: '词源与校准', icon: 'lyrics', action: () => openSecondaryPanel('lyrics'), disabled: !player.id, keepOpen: $responsive.isMobile },
     { label: '播放器主题', icon: 'palette', action: () => openSecondaryPanel('theme'), keepOpen: $responsive.isMobile },
     { label: '切换应用外观', icon: 'moon', action: toggleTheme },
   ]);

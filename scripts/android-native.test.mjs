@@ -28,13 +28,18 @@ assert.ok(service.includes('ensureOverlay()') && service.includes('putBoolean("e
 assert.ok(service.includes('put("overlayVisible"'), 'requested and currently visible overlay states must remain distinguishable')
 assert.ok(service.includes('put("overlaySettings"'), 'saved overlay appearance must be returned to the settings UI')
 assert.ok(overlay.includes('Settings.canDrawOverlays') && overlay.includes('AndroidSystemAdapter.overlayWindowType()'), 'overlay service must gate rendering on system permission and use the platform adapter')
-assert.ok(overlay.includes('handler.postDelayed(this, 250)') && overlay.includes('request("/lyric"'), 'native lyrics must follow player time without keeping the WebView active')
+const nativeLyrics = await read(native + 'NativeLyricsRepository.kt')
+const nativeEngine = await read('src/lib/player/android-engine.ts')
+assert.ok(overlay.includes('lyrics?.lines(current)') && !overlay.includes('request("/lyric"'), 'overlay shares the native lyric repository')
+assert.ok(nativeLyrics.includes('request("/lyric"') && nativeLyrics.includes('version != generation') && nativeLyrics.includes('retry.count >= 3'), 'bounded fallback with stale-result protection')
+assert.ok(nativeEngine.includes('this.syncLyrics()') && nativeEngine.includes("androidCommand<{ accepted: boolean }>('lyricsSync'"), 'shared lyric result sync is independent of the lyric page')
+assert.ok(plugin.includes('action in setOf("lyricsSync", "lyricsInvalidate") && !PlaybackService.active'), 'lyric cache writes must not awaken a stopped service')
 assert.ok(service.includes('if (signature != lastCheckpointSignature)') && service.includes('else 30_000L'), 'the playback checkpoint must skip unchanged snapshots and back off while paused')
 assert.ok(settings.includes("androidCommand('overlayPermission')") && settings.includes('awaitingPermission'), 'permission must only be requested from the Android settings action')
-assert.ok(service.includes('BluetoothLyricsPublisher(player, resolver)') && service.includes('bluetoothLyrics.sync()'), 'Bluetooth lyric bridge must follow the authoritative native player')
+assert.ok(service.includes('BluetoothLyricsPublisher(player, lyrics)') && service.includes('bluetoothLyrics.sync()'), 'Bluetooth lyric bridge must follow the authoritative native player')
 assert.ok(service.includes('put("bluetoothLyricsEnabled"') && service.includes('getSharedPreferences("bluetooth-lyrics"'), 'Bluetooth lyric preference must persist and be returned to settings')
 assert.ok(service.includes('id == lastJournalTrackId'), 'metadata-only lyric updates must not be counted as track transitions')
-assert.ok(bluetoothLyrics.includes('request("/lyric"') && bluetoothLyrics.includes('player.currentPosition'), 'Bluetooth lyrics must use native lyrics and the native playback clock')
+assert.ok(bluetoothLyrics.includes('lyrics.lines(player)') && bluetoothLyrics.includes('player.currentPosition'), 'Bluetooth lyrics must use native lyrics and the native playback clock')
 assert.ok(
   bluetoothLyrics.includes('.setTitle(line)') &&
   bluetoothLyrics.includes('.setDisplayTitle(line)') &&

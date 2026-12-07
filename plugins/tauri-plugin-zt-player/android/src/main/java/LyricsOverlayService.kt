@@ -19,9 +19,8 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.media3.common.Player
 import org.json.JSONObject
-import java.util.concurrent.Executors
 
-class LyricsOverlayConnection(private val context: Context, private val player: Player, private val resolver: StreamResolver) : ServiceConnection {
+internal class LyricsOverlayConnection(private val context: Context, private val player: Player, private val lyrics: NativeLyricsRepository) : ServiceConnection {
     private var service: LyricsOverlayService? = null
     private var options = JSONObject()
     private var closed = false
@@ -29,13 +28,13 @@ class LyricsOverlayConnection(private val context: Context, private val player: 
     override fun onServiceConnected(name: ComponentName, binder: IBinder) {
         if (closed) return
         service = (binder as LyricsOverlayService.LocalBinder).service
-        service?.attach(player, resolver, options)
+        service?.attach(player, lyrics, options)
     }
     override fun onServiceDisconnected(name: ComponentName) { service = null }
     val visible get() = service?.visible == true
     fun configure(data: JSONObject) {
         options = data
-        service?.let { if (it.visible) it.configure(data) else it.attach(player, resolver, data) }
+        service?.let { if (it.visible) it.configure(data) else it.attach(player, lyrics, data) }
     }
     fun trackChanged() { service?.trackChanged() }
     fun close() { if (closed) return; closed = true; service?.hide(); service = null; if (bound) context.unbindService(this) }
@@ -52,17 +51,12 @@ class LyricsOverlayService : Service() {
         }
     }
     private val handler = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor()
     private var player: Player? = null
-    private var resolver: StreamResolver? = null
+    private var lyrics: NativeLyricsRepository? = null
     private var text: LyricsText? = null
     val visible get() = text != null
     private var window: WindowManager? = null
     private var params: WindowManager.LayoutParams? = null
-    private var id = ""
-    private var lines: List<Pair<Long, String>> = emptyList()
-    private var translations: Map<Long, String> = emptyMap()
-    private var version = 0
     private var bilingual = true
     private var locked = false
     private var through = false
@@ -70,20 +64,20 @@ class LyricsOverlayService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             if (!Settings.canDrawOverlays(this@LyricsOverlayService)) { hide(); return }
-            trackChanged()
-            val position = player?.currentPosition ?: 0
-            val index = lines.indexOfLast { it.first <= position }
+            val current = player
+            val lines = if (current == null) emptyList() else lyrics?.lines(current).orEmpty()
+            val index = NativeLyricTimeline.indexAt(lines, current?.currentPosition ?: 0)
             val line = lines.getOrNull(index)
-            val next = lines.getOrNull(index + 1)?.second.orEmpty()
-            val translation = if (bilingual && line != null) translations[line.first].orEmpty() else ""
-            val value = listOf(line?.second ?: player?.mediaMetadata?.title?.toString().orEmpty(), translation, next).filter { it.isNotBlank() }.joinToString("\n")
+            val next = lines.getOrNull(index + 1)?.text.orEmpty()
+            val translation = if (bilingual) line?.translation.orEmpty() else ""
+            val value = listOf(line?.text ?: NativeLyricsRepository.canonicalTitle(current?.currentMediaItem), translation, next).filter { it.isNotBlank() }.joinToString("\n")
             if (text?.text?.toString() != value) text?.text = value
-            handler.postDelayed(this, 250)
+            handler.postDelayed(this, if (current?.isPlaying == true) 250L else 1000L)
         }
     }
     override fun onBind(intent: Intent): IBinder = LocalBinder()
-    fun attach(player: Player, resolver: StreamResolver, data: JSONObject) {
-        this.player = player; this.resolver = resolver
+    internal fun attach(player: Player, lyrics: NativeLyricsRepository, data: JSONObject) {
+        this.player = player; this.lyrics = lyrics
         if (!Settings.canDrawOverlays(this)) return
         window = getSystemService(WINDOW_SERVICE) as WindowManager
         val view = LyricsText(this).apply { gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(12, 8, 12, 8); maxLines = 3 }
@@ -126,29 +120,12 @@ class LyricsOverlayService : Service() {
     }
     private fun updateLayout() { text?.let { try { window?.updateViewLayout(it, params) } catch (_: RuntimeException) { hide() } } }
     fun trackChanged() {
-        val track = player?.currentMediaItem?.mediaId.orEmpty()
-        if (track == id) return
-        id = track; lines = emptyList(); translations = emptyMap()
-        val current = ++version
-        if (!track.matches(Regex("[1-9][0-9]*"))) return
-        executor.execute {
-            try {
-                val response = resolver?.request("/lyric", JSONObject().put("id", track)) ?: return@execute
-                val primary = parse(response.optJSONObject("lrc")?.optString("lyric").orEmpty())
-                val translated = parse(response.optJSONObject("tlyric")?.optString("lyric").orEmpty()).toMap()
-                handler.post { if (version == current) { lines = primary; translations = translated } }
-            } catch (_: Exception) { /* Metadata remains visible when lyrics are unavailable. */ }
-        }
+        if (visible) { handler.removeCallbacks(tick); handler.post(tick) }
     }
-    private fun parse(raw: String): List<Pair<Long, String>> = raw.lineSequence().flatMap { line ->
-        val tags = Regex("\\[(\\d+):(\\d+(?:\\.\\d+)?)\\]").findAll(line).toList()
-        val value = line.replace(Regex("\\[[^]]*\\]"), "").trim()
-        tags.asSequence().map { (it.groupValues[1].toLong() * 60000 + (it.groupValues[2].toDouble() * 1000).toLong()) to value }
-    }.sortedBy { it.first }.toList()
     fun hide() {
-        version++; handler.removeCallbacksAndMessages(null)
+        handler.removeCallbacksAndMessages(null)
         text?.let { try { window?.removeView(it) } catch (_: RuntimeException) {} }
-        text = null; player = null; resolver = null
+        text = null; player = null; lyrics = null
     }
-    override fun onDestroy() { hide(); executor.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { hide(); super.onDestroy() }
 }

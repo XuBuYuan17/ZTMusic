@@ -13,6 +13,8 @@
 
 import { engine } from '../player/engine.ts'
 import { biliCall } from '../player/bilibili-transport.ts'
+import { resolveBoundSource, resolveCrossSource } from '../player/cross-source.ts'
+import { isCrossSourceFor } from '../player/track-source-binding.ts'
 import { resolveWithSourcePlugins } from '../player/source-plugins.ts'
 import { setStorage } from '../utils/storage.ts'
 import { normalizeImageUrl, coverUrl } from '../utils/image.ts'
@@ -76,12 +78,6 @@ function errorMessage(err: unknown, fallback: string): string {
 type TimerHandle = ReturnType<typeof setTimeout>
 type ProgressFrame = number | TimerHandle
 
-function parseStoredTrackId(value: unknown): SongId {
-  const raw = String(value || '')
-  if (raw.startsWith('local:') || raw.startsWith('webdav:')) return raw
-  return Number.parseInt(raw, 10) || 0
-}
-
 let lxConfigWarningShown = false
 
 function getWebLxConfig(): LxSourceConfig | null {
@@ -105,13 +101,14 @@ function usesWebLxSource(): boolean {
 }
 
 function isLxOrOriginalLevel(level: string): boolean {
-  return level.startsWith('manual:') || level.startsWith('lx:') || level.startsWith('lx-original:') || level === 'bilibili'
+  return level.startsWith('manual:') || level.startsWith('lx:') || level.startsWith('lx-original:') || level.startsWith('cross:') || level === 'bilibili'
 }
 
 async function getTrackPlayableUrls(
   track: CompactTrack | null, id: SongId, level: string, cache: Map<SongId, string[]>, requestId: number,
-  authOpts: Parameters<typeof getPlayableUrls>[4], signal: AbortSignal, forceRefresh = false,
+  authOpts: Parameters<typeof getPlayableUrls>[4], signal: AbortSignal, forceRefresh = false, useBinding = true,
 ): ReturnType<typeof getPlayableUrls> {
+  if (useBinding) { const bound = await resolveBoundSource(track, authOpts, signal); if (bound) return bound }
   if (track?.source === 'bilibili') {
     const result = await biliCall<{ url: string }>('bili_resolve', { bvid: String(track.id) })
     signal.throwIfAborted()
@@ -760,6 +757,7 @@ class PlayerState {
       .then(({ urls, firstUrlLevel, isTrial, loudnessAttenuationDb }) => {
         if (requestId !== this._playRequestId) return
         this._firstUrlLevel = firstUrlLevel
+        if (firstUrlLevel.startsWith('cross:')) this.manualAudioSource = firstUrlLevel.slice(6)
         this._fallback.updateUrls(urls)
 
         if (urls.length > 0) {
@@ -1126,10 +1124,10 @@ class PlayerState {
   }
 
   /** 只改变当前播放会话，不替换队列曲目身份。 */
-  async selectAudioSource(choice: string, level: string): Promise<boolean> {
+  async selectAudioSource(choice: string, level: string, remember = false): Promise<boolean> {
     if (!QUALITY_ORDER.includes(level) || !this.id || this.loading) return false
     const id = this.id, index = this.queueIndex
-    const ok = await this._reloadCurrentAtPreferredLevel(choice, level)
+    const ok = await this._reloadCurrentAtPreferredLevel(choice, level, remember)
     if (ok && this.id === id && this.queueIndex === index) {
       if (!engine.switchSource) this.manualAudioSource = choice
       this.preferredLevel = setSetting(STORAGE_KEYS.PREFERRED_QUALITY, level) as QualityLevel
@@ -1138,7 +1136,7 @@ class PlayerState {
     return ok && this.id === id && this.queueIndex === index
   }
 
-  async _reloadCurrentAtPreferredLevel(choice = this.manualAudioSource ?? 'auto', level = this.preferredLevel as string): Promise<boolean> {
+  async _reloadCurrentAtPreferredLevel(choice = this.manualAudioSource ?? 'auto', level = this.preferredLevel as string, remember = false): Promise<boolean> {
     if (engine.setQueue && !engine.switchSource) {
       if (choice !== 'auto') return false
       try {
@@ -1147,25 +1145,26 @@ class PlayerState {
       } catch { return false }
     }
     const track = this.currentTrack
-    if (!this.id || !track || ['local', 'webdav', 'bilibili'].includes(track.source ?? '') || this.loading) return false
+    if (!this.id || !track || ['local', 'webdav'].includes(track.source ?? '') || (track.source === 'bilibili' && choice !== 'auto' && !isCrossSourceFor(track, choice)) || this.loading) return false
     const id = this.id, index = this.queueIndex
     const requestId = ++this._playRequestId
-    this._abortController.abort()
+    this._abortController.abort(); this._fallback.cancelFill()
     this._abortController = new AbortController()
     const signal = this._abortController.signal
     const authOpts = { isLoggedIn: this._authProvider.isLoggedIn(), checkLoginStatus: () => this._authProvider.checkLoginStatus() }
     try {
-      const nativeRequest = { id: String(id), index, choice, quality: level as QualityLevel }
-      if (engine.switchSource && choice === 'auto') { await engine.switchSource(nativeRequest); return true }
+      const nativeRequest = { id: String(id), index, choice, quality: level as QualityLevel, remember }
+      if (engine.switchSource && (choice === 'auto' || isCrossSourceFor(track, choice))) { await engine.switchSource(nativeRequest); return !signal.aborted && requestId === this._playRequestId }
       if (engine.switchSource && choice === 'lx') return false
       let result: Awaited<ReturnType<typeof getPlayableUrls>> | null
-      if (choice === 'netease') result = await getOriginalPlayableUrls(id, level, authOpts, signal)
+      if (isCrossSourceFor(track, choice)) result = await resolveCrossSource(track, choice, level, authOpts, signal)
+      else if (choice === 'netease') result = await getOriginalPlayableUrls(id, level, authOpts, signal)
       else if (choice.startsWith('plugin:')) {
         const pluginId = choice.slice(7)
         const candidates = await resolveWithSourcePlugins({ providerId: 'netease', sourceId: id, quality: level, title: track.name, artists: track.ar.map(a => a.name), album: track.al.name, durationMs: track.dt }, { signal, pluginId })
         result = candidates.length ? { urls: candidates.map(c => c.url), firstUrlLevel: candidates[0]?.level || level, isTrial: false } : null
       } else if (choice === 'auto' || choice === 'lx') {
-        result = await getTrackPlayableUrls(track, id, level, this._prefetchCache, requestId, authOpts, signal, true)
+        result = await getTrackPlayableUrls(track, id, level, this._prefetchCache, requestId, authOpts, signal, true, false)
         if (choice === 'lx' && !result.firstUrlLevel.startsWith('lx:')) return false
       } else return false
       if (!result || requestId !== this._playRequestId || signal.aborted || !result.urls.length || (choice !== 'auto' && result.isTrial)) return false
@@ -1177,14 +1176,16 @@ class PlayerState {
         if (url.protocol !== 'https:' || url.username || url.password) return false
         url.hash = ''
         await engine.switchSource({ ...nativeRequest, url: url.href, attenuationDb: loudnessAttenuationDb })
-        return true
+        return !signal.aborted && requestId === this._playRequestId
       }
+      const prepared = engine.prepareSource ? await engine.prepareSource(urls, signal) : urls[0]
+      if (!prepared || signal.aborted || requestId !== this._playRequestId || this.id !== id || this.queueIndex !== index) return false
       this._firstUrlLevel = choice !== 'auto' ? 'manual:' + choice : isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
       if (firstUrlLevel.startsWith('lx-original:')) {
         if (isTrial) toast.warning('音源未能解析，网易云仅提供试听')
         else toast.info('音源未能解析，已切换至网易云')
       }
-      this._fallback.updateUrls(urls)
+      this._fallback.updateUrls([prepared, ...urls.filter(url => url !== prepared)])
       const first = this._fallback.next()
       if (first.status !== 'playing') return false
       if (first.url === engine.src) {
@@ -1209,9 +1210,7 @@ class PlayerState {
     }
   }
 
-  // ==========================================
   // 队列控制
-  // ==========================================
 
   /** 清空队列 */
   clearQueue(): void {
@@ -1371,6 +1370,7 @@ class PlayerState {
       .then(({ urls, firstUrlLevel, loudnessAttenuationDb }) => {
         if (requestId !== this._playRequestId) return
         this._firstUrlLevel = firstUrlLevel
+        if (firstUrlLevel.startsWith('cross:')) this.manualAudioSource = firstUrlLevel.slice(6)
         this._fallback.updateUrls(urls)
         if (urls.length > 0) {
           const first = this._fallback.next()

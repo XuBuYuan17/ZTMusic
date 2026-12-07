@@ -7,8 +7,7 @@
   import { PLAYER_THEME_OPTIONS, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
   import Icon from './ui/Icon.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
-  import LyricMatchPanel from './LyricMatchPanel.svelte';
-  import AudioSourcePanel from './AudioSourcePanel.svelte';
+  import SourceSelectionPanel from './SourceSelectionPanel.svelte';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
 
   export type Panel = 'quality' | 'comments' | 'playlists' | 'songs' | 'theme' | 'lyrics';
@@ -44,12 +43,11 @@
 
 
   let title = $derived.by(() => {
-    if (panel === 'quality') return '音源与音质';
+    if (panel === 'quality' || panel === 'lyrics') return '音源与词源';
     if (panel === 'comments') return '热评';
     if (panel === 'playlists') return '相似歌单';
     if (panel === 'songs') return '相似歌曲';
     if (panel === 'theme') return '播放器主题';
-    if (panel === 'lyrics') return '词源';
     return '';
   });
 
@@ -62,12 +60,12 @@
 </script>
 
 {#if panel && nested}
-  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics'}>
+  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics' || panel === 'quality'}>
     {@render content()}
   </NestedActionSheet>
 {:else if panel}
   <div class="am-secondary-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? 240 : 0 }} role="presentation" onclick={() => onClose?.()}></div>
-  <div class="am-secondary-sheet" data-bottom-panel in:desktopPanel out:desktopPanel use:dialogFocus={() => onClose?.()} tabindex="-1" role="dialog" aria-modal="true" class:compact={panel === 'quality' || panel === 'theme'} class:detail={panel === 'comments' || panel === 'playlists' || panel === 'songs'} aria-label={title}>
+  <div class="am-secondary-sheet" data-bottom-panel in:desktopPanel out:desktopPanel use:dialogFocus={() => onClose?.()} tabindex="-1" role="dialog" aria-modal="true" class:compact={panel === 'theme'} class:detail={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'quality' || panel === 'lyrics'} aria-label={title}>
     <button class="m-sheet-handle" aria-label="关闭面板" onclick={() => onClose?.()} use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
     <div class="am-secondary-header">
       <div class="am-secondary-title">{title}</div>
@@ -80,10 +78,8 @@
 {/if}
 
 {#snippet content()}
-    {#if panel === 'lyrics' && lyricState}
-      <LyricMatchPanel {lyricState} {onToast} />
-    {:else if panel === 'quality'}
-      <AudioSourcePanel />
+    {#if (panel === 'lyrics' || panel === 'quality') && lyricState}
+      <SourceSelectionPanel {lyricState} initialTab={panel === 'lyrics' ? 'lyrics' : 'audio'} {onToast} />
     {:else if panel === 'theme'}
       <div class="am-secondary-list">
         {#each PLAYER_THEME_OPTIONS as option (option.value)}

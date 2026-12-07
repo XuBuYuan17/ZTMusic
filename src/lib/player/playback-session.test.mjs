@@ -66,6 +66,9 @@ function harness() {
     engine, URL, AbortController, DOMException, createFallbackController, compactTrack, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
+    resolveBoundSource: async () => null,
+    isCrossSourceFor: (track, choice) => track?.source === 'bilibili' ? /^netease:[1-9][0-9]{0,18}$/.test(choice) : /^bilibili:BV[0-9A-Za-z]{10}$/.test(choice),
+    resolveCrossSource: async () => null,
     setSetting: (key, value) => { storage.set(key, value); return value },
     ERROR_KIND: { TIMEOUT: 'timeout' },
     setTimeout: callback => { timers.push(callback); return timers.length },
@@ -494,7 +497,7 @@ await test('pausing pending local and WebDAV playback keeps both sources paused'
 await test('late quality-switch rejection does not advance an already replaced URL', async () => {
   const { player, engine, errors, resolveWith } = harness()
   const oldPlay = deferred()
-  engine.audio.playResult = oldPlay.promise
+  engine.preloadAudio.playResult = oldPlay.promise
   player.playing = true
   engine.load('https://audio.test/standard')
   resolveWith(async () => ({ urls: ['https://audio.test/lossless', 'https://audio.test/backup', 'https://audio.test/last'], firstUrlLevel: 'lossless', isTrial: false }))
@@ -876,6 +879,36 @@ await test('a superseded quality request cannot overwrite the latest persistent 
     ncm.songUrl = original.songUrl
     dbCache.urlSetEntry = original.urlSetEntry
   }
+})
+
+await test('failed desktop candidate leaves original source and selection intact', async () => {
+  const { player, engine, useOriginal } = harness()
+  engine.load('https://audio.test/old')
+  player.manualAudioSource = 'auto'
+  player._fallback.updateUrls(['https://audio.test/old'])
+  player._fallback.next()
+  engine.preloadAudio.readyState = 0
+  useOriginal(async () => ({ urls: ['https://audio.test/unavailable'], firstUrlLevel: 'standard', isTrial: false }))
+  const attempt = player.selectAudioSource('netease', 'standard')
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/old')
+  engine.preloadAudio.dispatchEvent(new Event('error'))
+  assert.equal(await attempt, false)
+  assert.equal(engine.src, 'https://audio.test/old')
+  assert.equal(player.manualAudioSource, 'auto')
+  assert.deepEqual(player._fallback.getUrls(), ['https://audio.test/old'])
+})
+
+await test('aborted source probe never swaps active audio', async () => {
+  const { engine } = harness()
+  engine.load('https://audio.test/old')
+  engine.preloadAudio.readyState = 0
+  const controller = new AbortController()
+  const attempt = engine.prepareSource(['https://audio.test/new'], controller.signal)
+  controller.abort()
+  assert.equal(await attempt, null)
+  assert.equal(engine.src, 'https://audio.test/old')
+  assert.equal(engine.preloadedSrc, '')
 })
 
 console.log(`Playback sessions: ${passed} behavior checks passed`)
