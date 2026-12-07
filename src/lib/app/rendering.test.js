@@ -56,6 +56,11 @@ assert.ok(lazyModule.includes('return () => module ?? (promise ??= loader().then
 assert.ok(mobileApp.includes("mountedViews.includes('explore')"), 'mobile primary pages should mount on first visit')
 assert.ok(mobileApp.includes("{:else if page.view === 'messages'}"), 'mobile secondary cache must cover messages')
 assert.ok(mobileApp.includes('slice(-6)'), 'mobile secondary cache must remain bounded')
+for (const name of ["SettingsPage","LikedPage","RecentPage","MessagesPage","ListeningReportPage","LocalMusicPage","CloudDiskPage","AboutPage"]) {
+  assert.ok(mobileApp.includes(`const load${name} = lazyModule(() => import(`), `${name} should not load with the mobile startup shell`)
+  assert.ok(mobileApp.includes(`{#await load${name}()`), `${name} must still render when visited`)
+  assert.ok(!mobileApp.includes(`import ${name} from`), `${name} must not have an eager import`)
+}
 assert.ok(mobileApp.includes('inert={viewKey !== page.key}'), 'inactive cached pages must reject interaction')
 assert.ok(mobileApp.includes('scrollPositions'), 'mobile routes should preserve independent scroll positions')
 assert.match(loginOverlay, /import\s*\{[^}]*\btick\b[^}]*\}\s*from\s*['"]svelte['"]/, 'login mode focus should import tick')
