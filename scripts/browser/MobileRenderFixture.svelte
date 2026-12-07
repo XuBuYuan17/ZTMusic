@@ -52,6 +52,9 @@
       setDesktopTitlebar: (enabled: boolean) => {
         desktopTitlebar = enabled
         document.documentElement.classList.toggle('desktop-titlebar', enabled)
+        // Real native chrome currently reserves 0 CSS px. Exercise a nonzero synthetic inset explicitly.
+        if (enabled) document.documentElement.style.setProperty('--titlebar-h', '32px')
+        else document.documentElement.style.removeProperty('--titlebar-h')
       },
       seekForSurfaceTest: () => { player.seek = time => { player.currentTime = time } },
       setSurfaceArtwork: (value: string) => { player.cover = value === 'normal' ? user.avatarUrl : value },

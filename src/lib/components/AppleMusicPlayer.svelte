@@ -2,30 +2,24 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { createMobilePlayerMotion } from '../app/mobile-player-motion.ts';
   import { responsive } from '../utils/responsive.ts';
-  import { playerSurfaceGesture } from '../player-motion/gesture.ts';
   import type { PlayerSurfaceController } from '../player-motion/controller.ts';
   import Icon from './ui/Icon.svelte';
   import type { SongId } from '../types/music.ts';
   import { player } from '../stores/player.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
   import { coverUrl } from '../utils/image.ts';
-  import PlayerArtwork from './PlayerArtwork.svelte';
   import { extractColor } from '../player/colors.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
   import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { playerPresentation, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
-  import PlaybackControls from './PlaybackControls.svelte';
-  import ProgressBar from './ProgressBar.svelte';
-  import ArtistNames from './ArtistNames.svelte';
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
+  import PlayerCore from './PlayerCore.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
   import PlayerSecondarySheet, { type Panel, type StripPanel } from './PlayerSecondarySheet.svelte';
-  import PlayerLyrics from './PlayerLyrics.svelte';
-  import StartupArtwork from './StartupArtwork.svelte';
   import { getStartupTrack } from '../app/startup-track.ts';
 
   type SafeTimer = ReturnType<typeof setTimeout>;
@@ -56,7 +50,6 @@
   let displayTrack = $derived(player.currentTrack || initialTrack);
   let displayCover = $derived(player.cover || initialTrack?.picUrl || '');
   let displayTitle = $derived(player.title || initialTrack?.name || '未在播放');
-  let displayDuration = $derived(player.duration || (initialTrack?.dt || 0) / 1000);
   let lyricsMode = $state(untrack(() => initialLyrics));
   let surfaceColor = $state('#37505e');
   $effect(() => {
@@ -100,7 +93,6 @@
   const like = useLike(showMenuMessage);
 
   let trackInfo = $derived(surfaceTrackInfo(displayTrack));
-  let currentArtists = $derived(trackInfo.artists);
   let album = $derived(trackInfo.album);
   let firstArtist = $derived(trackInfo.firstArtist);
   const canAddToPlaylist = $derived(canEditOnlinePlaylist(player.currentTrack, player.id));
@@ -340,57 +332,12 @@
     {/snippet}
   </PlayerMoreMenu>
 
-  {#snippet coverArtwork()}
-    {#if !displayCover}<StartupArtwork />{/if}
-    {#if displayCover}
-      {#if $responsive.isMobile && playerPresentation.theme === 'vinyl'}
-        {#key displayTrack?.id ?? displayCover}
-          <div class="am-record-change" aria-hidden="true"><div class="am-record"><img src={coverUrl(displayCover, 300)} alt="" draggable="false" referrerpolicy="no-referrer" /></div></div>
-        {/key}
-      {/if}
-      <img draggable="false" class="am-vinyl-label" src={coverUrl(displayCover, 300)} alt="" referrerpolicy="no-referrer" onerror={(event) => event.currentTarget.setAttribute('hidden', '')} onload={(event) => event.currentTarget.removeAttribute('hidden')} />
-      <PlayerArtwork class="am-flying-cover-img" source={displayCover} size={400} />
-    {/if}
-  {/snippet}
-  {#if $responsive.isMobile}
-    <div class="am-flying-cover" role="button" tabindex="0" aria-label="切换封面与歌词，左右滑动切歌" onclick={handleCoverClick}
-      onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleLyricsMode(); } }}
-      use:playerSurfaceGesture={{ controller: surfaceController,
-        changeTrack: (direction) => { playerRoot.style.removeProperty('--cover-drag-x'); if (player.id) { if (direction > 0) player.next(); else player.prev(); } },
-        horizontal: (x) => { playerRoot.style.setProperty('--cover-drag-x', `${Math.max(-48, Math.min(48, x * .4))}px`); },
-        blocked: () => !!(secondaryPanel || showMoreMenu || showLocalQueue) }}>
-      {@render coverArtwork()}
-    </div>
-  {:else}
-    <div class="am-flying-cover" role="button" tabindex="0" aria-label="切换封面与歌词" onclick={handleCoverClick}
-      onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleLyricsMode(); } }}>
-      {@render coverArtwork()}
-    </div>
-  {/if}
-
-  <!-- Track info (controls mode, left-aligned with cover) -->
-  <div class="am-track-info" inert={lyricsMode} aria-hidden={lyricsMode}>
-    <div class="am-track-title">{displayTitle}</div>
-    <div class="am-track-artist">
-      <ArtistNames artists={currentArtists} onOpenArtist={handleOpenArtist} fallback={player.artist || ''} />
-    </div>
-  </div>
-
-  <!-- Corner info (lyrics mode only, top-left) -->
-  <div class="am-corner-info" inert={!lyricsMode} aria-hidden={!lyricsMode}>
-    <div class="am-corner-title">{displayTitle}</div>
-    <div class="am-corner-artist">
-      <ArtistNames artists={currentArtists} onOpenArtist={handleOpenArtist} fallback={player.artist || ''} />
-    </div>
-  </div>
-
-  <!-- Bottom controls (no background) -->
-  <div class="am-bottom-controls" inert={lyricsMode} aria-hidden={lyricsMode}>
-    <div class="am-bottom-progress">
-      <ProgressBar variant="mobile" currentTime={initialTrack ? 0 : player.currentTime} duration={displayDuration} remaining={$responsive.isMobile} disabled={!player.id} onseek={(t) => { player.seek(t) }} />
-    </div>
-    <PlaybackControls variant="mobile" mode={player.mode} playing={player.playing} disabled={!player.id} playDisabled={(!player.id && !initialTrack) || player.loading} onmodechange={(mode) => player.setMode(mode)} onprev={() => player.prev()} onnext={() => player.next()} onplaypause={() => { if (player.id) player.togglePlay(); else if (initialTrack) player.playTrack(initialTrack, 0); }} onqueue={handleToggleLocalQueue} showQueue={showLocalQueue} />
-  </div>
+  <PlayerCore {lyricsMode} {initialTrack} {lyricState} onCoverClick={handleCoverClick}
+    coverGesture={$responsive.isMobile ? { controller: surfaceController,
+      changeTrack: (direction) => { playerRoot.style.removeProperty('--cover-drag-x'); if (player.id) { if (direction > 0) player.next(); else player.prev(); } },
+      horizontal: (x) => { playerRoot.style.setProperty('--cover-drag-x', `${Math.max(-48, Math.min(48, x * .4))}px`); },
+      blocked: () => !!(secondaryPanel || showMoreMenu || showLocalQueue) } : undefined}
+    onOpenArtist={handleOpenArtist} onQueue={handleToggleLocalQueue} showQueue={showLocalQueue} />
 
   {#if !$responsive.isMobile}{@render playerSecondary(false)}{/if}
 
@@ -410,8 +357,6 @@
     onOpenArtist={handleOpenArtist}
   />
   {/snippet}
-
-  <PlayerLyrics active={lyricsMode} {lyricState} />
 
   {#if $responsive.isMobile}
     <button class="am-mobile-like" aria-label={like.liked ? '取消收藏' : '收藏'} aria-pressed={like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>
@@ -462,7 +407,6 @@
     overflow: hidden;
   }
   .empty-player .am-bg, :global(html.mobile-runtime) .empty-player .am-bg { background: radial-gradient(circle at 50% 25%, rgb(255 79 117 / .16), transparent 45%), linear-gradient(180deg, #23172d, #120d18 65%, #09080d); }
-  .am-flying-cover :global(img[hidden]) { display: none !important; }
   .am-bg-cover {
     width: 100%;
     height: 100%;
@@ -478,270 +422,5 @@
     background: linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.55) 40%, rgba(0,0,0,0.85) 100%);
   }
 
-  /* ---- Flying Cover ---- */
-  .am-flying-cover {
-    position: absolute;
-    z-index: 10;
-    border-radius: var(--radius-lg);
-    overflow: hidden;
-    box-shadow: 0 8px 30px rgba(0,0,0,0.6);
-    cursor: pointer;
-    transition: transform 0.45s cubic-bezier(0.25, 0.1, 0.25, 1), opacity 0.45s ease, top 0.45s cubic-bezier(0.25, 0.1, 0.25, 1), left 0.45s cubic-bezier(0.25, 0.1, 0.25, 1), width 0.45s cubic-bezier(0.25, 0.1, 0.25, 1), height 0.45s cubic-bezier(0.25, 0.1, 0.25, 1), border-radius 0.45s ease;
-    -webkit-tap-highlight-color: transparent;
-    top: calc(50% - var(--am-cover-half) - var(--am-cover-lift));
-    left: calc(50% - var(--am-cover-half));
-    width: var(--am-cover-size);
-    height: var(--am-cover-size);
-  }
-
-  .vinyl-theme .am-flying-cover {
-    top: calc(50% - var(--am-cover-half) - var(--am-cover-lift));
-    left: calc(50% - var(--am-cover-half));
-    width: var(--am-cover-size);
-    height: var(--am-cover-size);
-    overflow: visible;
-    border-radius: var(--radius-lg);
-    box-shadow: 0 16px 42px rgba(0,0,0,0.44);
-  }
-
-  .vinyl-theme .am-flying-cover::before {
-    content: '';
-    position: absolute;
-    top: 12px;
-    right: -76px;
-    width: 272px;
-    height: 272px;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle at center, rgba(255,255,255,0.12) 0 2%, #0a0a0b 2.4% 4%, transparent 4.4% 21%, rgba(255,255,255,0.08) 21.3% 21.9%, transparent 22.2% 100%),
-      conic-gradient(from 18deg, rgba(255,255,255,0.18), transparent 8%, transparent 35%, rgba(255,255,255,0.08) 43%, transparent 52%, transparent 78%, rgba(255,255,255,0.12), transparent),
-      repeating-radial-gradient(circle at center, #202124 0 1px, #111214 2px 4px, #070708 5px 6px),
-      radial-gradient(circle at 35% 28%, rgba(255,255,255,0.18), transparent 22%),
-      radial-gradient(circle at center, #1a1b1d 0, #070708 70%);
-    box-shadow: 0 18px 42px rgba(0,0,0,0.46), inset 0 0 0 1px rgba(255,255,255,0.08), inset 0 0 46px rgba(0,0,0,0.76);
-    animation: vinyl-spin 14s linear infinite;
-  }
-
-  .vinyl-theme .am-flying-cover::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    border-radius: var(--radius-lg);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -28px 44px rgba(0,0,0,0.16);
-    pointer-events: none;
-  }
-
-  .vinyl-theme .am-flying-cover::before,
-  .vinyl-theme .am-vinyl-label {
-    animation-play-state: paused;
-  }
-
-  .vinyl-theme.playing .am-flying-cover::before,
-  .vinyl-theme.playing .am-vinyl-label {
-    animation-play-state: running;
-  }
-
-  @keyframes vinyl-spin {
-    to { transform: rotate(360deg); }
-  }
-
-  :global(html:not(.mobile-runtime)) .am-flying-cover:active {
-    transform: scale(0.96) !important;
-  }
-  .lyrics-mode .am-flying-cover {
-    top: calc(38px + env(safe-area-inset-top));
-    left: 18px;
-    width: 62px;
-    height: 62px;
-    border-radius: var(--radius-md);
-  }
-
-  .lyrics-mode.vinyl-theme .am-flying-cover {
-    overflow: hidden;
-    border-radius: var(--radius-md);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.36);
-  }
-
-  .lyrics-mode.vinyl-theme .am-flying-cover::before,
-  .lyrics-mode.vinyl-theme .am-flying-cover::after {
-    display: none;
-  }
-  .am-flying-cover {
-    opacity: 0;
-    transform: scale(0.85);
-  }
-  .entered .am-flying-cover {
-    opacity: 1;
-    transform: scale(1);
-  }
-  .closing .am-flying-cover {
-    opacity: 0 !important;
-    transform: scale(0.7) translateY(40px) !important;
-    transition: transform 0.18s ease, opacity 0.18s ease !important;
-  }
-  .am-flying-cover :global(.am-flying-cover-img) {
-    position: relative;
-    z-index: 2;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .vinyl-theme :global(.am-flying-cover-img) {
-    position: relative;
-    inset: auto;
-    z-index: 1;
-    width: 100%;
-    height: 100%;
-    border-radius: var(--radius-lg);
-    box-shadow: none;
-    animation: none;
-  }
-
-  .am-vinyl-label {
-    display: none;
-  }
-
-  .vinyl-theme .am-vinyl-label {
-    position: absolute;
-    top: 92px;
-    right: -16px;
-    z-index: 1;
-    display: block;
-    width: 112px;
-    height: 112px;
-    object-fit: cover;
-    border-radius: 50%;
-    box-shadow: 0 0 0 8px rgba(255,255,255,0.04), 0 0 0 1px rgba(0,0,0,0.52);
-    animation: vinyl-spin 14s linear infinite;
-  }
-
-  .lyrics-mode.vinyl-theme :global(.am-flying-cover-img) {
-    position: static;
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  /* ---- Track Info ---- */
-  .am-track-info {
-    position: absolute;
-    z-index: 10;
-    top: calc(50% + var(--am-cover-half) - var(--am-cover-lift) + var(--am-info-gap));
-    left: calc(50% - var(--am-cover-half));
-    width: var(--am-cover-size);
-    text-align: left;
-    opacity: 0;
-    transform: translateY(20px);
-    transition: opacity 0.35s ease 0.12s, transform 0.35s var(--ease-spring) 0.12s;
-  }
-  .entered .am-track-info {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  .lyrics-mode .am-track-info {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .am-track-title {
-    font-size: 24px;
-    font-weight: 700;
-    color: #fff;
-    margin-bottom: 4px;
-    line-height: 1.2;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .am-track-artist {
-    font-size: 16px;
-    font-weight: 500;
-    color: #b3b3b7;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .am-track-artist :global(.artist-links),
-  .am-corner-artist :global(.artist-links) {
-    display: inline;
-  }
-  .am-track-artist :global(.artist-sep),
-  .am-corner-artist :global(.artist-sep) {
-    margin-inline: 4px;
-  }
-
-  /* ---- Corner Info ---- */
-  .am-corner-info {
-    position: absolute;
-    top: calc(64px + env(safe-area-inset-top));
-    left: 92px;
-    right: 56px;
-    z-index: 11;
-    text-align: left;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.3s ease;
-  }
-  .lyrics-mode .am-corner-info {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .am-corner-title {
-    font-size: 18px;
-    font-weight: 700;
-    color: #fff;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .am-corner-artist {
-    font-size: 14px;
-    color: #b3b3b7;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-top: 2px;
-  }
-
-  /* ---- Bottom Controls ---- */
-  .am-bottom-controls {
-    position: absolute;
-    z-index: 10;
-    top: calc(50% + var(--am-cover-half) - var(--am-cover-lift) + var(--am-info-gap) + 80px);
-    left: 14px;
-    right: 14px;
-    background: transparent;
-    backdrop-filter: none;
-    border: none;
-    opacity: 0;
-    transform: translateY(20px);
-    transition: opacity 0.35s ease 0.22s, transform 0.35s var(--ease-spring) 0.22s;
-  }
-  .entered .am-bottom-controls {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  .lyrics-mode .am-bottom-controls {
-    opacity: 0;
-    transform: translateY(15px);
-    pointer-events: none;
-  }
-  .am-bottom-progress {
-    width: 100%;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .am-flying-cover {
-      transition-duration: 0.01ms;
-    }
-
-    .vinyl-theme .am-flying-cover::before,
-    .vinyl-theme .am-vinyl-label {
-      animation: none;
-    }
-  }
 
 </style>

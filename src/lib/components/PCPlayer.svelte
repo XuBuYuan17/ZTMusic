@@ -10,18 +10,13 @@
   import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { PLAYER_THEME_OPTIONS, playerPresentation } from '../stores/player-presentation.svelte.ts';
-  import PlayerLyrics from './PlayerLyrics.svelte';
-  import PlayerArtwork from './PlayerArtwork.svelte';
-  import PlaybackControls from './PlaybackControls.svelte';
-  import ProgressBar from './ProgressBar.svelte';
-  import ArtistNames from './ArtistNames.svelte';
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
+  import PlayerCore from './PlayerCore.svelte';
   import SourceSelectionPanel from './SourceSelectionPanel.svelte';
   import SongContextStrip from './SongContextStrip.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import Icon from './ui/Icon.svelte';
-  import { closeDrag } from '../app/close-drag.ts';
   import { playerMorph } from '../stores/player-morph.svelte.ts';
 
   type ContextPanel = 'songs' | 'playlists' | 'comments';
@@ -40,7 +35,6 @@
   const like = useLike((text) => toast.show(text));
 
   let trackInfo = $derived(surfaceTrackInfo(player.currentTrack));
-  let currentArtists = $derived(trackInfo.artists);
   let album = $derived(trackInfo.album);
   let firstArtist = $derived(trackInfo.firstArtist);
   let contextPanelRequest = $state<ContextPanel | null>(null);
@@ -196,23 +190,8 @@
     </button>
   </div>
 
-  <!-- LEFT COLUMN: Cover + Controls -->
-  <div class="ly-left" use:closeDrag>
-    <div class="ly-left-cover">
-      <div class="ly-cover-wrap" class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing}>
-          {#if player.cover}<PlayerArtwork class="ly-cover" source={player.cover} size={600} hideOnError={false} />{:else}<span class="ly-cover ly-cover-placeholder"><Icon name="music" size={64} /></span>{/if}
-
-      </div>
-      <div class="ly-track-wrap">
-        <div class="ly-track-top">
-          <div class="ly-track-title">{player.title || '未在播放'}</div>
-        </div>
-        <div class="ly-track-sub">
-          <div class="ly-track-info">
-            <span class="ly-artist"><ArtistNames artists={currentArtists} onOpenArtist={handleOpenArtist} fallback={player.artist || ''} /></span>
-            {#if player.artist && album?.name}<span class="ly-sep">—</span>{/if}
-            <span class="ly-album">{album?.name || player.title || ''}</span>
-          </div>
+  <PlayerCore desktop {lyricState} onOpenArtist={handleOpenArtist} onQueue={toggleLocalQueue} showQueue={showLocalQueue}>
+    {#snippet trackActions()}
           <div class="ly-track-actions">
             <button class="ly-star-btn" class:active={like.liked} onclick={like.toggle} disabled={like.busy} aria-label={like.liked ? '取消收藏' : '收藏'} aria-pressed={like.liked}>
               {#if like.liked}
@@ -244,41 +223,13 @@
               </div>
             </PlayerMoreMenu>
           </div>
-        </div>
-      </div>
-
-      <div class="ly-left-controls">
-        <div class="morph-in" style="--s:0.2;--d:0.55">
-          <ProgressBar currentTime={player.currentTime} duration={player.duration} disabled={!player.id} onseek={(t) => { player.seek(t) }} />
-        </div>
-        <div class="morph-in" style="--s:0.2;--d:0.55">
-          <PlaybackControls
-            variant="lyrics"
-            mode={player.mode}
-            playing={player.playing}
-            disabled={!player.id}
-            onmodechange={(mode) => player.setMode(mode)}
-            onprev={() => player.prev()}
-            onplaypause={() => player.togglePlay()}
-            onnext={() => player.next()}
-            onqueue={toggleLocalQueue}
-            showQueue={showLocalQueue}
-          />
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- RIGHT COLUMN: Lyrics + Context -->
-  <div class="ly-right">
-    <div class="ly-right-panel">
-      <PlayerLyrics active={true} layout="desktop" {lyricState} />
+    {/snippet}
+    {#snippet contextActions()}
       <div class="morph-in" style="--s:0.2;--d:0.55">
         <SongContextStrip variant="desktop" activePanel={contextPanelRequest} showCards={false} onActivePanelChange={(value) => { contextPanelRequest = value }} onOpenArtist={handleOpenArtist} {onClose} />
       </div>
-    </div>
-  </div>
-
+    {/snippet}
+  </PlayerCore>
 
   <!-- PC Queue Panel -->
   {#if showLocalQueue}

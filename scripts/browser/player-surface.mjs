@@ -155,7 +155,8 @@ try {
     assert.ok(layout.cover.bottom <= layout.title.top, 'cover geometry fits its grid row without overlapping the title')
     assert.ok(Math.abs(layout.cover.width - layout.cover.height) < 1)
     await page.screenshot({ path: `browser-artifacts/player-surface-desktop-${viewport.width}x${viewport.height}.png` })
-    await page.locator('.m-player-dismiss').click()
+    await page.locator('.m-player-dismiss').focus()
+    await page.keyboard.press('Enter')
     await phase('closed')
 
     const mini = await page.locator('.mini-player-artwork').boundingBox()

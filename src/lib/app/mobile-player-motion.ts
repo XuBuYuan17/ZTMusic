@@ -27,8 +27,9 @@ export function lyricRevealDistance(
 }
 
 export function sheetCoverTransform(from: { left: number; top: number; width: number; height: number }, to: { left: number; top: number; width: number; height: number }, sheetOffset = 0) {
-  if (from.width <= 0 || from.height <= 0) return 'none'
-  return `translate(${to.left - from.left}px, ${to.top - from.top - sheetOffset}px) scale(${to.width / from.width}, ${to.height / from.height})`
+  if (Math.min(from.width, from.height, to.width, to.height) <= 0) return 'none'
+  const scale = Math.min(to.width, to.height) / Math.min(from.width, from.height)
+  return `translate(${to.left - from.left}px, ${to.top - from.top - sheetOffset}px) scale(${scale}, ${scale})`
 }
 
 export function miniLyricMotion(node: HTMLElement, value: { text: string; lyric: boolean; song: unknown }) {
@@ -98,7 +99,8 @@ export function createMobilePlayerMotion() {
       const from = cover?.getBoundingClientRect()
       const titleFrom = title?.getBoundingClientRect()
       const titleScale = titleFrom && title?.offsetHeight ? titleFrom.height / title.offsetHeight : 1
-      const titleSize = title?.firstElementChild && getComputedStyle(title.firstElementChild).fontSize
+      const titleText = title?.querySelector?.('.am-track-title, .am-corner-title') || title?.firstElementChild
+      const titleSize = titleText && getComputedStyle(titleText).fontSize
       const moving = ['.am-mobile-like', '.am-more-shell'].map(selector => {
         const element = node.querySelector<HTMLElement>(selector)
         return { element, from: element?.getBoundingClientRect() }
@@ -137,7 +139,8 @@ export function createMobilePlayerMotion() {
       const to = cover?.getBoundingClientRect()
       const nextTitle = node.querySelector<HTMLElement>(entering ? '.am-corner-info' : '.am-track-info')
       const titleTo = nextTitle?.getBoundingClientRect()
-      const nextSize = nextTitle?.firstElementChild && getComputedStyle(nextTitle.firstElementChild).fontSize
+      const nextText = nextTitle?.querySelector?.('.am-track-title, .am-corner-title') || nextTitle?.firstElementChild
+      const nextSize = nextText && getComputedStyle(nextText).fontSize
       const movingTargets = moving.map(({ element, from }) => ({
         element, from, to: element?.getBoundingClientRect(),
       }))
@@ -149,11 +152,11 @@ export function createMobilePlayerMotion() {
           return { element, rect: element?.getBoundingClientRect() }
         })
       if (cover && from?.width && from.height && to?.width && to.height) {
-        const sx = from.width / to.width, sy = from.height / to.height
+        const scale = Math.min(from.width, from.height) / Math.min(to.width, to.height)
         // ponytail: scaling also scales the corners; a separate clipped artwork layer
         // can preserve their exact radius if the visual difference becomes noticeable.
         pending.push(animate(cover, [
-          { transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${sx},${sy})` },
+          { transformOrigin: '0 0', transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${scale},${scale})` },
           { transformOrigin: '0 0', transform: 'none' },
         ], { duration: coverDuration }))
       }

@@ -49,6 +49,7 @@ const mini = { left: 20, top: 708, width: 44, height: 44 }
 assert.equal(sheetCoverTransform(large, mini, 700), 'translate(-4px, -142px) scale(0.14666666666666667, 0.14666666666666667)', 'opening compensates for the moving sheet so artwork starts at the mini player')
 assert.equal(sheetCoverTransform({ ...large, top: 270 }, mini, 580), sheetCoverTransform(large, mini, 700), 'a dragged sheet still closes to the same artwork position')
 assert.equal(sheetCoverTransform({ ...large, width: 0 }, mini), 'none', 'unmeasurable artwork never generates an infinite transform')
+assert.match(sheetCoverTransform({ ...large, width: 320, height: 300 }, { ...mini, width: 44, height: 40 }), /scale\(0\.13333333333333333, 0\.13333333333333333\)/, 'rectangular stale measurements never produce unequal scale')
 assert.equal(lyricRevealDistance(large, 170), 160, 'the reveal rises from beneath the old artwork with a safe cap')
 assert.equal(lyricRevealDistance(small, 120), 28, 'the reveal has a minimum travel distance')
 assert.equal(lyricRevealDistance(large, undefined), 96, 'a missing lyric rect keeps a stable fallback')

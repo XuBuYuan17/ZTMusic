@@ -1,19 +1,18 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
-const [pc, mobile, lyrics, artwork, css, morph] = await Promise.all([
+const [pc, mobile, lyrics, artwork, css, morph, core] = await Promise.all([
   'src/lib/components/PCPlayer.svelte',
   'src/lib/components/AppleMusicPlayer.svelte',
   'src/lib/components/PlayerLyrics.svelte',
   'src/lib/components/PlayerArtwork.svelte',
   'src/styles/lyrics/player.css',
   'src/lib/components/PlayerMorph.svelte',
+  'src/lib/components/PlayerCore.svelte',
 ].map(read))
 for (const surface of [pc, mobile]) {
-  assert.match(surface, /<PlayerLyrics\b/)
-  assert.match(surface, /<PlayerArtwork\b/)
-  assert.match(surface, /<PlaybackControls\b/)
-  assert.match(surface, /<ProgressBar\b/)
+  assert.match(surface, /<PlayerCore\b/)
+  assert.doesNotMatch(surface, /<(?:PlayerLyrics|PlayerArtwork|PlaybackControls|ProgressBar)\b/)
   assert.match(surface, /buildSurfaceMenu\(/)
   assert.match(surface, /surfaceTrackInfo\(/)
   assert.match(surface, /useSurfaceLyrics\(/)
@@ -35,3 +34,8 @@ const [app, host] = await Promise.all(['src/App.svelte', 'src/lib/components/Pla
 assert.equal((app.match(/<PlayerSurface\b/g) || []).length, 1)
 assert.doesNotMatch(app, /<(?:PlayerMorph|LyricsPageV2)\b/)
 assert.match(host, /provideSurfaceLyrics\(/)
+
+for (const component of ['PlayerLyrics', 'PlayerArtwork', 'PlaybackControls', 'ProgressBar']) {
+  assert.equal((core.match(new RegExp('<' + component + '\\b', 'g')) || []).length, 1, component + ' has a single shared render site')
+}
+assert.equal((core.match(/data-surface-track-info/g) || []).length, 1)
