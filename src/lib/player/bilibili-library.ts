@@ -1,5 +1,10 @@
 import { biliCall } from './bilibili-transport.ts'
 
+export const BILI_LIBRARY_CHANGE = 'bilibili-library-change'
+export function notifyBiliLibraryChange(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(BILI_LIBRARY_CHANGE))
+}
+
 export interface BiliFolder { id: number; title: string; count: number; cover?: string }
 export interface BiliItem { bvid: string; title: string; uploader: string; duration: number; cover?: string }
 export type BiliLoad<T> = { status: 'ok'; value: T } | { status: 'loggedOut' } | { status: 'error'; message: string }
@@ -35,6 +40,7 @@ type BiliWrite = { ok: true } | { ok: false; message: string }
 async function write(action: () => Promise<unknown>, fallback: string): Promise<BiliWrite> {
   try {
     await action()
+    notifyBiliLibraryChange()
     return { ok: true }
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : fallback } }
 }
