@@ -59,6 +59,22 @@ try {
       assert.equal(state.sharedCount, 0)
       assert.ok(state.cover.width > 0)
       assert.ok(Math.abs(state.cover.width - state.cover.height) < 1)
+      const playbackButtons = await page.locator('.am-play-row button').evaluateAll(buttons => buttons.map(button => ({
+        label: button.getAttribute('aria-label'),
+        text: button.textContent.trim(),
+        svg: !!button.querySelector('svg'),
+      })))
+      assert.equal(playbackButtons.length, 5)
+      for (const button of playbackButtons) {
+        assert.equal(button.text, '', `unexpected source text in ${button.label} button`)
+        assert.equal(button.svg, true, `missing icon in ${button.label} button`)
+      }
+      for (const label of ['上一首', '下一首']) {
+        const icon = page.locator(`.am-play-row button[aria-label="${label}"] svg`)
+        assert.equal(await icon.isVisible(), true, `${label} icon is visible`)
+        const rect = await icon.boundingBox()
+        assert.ok(rect && rect.width > 0 && rect.height > 0, `${label} icon has nonzero geometry`)
+      }
       await page.screenshot({ path: `browser-artifacts/player-surface-${viewport.width}x${viewport.height}-${theme}.png` })
       await page.keyboard.press('Escape')
       await phase('closed')
@@ -250,6 +266,15 @@ try {
     await page.evaluate(() => window.mobileFixture.closePlayer())
     await phase('closed')
   }
+  // Exercise the real shared control callbacks using the silent test queue.
+  await page.evaluate(() => { window.mobileFixture.prepareMiniSwipe(); window.mobileFixture.openPlayer() })
+  await phase('open')
+  await page.locator('.am-play-row button[aria-label="下一首"]').click()
+  await page.waitForFunction(() => window.mobileFixture.snapshot().id === 703)
+  await page.locator('.am-play-row button[aria-label="上一首"]').click()
+  await page.waitForFunction(() => window.mobileFixture.snapshot().id === 702)
+  await page.evaluate(() => window.mobileFixture.closePlayer())
+  await phase('closed')
   assert.deepEqual(errors, [], 'browser runtime errors')
   await writeFile('browser-artifacts/player-surface-results.json', JSON.stringify({ results, desktopResults, errors }, null, 2))
   console.log(JSON.stringify({ results, desktopResults, reducedMotion: 'passed', resize: 'passed', errors }))

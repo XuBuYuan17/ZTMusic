@@ -47,3 +47,6 @@ for (const component of ['PlayerLyrics', 'PlayerArtwork', 'PlaybackControls', 'P
   assert.equal((core.match(new RegExp('<' + component + '\\b', 'g')) || []).length, 1, component + ' has a single shared render site')
 }
 assert.equal((core.match(/data-surface-track-info/g) || []).length, 1)
+
+const controls = await read('src/lib/components/PlaybackControls.svelte')
+assert.doesNotMatch(controls, /^\s*handleButton\(event,/m, 'legacy event-handler fragments must not become button text')
