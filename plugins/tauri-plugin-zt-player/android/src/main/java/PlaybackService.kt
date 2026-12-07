@@ -228,11 +228,14 @@ class PlaybackService : MediaSessionService() {
                 return JSONObject().put("accepted", true)
             }
             "queue", "start" -> {
-                if (payload.getString("action") == "start") {
+                val start = payload.getString("action") == "start"
+                val wantsPlay = data.optBoolean("playWhenReady", true)
+                if (start) {
                     cancelSourceSwitch()
                     sourceNotice = ""
                     resolver.clearManualSource()
                     resolver.allowBindings()
+                    if (!wantsPlay) player.pause()
                 }
                 resolver.configure(data)
                 playbackStore.configure(data)
@@ -263,7 +266,7 @@ class PlaybackService : MediaSessionService() {
                 applyMode(data.optString("mode", "list"))
                 ensureOverlay()
                 bluetoothLyrics.sync()
-                if (payload.getString("action") == "start") player.play()
+                if (start && wantsPlay) player.play()
             }
             "switchSource" -> switchSource(data)
             "play" -> { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() }
