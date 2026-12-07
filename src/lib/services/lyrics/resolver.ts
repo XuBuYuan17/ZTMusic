@@ -213,7 +213,7 @@ export async function resolveLyrics(track: LyricTrack, options: { force?: boolea
   }
 
   // The shared request outlives any individual UI consumer's AbortSignal.
-  const request = resolveFresh(track)
+  const request: Promise<LyricsResult> = resolveFresh(track)
     .then(async (result) => {
       if (inflight.get(key) !== request) return result
       // 网络异常不会走到这里（抛出），所以能落到这的一定是「确定结果」

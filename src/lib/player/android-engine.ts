@@ -4,6 +4,7 @@ import type { CompactTrack } from './queue.ts'
 import { androidPosition, androidStateReconcileInterval, parseAndroidState, type AndroidPlaybackState } from './android-state.ts'
 import { apiSession } from '../api/session.ts'
 import { getStorage, setStorage } from '../utils/storage.ts'
+import { nativeLyricKey, nativeLyricPayload } from './native-lyrics.ts'
 
 export const androidCommand = <T = unknown>(action: string, data: unknown = {}): Promise<T> => invoke<T>('plugin:zt-player|execute', { payload: { action, data } })
 
@@ -108,9 +109,7 @@ export class AndroidEngine implements PlayerEngine {
     const key = (event as CustomEvent<string>).detail
     const track = this.snapshot.tracks[this.snapshot.index]
     if (!track) return
-    const source = String(track.source ?? 'online')
-    const kind = ['bilibili', 'local', 'webdav'].includes(source) ? source : 'netease'
-    if (key !== kind + ':' + String(track.id)) return
+    if (key !== nativeLyricKey(track.source, track.id)) return
     const version = ++this.lyricGeneration
     this.lyricPending = true
     void androidCommand('lyricsInvalidate', { key }).catch(() => {}).finally(() => {
@@ -125,8 +124,7 @@ export class AndroidEngine implements PlayerEngine {
     const state = this.snapshot
     const track = state.tracks[state.index]
     const source = String(track?.source ?? 'online')
-    const kind = ['bilibili', 'local', 'webdav'].includes(source) ? source : 'netease'
-    const key = track && (state.bluetoothLyricsEnabled || state.overlayEnabled) ? kind + ':' + String(track.id) : ''
+    const key = track && (state.bluetoothLyricsEnabled || state.overlayEnabled) ? nativeLyricKey(source, track.id) : ''
     if (key !== this.lyricKey) {
       this.lyricKey = key
       this.lyricGeneration++
@@ -143,15 +141,10 @@ export class AndroidEngine implements PlayerEngine {
       const result = await resolveLyrics(target)
       const offset = await getLyricOffset(target)
       if (this.destroyed || version !== this.lyricGeneration) return
-      const lines = result.lines.slice(0, 6000).map(line => ({
-        at: Math.round((Number(line.time) + offset) * 1000),
-        text: line.text.slice(0, 2000), translation: (line.translation ?? '').slice(0, 2000),
-      })).filter(line => Number.isSafeInteger(line.at) && line.at >= -30000 && line.at <= 86400000)
-      const data = { key, lines, instrumental: result.instrumental }
-      if (new TextEncoder().encode(JSON.stringify(data)).length > 192 * 1024) throw new Error('Native lyric payload too large')
+      const data = nativeLyricPayload(key, result.lines, offset, result.instrumental)
       const response = await androidCommand<{ accepted: boolean }>('lyricsSync', data)
       if (version === this.lyricGeneration) this.lyricRetryAt = response.accepted
-        ? (lines.length || result.instrumental ? Number.POSITIVE_INFINITY : Date.now() + 60000)
+        ? (data.lines.length || result.instrumental ? Number.POSITIVE_INFINITY : Date.now() + 60000)
         : Date.now() + 5000
     })().catch(() => {
       if (version === this.lyricGeneration) this.lyricRetryAt = Date.now() + 5000
