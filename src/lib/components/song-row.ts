@@ -32,6 +32,7 @@ export interface SongRowData {
 }
 
 const MISSING = '—'
+const addedDateTime = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
 
 function rec(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -79,7 +80,7 @@ export function toSongRow(track: unknown): SongRowData {
     durationLabel: durationMs ? formatDuration(durationMs) : MISSING,
     addedAt,
     addedLabel: addedLabel(addedAt),
-    addedTitle: addedAt ? new Date(addedAt).toLocaleString('zh-CN') : '没有加入时间',
+    addedTitle: addedAt ? addedDateTime.format(addedAt) : '没有加入时间',
   }
 }
 

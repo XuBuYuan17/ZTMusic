@@ -125,6 +125,8 @@ assert.ok(playlistPage.includes('toolbar?.open()'), '页面只转发展开请求
 assert.ok(!playlistPage.includes('show-mobile-tools'), '展开标记不再由页面打在外壳节点上')
 // C04：共享歌曲行
 assert.ok(songListComp.includes('withRowKeys('), '重复曲目必须用「id + 第几次出现」做渲染键')
+assert.ok(songListComp.includes('class:large-list={rows.length >= 100}'), 'small lists keep their normal rendering path')
+assert.match(songListComp, /:global\(html\.mobile-runtime \.playlist-detail-page\) \.large-list :global\(tr\[data-row-index\]\)\s*\{ content-visibility: auto; contain-intrinsic-block-size: auto 42px;/, 'only real mobile playlist rows skip offscreen rendering; footer and skeleton remain measurable')
 assert.ok(!songListComp.includes('{#each tracks as track, i (track.id)}'), '不能只用歌曲 ID 作为渲染键')
 assert.ok((songRowComp.match(/stopPropagation\(\)/g) || []).length >= 3, '歌手/专辑/更多点击不得冒泡成播放')
 assert.ok(songRowComp.includes('未知歌手') && songRowComp.includes('track-cover-placeholder'), '缺歌手与缺封面必须有兜底呈现')
