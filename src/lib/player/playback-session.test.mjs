@@ -8,6 +8,7 @@ import { createPlaybackDiagnostics } from './playback-diagnostics.ts'
 import { createPlaybackSession } from './playback-session.ts'
 import { projectNativePlayback } from './android-state.ts'
 import { sourceRecoveryPolicy } from './source-recovery-policy.ts'
+import { trackIdentity, sameTrack, findRestoredTrack } from './track-identity.ts'
 import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS, QUALITY_ORDER } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
@@ -68,7 +69,7 @@ function harness() {
     return { urls, firstUrlLevel: 'standard', isTrial: false }
   }
   const context = {
-    engine, projectNativePlayback, sourceRecoveryPolicy, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
+    engine, projectNativePlayback, sourceRecoveryPolicy, trackIdentity, sameTrack, findRestoredTrack, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
@@ -337,6 +338,8 @@ await test('late LX resolution cannot replace a newer song', async () => {
     return { url: 'https://audio.test/lx-new', quality: '128k', sourceName: 'LX' }
   })
   player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.ok(oldSignal, 'the first LX request must actually be in flight')
   player.playTrack(player.queue[1], 1)
   await settle()
   old.resolve({ url: 'https://audio.test/lx-old', quality: '128k', sourceName: 'LX' })

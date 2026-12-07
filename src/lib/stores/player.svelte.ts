@@ -17,6 +17,7 @@ import { createPlaybackSession } from '../player/playback-session.ts'
 import { observeNativeDiagnostics, type NativeDiagnosticTarget } from '../player/native-playback-diagnostics.ts'
 import { errorMessage, getTrackPlayableUrls, getTrackFileUrl, resolveSelectedTrackUrls, isLxOrOriginalLevel, usesWebLxSource } from '../player/track-playback-resolver.ts'
 import { sourceRecoveryPolicy } from '../player/source-recovery-policy.ts'
+import { trackIdentity, sameTrack, findRestoredTrack } from '../player/track-identity.ts'
 import { isCrossSourceFor } from '../player/track-source-binding.ts'
 import { setStorage } from '../utils/storage.ts'
 import { normalizeImageUrl, coverUrl } from '../utils/image.ts'
@@ -223,7 +224,7 @@ class PlayerState {
 
   _setupEngineListeners(): void {
     engine.onNativeState?.((state: AndroidPlaybackState) => {
-      const previousId = this.id, previousSource = this.currentTrack?.source
+      const previousTrack = this.currentTrack
       const observed = projectNativePlayback(state)
       this.queue = compactQueue(state.tracks)
       this.queueIndex = state.index
@@ -243,12 +244,12 @@ class PlayerState {
       this._restoreSeeking = false
       this._clearLoadingTimer()
       if (this.playing && !state.error) this._clearError()
-      if (this.id !== previousId || track?.source !== previousSource) {
+      if (trackIdentity(track) !== trackIdentity(previousTrack)) {
         this._cancelProgressTimers(); this._commitProgress(track ? engine.currentTime : 0, { force: true })
       }
       this._persistState()
       this._observeNativeDiagnostics()
-      if (track && track.id !== previousId) void dbHistory.add(track)
+      if (track && !sameTrack(track, previousTrack)) void dbHistory.add(track)
     })
     this._stopListening = installListeningRecorder(message => toast.warning(message))
     engine.onListening((signal, state) => observeListening(signal, state, this.currentTrack))
@@ -511,7 +512,7 @@ class PlayerState {
   }
 
   _persistState(): void {
-    writePersistedNowPlaying({ id: this.id, title: this.title, artist: this.artist, cover: this.cover, duration: this.duration }, this.queueIndex)
+    writePersistedNowPlaying({ id: this.id, title: this.title, artist: this.artist, cover: this.cover, duration: this.duration, identity: trackIdentity(this.currentTrack) }, this.queueIndex)
   }
 
   _commitQueueState(state: QueueState, { clearStorage = false }: { clearStorage?: boolean } = {}): void {
@@ -654,7 +655,7 @@ class PlayerState {
     const { requestId, signal } = this._session.begin()
     this._cancelAdvance()
     this._cancelProgressTimers()
-    const prefetchedUrls = this._prefetchCache.get(playableTrack.id)
+    const prefetchedUrls = !playableTrack.source || playableTrack.source === 'online' ? this._prefetchCache.get(playableTrack.id) : undefined
     if (!prefetchedUrls?.includes(engine.preloadedSrc)) engine.cancelPreload()
 
     playbackDiagnostics.begin(requestId, playableTrack.source, engine.native === true)
@@ -1085,14 +1086,14 @@ class PlayerState {
   /** 只改变当前播放会话，不替换队列曲目身份。 */
   async selectAudioSource(choice: string, level: string, remember = false): Promise<boolean> {
     if (!QUALITY_ORDER.includes(level) || !this.id || this.loading) return false
-    const id = this.id, index = this.queueIndex
+    const selected = this.currentTrack, index = this.queueIndex
     const ok = await this._reloadCurrentAtPreferredLevel(choice, level, remember)
-    if (ok && this.id === id && this.queueIndex === index) {
+    if (ok && sameTrack(this.currentTrack, selected) && this.queueIndex === index) {
       if (!engine.switchSource) this.manualAudioSource = choice
       this.preferredLevel = setSetting(STORAGE_KEYS.PREFERRED_QUALITY, level) as QualityLevel
       this._prefetchCache.clear(); engine.cancelPreload()
     }
-    return ok && this.id === id && this.queueIndex === index
+    return ok && sameTrack(this.currentTrack, selected) && this.queueIndex === index
   }
 
   async _reloadCurrentAtPreferredLevel(choice = this.manualAudioSource ?? 'auto', level = this.preferredLevel as string, remember = false): Promise<boolean> {
@@ -1119,7 +1120,7 @@ class PlayerState {
       if (!result || requestId !== this._playRequestId || signal.aborted) return false
       const { urls, firstUrlLevel, isTrial, loudnessAttenuationDb } = result
       if (engine.switchSource) {
-        if (this.id !== id || this.queueIndex !== index) return false
+        if (!sameTrack(this.currentTrack, track) || this.queueIndex !== index) return false
         const url = new URL(urls[0]!)
         if (url.protocol === 'http:' && choice === 'netease') url.protocol = 'https:'
         if (url.protocol !== 'https:' || url.username || url.password) return false
@@ -1128,7 +1129,7 @@ class PlayerState {
         return !signal.aborted && requestId === this._playRequestId
       }
       const prepared = engine.prepareSource ? await engine.prepareSource(urls, signal) : urls[0]
-      if (!prepared || signal.aborted || requestId !== this._playRequestId || this.id !== id || this.queueIndex !== index) return false
+      if (!prepared || signal.aborted || requestId !== this._playRequestId || !sameTrack(this.currentTrack, track) || this.queueIndex !== index) return false
       this._firstUrlLevel = choice !== 'auto' ? 'manual:' + choice : isLxOrOriginalLevel(firstUrlLevel) ? firstUrlLevel : 'quality-switch'
       if (firstUrlLevel.startsWith('lx-original:')) {
         if (isTrial) toast.warning('音源未能解析，网易云仅提供试听')
@@ -1274,9 +1275,10 @@ class PlayerState {
     this.cover = saved.cover
     this.duration = saved.duration
     this.currentTime = savedTime
-    this.currentTrack = savedQueue.find(track => track?.id === savedId) || savedQueue[idx] || null
+    this.currentTrack = findRestoredTrack(savedQueue, idx, savedId, saved.identity)
+    if (this.currentTrack) this.queueIndex = savedQueue.indexOf(this.currentTrack)
 
-    if (savedQueue.length > 0) writePersistedQueue(savedQueue, idx, saved.shuffleState)
+    if (savedQueue.length > 0) writePersistedQueue(savedQueue, this.queueIndex, saved.shuffleState)
 
     playbackDiagnostics.finish()
     this._diagnosticNativeTarget = null
@@ -1294,6 +1296,10 @@ class PlayerState {
 
     abortAllRequests()
     const restoredTrack = this.currentTrack
+    if (!restoredTrack && (saved.identity || typeof savedId === 'string' && /^(local:|webdav:|BV)/.test(savedId))) {
+      this.loading = false
+      return
+    }
     if (restoredTrack?.source === 'local' || restoredTrack?.source === 'webdav') {
       this._firstUrlLevel = restoredTrack.source
       getTrackFileUrl(restoredTrack)

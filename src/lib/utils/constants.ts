@@ -50,6 +50,7 @@ export const ERROR_MESSAGES = {
 /** localStorage 键名 */
 export const STORAGE_KEYS = {
   PLAYER_ID: 'player_id',
+  PLAYER_IDENTITY: 'player_identity',
   PLAYER_TITLE: 'player_title',
   PLAYER_ARTIST: 'player_artist',
   PLAYER_COVER: 'player_cover',
