@@ -49,8 +49,9 @@ const browserHost: FrameHost = {
     return () => document.removeEventListener('visibilitychange', fn)
   },
 }
+interface SamplingSession { started: number; previous: number | null; intervals: number[]; markers: FrameMarker[]; slow: FrameReport['slowIntervals']; frame: number | null; timer: ReturnType<typeof setTimeout> | null; unwatch: (() => void) | null }
 export function createFrameDiagnostics(host: FrameHost = browserHost) {
-  let active: { started: number; previous: number | null; intervals: number[]; markers: FrameMarker[]; slow: FrameReport['slowIntervals']; frame: number | null; timer: ReturnType<typeof setTimeout> | null; unwatch: (() => void) | null } | null = null
+  let active: SamplingSession | null = null
   let report: FrameReport | null = null
   const listeners = new Set<(snapshot: FrameSnapshot) => void>()
   function snapshot(): FrameSnapshot {
@@ -77,7 +78,7 @@ export function createFrameDiagnostics(host: FrameHost = browserHost) {
   function start(): boolean {
     if (active || host.hidden()) return false
     report = null
-    const session: NonNullable<typeof active> = { started: host.now(), previous: null, intervals: [], markers: [], slow: [], frame: null, timer: null, unwatch: null }
+    const session: SamplingSession = { started: host.now(), previous: null, intervals: [], markers: [], slow: [], frame: null, timer: null, unwatch: null }
     active = session
     function frame(timestamp: number): void {
       if (active !== session) return

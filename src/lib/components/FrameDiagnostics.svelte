@@ -58,12 +58,12 @@
   .frames { display: grid; gap: 12px; padding: 16px; min-width: 0; border-top: 1px solid var(--border); }
   p, summary, .metrics span, .actions span { margin: 0; color: var(--text-secondary); font-size: .8125rem; line-height: 1.5; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  button { font: inherit; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--md-primary, var(--accent)); cursor: pointer; }
+  button { font: inherit; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--md-primary, var(--accent)); cursor: pointer; }
   button:focus-visible, summary:focus-visible { outline: 2px solid var(--md-primary, var(--accent)); }
   .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .metrics div { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+  .metrics div { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); }
   .metrics strong, li { font-variant-numeric: tabular-nums; }
   ol { list-style: none; margin: 8px 0 0; padding: 0; }
   li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; font-size: .8125rem; }
-  textarea { box-sizing: border-box; width: 100%; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px; resize: vertical; }
+  textarea { box-sizing: border-box; width: 100%; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px; resize: vertical; }
 </style>

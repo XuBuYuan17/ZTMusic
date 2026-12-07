@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { compactTrack, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
 import { createFallbackController } from './fallback.ts'
+import { createPlaybackDiagnostics } from './playback-diagnostics.ts'
 import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS, QUALITY_ORDER } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
@@ -26,11 +27,12 @@ const { AudioEngine } = await import('./engine.ts')
 const source = await readFile(new URL('../stores/player.svelte.ts', import.meta.url), 'utf8')
 // 持久化层被抽到独立模块；把它一起塞进 VM，测试仍然跑真实的读写逻辑
 const persistedSource = await readFile(new URL('./persisted-state.ts', import.meta.url), 'utf8')
+const resolverSource = await readFile(new URL('./track-playback-resolver.ts', import.meta.url), 'utf8')
 const stripModule = text => text
   .replace(/^import(?: type)?[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
   .replace(/^export \{.*\}\r?\n/gm, '')
   .replace(/^export /gm, '')
-const script = stripTypeScriptTypes(stripModule(persistedSource) + '\n' + source.slice(source.indexOf('function errorMessage'), source.indexOf('/** 全局单例 */')))
+const script = stripTypeScriptTypes(stripModule(persistedSource) + '\n' + stripModule(resolverSource) + '\n' + source.slice(source.indexOf('class PlayerState'), source.indexOf('/** 全局单例 */')))
 const track = id => compactTrack({ id, name: `Song ${id}`, ar: [], al: {}, dt: 180000 })
 
 function deferred() {
@@ -63,7 +65,7 @@ function harness() {
     return { urls, firstUrlLevel: 'standard', isTrial: false }
   }
   const context = {
-    engine, URL, AbortController, DOMException, createFallbackController, compactTrack, createShuffleState, appendQueueState,
+    engine, playbackDiagnostics: createPlaybackDiagnostics(), URL, AbortController, DOMException, createFallbackController, compactTrack, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
