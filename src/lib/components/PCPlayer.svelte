@@ -1,12 +1,13 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { SongId } from '../types/music.ts';
-  import type { CompactTrack, CompactAlbum } from '../player/queue.ts';
   import { player } from '../stores/player.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
   import { toast } from '../stores/toast.svelte.ts';
   import { coverUrl } from '../utils/image.ts';
-  import { useLyrics } from '../composables/useLyrics.svelte.ts';
+  import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
+  import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
+  import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { PLAYER_THEME_OPTIONS, playerPresentation } from '../stores/player-presentation.svelte.ts';
   import PlayerLyrics from './PlayerLyrics.svelte';
@@ -35,22 +36,20 @@
     toggleLocalQueue?: () => void
   } = $props();
 
-  const lyricState = useLyrics();
+  const lyricState = useSurfaceLyrics();
   const like = useLike((text) => toast.show(text));
 
-  let currentArtists = $derived(player.currentTrack?.ar || []);
-  // ponytail: CompactTrack 类型无 album 字段，历史 localStorage 队列缓存可能携带，保留原 JS 的运行时回退读取
-  let album = $derived(player.currentTrack?.al
-    || (player.currentTrack as (CompactTrack & { album?: CompactAlbum }) | null)?.album
-    || null);
-  let firstArtist = $derived(currentArtists.find(artist => artist?.id));
+  let trackInfo = $derived(surfaceTrackInfo(player.currentTrack));
+  let currentArtists = $derived(trackInfo.artists);
+  let album = $derived(trackInfo.album);
+  let firstArtist = $derived(trackInfo.firstArtist);
   let contextPanelRequest = $state<ContextPanel | null>(null);
   let showLyricsVolume = $state(false);
   let showLyricTools = $state(false);
   let menuView = $state<MenuView>('main');
   let menuWidth = $derived(menuView === 'main' ? 240 : (menuView === 'quality' || menuView === 'lyrics' ? 560 : 300));
   let menuMessage = $state('');
-  let actionBusy = $state('');
+  const sharing = useSurfaceShare(showMenuMessage);
   let menuAnchor = $state<HTMLButtonElement | null>(null);
   let menuEl = $state<HTMLDivElement | null>(null);
   let messageTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +90,7 @@
     // 歌单面板要账号态。不在这里挡的话 SongPlaylistPanel 会先弹「请先登录」再显示
     // 「没有可用歌单」，两句互相打架
     if ((view === 'add' || view === 'remove') && !auth.isLoggedIn) { showMenuMessage('请先登录'); return }
+    if ((view === 'add' || view === 'remove') && !canEditOnlinePlaylist(player.currentTrack, player.id)) return;
     menuView = view;
   }
 
@@ -122,27 +122,7 @@
     }, 1600);
   }
 
-  async function shareTrack(): Promise<void> {
-    if (!player.id || actionBusy === 'share') return;
-    actionBusy = 'share';
-    const url = `https://music.163.com/song?id=${player.id}`;
-    const title = player.title || '哲听歌曲';
-    const text = player.artist ? `${title} - ${player.artist}` : title;
-    // typeof 守卫：lib.dom 把 navigator.share 声明成必选，但旧 WebView 运行时可能没有
-    const canShare = typeof navigator.share === 'function';
-    try {
-      if (canShare) await navigator.share({ title, text, url });
-      else {
-        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-        await navigator.clipboard.writeText(url);
-      }
-      showMenuMessage(canShare ? '已打开分享' : '链接已复制');
-    } catch (error) {
-      if ((error as { name?: string } | null | undefined)?.name !== 'AbortError') showMenuMessage('分享失败');
-    } finally {
-      actionBusy = '';
-    }
-  }
+  function shareTrack(): void { void sharing.share(false); }
 
   function closeAndNavigate(
     fn: ((id: number | null, push?: boolean, preview?: unknown) => void) | undefined,
@@ -169,21 +149,20 @@
   }
 
 
-  let moreMenuItems = $derived([
-    { label: like.liked ? '取消收藏' : '收藏', icon: like.liked ? 'heart-filled' : 'heart', action: like.toggle, disabled: !player.id || like.busy },
-    { label: '播放队列', icon: 'list', action: toggleLocalQueue, disabled: !player.id },
-    { label: '分享', icon: 'share', action: shareTrack, disabled: !player.id || actionBusy === 'share', keepOpen: true },
-    { label: '添加到歌单', icon: 'add', action: () => openMenuView('add'), disabled: !player.id, keepOpen: true },
-    { label: '从歌单移除', icon: 'trash', action: () => openMenuView('remove'), disabled: !player.id, keepOpen: true },
-    { label: '专辑', icon: 'music', action: openAlbum, disabled: !album?.id },
-    { label: '歌手', icon: 'user', action: openArtist, disabled: !firstArtist?.id },
-    { label: '音源与词源', icon: 'settings', action: () => openMenuView('quality'), disabled: !player.id, keepOpen: true },
-    ...(lyricState.lyrics.some(line => line.translation) ? [{ label: '显示译文', icon: 'lyrics', action: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation }, keepOpen: true, checked: playerPresentation.showTranslation }] : []),
-    { label: '播放器主题', icon: 'palette', action: () => openMenuView('theme'), keepOpen: true },
-    { label: '热评', icon: 'messages', action: () => openContextPanel('comments'), disabled: !player.id },
-    { label: '相似歌曲', icon: 'music', action: () => openContextPanel('songs'), disabled: !player.id },
-    { label: '相似歌单', icon: 'list', action: () => openContextPanel('playlists'), disabled: !player.id },
-  ]);
+  let moreMenuItems = $derived(buildSurfaceMenu({
+    layout: 'desktop', nested: false, hasTrack: !!player.id, liked: like.liked, likeBusy: like.busy,
+    shareBusy: sharing.busy, canEditPlaylist: canEditOnlinePlaylist(player.currentTrack, player.id),
+    hasAlbum: !!album?.id, hasArtist: !!firstArtist?.id,
+    hasTranslation: lyricState.lyrics.some(line => line.translation), showTranslation: playerPresentation.showTranslation,
+    actions: {
+      like: like.toggle, queue: toggleLocalQueue ?? (() => {}), share: shareTrack,
+      add: () => openMenuView('add'), remove: () => openMenuView('remove'),
+      album: openAlbum, artist: openArtist, quality: () => openMenuView('quality'),
+      translation: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation },
+      theme: () => openMenuView('theme'), comments: () => openContextPanel('comments'),
+      songs: () => openContextPanel('songs'), playlists: () => openContextPanel('playlists'),
+    },
+  }));
 
 </script>
 

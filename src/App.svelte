@@ -44,8 +44,7 @@
   import { mobileSheetTiming } from './lib/app/mobile-interaction.ts'
   import QueuePanel from './lib/components/QueuePanel.svelte'
   import FollowDialog from './lib/components/FollowDialog.svelte'
-  import LyricsPageV2 from './lib/components/LyricsPageV2.svelte'
-  import PlayerMorph from './lib/components/PlayerMorph.svelte'
+  import PlayerSurface from './lib/components/PlayerSurface.svelte'
   import LoginOverlay from './lib/components/LoginOverlay.svelte'
 import MobileNavSheet from './lib/components/MobileNavSheet.svelte'
 import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
@@ -495,16 +494,10 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   </div>
 {/if}
 
-<LyricsPageV2 show={showSheet} controller={mobileSurface} onClose={closeSheet} onOpenArtist={openArtistFromMobileOverlay} onOpenAlbum={router.goAlbum} onOpenPlaylist={router.goPlaylist} onToggleTheme={toggleTheme} />
-{#if !isMobile}
-  <PlayerMorph
-    onOpenArtist={router.goArtist}
-    onOpenAlbum={router.goAlbum}
-    onOpenPlaylist={router.goPlaylist}
-    showLocalQueue={showQueuePanel}
-    toggleLocalQueue={toggleQueue}
-  />
-{/if}
+<PlayerSurface mobile={isMobile} show={showSheet} controller={mobileSurface} onClose={closeSheet}
+  onOpenMobileArtist={openArtistFromMobileOverlay} onOpenArtist={router.goArtist}
+  onOpenAlbum={router.goAlbum} onOpenPlaylist={router.goPlaylist} onToggleTheme={toggleTheme}
+  showLocalQueue={showQueuePanel} toggleLocalQueue={toggleQueue} />
 <LoginOverlay showLogin={showLogin} onClose={() => showLogin = false} />
 {#if isMobile}
   <MobileNavSheet activeView={router.activeView} unread={notificationUnread} {theme} onToggleTheme={toggleTheme} onNavigate={(view: string) => router.handleNav(view, undefined, isMobile)} onOpenLogin={() => showLogin = true} />

@@ -35,7 +35,7 @@ function currentTrack(): LyricTrack | null {
   }
 }
 
-export function useLyrics() {
+export function useLyrics(options: { enabled?: () => boolean } = {}) {
   let rawLyrics = $state<DisplayLyricLine[]>([])
   let source = $state<LyricSourceId | null>(null)
   let manual = $state(false)
@@ -156,6 +156,7 @@ export function useLyrics() {
   // 切歌自动刷新；同一首歌的其它字段变化（标题回填）不重复请求
   $effect(() => {
     void trackKey
+    if (options.enabled && !options.enabled()) return
     untrack(() => { void refresh() })
     return () => { controller?.abort(); requestId++ }
   })

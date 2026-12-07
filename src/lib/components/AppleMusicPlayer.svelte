@@ -6,18 +6,15 @@
   import type { PlayerSurfaceController } from '../player-motion/controller.ts';
   import Icon from './ui/Icon.svelte';
   import type { SongId } from '../types/music.ts';
-  import type { CompactTrack, CompactAlbum } from '../player/queue.ts';
   import { player } from '../stores/player.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
-  import { ncm } from '../api/client.ts';
   import { coverUrl } from '../utils/image.ts';
   import PlayerArtwork from './PlayerArtwork.svelte';
   import { extractColor } from '../player/colors.ts';
-  import { QUALITY_ORDER } from '../utils/constants.ts';
-  import { QUALITY_LABELS } from '../player/quality.ts';
-  import { shareSong } from '../share/song-share.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
-  import { useLyrics } from '../composables/useLyrics.svelte.ts';
+  import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
+  import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
+  import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { playerPresentation, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
   import PlaybackControls from './PlaybackControls.svelte';
   import ProgressBar from './ProgressBar.svelte';
@@ -30,16 +27,6 @@
   import PlayerLyrics from './PlayerLyrics.svelte';
   import StartupArtwork from './StartupArtwork.svelte';
   import { getStartupTrack } from '../app/startup-track.ts';
-
-  interface MenuItem {
-    label: string;
-    icon: string;
-    action?: () => void;
-    disabled?: boolean;
-    keepOpen?: boolean;
-    checked?: boolean;
-    group?: string;
-  }
 
   type SafeTimer = ReturnType<typeof setTimeout>;
 
@@ -99,10 +86,10 @@
   let moreMenuElement = $state<HTMLDivElement | null>(null);
   let playlistTrack = $state<{ id: SongId; title: string; cover: string; artist: string; mode: 'add' | 'remove' } | null>(null);
   let menuMessage = $state('');
-  let actionBusy = $state('');
+  const sharing = useSurfaceShare(showMenuMessage);
   let contextPanelRequest = $state<StripPanel | null>(null);
   let secondaryPanel = $state<Panel | null>(null);
-  const lyricState = useLyrics();
+  const lyricState = useSurfaceLyrics();
   let entered = $state(false);
   let closing = $state(false);
   let swipeStartX = 0;
@@ -112,31 +99,25 @@
 
   const like = useLike(showMenuMessage);
 
-  let currentArtists = $derived(displayTrack?.ar || []);
-  let album = $derived(
-    displayTrack?.al
-      || (displayTrack as (CompactTrack & { album?: CompactAlbum }) | null)?.album
-      || null,
-  );
-  let firstArtist = $derived(currentArtists.find(artist => artist?.id));
-  const qualityLabels = QUALITY_LABELS;
-  const canAddToPlaylist = $derived(Boolean(player.currentTrack && (!player.currentTrack.source || player.currentTrack.source === 'online') && /^[1-9]\d*$/.test(String(player.id))));
-  let moreMenuItems = $derived<MenuItem[]>([
-    { label: like.liked ? '取消收藏' : '收藏', icon: like.liked ? 'heart-filled' : 'heart', action: like.toggle, disabled: !player.id || like.busy, group: '播放与收藏' },
-    { label: '添加到歌单', icon: 'add', action: () => openPlaylistPicker('add'), disabled: !canAddToPlaylist, keepOpen: true },
-    { label: '从歌单移除', icon: 'trash', action: () => openPlaylistPicker('remove'), disabled: !canAddToPlaylist, keepOpen: true },
-    { label: '播放队列', icon: 'queue-music', action: handleToggleLocalQueue, disabled: !player.id },
-    { label: '分享', icon: 'share', action: shareTrack, disabled: !player.id || actionBusy === 'share' },
-    { label: '专辑', icon: 'disc', action: openAlbum, disabled: !album?.id, group: '歌曲内容' },
-    { label: '歌手', icon: 'user', action: openArtist, disabled: !firstArtist?.id },
-    { label: '热评', icon: 'messages', action: () => openSecondaryPanel('comments'), disabled: !player.id, keepOpen: $responsive.isMobile },
-    { label: '相似歌曲', icon: 'music', action: () => openSecondaryPanel('songs'), disabled: !player.id, keepOpen: $responsive.isMobile },
-    { label: '相似歌单', icon: 'library-music', action: () => openSecondaryPanel('playlists'), disabled: !player.id, keepOpen: $responsive.isMobile },
-    { label: '音源与词源', icon: 'audio-quality', action: () => openSecondaryPanel('quality'), disabled: !player.id, group: '播放与外观', keepOpen: $responsive.isMobile },
-    ...(lyricState.lyrics.some(line => line.translation) ? [{ label: '显示译文', icon: 'lyrics', action: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation }, keepOpen: true, checked: playerPresentation.showTranslation }] : []),
-    { label: '播放器主题', icon: 'palette', action: () => openSecondaryPanel('theme'), keepOpen: $responsive.isMobile },
-    { label: '切换应用外观', icon: 'moon', action: toggleTheme },
-  ]);
+  let trackInfo = $derived(surfaceTrackInfo(displayTrack));
+  let currentArtists = $derived(trackInfo.artists);
+  let album = $derived(trackInfo.album);
+  let firstArtist = $derived(trackInfo.firstArtist);
+  const canAddToPlaylist = $derived(canEditOnlinePlaylist(player.currentTrack, player.id));
+  let moreMenuItems = $derived(buildSurfaceMenu({
+    layout: 'mobile', nested: $responsive.isMobile, hasTrack: !!player.id, liked: like.liked, likeBusy: like.busy,
+    shareBusy: sharing.busy, canEditPlaylist: canAddToPlaylist,
+    hasAlbum: !!album?.id, hasArtist: !!firstArtist?.id,
+    hasTranslation: lyricState.lyrics.some(line => line.translation), showTranslation: playerPresentation.showTranslation,
+    actions: {
+      like: like.toggle, queue: handleToggleLocalQueue, share: shareTrack,
+      add: () => { void openPlaylistPicker('add') }, remove: () => { void openPlaylistPicker('remove') },
+      album: openAlbum, artist: openArtist, quality: () => openSecondaryPanel('quality'),
+      translation: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation },
+      theme: () => openSecondaryPanel('theme'), comments: () => openSecondaryPanel('comments'),
+      songs: () => openSecondaryPanel('songs'), playlists: () => openSecondaryPanel('playlists'), appearance: toggleTheme,
+    },
+  }));
 
   // ---- 定时器管理器 ----
   const timers = new Set<SafeTimer>();
@@ -287,30 +268,7 @@
     }, 1600);
   }
 
-  function rec(value: unknown): Record<string, unknown> | null {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
-  }
-
-  async function shareTrack(): Promise<void> {
-    if (!player.id || actionBusy === 'share') return;
-    actionBusy = 'share';
-    showMoreMenu = false;
-    try {
-      const result = await shareSong({
-        id: player.id,
-        title: player.title || '折听歌曲',
-        artist: player.artist || '',
-        album: album?.name || '',
-        cover: player.cover || '',
-      });
-      showMenuMessage(result === 'clipboard' ? '链接已复制' : '已打开分享');
-    } catch (error) {
-      const name = (error as { name?: unknown } | null | undefined)?.name;
-      if (name !== 'AbortError') showMenuMessage('分享失败');
-    } finally {
-      actionBusy = '';
-    }
-  }
+  function shareTrack(): void { void sharing.share(true, () => { showMoreMenu = false }); }
 
   type NavigateFn = (id: number, push?: boolean, preview?: unknown) => void;
 
@@ -329,38 +287,8 @@
     closeAndNavigate(onOpenArtist, firstArtist?.id);
   }
 
-  function cycleQuality(): void {
-    const index = QUALITY_ORDER.indexOf(player.preferredLevel);
-    const next = QUALITY_ORDER[(index + 1) % QUALITY_ORDER.length] || 'standard';
-    setQuality(next);
-  }
-
   function setQuality(level: string): void {
     player.setPreferredLevel(level);
-  }
-
-  async function openSimilarPlaylist(): Promise<void> {
-    if (!player.id || actionBusy === 'similar') return;
-    actionBusy = 'similar';
-    try {
-      const res = await ncm.simiPlaylist(player.id);
-      const list = rec(res)?.playlists;
-      const playlist = rec(Array.isArray(list) ? list[0] : null);
-      if (!playlist?.id) {
-        showMenuMessage('暂无相似歌单');
-        return;
-      }
-      closeAndNavigate(onOpenPlaylist, playlist.id as SongId, playlist);
-    } catch {
-      showMenuMessage('加载失败');
-    } finally {
-      actionBusy = '';
-    }
-  }
-
-  function openHotComments(): void {
-    if (!player.id) return;
-    openSecondaryPanel('comments');
   }
 
   function toggleTheme(): void {
