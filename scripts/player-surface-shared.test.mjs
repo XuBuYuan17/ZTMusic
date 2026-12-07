@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
+import { parse } from 'svelte/compiler'
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
 const [pc, mobile, lyrics, artwork, css, morph, core] = await Promise.all([
   'src/lib/components/PCPlayer.svelte',
@@ -50,3 +51,20 @@ assert.equal((core.match(/data-surface-track-info/g) || []).length, 1)
 
 const controls = await read('src/lib/components/PlaybackControls.svelte')
 assert.doesNotMatch(controls, /^\s*handleButton\(event,/m, 'legacy event-handler fragments must not become button text')
+
+// Svelte can compile orphaned attribute fragments as ordinary visible text.
+const sourceRoot = new URL('../src/', import.meta.url)
+const markupFiles = (await readdir(sourceRoot, { recursive: true })).filter(name => name.endsWith('.svelte'))
+function inspectText(node, file) {
+  if (!node || typeof node !== 'object') return
+  if (node.type === 'Text') assert.doesNotMatch(node.data ?? '', /\)\}\s*(?:aria-[\w-]+|disabled|on(?:click|pointer\w+))\s*=/, `orphaned handler attributes in ${file}`)
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) value.forEach(child => inspectText(child, file))
+    else if (value && typeof value === 'object') inspectText(value, file)
+  }
+}
+for (const file of markupFiles) {
+  const source = await readFile(new URL(file.replaceAll('\\', '/'), sourceRoot), 'utf8')
+  inspectText(parse(source, { modern: true }).fragment, file)
+}
+assert.match(app, /playerMorph\.active \? \(playerMorph\.close\(\), true\)/, 'Android back can close the PC player')
