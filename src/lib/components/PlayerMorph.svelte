@@ -7,6 +7,7 @@
   import { player } from '../stores/player.svelte.ts'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import PCPlayer from './PCPlayer.svelte'
+  import PlayerBackground from '../player-background/PlayerBackground.svelte'
   import { closeDrag } from '../app/close-drag.ts'
   import { getSetting } from '../utils/settings.ts'
 
@@ -79,10 +80,11 @@
   let titleFont = $derived(lerp(playerMorph.sourceFont, playerMorph.targetFont, playerMorph.p))
   let titleLineHeight = $derived(lerp(playerMorph.sourceLineHeight, playerMorph.targetLineHeight, playerMorph.p))
   let titleWeight = $derived(lerp(playerMorph.sourceWeight, playerMorph.targetWeight, playerMorph.p))
+  let titleTarget = $derived(playerPresentation.background === 'paper' ? 42 : 255)
   let titleColor = $derived([
-    Math.round(lerp(sourceColor[0]!, 255, playerMorph.p)),
-    Math.round(lerp(sourceColor[1]!, 255, playerMorph.p)),
-    Math.round(lerp(sourceColor[2]!, 255, playerMorph.p)),
+    Math.round(lerp(sourceColor[0]!, titleTarget, playerMorph.p)),
+    Math.round(lerp(sourceColor[1]!, titleTarget, playerMorph.p)),
+    Math.round(lerp(sourceColor[2]!, titleTarget, playerMorph.p)),
   ])
 
   // 浮层封面：先沿用条上 88px（已显示），600px 预载完成再换，免白闪
@@ -112,11 +114,10 @@
       </button>
       <div class="pm-scrim"></div>
       <div class="pm-outline" aria-hidden="true" style:inset={insets} style:border-radius={r.radius + 'px'}></div>
-      <div class="pm-surface" style="clip-path: inset({insets} round {r.radius}px)">
+      <div class="pm-surface" data-player-background={playerPresentation.background} style="clip-path: inset({insets} round {r.radius}px)">
         <div class="pm-glass"></div>
         <div class="pm-solid"></div>
-        {#if player.cover}<div class="pm-art"><img src={coverUrl(player.cover, 600)} alt="" referrerpolicy="no-referrer"></div>{/if}
-        <div class="pm-veil"></div>
+        <div class="pm-ambient"><PlayerBackground cover={player.cover || ''} paused={!playerMorph.isOpen} /></div>
         {#if playerMorph.sourceBar}
           {@const bar = playerMorph.sourceBar}
           {#key bar}<div class="pm-bar-snapshot" aria-hidden="true" inert class:has-title={!!t} style="left:{bar.left}px;top:{bar.top}px;width:{bar.width}px;height:{bar.height}px" use:barSnapshot></div>{/key}

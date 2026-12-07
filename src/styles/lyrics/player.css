@@ -557,22 +557,7 @@ html:not(.mobile-runtime) .pm-solid {
   background: #171719;
   opacity: clamp(0, var(--p) / 0.55, 1);
 }
-html:not(.mobile-runtime) .pm-art {
-  position: absolute; inset: -100px;
-  overflow: hidden;
-  opacity: var(--p);
-}
-html:not(.mobile-runtime) .pm-art img {
-  width: 100%; height: 100%; object-fit: cover;
-  filter: blur(80px) saturate(0.65) brightness(0.7);
-  transform: scale(1.15);
-}
-html:not(.mobile-runtime) .pm-veil {
-  position: absolute; inset: 0;
-  pointer-events: none;
-  background: linear-gradient(90deg, rgb(0 0 0 / 25%), rgb(0 0 0 / 38%));
-  opacity: var(--p);
-}
+html:not(.mobile-runtime) .pm-ambient { position:absolute; inset:0; pointer-events:none; opacity:var(--p); }
 html:not(.mobile-runtime) .pm-container {
   position: absolute; inset: 0;
   z-index: 2;

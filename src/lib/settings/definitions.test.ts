@@ -16,6 +16,7 @@ globalThis.localStorage = {
 
 assert.deepEqual(SETTING_DEFAULTS, {
   default_page: 'home', layout_mode: 'auto', lyrics_blur_effect: 'true', lyrics_text_blur_effect: 'true',
+  player_background: 'aurora', player_background_motion: 'slow',
   wallpaper_video_play: 'true', accent_theme: 'red', restore_session: 'true', loudness_normalization: 'false', volume: '0.8', mode: 'list', preferred_quality: 'standard',
 }, 'existing persisted keys and defaults must remain unchanged')
 assert.equal(SETTINGS_SCHEMA_VERSION, 4, 'a metadata refactor requires no data migration version bump')

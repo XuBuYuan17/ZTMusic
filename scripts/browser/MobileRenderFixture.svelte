@@ -7,7 +7,7 @@
   import MobileMiniPlayer from '../../src/lib/components/MobileMiniPlayer.svelte'
   import PlayerBar from '../../src/lib/components/PlayerBar.svelte'
   import { playerMorph } from '../../src/lib/stores/player-morph.svelte.ts'
-  import { playerPresentation, type PlayerTheme } from '../../src/lib/stores/player-presentation.svelte.ts'
+  import { setPlayerBackground, setPlayerBackgroundMotion, playerPresentation, type PlayerTheme } from '../../src/lib/stores/player-presentation.svelte.ts'
   import { createPlayerSurfaceController } from '../../src/lib/player-motion/controller.ts'
   import { router } from '../../src/lib/stores/router.svelte.ts'
   import { desktopFeedback } from '../../src/lib/app/desktop-motion.ts'
@@ -45,6 +45,8 @@
       closePlayer: () => surface.close(),
       surface,
       pcMorph: playerMorph,
+      setPlayerBackground,
+      setPlayerBackgroundMotion,
       setPlayerTheme: (theme: PlayerTheme) => { playerPresentation.theme = theme },
       setSurfaceTime: (time: number) => { player.currentTime = time },
       setSurfaceTitle: (title: string) => { player.title = title },

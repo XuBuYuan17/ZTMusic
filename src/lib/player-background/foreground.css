@@ -1,0 +1,11 @@
+/* Paper is a separate ink palette, not a change to the app-wide theme or menus. */
+html body [data-player-background="paper"] :is(.ly-track-title,.ly-line.active .ly-line-text,.am-track-title,.am-corner-title,.am-lyric-line.active .am-lyric-text) { color:#2a2926; }
+html body [data-player-background="paper"] :is(.ly-track-info,.ly-artist,.ly-album,.am-track-artist,.am-corner-artist,.ly-line.active .ly-line-trans,.am-lyric-line.active .am-lyric-trans,.pb-time,.am-progress-time,.ly-no-lyric,.am-no-lyric,.ly-lyric-source,.am-lyric-source) { color:#514a40; }
+html body [data-player-background="paper"] :is(.ly-line:not(.active) .ly-line-text,.ly-line:not(.active) .ly-line-trans,.am-lyric-line:not(.active) .am-lyric-text,.am-lyric-line:not(.active) .am-lyric-trans) { color:#696055; }
+html body [data-player-background="paper"] :is(.ly-play-btn,.ly-ctrl-btn,.ly-queue-btn,.ly-star-btn,.ly-glass-icon-btn,.ly-back-capsule,.am-play-btn,.am-ctrl-btn,.am-mobile-footer button,.am-mobile-like,.am-more-btn) { color:#403930; }
+html body [data-player-background="paper"] :is(.ly-star-btn,.ly-glass-icon-btn,.ly-back-capsule,.am-mobile-like,.am-more-btn) { background:rgba(56,43,28,.09); }
+html body [data-player-background="paper"] :is(.pb-rail,.am-progress-track) { background:rgba(56,43,28,.18); }
+html body [data-player-background="paper"] :is(.pb-fill,.pb-thumb,.am-progress-fill,.am-progress-thumb) { background:#645341; }
+html body [data-player-background="paper"] .lyric-word { background-image:linear-gradient(90deg,#2a2926 var(--word-progress),#756a5a var(--word-progress)); }
+html body [data-player-background="paper"] :is(.am-lyrics-fade-top,.am-lyrics-fade-bottom) { display:none; }
+html body [data-player-background="paper"] :is(.ly-context-strip,.ly-context-trigger,.ly-context-tab) { color:#514a40; }

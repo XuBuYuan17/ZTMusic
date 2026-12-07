@@ -54,6 +54,7 @@ export function createMobilePlayerMotion() {
   let generation = 0
   let suspended = false
   let pendingLayout = false
+  let movingRoot: HTMLElement | undefined
   let intendedLyrics: boolean | null = null
   const animations = new Set<Animation>()
   const restores = new Map<HTMLElement, string>()
@@ -71,6 +72,8 @@ export function createMobilePlayerMotion() {
   function cancel() {
     generation++
     pendingLayout = false
+    movingRoot?.removeAttribute?.('data-player-mode-moving')
+    movingRoot = undefined
     animations.forEach(animation => animation.cancel())
     animations.clear()
     restores.forEach((style, node) => { node.style.cssText = style })
@@ -112,6 +115,8 @@ export function createMobilePlayerMotion() {
       })
 
       cancel()
+      movingRoot = node
+      node.setAttribute?.('data-player-mode-moving', '')
       cover?.getAnimations().forEach(animation => animation.cancel())
       const version = generation
 

@@ -8,7 +8,7 @@
   import { player } from '../stores/player.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
   import { coverUrl } from '../utils/image.ts';
-  import { extractColor } from '../player/colors.ts';
+  import PlayerBackground from '../player-background/PlayerBackground.svelte';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
@@ -51,15 +51,6 @@
   let displayCover = $derived(player.cover || initialTrack?.picUrl || '');
   let displayTitle = $derived(player.title || initialTrack?.name || '未在播放');
   let lyricsMode = $state(untrack(() => initialLyrics));
-  let surfaceColor = $state('#37505e');
-  $effect(() => {
-    if (!$responsive.isMobile) return;
-    const url = coverUrl(displayCover, 100);
-    let active = true;
-    surfaceColor = '#37505e';
-    if (url) void extractColor(url).then(color => { if (active && color) surfaceColor = color; });
-    return () => { active = false; };
-  });
   let playerRoot: HTMLElement;
   const modeMotion = createMobilePlayerMotion();
   onDestroy(modeMotion.destroy);
@@ -293,13 +284,9 @@
 
 </script>
 
-<div class="apple-music-player" style:--player-surface={surfaceColor} bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:closing={closing} class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
+<div class="apple-music-player" data-player-background={playerPresentation.background} bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:closing={closing} class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
 
-  <!-- Blurred background -->
-  <div class="am-bg">
-    <div class="am-bg-cover" style="background-image: url({coverUrl(displayCover, 600)})"></div>
-    <div class="am-bg-overlay"></div>
-  </div>
+  <div class="am-bg"><PlayerBackground cover={displayCover} /></div>
 
   <PlayerMoreMenu
     open={showMoreMenu}
@@ -406,21 +393,4 @@
     z-index: 0;
     overflow: hidden;
   }
-  .empty-player .am-bg, :global(html.mobile-runtime) .empty-player .am-bg { background: radial-gradient(circle at 50% 25%, rgb(255 79 117 / .16), transparent 45%), linear-gradient(180deg, #23172d, #120d18 65%, #09080d); }
-  .am-bg-cover {
-    width: 100%;
-    height: 100%;
-    background-size: cover;
-    background-position: center;
-    filter: blur(40px) saturate(1.4);
-    transform: scale(1.18);
-    transition: background-image 0.6s ease;
-  }
-  .am-bg-overlay {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.55) 40%, rgba(0,0,0,0.85) 100%);
-  }
-
-
 </style>
