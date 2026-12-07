@@ -351,13 +351,15 @@ export function createMobileNavigationMotion() {
       if (reduced) { if (surface && kind === 'pop') clearSharedCoverReturn(); done(); return }
       frameDiagnostics.mark(kind === 'push' ? 'navigation-push' : kind === 'pop' ? 'navigation-pop' : 'navigation-tab')
 
-      const source = surface ? sharedCoverSource() : null
-      const sourceRect = kind === 'push' && snapshot?.origin ? snapshot.origin.rect : source?.getBoundingClientRect() ?? null
+      const playlistView = (kind === 'pop' ? outgoing : incoming)?.dataset?.routeKey?.split(':', 1)[0]
+      const playlistTransition = isDetailSheetView(playlistView)
+      // Bottom-sheet transitions never use shared-cover geometry.
+      const sharedSurface = surface && !playlistTransition
+      const source = sharedSurface ? sharedCoverSource() : null
+      const sourceRect = sharedSurface && kind === 'push' && snapshot?.origin ? snapshot.origin.rect : source?.getBoundingClientRect() ?? null
       const sourceRadius = source ? (getComputedStyle(source).borderRadius || getComputedStyle(source.parentElement!).borderRadius || '22px') : '22px'
       const incomingClip = sourceRect ? clipToRect(incoming, sourceRect, sourceRadius) : null
       const outgoingClip = outgoing && sourceRect ? clipToRect(outgoing, sourceRect, sourceRadius) : null
-      const playlistView = (kind === 'pop' ? outgoing : incoming)?.dataset?.routeKey?.split(':', 1)[0]
-      const playlistTransition = isDetailSheetView(playlistView)
       const duration = surface
         ? playlistTransition ? kind === 'pop' ? mobileMotion.playlistExit : mobileMotion.playlistEnter
           : kind === 'pop' ? mobileMotion.dismiss : mobileMotion.expand
