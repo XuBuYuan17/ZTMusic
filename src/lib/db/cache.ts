@@ -1,21 +1,7 @@
-/**
- * 缓存存储（SQLite）
- * 替代 localStorage cache + IndexedDB dbcache
- *
- * 两个缓存表：
- *   - api_cache:  API 响应缓存（带 TTL）
- *   - song_urls:  歌曲 URL 缓存（持久化）
- *
- * 用法：
- *   import { dbCache } from '../db/cache.ts'
- *   await dbCache.apiGet(key)
- *   await dbCache.apiSet(key, value, ttl)
- *   await dbCache.urlGet(songId)
- *   await dbCache.urlSet(songId, urls)
- */
+/** API 响应与歌曲 URL 缓存：SQLite 优先，IndexedDB/localStorage 降级。 */
 
 import { ensureDB, getDB } from './init.ts'
-import { getSetting } from '../utils/settings.ts'
+import { scheduleCacheSweep, trimCacheBudget } from './cache-budget.ts'
 import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
 import { debugLog, describeError } from '../utils/logging.ts'
 import {
@@ -25,7 +11,7 @@ import {
   readCache,
   writeCache,
 } from '../utils/cache.ts'
-import { dbApiClear, dbApiRead, dbApiWrite, dbCleanExpired, dbClearAll, dbGetStats, dbTrimApiCache } from '../utils/dbcache.ts'
+import { dbApiClear, dbApiRead, dbApiWrite, dbCleanExpired, dbClearAll, dbGetStats } from '../utils/dbcache.ts'
 import { apiSession } from '../api/session.ts'
 import { QUALITY_ORDER } from '../utils/constants.ts'
 import type { PlayStream, SongId } from '../types/music.ts'
@@ -142,32 +128,6 @@ function readUrlCacheEntry(value: unknown, namespace: string): SongUrlCacheEntry
   return { namespace, candidates, urls: candidates.map(candidate => candidate.url), expiresAt: record.expiresAt }
 }
 
-let _expiredSwept = false
-// Evict in batches, not on every read/write. Keep the most recently saved data;
-// the existing TTL/offline retention policy still decides whether a hit is usable.
-export const CACHE_PRUNE_SQL = [
-  `DELETE FROM api_cache WHERE key IN (
-    SELECT key FROM (SELECT key, size, SUM(CASE WHEN size <= ? THEN size ELSE 0 END) OVER
-      (ORDER BY saved_at DESC, key DESC ROWS UNBOUNDED PRECEDING) AS bytes
-      FROM (SELECT key, saved_at, length(CAST(value AS BLOB)) AS size FROM api_cache))
-    WHERE size > ? OR bytes > ?)`,
-  `DELETE FROM song_urls WHERE song_id IN (
-    SELECT song_id FROM (SELECT song_id, size, SUM(CASE WHEN size <= ? THEN size ELSE 0 END) OVER
-      (ORDER BY saved_at DESC, song_id DESC ROWS UNBOUNDED PRECEDING) AS bytes
-      FROM (SELECT song_id, saved_at, length(CAST(urls AS BLOB)) AS size FROM song_urls))
-    WHERE size > ? OR bytes > ?)`,
-] as const
-
-let writesSinceSweep = 0
-let bytesSinceSweep = 0
-function scheduleCacheSweep(serialized: string): void {
-  writesSinceSweep++
-  bytesSinceSweep += serialized.length * 2
-  if (_expiredSwept && writesSinceSweep < 32 && bytesSinceSweep < 4 * 1024 * 1024) return
-  _expiredSwept = true
-  void dbCache.trimToBudget()
-}
-
 export const dbCache = {
   // ========================
   // API 缓存 (api_cache)
@@ -221,7 +181,7 @@ export const dbCache = {
     await ensureDB()
     if (!getDB()) {
       writeCache(key, value, ttl)
-      void dbApiWrite(key, value, ttl).then(() => scheduleCacheSweep(serialized)).catch(() => {})
+      void dbApiWrite(key, value, ttl).then(() => scheduleCacheSweep(serialized, dbCache.trimToBudget)).catch(() => {})
       return
     }
     try {
@@ -231,26 +191,13 @@ export const dbCache = {
         `INSERT INTO api_cache (key, value, expires_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at, saved_at = excluded.saved_at`,
         [key, serialized, Date.now() + ttl, Date.now()]
       )
-      scheduleCacheSweep(serialized)
+      scheduleCacheSweep(serialized, dbCache.trimToBudget)
     } catch (error) {
       debugLog('db', 'apiSet SQLite failed', { key: key?.slice(0, 32), message: describeError(error) })
     }
   },
 
-  /** Capacity is a payload budget, not the physical database file size. */
-  async trimToBudget(): Promise<void> {
-    writesSinceSweep = bytesSinceSweep = 0
-    await dbCache.apiCleanExpired()
-    const budget = Number(getSetting('cache_limit_mb')) * 1024 * 1024
-    const db = getDB()
-    if (!db) { await dbTrimApiCache(budget); return }
-    try {
-      await db.sql(`DELETE FROM song_urls WHERE expires_at <= ?`, [Date.now()])
-      const apiBudget = Math.floor(budget * .9), urlBudget = budget - apiBudget
-      await db.sql(CACHE_PRUNE_SQL[0], [apiBudget, apiBudget, apiBudget])
-      await db.sql(CACHE_PRUNE_SQL[1], [urlBudget, urlBudget, urlBudget])
-    } catch (error) { debugLog('db', 'cache trim failed', { message: describeError(error) }) }
-  },
+  trimToBudget(): Promise<void> { return trimCacheBudget(dbCache.apiCleanExpired) },
 
   /** 删除过期 API 缓存 */
   async apiCleanExpired(): Promise<void> {
@@ -392,7 +339,7 @@ export const dbCache = {
           `INSERT INTO song_urls (song_id, urls, expires_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(song_id) DO UPDATE SET urls = excluded.urls, expires_at = excluded.expires_at, saved_at = excluded.saved_at`,
           [songId, serialized, expiresAt, Date.now()]
         )
-        scheduleCacheSweep(serialized)
+        scheduleCacheSweep(serialized, dbCache.trimToBudget)
         return entry
       } catch (error) {
         debugLog('db', 'urlSet SQLite failed', { songId, message: describeError(error) })

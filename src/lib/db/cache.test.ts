@@ -10,7 +10,8 @@
 
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { dbCache, OFFLINE_RETENTION_MS, CACHE_PRUNE_SQL } from './cache.ts'
+import { dbCache, OFFLINE_RETENTION_MS } from './cache.ts'
+import { CACHE_PRUNE_SQL } from './cache-budget.ts'
 import { DatabaseSync } from 'node:sqlite'
 
 let passed = 0
