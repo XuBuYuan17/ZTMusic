@@ -2,7 +2,7 @@ name: UI player browser regression
 
 on:
   push:
-    branches: [UI]
+    branches: [UI, integration/ui-performance]
     paths:
       - 'src/App.svelte'
       - 'src/lib/composables/**'
@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   browser:
-    if: github.ref == 'refs/heads/UI'
+    if: github.ref == 'refs/heads/UI' || github.ref == 'refs/heads/integration/ui-performance'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
