@@ -326,9 +326,9 @@ class PlayerState {
       if (track && track.id !== previousId) void dbHistory.add(track)
     })
     this._stopListening = installListeningRecorder(message => toast.warning(message))
-    engine.onListening((signal, state) => {
-      observeListening(signal, state, this.currentTrack)
-      if (!engine.native && signal === 'resume' && this._shouldAutoPlay && !state.paused && this._fallback.getUrls().includes(state.src)) {
+    engine.onListening((signal, state) => observeListening(signal, state, this.currentTrack))
+    engine.onPlaying?.(state => {
+      if (this._shouldAutoPlay && !state.paused && this._fallback.getUrls().includes(state.src)) {
         playbackDiagnostics.mark(this._playRequestId, 'playing')
       }
     })
@@ -395,6 +395,7 @@ class PlayerState {
   private _observeNativeDiagnostics(): void {
     const target = this._diagnosticNativeTarget
     if (!target?.accepted || target.request !== this._playRequestId) return
+    if (!playbackDiagnostics.isEnabled()) { this._diagnosticNativeTarget = null; return }
     const track = this.currentTrack
     if (!track || track.id !== target.id || track.source !== target.source) {
       this._diagnosticNativeTarget = null
@@ -769,7 +770,7 @@ class PlayerState {
     this._syncTimedMedia(this.currentTime, { force: true })
 
     if (engine.setQueue) {
-      this._diagnosticNativeTarget = { request: requestId, id: playableTrack.id, source: playableTrack.source, accepted: false }
+      if (playbackDiagnostics.isEnabled()) this._diagnosticNativeTarget = { request: requestId, id: playableTrack.id, source: playableTrack.source, accepted: false }
       playbackDiagnostics.mark(requestId, 'native-dispatched')
       void engine.setQueue(this.queue, this.queueIndex, true, { mode: this.mode, quality: this.preferredLevel })
         .then(() => {

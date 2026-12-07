@@ -71,6 +71,7 @@ export function createPlaybackDiagnostics(now = () => performance.now()) {
   }
   return {
     snapshot,
+    isEnabled(): boolean { return enabled },
     subscribe(listener: (value: DiagnosticSnapshot) => void): () => void {
       listeners.add(listener)
       listener(snapshot())
