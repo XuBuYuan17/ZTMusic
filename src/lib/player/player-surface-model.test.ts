@@ -29,4 +29,7 @@ for (const menu of [desktop, mobile]) {
 }
 assert.equal(buildSurfaceMenu({ ...options, hasTranslation: false }).some(item => item.label === '显示译文'), false)
 assert.equal(buildSurfaceMenu({ ...options, shareBusy: true }).find(item => item.label === '分享')?.disabled, true)
+const biliMenu = buildSurfaceMenu({ ...options, biliFavorite: true })
+assert.equal(biliMenu.find(item => item.label === '添加到 B 站收藏夹')?.disabled, false)
+assert.ok(!biliMenu.some(item => ['添加到歌单', '从歌单移除'].includes(item.label)))
 console.log('player surface model: track metadata, source-safe playlists and shared menu policies passed')

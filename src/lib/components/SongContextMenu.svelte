@@ -11,6 +11,7 @@
   import { debugLog } from '../utils/error.ts'
   import { notifyLikeChange } from '../services/likes.ts'
   import { dealBiliVideo } from '../player/bilibili-library.ts'
+  import BiliFavoritePicker from './BiliFavoritePicker.svelte'
   import Icon from './ui/Icon.svelte'
   import SongPlaylistPanel from './SongPlaylistPanel.svelte'
   import NestedActionSheet from './NestedActionSheet.svelte'
@@ -59,7 +60,7 @@
   } = $props()
 
   let playlistMode = $state<PlaylistMode>('menu')
-  let biliPicking = $state(false)
+  let biliTarget = $state<{ bvid: string; title: string; fromFolder?: number; onChanged?: () => void } | null>(null)
   let biliBusy = $state(false)
   let liked = $state(false)
   let likeLoading = $state(false)
@@ -77,7 +78,8 @@
 
   const mt = $derived(asMenuTrack(track))
   // B 站封面是绝对地址，别再拼网易云的 ?param
-  const headerCover = $derived(bili ? normalizeImageUrl(albumOf(mt)?.picUrl || mt?.picUrl) : coverUrl(albumOf(mt)?.picUrl || mt?.picUrl, 96))
+  const isBili = $derived(!!bili || /^BV[0-9A-Za-z]{10}$/.test(String(mt?.id)))
+  const headerCover = $derived(isBili ? normalizeImageUrl(albumOf(mt)?.picUrl || mt?.picUrl) : coverUrl(albumOf(mt)?.picUrl || mt?.picUrl, 96))
 
   function activeUid(): SongId | null {
     const uid: unknown = auth.user?.userId || auth.user?.id
@@ -116,13 +118,12 @@
   $effect(() => {
     if (!show || !mt?.id) return
     playlistMode = 'menu'
-    biliPicking = false
     toastText = ''
     if (lastTrackId !== mt.id) {
       lastTrackId = mt.id
       liked = false
       likeLoading = false
-      if (!bili) checkLiked()
+      if (!isBili) checkLiked()
     }
   })
 
@@ -277,9 +278,10 @@
     return true
   }
 
-  async function biliMove(to: number): Promise<void> {
-    if (!bili) return
-    if (await biliDeal([to], [bili.folder])) { showToast('已移动'); onClose?.() }
+  function openBiliPicker(move = false): void {
+    if (!mt?.id) return
+    biliTarget = { bvid: String(mt.id), title: String(mt.name || ''), fromFolder: move ? bili?.folder : undefined, onChanged: bili?.onChanged }
+    onClose?.()
   }
 
   async function biliRemove(): Promise<void> {
@@ -332,41 +334,27 @@
       </div>
     </header>
     <div class="song-menu__body">
-    {#if bili}
-      {#if biliPicking}
-        <div class="song-menu__group compact">
-          <button class="song-menu__item" onclick={() => biliPicking = false}>
-            <span class="song-menu__icon"><Icon name="chevron-left" size={16} /></span>
-            <span>移动到收藏夹</span>
-          </button>
-        </div>
-        <div class="song-menu__group song-menu__folders">
-          {#each bili.folders as folder (folder.id)}
-            <button class="song-menu__item" disabled={biliBusy || folder.id === bili.folder} onclick={() => void biliMove(folder.id)}>
-              <span class="song-menu__icon"><Icon name="folder" size={16} /></span>
-              <span>{folder.title}</span>
-              {#if folder.id === bili.folder}<em>当前</em>{/if}
-            </button>
-          {/each}
-        </div>
-      {:else}
-        <div class="song-menu__group">
-          <button class="song-menu__item" disabled={biliBusy || bili.folders.length < 2} onclick={() => biliPicking = true}>
-            <span class="song-menu__icon"><Icon name="folder" size={16} /></span>
-            <span>移动到收藏夹</span>
-          </button>
-          <button class="song-menu__item" onclick={biliCopyLink}>
-            <span class="song-menu__icon"><Icon name="link" size={16} /></span>
-            <span>复制链接</span>
-          </button>
-        </div>
-        <div class="song-menu__group compact">
-          <button class="song-menu__item song-menu__item--danger" disabled={biliBusy} onclick={() => void biliRemove()}>
-            <span class="song-menu__icon"><Icon name="trash" size={16} /></span>
-            <span>取消收藏</span>
-          </button>
-        </div>
-      {/if}
+    {#if isBili}
+      <div class="song-menu__group">
+        <button class="song-menu__item" onclick={() => openBiliPicker()}>
+          <span class="song-menu__icon"><Icon name="add" size={16} /></span>
+          <span>添加到 B 站收藏夹</span>
+        </button>
+        {#if bili}<button class="song-menu__item" disabled={biliBusy} onclick={() => openBiliPicker(true)}>
+          <span class="song-menu__icon"><Icon name="folder" size={16} /></span>
+          <span>移动到收藏夹</span>
+        </button>{/if}
+        <button class="song-menu__item" onclick={biliCopyLink}>
+          <span class="song-menu__icon"><Icon name="link" size={16} /></span>
+          <span>复制链接</span>
+        </button>
+      </div>
+      {#if bili}<div class="song-menu__group compact">
+        <button class="song-menu__item song-menu__item--danger" disabled={biliBusy} onclick={() => void biliRemove()}>
+          <span class="song-menu__icon"><Icon name="trash" size={16} /></span>
+          <span>从当前收藏夹移除</span>
+        </button>
+      </div>{/if}
     {:else if $responsive.isMobile || playlistMode === 'menu'}
       <div class="song-menu__group">
         <button class="song-menu__item" class:primary={liked} onclick={toggleLike} disabled={likeLoading}>
@@ -430,6 +418,8 @@
     {/if}
   </div>
 {/if}
+
+{#if biliTarget}<BiliFavoritePicker {...biliTarget} onClose={() => biliTarget = null} />{/if}
 
 <style>
   .song-menu-portal {

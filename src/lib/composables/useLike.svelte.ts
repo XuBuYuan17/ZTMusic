@@ -22,6 +22,8 @@ import { debugLog } from '../utils/error.ts'
 export function useLike(onMessage?: (text: string) => void) {
   let liked = $state(false)
   let busy = $state(false)
+  let biliTarget = $state<{ bvid: string; title: string } | null>(null)
+  const bili = $derived(player.currentTrack?.source === 'bilibili')
   let requestId = 0
 
   function activeUid(): string | number | undefined {
@@ -61,7 +63,7 @@ export function useLike(onMessage?: (text: string) => void) {
 
   async function toggle(): Promise<void> {
     if (!player.id) return
-    if (player.currentTrack?.source === 'bilibili') { onMessage?.('B 站歌曲暂不支持网易云收藏'); return }
+    if (bili) { biliTarget = { bvid: String(player.id), title: player.title }; return }
     if (!auth.isLoggedIn) { onMessage?.('请先登录'); return }
     const uid = activeUid()
     if (!uid) { onMessage?.('登录状态异常'); return }
@@ -83,7 +85,11 @@ export function useLike(onMessage?: (text: string) => void) {
 
   return {
     get liked() { return liked },
-    get busy() { return busy || player.currentTrack?.source === 'bilibili' },
+    get busy() { return busy },
+    get bili() { return bili },
+    get label() { return bili ? '添加到 B 站收藏夹' : liked ? '取消收藏' : '收藏' },
+    get biliTarget() { return biliTarget },
+    closeBili() { biliTarget = null },
     toggle,
   }
 }

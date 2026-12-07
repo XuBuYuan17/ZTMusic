@@ -17,6 +17,7 @@
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
   import PlayerCore from './PlayerCore.svelte';
+  import BiliFavoritePicker from './BiliFavoritePicker.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
   import PlayerSecondarySheet, { type Panel, type StripPanel } from './PlayerSecondarySheet.svelte';
@@ -87,7 +88,7 @@
   let firstArtist = $derived(trackInfo.firstArtist);
   const canAddToPlaylist = $derived(canEditOnlinePlaylist(player.currentTrack, player.id));
   let moreMenuItems = $derived(buildSurfaceMenu({
-    layout: 'mobile', nested: $responsive.isMobile, hasTrack: !!player.id, liked: like.liked, likeBusy: like.busy,
+    layout: 'mobile', nested: $responsive.isMobile, hasTrack: !!player.id, liked: like.liked, likeBusy: like.busy, biliFavorite: like.bili,
     shareBusy: sharing.busy, canEditPlaylist: canAddToPlaylist,
     hasAlbum: !!album?.id, hasArtist: !!firstArtist?.id,
     hasTranslation: lyricState.lyrics.some(line => line.translation), showTranslation: playerPresentation.showTranslation,
@@ -339,7 +340,7 @@
   {/snippet}
 
   {#if $responsive.isMobile}
-    <button class="am-mobile-like" aria-label={like.liked ? '取消收藏' : '收藏'} aria-pressed={like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>
+    <button class="am-mobile-like" aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>
       <Icon name={like.liked ? 'heart-filled' : 'heart'} size={22} fill={like.liked ? 'currentColor' : 'none'} />
     </button>
     <div class="am-mobile-footer" inert={lyricsMode} aria-hidden={lyricsMode}>
@@ -357,6 +358,8 @@
     <QueuePanel show={true} mobileVisible={true} onClose={handleToggleLocalQueue} onOpenArtist={onOpenArtist} />
   {/if}
 </div>
+
+{#if like.biliTarget}<BiliFavoritePicker {...like.biliTarget} onClose={like.closeBili} />{/if}
 
 <style>
   .apple-music-player {

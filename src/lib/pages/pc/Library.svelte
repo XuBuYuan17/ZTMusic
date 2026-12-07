@@ -247,7 +247,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     return true
   }))
   const showBiliCards = $derived(groupFilter === 'all' || groupFilter === 'bili')
-  const matchedBiliFolders = $derived(showBiliCards ? biliVisible.filter(folder => !libFilter || folder.title.toLowerCase().includes(libFilter)) : [])
+  const matchedBiliFolders = $derived(!auth.isLoggedIn || showBiliCards ? biliVisible.filter(folder => !auth.isLoggedIn || !libFilter || folder.title.toLowerCase().includes(libFilter)) : [])
   // 唱片柜卡片：自己创建 / 收藏 / B 站收藏夹共用一个牌堆
   const cabinetCards = $derived<CabinetCard[]>([
     ...matchedPlaylists.map(item => ({
@@ -257,13 +257,13 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       count: Number(item.pl.trackCount ?? 0),
       kind: item.kind,
     })),
-    ...(showBiliCards ? matchedBiliFolders.map(folder => ({
+    ...matchedBiliFolders.map(folder => ({
       id: `bili:${folder.id}`,
       name: folder.title,
       cover: biliCover(folder.cover) ?? '',
       count: folder.count,
       kind: 'bili' as const,
-    })) : []),
+    })),
   ])
 
   // ── 历史日推 / 听歌统计 / 最近播放：全部读真实数据，拿不到就显示占位 ──

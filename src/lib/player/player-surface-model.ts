@@ -31,6 +31,7 @@ type MenuOptions = {
   hasTrack: boolean
   liked: boolean
   likeBusy: boolean
+  biliFavorite?: boolean
   shareBusy: boolean
   canEditPlaylist: boolean
   hasAlbum: boolean
@@ -47,7 +48,7 @@ export function buildSurfaceMenu(o: MenuOptions): SurfaceMenuItem[] {
     ({ label, icon, action: o.actions[key], ...extra })
   const context = { disabled: !o.hasTrack, keepOpen: mobile && o.nested }
   const entries: Record<MenuAction, SurfaceMenuItem> = {
-    like: item('like', o.liked ? '取消收藏' : '收藏', o.liked ? 'heart-filled' : 'heart', { disabled: !o.hasTrack || o.likeBusy, group: mobile ? '播放与收藏' : undefined }),
+    like: item('like', o.biliFavorite ? '添加到 B 站收藏夹' : o.liked ? '取消收藏' : '收藏', o.liked ? 'heart-filled' : 'heart', { disabled: !o.hasTrack || o.likeBusy, group: mobile ? '播放与收藏' : undefined }),
     queue: item('queue', '播放队列', mobile ? 'queue-music' : 'list', { disabled: !o.hasTrack }),
     share: item('share', '分享', 'share', { disabled: !o.hasTrack || o.shareBusy, keepOpen: !mobile }),
     add: item('add', '添加到歌单', 'add', { disabled: !o.canEditPlaylist, keepOpen: true }),
@@ -65,5 +66,5 @@ export function buildSurfaceMenu(o: MenuOptions): SurfaceMenuItem[] {
   const order: MenuAction[] = mobile
     ? ['like', 'add', 'remove', 'queue', 'share', 'album', 'artist', 'comments', 'songs', 'playlists', 'quality', 'translation', 'theme', 'appearance']
     : ['like', 'queue', 'share', 'add', 'remove', 'album', 'artist', 'quality', 'translation', 'theme', 'comments', 'songs', 'playlists']
-  return order.filter(key => (key !== 'translation' || o.hasTranslation) && !!o.actions[key]).map(key => entries[key])
+  return order.filter(key => (key !== 'translation' || o.hasTranslation) && (!o.biliFavorite || (key !== 'add' && key !== 'remove')) && !!o.actions[key]).map(key => entries[key])
 }
