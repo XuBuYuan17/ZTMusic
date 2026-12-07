@@ -22,12 +22,12 @@
     toggleLocalQueue?: () => void
   } = $props()
 
-  provideSurfaceLyrics(() => show || playerMorph.active)
+  provideSurfaceLyrics(() => mobile ? show : playerMorph.active)
 </script>
 
 <!-- Transitional shells keep their existing motion contracts until the DOM migration.
      The host and lyric state stay mounted when the application layout changes. -->
-<LyricsPageV2 {show} {controller} {onClose} onOpenArtist={onOpenMobileArtist} {onOpenAlbum} {onOpenPlaylist} {onToggleTheme} />
+<LyricsPageV2 show={mobile && show} {controller} {onClose} onOpenArtist={onOpenMobileArtist} {onOpenAlbum} {onOpenPlaylist} {onToggleTheme} />
 {#if !mobile}
   <PlayerMorph {onOpenArtist} {onOpenAlbum} {onOpenPlaylist} {showLocalQueue} {toggleLocalQueue} />
 {/if}

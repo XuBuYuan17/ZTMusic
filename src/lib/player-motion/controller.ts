@@ -86,6 +86,13 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
     },
     open() { settle(1) },
     close() { settle(0) },
+    reset() {
+      if (disposed || phase === 'closed') return
+      stop()
+      target = 0
+      sheetProgress.jump(0)
+      publish('closed')
+    },
     beginDrag(y: number, time = now()) {
       if (disposed) return
       dragTarget = target

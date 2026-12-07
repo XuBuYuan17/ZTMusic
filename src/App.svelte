@@ -258,6 +258,8 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   let layoutBox = { width: 0, height: 0 }
 
   function applyLayout(next: { isMobile: boolean; width: number }): void {
+    // The outgoing surface loses its geometry when the layout changes.
+    if (next.isMobile) playerMorph.reset(); else mobileSurface.reset()
     isMobile = next.isMobile
     // 切换到移动布局默认收起侧栏；PC 且窗口够宽时展开，窄窗口保持图标栏
     sidebarCollapsed = next.isMobile || isNarrowShell(next.width)

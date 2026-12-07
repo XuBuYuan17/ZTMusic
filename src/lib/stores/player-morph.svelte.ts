@@ -164,6 +164,14 @@ class PlayerMorphState {
     this.launch(0, this.phase === 'animating' ? this.springV : 0)
   }
 
+  /** Layout replacement has no outgoing animation target. */
+  reset(): void {
+    this.cancelRaf()
+    this.p = 0
+    this.targetCover = this.targetTitle = null
+    this.phase = 'closed'
+  }
+
   private launch(target: 0 | 1, v0: number): void {
     if (reducedMotion()) {
       this.cancelRaf()

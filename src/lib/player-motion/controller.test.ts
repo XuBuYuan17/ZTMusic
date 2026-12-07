@@ -93,6 +93,17 @@ const beforeResize = runs.length
 controller.refresh()
 assert.equal(runs.length, beforeResize + 1, 'resize cancellation starts only one recovery spring')
 assert.equal(runs.at(-1)!.velocity, 0)
+const outgoing = runs.at(-1)!
+controller.reset()
+assert.equal(controller.phase, 'closed', 'layout replacement closes the mobile surface')
+assert.equal(controller.sheetProgress.get(), 0)
+assert.ok(outgoing.stopped)
+outgoing.complete()
+assert.equal(controller.phase, 'closed', 'the outgoing spring cannot reopen an unmounted surface')
+controller.open()
+runs.at(-1)!.complete()
+assert.equal(controller.phase, 'open', 'the controller remains reusable after a layout replacement')
+controller.reset()
 unsubscribe()
 controller.destroy()
 const count = states.length
