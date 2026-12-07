@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { compactTrack, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
 import { createFallbackController } from './fallback.ts'
 import { createPlaybackDiagnostics } from './playback-diagnostics.ts'
+import { createPlaybackSession } from './playback-session.ts'
 import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS, QUALITY_ORDER } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
@@ -65,7 +66,7 @@ function harness() {
     return { urls, firstUrlLevel: 'standard', isTrial: false }
   }
   const context = {
-    engine, playbackDiagnostics: createPlaybackDiagnostics(), URL, AbortController, DOMException, createFallbackController, compactTrack, createShuffleState, appendQueueState,
+    engine, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
@@ -102,11 +103,14 @@ function harness() {
     restoreShuffleState: () => createShuffleState(),
   }
   runInNewContext(script + '\nglobalThis.PlayerState = PlayerState', context)
+  const session = createPlaybackSession()
+  session.begin()
   const player = Object.assign(Object.create(context.PlayerState.prototype), {
+    _session: session,
     id: 1, currentTrack: track(1), currentTime: 0, duration: 180,
     queue: [track(1), track(2), track(3)], queueIndex: 0, queueRevision: 0, mode: 'list', preferredLevel: 'standard',
     playing: false, loading: false, _shouldAutoPlay: true, _restoreSeeking: false,
-    _playRequestId: 1, _abortController: new AbortController(), _advanceLock: false,
+    _advanceLock: false,
     _fallback: createFallbackController([]), _prefetchCache: new Map(), _firstUrlLevel: '', shuffleState: createShuffleState(),
     _authProvider: { isLoggedIn: () => false, checkLoginStatus: async () => true },
     _persistState() {}, _syncTimedMedia() {}, _startLoadingTimeout() {}, _clearLoadingTimer() {},
@@ -356,7 +360,7 @@ await test('late fallback rejection cannot advance a new track', async () => {
   engine.audio.playResult = oldPlay.promise
   player._fallback.updateUrls(['https://audio.test/old'])
   player._fallbackNext()
-  player._playRequestId++
+  player._session.begin()
   player._fallback.updateUrls(['https://audio.test/new', 'https://audio.test/new-backup'])
   player._fallback.next()
   engine.load('https://audio.test/new')
@@ -414,7 +418,7 @@ await test('late resume rejection cannot mutate the new track', async () => {
   const oldPlay = deferred()
   engine.audio.playResult = oldPlay.promise
   player.togglePlay()
-  player._playRequestId++
+  player._session.begin()
   player._fallback.updateUrls(['https://audio.test/new', 'https://audio.test/new-backup'])
   player._fallback.next()
   engine.load('https://audio.test/new')
@@ -633,7 +637,7 @@ await test('late native queue rejection cannot clear the new loading state', asy
   const oldQueue = deferred()
   engine.setQueue = () => oldQueue.promise
   player.playTrack(player.queue[0], 0)
-  player._playRequestId++
+  player._session.begin()
   player.loading = true
   oldQueue.reject(new Error('old queue failed'))
   await settle()
@@ -649,7 +653,7 @@ await test('late restore completion leaves a newer loading session intact', asyn
   const oldResolve = deferred()
   resolveWith(() => oldResolve.promise)
   player.restore()
-  player._playRequestId++
+  player._session.begin()
   player.loading = true
   oldResolve.resolve({ urls: ['https://audio.test/old'], firstUrlLevel: 'standard', isTrial: false })
   await settle()
@@ -914,3 +918,46 @@ await test('aborted source probe never swaps active audio', async () => {
 })
 
 console.log(`Playback sessions: ${passed} behavior checks passed`)
+
+
+await test('pause then resume of the same URL ignores the earlier play rejection', async () => {
+  const { player, engine, errors, invalidated } = harness()
+  const old = deferred()
+  engine.audio.playResult = old.promise
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  player.pause()
+  engine.audio.playResult = Promise.resolve()
+  player.play()
+  await settle()
+  old.reject(new Error('old play interrupted'))
+  await settle()
+  assert.equal(player.playing, true)
+  assert.equal(engine.src, 'https://audio.test/1')
+  assert.deepEqual(errors, [])
+  assert.deepEqual(invalidated, [])
+})
+
+await test('pausing invalidates a scheduled automatic next track', async () => {
+  const { player, engine, timers } = harness()
+  player._handleEnded(engine.getState())
+  const stale = timers[0]
+  player.pause()
+  stale()
+  assert.equal(player.id, 1)
+  assert.equal(player.playing, false)
+})
+
+await test('a removed current track cannot resume when its URL finally resolves', async () => {
+  const { player, engine, resolveWith } = harness()
+  const urls = deferred()
+  resolveWith(() => urls.promise)
+  player.playTrack(player.queue[0], 0)
+  player._clearCurrentTrack()
+  urls.resolve({ urls: ['https://audio.test/late'], firstUrlLevel: 'standard', isTrial: false })
+  await settle()
+  assert.equal(player.id, 0)
+  assert.equal(engine.src, '')
+  assert.equal(player.loading, false)
+  assert.equal(engine.paused, true)
+})
