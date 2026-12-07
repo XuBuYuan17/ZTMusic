@@ -163,7 +163,7 @@ class PlayerState {
       const percent = progress.total > 0
         ? Math.min(100, Math.round((progress.downloaded / progress.total) * 100))
         : -1
-      this.webdavDownloading = { name: progress.name, percent }
+      if (this.webdavDownloading?.name !== progress.name || this.webdavDownloading.percent !== percent) this.webdavDownloading = { name: progress.name, percent }
     })
 
     // 设置 engine 事件监听
@@ -254,12 +254,13 @@ class PlayerState {
       this._restoreSeeking = false
       this._clearLoadingTimer()
       if (this.playing && !state.error) this._clearError()
-      if (trackIdentity(track) !== trackIdentity(previousTrack)) {
+      const identityChanged = track !== previousTrack && trackIdentity(track) !== trackIdentity(previousTrack)
+      if (identityChanged) {
         this._cancelProgressTimers(); this._commitProgress(track ? engine.currentTime : 0, { force: true })
       }
       if (queueChanged || track !== previousTrack || state.index !== previousIndex || this.duration !== previousDuration) this._persistState()
       this._observeNativeDiagnostics()
-      if (track && !sameTrack(track, previousTrack)) void dbHistory.add(track)
+      if (track && identityChanged) void dbHistory.add(track)
     })
     this._stopListening = installListeningRecorder(message => toast.warning(message))
     engine.onListening((signal, state) => observeListening(signal, state, this.currentTrack))

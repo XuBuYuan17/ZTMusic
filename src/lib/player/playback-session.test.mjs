@@ -61,6 +61,7 @@ function harness() {
   let lxEnabled = true
   let lxReadError = false
   let lxReads = 0
+  let identityReads = 0
   let originalResolver = async () => null
   const lxSource = { id: 'lx-source', enabled: true, script: 'source', url: 'https://source.example.com/', allowedHosts: [] }
   let resolveUrls = async (id, _quality, cache) => {
@@ -69,7 +70,7 @@ function harness() {
     return { urls, firstUrlLevel: 'standard', isTrial: false }
   }
   const context = {
-    engine, projectNativePlayback, sourceRecoveryPolicy, trackIdentity, sameTrack, findRestoredTrack, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
+    engine, projectNativePlayback, sourceRecoveryPolicy, trackIdentity: value => { identityReads++; return trackIdentity(value) }, sameTrack, findRestoredTrack, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
@@ -121,7 +122,7 @@ function harness() {
     _setNoUrlError: () => { errors.push('NoUrl'); player.error = 'NoUrl' },
     _prefetchNextTrack() {}, _fillFallbackInBackground() {},
   })
-  return { player, engine, errors, errorMessages, notices, warnings, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, setLxEnabled: enabled => { lxEnabled = enabled }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads }
+  return { player, engine, errors, errorMessages, notices, warnings, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, setLxEnabled: enabled => { lxEnabled = enabled }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads, identityReads: () => identityReads }
 }
 
 let passed = 0
@@ -1041,7 +1042,7 @@ await test('restoring a file identity never substitutes an online song with the 
 })
 
 await test('unchanged native queue snapshots retain queue reference and skip metadata persistence', async () => {
-  const { player, engine } = harness()
+  const { player, engine, identityReads } = harness()
   engine.native = true
   let accept
   engine.onNativeState = listener => { accept = listener }
@@ -1053,7 +1054,9 @@ await test('unchanged native queue snapshots retain queue reference and skip met
   accept(state)
   const queue = player.queue
   const first = player.currentTrack
+  const reads = identityReads()
   accept({ ...state, tracks: structuredClone(state.tracks), anchorPosition: 5000 })
+  assert.equal(identityReads(), reads, 'unchanged native track skips identity serialization')
   assert.equal(player.queue, queue)
   assert.equal(player.currentTrack, first)
   assert.equal(writes, 1)
