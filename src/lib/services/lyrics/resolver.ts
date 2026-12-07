@@ -45,6 +45,10 @@ export function lyricTrackKey(track: LyricTrack): string {
   return `${source}:${String(track.id)}`
 }
 
+function notifyLyricsChanged(track: LyricTrack): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('ztmusic:lyrics-changed', { detail: lyricTrackKey(track) }))
+}
+
 function parseArtists(artist: string): string[] {
   return String(artist ?? '').split(/\s*[/、,&]\s*/).map(name => name.trim()).filter(Boolean)
 }
@@ -229,6 +233,7 @@ export async function setLyricOffset(track: LyricTrack, seconds: number): Promis
   const value = Math.max(-30, Math.min(30, Math.round(seconds * 10) / 10))
   if (!value) await dbSettings.remove(key)
   else await dbSettings.set(key, String(value))
+  notifyLyricsChanged(track)
 }
 
 export async function adoptLyrics(track: LyricTrack, candidate: LyricCandidate): Promise<LyricsResult> {
@@ -244,6 +249,7 @@ export async function adoptLyrics(track: LyricTrack, candidate: LyricCandidate):
     at: Date.now(),
   }
   await dbSettings.setJson(MANUAL_PREFIX + lyricTrackKey(track), binding)
+  notifyLyricsChanged(track)
   return { lines, source: candidate.source, confidence: 1, manual: true, instrumental: false }
 }
 
@@ -253,6 +259,7 @@ export async function resetLyrics(track: LyricTrack): Promise<void> {
   inflight.delete(key)
   await dbSettings.remove(MANUAL_PREFIX + key)
   await dbCache.apiSet(AUTO_PREFIX + key, { lines: [], source: null, confidence: 0, instrumental: false }, 1)
+  notifyLyricsChanged(track)
 }
 
 export { parseImportedLyrics }
@@ -262,6 +269,7 @@ export async function importLyricsFile(track: LyricTrack, text: string): Promise
   if (!lines.length) throw new Error('歌词文件里没有可用内容')
   const binding: ManualBinding = { source: 'local', key: 'import', title: track.title, artist: track.artist, duration: track.durationMs / 1000, lines, at: Date.now() }
   await dbSettings.setJson(MANUAL_PREFIX + lyricTrackKey(track), binding)
+  notifyLyricsChanged(track)
   return { lines, source: 'local', confidence: 1, manual: true, instrumental: false }
 }
 

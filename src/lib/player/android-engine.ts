@@ -18,6 +18,10 @@ export class AndroidEngine implements PlayerEngine {
   private journalTimer: ReturnType<typeof setInterval> | undefined
   private syncingJournal = false
   private sources = new Map<string, string>()
+  private lyricGeneration = 0
+  private lyricKey = ''
+  private lyricPending = false
+  private lyricRetryAt = 0
   private generation = 0
   private sourceSequence = 0
   private lastStateReconcileAt = 0
@@ -48,6 +52,7 @@ export class AndroidEngine implements PlayerEngine {
       }, 250)
       this.journalTimer = setInterval(() => { if (!document.hidden) void this.syncJournal() }, 10000)
       document.addEventListener('visibilitychange', this.visibility)
+      window.addEventListener('ztmusic:lyrics-changed', this.lyricsChanged)
       void this.syncJournal()
     })().catch(async error => {
       await this.listener?.unregister().catch(() => {})
@@ -86,6 +91,7 @@ export class AndroidEngine implements PlayerEngine {
     const state = parseAndroidState(value)
     if (state.revision != null && previous.revision != null && state.revision < previous.revision) return
     this.snapshot = state
+    this.syncLyrics()
     if (state.playing && !state.loading) this.reconcileUntil = 0
     for (const track of state.tracks) if (track.nativeUri) this.sources.set(String(track.id), track.nativeUri)
     this.handlers.state?.(state)
@@ -96,6 +102,55 @@ export class AndroidEngine implements PlayerEngine {
     if (state.playing !== previous.playing) (state.playing ? this.handlers.play : this.handlers.pause)?.(engineState)
     if (state.ended && !previous.ended) this.handlers.ended?.(engineState)
     if (state.error && state.error !== previous.error) this.reportError(new Error(state.error))
+  }
+
+  private lyricsChanged = (event: Event): void => {
+    const key = (event as CustomEvent<string>).detail
+    if (key !== this.lyricKey) return
+    const version = ++this.lyricGeneration
+    this.lyricPending = true
+    void androidCommand('lyricsInvalidate', { key }).catch(() => {}).finally(() => {
+      if (this.destroyed || version !== this.lyricGeneration) return
+      this.lyricPending = false
+      this.lyricRetryAt = 0
+      this.syncLyrics()
+    })
+  }
+
+  private syncLyrics(): void {
+    const state = this.snapshot
+    const track = state.tracks[state.index]
+    const source = String(track?.source ?? 'online')
+    const kind = ['bilibili', 'local', 'webdav'].includes(source) ? source : 'netease'
+    const key = track && (state.bluetoothLyricsEnabled || state.overlayEnabled) ? kind + ':' + String(track.id) : ''
+    if (key !== this.lyricKey) {
+      this.lyricKey = key
+      this.lyricGeneration++
+      this.lyricPending = false
+      this.lyricRetryAt = 0
+    }
+    if (!track || !key || this.lyricPending || Date.now() < this.lyricRetryAt || this.destroyed) return
+    if (!state.playing && !state.loading && document.hidden) return
+    const version = this.lyricGeneration
+    this.lyricPending = true
+    void (async () => {
+      const { resolveLyrics, getLyricOffset } = await import('../services/lyrics/resolver.ts')
+      const target = { source, id: track.id, title: track.name, artist: track.ar.map(a => a.name).join(' / '), durationMs: track.dt }
+      const [result, offset] = await Promise.all([resolveLyrics(target), getLyricOffset(target)])
+      if (this.destroyed || version !== this.lyricGeneration) return
+      const lines = result.lines.slice(0, 6000).map(line => ({
+        at: Math.round((Number(line.time) + offset) * 1000),
+        text: line.text.slice(0, 2000), translation: (line.translation ?? '').slice(0, 2000),
+      })).filter(line => Number.isSafeInteger(line.at) && line.at >= -30000 && line.at <= 86400000)
+      const data = { key, lines, instrumental: result.instrumental }
+      if (new TextEncoder().encode(JSON.stringify(data)).length > 192 * 1024) throw new Error('Native lyric payload too large')
+      const response = await androidCommand<{ accepted: boolean }>('lyricsSync', data)
+      if (version === this.lyricGeneration) this.lyricRetryAt = response.accepted ? Number.POSITIVE_INFINITY : Date.now() + 5000
+    })().catch(() => {
+      if (version === this.lyricGeneration) this.lyricRetryAt = Date.now() + 5000
+    }).finally(() => {
+      if (version === this.lyricGeneration) this.lyricPending = false
+    })
   }
 
   private reportError(error: unknown): void {
@@ -211,7 +266,8 @@ export class AndroidEngine implements PlayerEngine {
   onListening(_listener: (signal: ListeningSignal, state: PlayerEngineState) => void): void {}
 
   destroy(): void {
-    this.destroyed = true; this.generation++
+    this.destroyed = true; this.generation++; this.lyricGeneration++
+    window.removeEventListener('ztmusic:lyrics-changed', this.lyricsChanged)
     clearInterval(this.progressTimer); clearInterval(this.journalTimer)
     document.removeEventListener('visibilitychange', this.visibility)
     void this.listener?.unregister()

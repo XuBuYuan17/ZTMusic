@@ -5,6 +5,7 @@ export interface AndroidPlaybackState {
   anchorPosition: number; anchorTimestamp: number; playbackSpeed: number; duration: number
   playing: boolean; loading: boolean; ended: boolean; index: number; volume: number; mode: PlayMode; error: string
   tracks: Array<CompactTrack & { nativeUri?: string }>
+  bluetoothLyricsEnabled?: boolean
   overlayEnabled?: boolean
   overlayVisible?: boolean
   overlaySettings?: {

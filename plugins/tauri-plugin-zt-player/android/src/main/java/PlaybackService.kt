@@ -42,6 +42,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var resolver: StreamResolver
     private lateinit var journal: ListeningJournal
     private lateinit var bluetoothLyrics: BluetoothLyricsPublisher
+    private lateinit var lyrics: NativeLyricsRepository
     private var session: MediaSession? = null
     private var overlay: LyricsOverlayConnection? = null
     private val overlayPrefs by lazy { getSharedPreferences("overlay-lyrics", MODE_PRIVATE) }
@@ -99,7 +100,8 @@ class PlaybackService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
         }
         journal = ListeningJournal(this)
-        bluetoothLyrics = BluetoothLyricsPublisher(player, resolver).apply {
+        lyrics = NativeLyricsRepository(this, resolver)
+        bluetoothLyrics = BluetoothLyricsPublisher(player, lyrics).apply {
             setEnabled(bluetoothLyricsPrefs.getBoolean("enabled", false))
         }
         player.addListener(object : Player.Listener {
@@ -215,6 +217,16 @@ class PlaybackService : MediaSessionService() {
         PlaybackDiagnostics.mark(this, "service.command=" + payload.optString("action"))
         when (payload.getString("action")) {
             "state" -> {}
+            "lyricsSync" -> {
+                val accepted = lyrics.accept(player, data)
+                if (accepted) { bluetoothLyrics.sync(); overlay?.trackChanged() }
+                return JSONObject().put("accepted", accepted)
+            }
+            "lyricsInvalidate" -> {
+                lyrics.invalidate(player, data.getString("key"))
+                bluetoothLyrics.sync(); overlay?.trackChanged()
+                return JSONObject().put("accepted", true)
+            }
             "queue", "start" -> {
                 if (payload.getString("action") == "start") {
                     cancelSourceSwitch()
@@ -278,7 +290,7 @@ class PlaybackService : MediaSessionService() {
                 if (data.optBoolean("enabled")) {
                     require(android.provider.Settings.canDrawOverlays(this))
                     overlayPrefs.edit().putBoolean("enabled", true).apply()
-                    if (overlay == null) overlay = LyricsOverlayConnection(this, player, resolver)
+                    if (overlay == null) overlay = LyricsOverlayConnection(this, player, lyrics)
                     overlay?.configure(data)
                 } else {
                     overlayPrefs.edit().putBoolean("enabled", false).apply()
@@ -375,7 +387,7 @@ class PlaybackService : MediaSessionService() {
             overlay = null
             return
         }
-        if (requested && overlay == null) overlay = LyricsOverlayConnection(this, player, resolver)
+        if (requested && overlay == null) overlay = LyricsOverlayConnection(this, player, lyrics)
         if (!requested && overlay != null) {
             overlay?.close()
             overlay = null
@@ -493,6 +505,7 @@ class PlaybackService : MediaSessionService() {
         checkpointListening(); journal.close()
         bluetoothLyrics.close()
         overlay?.close(); liveActivity.stop()
+        lyrics.close()
         session?.release(); session = null
         player.release()
         super.onDestroy()
