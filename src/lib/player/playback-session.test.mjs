@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
-import { compactTrack, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
+import { compactTrack, compactQueue, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
 import { createFallbackController } from './fallback.ts'
 import { createPlaybackDiagnostics } from './playback-diagnostics.ts'
 import { createPlaybackSession } from './playback-session.ts'
+import { projectNativePlayback } from './android-state.ts'
 import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS, QUALITY_ORDER } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
@@ -66,7 +67,7 @@ function harness() {
     return { urls, firstUrlLevel: 'standard', isTrial: false }
   }
   const context = {
-    engine, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, createShuffleState, appendQueueState,
+    engine, projectNativePlayback, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
@@ -960,4 +961,34 @@ await test('a removed current track cannot resume when its URL finally resolves'
   assert.equal(engine.src, '')
   assert.equal(player.loading, false)
   assert.equal(engine.paused, true)
+})
+
+await test('native buffering retains play intent and compatibility events cannot overwrite snapshot', async () => {
+  const { player, engine } = harness()
+  engine.native = true
+  let accept
+  engine.onNativeState = listener => { accept = listener }
+  player._setupEngineListeners()
+  player._commitProgress = time => { player.currentTime = time }
+  const state = { tracks: player.queue, index: 0, duration: 180000, volume: .8, mode: 'list', error: '', playing: false, loading: true, ended: false, playWhenReady: true }
+  accept(state)
+  assert.equal(player._shouldAutoPlay, true)
+  assert.equal(player.loading, true)
+  engine._onPlay(engine.getState())
+  engine._onCanPlay(engine.getState())
+  assert.equal(player.playing, false)
+  assert.equal(player.loading, true)
+  let pauses = 0
+  engine.pause = () => { pauses++ }
+  player.play()
+  assert.equal(pauses, 0)
+  player.togglePlay()
+  assert.equal(pauses, 1)
+  assert.equal(player._shouldAutoPlay, false)
+  accept({ ...state, loading: false, playWhenReady: false })
+  assert.equal(player.loading, false)
+  assert.equal(player.playing, false)
+  accept({ ...state, loading: false, playing: true })
+  engine._onPause(engine.getState())
+  assert.equal(player.playing, true)
 })

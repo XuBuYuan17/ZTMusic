@@ -54,7 +54,7 @@ import { getLocalPlayableUrl } from '../local-music/storage.ts'
 import { getWebDavPlayableUrl, subscribeWebDavDownloadProgress } from '../local-music/webdav.ts'
 import type { SongId } from '../types/music.ts'
 import type { PlayMode, QualityLevel, PlayerEngineState } from '../types/player.ts'
-import type { AndroidPlaybackState } from '../player/android-state.ts'
+import { projectNativePlayback, type AndroidPlaybackState } from '../player/android-state.ts'
 
 /** App.svelte 注入的登录态提供者（解耦 player 对 auth store 的直接依赖） */
 interface PlayerAuthProvider {
@@ -225,7 +225,8 @@ class PlayerState {
 
   _setupEngineListeners(): void {
     engine.onNativeState?.((state: AndroidPlaybackState) => {
-      const previousId = this.id
+      const previousId = this.id, previousSource = this.currentTrack?.source
+      const observed = projectNativePlayback(state)
       this.queue = compactQueue(state.tracks)
       this.queueIndex = state.index
       const track = this.queue[state.index] || null
@@ -236,13 +237,17 @@ class PlayerState {
       this.artist = track?.ar.map(artist => artist.name).join(' / ') || ''
       this.cover = normalizeImageUrl(track?.picUrl || track?.al.picUrl || '')
       this.duration = state.duration / 1000
-      this.playing = state.playing
-      this.loading = state.loading
+      this.playing = observed.playing
+      this.loading = observed.loading
       this.volume = state.volume
       this.mode = state.mode
-      this._shouldAutoPlay = state.playing
+      this._shouldAutoPlay = observed.wantsPlay
       this._restoreSeeking = false
       this._clearLoadingTimer()
+      if (this.playing && !state.error) this._clearError()
+      if (this.id !== previousId || track?.source !== previousSource) {
+        this._cancelProgressTimers(); this._commitProgress(track ? engine.currentTime : 0, { force: true })
+      }
       this._persistState()
       this._observeNativeDiagnostics()
       if (track && track.id !== previousId) void dbHistory.add(track)
@@ -260,6 +265,7 @@ class PlayerState {
     })
 
     engine.onEnded((state: PlayerEngineState) => {
+      if (engine.native && engine.onNativeState) return
       if (!engine.native && (!this._shouldAutoPlay || !this._fallback.getUrls().includes(state.src))) return
       this.playing = false
       if (!engine.native) {
@@ -269,6 +275,7 @@ class PlayerState {
     })
 
     engine.onLoadStart((state) => {
+      if (engine.native && engine.onNativeState) return
       if (!engine.native && !this._fallback.getUrls().includes(state.src)) return
       if (!engine.native) playbackDiagnostics.mark(this._playRequestId, 'buffering')
       this.loading = true
@@ -276,6 +283,7 @@ class PlayerState {
     })
 
     engine.onCanPlay((state: PlayerEngineState) => {
+      if (engine.native && engine.onNativeState) return
       if (!engine.native && (state.readyState < 3 || !this._fallback.getUrls().includes(state.src))) return
       if (!engine.native) playbackDiagnostics.mark(this._playRequestId, 'ready')
       this.loading = false
@@ -302,6 +310,7 @@ class PlayerState {
     })
 
     engine.onPlay(state => {
+      if (engine.native && engine.onNativeState) return
       if (!engine.native && (!this._shouldAutoPlay || !this._fallback.getUrls().includes(state.src))) return
       this.playing = true
       this._setWebPlaybackState('playing')
@@ -309,6 +318,7 @@ class PlayerState {
     })
 
     engine.onPause(() => {
+      if (engine.native && engine.onNativeState) return
       if (!engine.native && !this._fallback.getUrls().includes(engine.src)) return
       this._commitProgress(engine.currentTime, { force: true })
       if (!this.loading || !this._shouldAutoPlay) this.playing = false
@@ -998,6 +1008,7 @@ class PlayerState {
 
   play(): void {
     if (!this.id) return
+    if (engine.native && engine.onNativeState) { if (!this._shouldAutoPlay) this.togglePlay(); return }
     if (!engine.native && this.loading && !this._fallback.getUrls().includes(engine.src)) {
       this._shouldAutoPlay = true
       return
@@ -1030,7 +1041,7 @@ class PlayerState {
       return
     }
 
-    if (engine.paused) {
+    if (engine.native && engine.onNativeState ? !this._shouldAutoPlay : engine.paused) {
       const requestId = this._playRequestId
       const source = engine.src
       this._shouldAutoPlay = true
@@ -1038,7 +1049,7 @@ class PlayerState {
         .then(current => {
           if (!current) return
           if (requestId !== this._playRequestId || engine.src !== source || !this._shouldAutoPlay) return
-          this.playing = !engine.paused
+          if (!(engine.native && engine.onNativeState)) this.playing = !engine.paused
           this._shouldAutoPlay = true
         })
         .catch((err) => {

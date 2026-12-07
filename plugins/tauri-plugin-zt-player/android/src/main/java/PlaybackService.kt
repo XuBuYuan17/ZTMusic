@@ -457,6 +457,7 @@ class PlaybackService : MediaSessionService() {
             put("playbackSpeed", player.playbackParameters.speed)
             put("duration", player.duration.takeIf { it != C.TIME_UNSET } ?: 0)
             put("playing", player.isPlaying)
+            put("playWhenReady", player.playWhenReady)
             put("loading", player.playbackState == Player.STATE_BUFFERING)
             put("ended", player.playbackState == Player.STATE_ENDED)
             put("index", if (player.mediaItemCount == 0) -1 else player.currentMediaItemIndex)
