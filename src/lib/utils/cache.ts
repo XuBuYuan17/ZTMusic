@@ -54,13 +54,18 @@ function getTotalChars(): number {
   return getIndex().reduce((sum, storageKey) => sum + entryChars(storageKey), 0)
 }
 
-function touchIndex(storageKey: string): void {
+function touchIndex(storageKey: string): number {
   const index = getIndex()
   // 热点条目本来就在队首时不必重写 localStorage（读一次缓存不该产生一次写入）
-  if (index[0] === storageKey) return
+  if (index[0] === storageKey) return 0
   const nextIndex = [storageKey, ...index.filter(item => item !== storageKey)]
-  nextIndex.slice(MAX_CACHE_ENTRIES).forEach(removeStorage)
+  let evictedChars = 0
+  for (const key of nextIndex.slice(MAX_CACHE_ENTRIES)) {
+    evictedChars += entryChars(key)
+    removeStorage(key)
+  }
   setIndex(nextIndex)
+  return evictedChars
 }
 
 /** 按 LRU 淘汰到预算内（索引队尾最旧）；返回淘汰后实际占用的字符数 */
@@ -101,9 +106,14 @@ export function writeCache(key: string, value: unknown, ttl: number): void {
   // 超大响应（歌单/评论列表常有几百 KB）不写缓存：条目数上限管不住单条体积
   if (payload.length > MAX_ENTRY_CHARS) return
   const previousChars = entryChars(storageKey)
+  const total = getTotalChars()
   setStorage(storageKey, payload)
-  touchIndex(storageKey)
-  setStorage(CACHE_TOTAL_KEY, pruneToBudget(getTotalChars() - previousChars + payload.length))
+  const evictedChars = touchIndex(storageKey)
+  // Quota recovery may have removed the accounting key along with the cache.
+  const nextTotal = getStorage(CACHE_TOTAL_KEY, '')
+    ? total - previousChars + entryChars(storageKey) - evictedChars
+    : getTotalChars()
+  setStorage(CACHE_TOTAL_KEY, pruneToBudget(nextTotal))
 }
 
 export function clearCache(): void {
