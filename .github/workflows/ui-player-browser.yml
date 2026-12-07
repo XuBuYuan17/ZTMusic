@@ -4,6 +4,9 @@ on:
   push:
     branches: [UI]
     paths:
+      - 'src/App.svelte'
+      - 'src/lib/composables/**'
+      - 'src/lib/player/player-surface-model.ts'
       - 'src/lib/components/**'
       - 'src/lib/player-motion/**'
       - 'src/lib/stores/player-morph.svelte.ts'

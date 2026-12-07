@@ -3,10 +3,9 @@
   import DesktopPageHost from '../../src/lib/components/layout/DesktopPageHost.svelte'
   import { setLayoutMode } from '../../src/lib/utils/layout-mode.ts'
   import MobileApp from '../../src/lib/components/MobileApp.svelte'
-  import LyricsPageV2 from '../../src/lib/components/LyricsPageV2.svelte'
+  import PlayerSurface from '../../src/lib/components/PlayerSurface.svelte'
   import MobileMiniPlayer from '../../src/lib/components/MobileMiniPlayer.svelte'
   import PlayerBar from '../../src/lib/components/PlayerBar.svelte'
-  import PlayerMorph from '../../src/lib/components/PlayerMorph.svelte'
   import { playerMorph } from '../../src/lib/stores/player-morph.svelte.ts'
   import { playerPresentation, type PlayerTheme } from '../../src/lib/stores/player-presentation.svelte.ts'
   import { createPlayerSurfaceController } from '../../src/lib/player-motion/controller.ts'
@@ -105,8 +104,8 @@
   {#if pcSurface}<PlayerBar onOpenSheet={() => playerMorph.open()} onToggleQueue={() => queueOpen = !queueOpen} showQueuePanel={queueOpen} />
   {:else}<MobileMiniPlayer controller={surface} onOpenSheet={() => surface.open()} onToggleQueue={() => {}} />{/if}
 </div>
-{#if pcSurface}<PlayerMorph showLocalQueue={queueOpen} toggleLocalQueue={() => queueOpen = !queueOpen} />
-{:else}<LyricsPageV2 show={showPlayer} controller={surface} onClose={() => surface.close()} />{/if}
+<PlayerSurface mobile={!pcSurface} show={showPlayer} controller={surface} onClose={() => surface.close()}
+  showLocalQueue={queueOpen} toggleLocalQueue={() => queueOpen = !queueOpen} />
 
 <style>
   .fixture-titlebar { position: fixed; inset: 0 0 auto; height: var(--titlebar-h); z-index: 700; padding: 8px 14px; background: var(--bg); }

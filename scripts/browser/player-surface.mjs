@@ -15,14 +15,20 @@ const surface = () => page.evaluate(() => {
   const controller = window.mobileFixture.surface
   const shared = document.querySelector('.player-surface-cover')
   const cover = document.querySelector('.ly-container .am-flying-cover')
+  const radiusPx = node => {
+    const value = getComputedStyle(node).borderTopLeftRadius
+    const width = node.getBoundingClientRect().width
+    const number = parseFloat(value)
+    return Math.max(0, Math.min(width / 2, value.includes('%') ? width * number / 100 : number))
+  }
   return { phase: controller.phase, p: controller.sheetProgress.get(),
     shared: shared?.getBoundingClientRect().toJSON(), cover: cover?.getBoundingClientRect().toJSON(),
     sharedOpacity: shared && getComputedStyle(shared).opacity,
     sharedVisibility: shared && getComputedStyle(shared).visibility,
     sharedImageLoaded: !!shared?.querySelector('img')?.naturalWidth,
     sharedRadius: shared ? parseFloat(getComputedStyle(shared).borderTopLeftRadius) * shared.getBoundingClientRect().width / shared.offsetWidth : null,
-    miniRadius: parseFloat(getComputedStyle(document.querySelector('.mini-player-artwork')).borderTopLeftRadius),
-    coverRadius: cover ? parseFloat(getComputedStyle(cover).borderTopLeftRadius) : null,
+    miniRadius: radiusPx(document.querySelector('.mini-player-artwork')),
+    coverRadius: cover ? radiusPx(cover) : null,
     nav: document.querySelector('.mobile-tab-bar').style.transform,
     modal: !!document.querySelector('.ly-fullscreen'), sharedCount: document.querySelectorAll('.player-surface-cover').length }
 })
@@ -72,7 +78,7 @@ try {
       assert.equal(state.sharedVisibility, 'visible')
       assert.equal(state.sharedImageLoaded, true, 'the visible shared layer contains the loaded artwork')
       assert.ok(Math.abs(state.shared.width - state.shared.height) < 1)
-      assert.ok(Math.abs(state.sharedRadius - (state.miniRadius + (state.coverRadius - state.miniRadius) * state.p)) < 1, 'visible cover corners interpolate without shrinking at the mini player')
+      assert.ok(Math.abs(state.sharedRadius - (state.miniRadius + (state.coverRadius - state.miniRadius) * state.p)) < 1, 'visible cover corners interpolate without shrinking at the mini player: ' + JSON.stringify({ p: state.p, shared: state.sharedRadius, mini: state.miniRadius, target: state.coverRadius }))
       await pointer('pointermove', x, y - travel * .5)
       await frames()
       state = await surface()
