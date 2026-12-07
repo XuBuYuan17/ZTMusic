@@ -1,6 +1,6 @@
 import { cancelFrame, frame } from 'motion'
 import type { PlayerSurfaceController } from './controller.ts'
-import { clampProgress, coverFrame, surfaceFrame, type SurfaceRect } from './geometry.ts'
+import { clampProgress, coverFrame, squareCoverRect, surfaceFrame, type SurfaceRect } from './geometry.ts'
 
 export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurfaceController) {
   const sheet = root.querySelector<HTMLElement>('.ly-container')!
@@ -83,8 +83,8 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     source = (integratedInNav ? nav?.getBoundingClientRect() : miniSource) ?? { left: 0, top: viewport.height, width: viewport.width, height: 0 }
     const from = miniCover?.getBoundingClientRect()
     const to = cover?.getBoundingClientRect()
-    coverSource = from?.width && from.height ? from : undefined
-    coverTarget = to?.width && to.height ? to : undefined
+    coverSource = from?.width && from.height ? squareCoverRect(from) : undefined
+    coverTarget = to?.width && to.height ? squareCoverRect(to) : undefined
     const radius = (node: HTMLElement | null | undefined, width: number): number => {
       if (!node) return 0
       const value = getComputedStyle(node).borderTopLeftRadius

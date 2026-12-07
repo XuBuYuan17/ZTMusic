@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import { reducedMotion } from '../app/desktop-motion.ts';
   import type { DisplayLyricLine } from '../services/lyrics-loader.ts';
   import { player } from '../stores/player.svelte.ts';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
@@ -7,7 +9,14 @@
   import { mobilePlayerTiming } from '../app/mobile-player-motion.ts';
   import LyricWords from './LyricWords.svelte';
 
-  let { active = false, lyricState }: { active?: boolean; lyricState: ReturnType<typeof useLyrics> } = $props();
+  let { active = false, layout = 'mobile', lyricState }: {
+    active?: boolean;
+    layout?: 'mobile' | 'desktop';
+    lyricState: ReturnType<typeof useLyrics>;
+  } = $props();
+  let desktop = $derived(layout === 'desktop');
+  let selector = $derived(desktop ? '.ly-line' : '.am-lyric-line');
+  let ratio = $derived(desktop ? 0.32 : 0.25);
 
   let lyricsEl = $state<HTMLElement | null>(null);
   let hasPositionedActiveLyrics = false;
@@ -26,47 +35,72 @@
     void playerPresentation.showTranslation;
     const index = lyricState.highlightIndex;
     if (index < 0) return;
+    const node = lyricsEl;
+    const lineSelector = selector;
+    const anchor = ratio;
     const firstPosition = !hasPositionedActiveLyrics;
-    if (firstPosition) introSettlesAt = performance.now() + mobilePlayerTiming.enterDuration;
-    const behavior = firstPosition || performance.now() < introSettlesAt ? 'instant' : 'smooth';
-    scrollLyricIntoView(lyricsEl, index, '.am-lyric-line', 0.25, behavior);
+    if (firstPosition) introSettlesAt = performance.now() + (desktop ? 0 : mobilePlayerTiming.enterDuration);
+    const behavior = reducedMotion() || firstPosition || performance.now() < introSettlesAt ? 'instant' : 'smooth';
     hasPositionedActiveLyrics = true;
+    if (desktop) {
+      let cancelled = false;
+      void tick().then(() => { if (!cancelled) scrollLyricIntoView(node, index, lineSelector, anchor, behavior); });
+      return () => { cancelled = true; cancelLyricScroll(node); };
+    }
+    scrollLyricIntoView(node, index, lineSelector, anchor, behavior);
   });
+
+  // Desktop text reflows when the window is resized; preserve its current anchor.
+  $effect(() => {
+    if (!desktop || !active || !lyricsEl) return;
+    const node = lyricsEl;
+    const observer = new ResizeObserver(() => scrollLyricIntoView(node, lyricState.highlightIndex, '.ly-line', 0.32, 'instant'));
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
+  $effect(() => { const node = lyricsEl; return () => { if (node) cancelLyricScroll(node); }; });
 </script>
 
 {#snippet lyricLine(line: DisplayLyricLine, i: number)}
-  <button class="am-lyric-line" class:active={i === lyricState.highlightIndex} class:before={i < lyricState.highlightIndex}
+  <button class:am-lyric-line={!desktop} class:ly-line={desktop} class:active={i === lyricState.highlightIndex}
+    class:before={!desktop && i < lyricState.highlightIndex} class:sung={desktop && i < lyricState.highlightIndex}
+    style="--distance:{Math.abs(i - lyricState.highlightIndex)}"
     aria-current={i === lyricState.highlightIndex ? 'true' : undefined}
     onclick={() => { if (player.duration) player.seek(Math.max(0, Math.min(player.duration, Number(line.time)))); }}>
-    <span class="am-lyric-text">{#if active && i === lyricState.highlightIndex && line.words?.length}<LyricWords words={line.words} />{:else}{line.text || '...'}{/if}</span>
+    <span class:am-lyric-text={!desktop} class:ly-line-text={desktop}>{#if active && i === lyricState.highlightIndex && line.words?.length}<LyricWords words={line.words} />{:else}{line.text || '...'}{/if}</span>
     {#if playerPresentation.showTranslation && line.translation}
-      <span class="am-lyric-trans">{line.translation}</span>
+      <span class:am-lyric-trans={!desktop} class:ly-line-trans={desktop}>{line.translation}</span>
     {/if}
   </button>
 {/snippet}
 
 <!-- Lyrics area -->
-<div inert={!active} aria-hidden={!active} class="am-lyrics-area" bind:this={lyricsEl} aria-live="polite" aria-atomic="false">
-  <div class="am-lyrics-inner">
+<div inert={!active} aria-hidden={!active} class:am-lyrics-area={!desktop} class:ly-lyrics-scroll={desktop}
+  class:empty={desktop && (lyricState.loading || !lyricState.lyrics.length)} bind:this={lyricsEl}
+  aria-live={desktop ? undefined : "polite"} aria-atomic={desktop ? undefined : "false"}>
+  <div class:am-lyrics-inner={!desktop} class:ly-lyrics-inner={desktop}>
     {#if lyricState.loading}
-      <div class="am-no-lyric" aria-busy="true">歌词加载中…</div>
+      <div class:am-no-lyric={!desktop} class:ly-no-lyric={desktop} aria-busy="true">歌词加载中…</div>
     {:else if lyricState.lyrics.length > 0}
       {#each lyricState.lyrics as line, i}
         {@render lyricLine(line, i)}
       {/each}
     {:else}
-      <div class="am-no-lyric">暂无歌词</div>
+      <div class:am-no-lyric={!desktop} class:ly-no-lyric={desktop}>暂无歌词</div>
     {/if}
     {#if lyricState.sourceLabel && (lyricState.source !== 'netease' || lyricState.manual)}
-      <p class="am-lyric-source">歌词来源：{lyricState.sourceLabel}{lyricState.manual ? ' · 手动匹配' : ''}</p>
+      <p class:am-lyric-source={!desktop} class:ly-lyric-source={desktop}>歌词来源：{lyricState.sourceLabel}{lyricState.manual ? ' · 手动匹配' : ''}</p>
     {/if}
   </div>
 </div>
 <!-- Gradient overlays replace mask-image for better mobile performance -->
-<div class="am-lyrics-fade-top"></div>
-<div class="am-lyrics-fade-bottom"></div>
+{#if !desktop}
+  <div class="am-lyrics-fade-top"></div>
+  <div class="am-lyrics-fade-bottom"></div>
+{/if}
 
 <style>
+  .ly-lyric-source { margin: 0; padding: 10px 0 4px; color: var(--text-tertiary); font-size: 12px; text-align: center; }
   .am-lyrics-area {
     position: absolute;
     top: calc(134px + env(safe-area-inset-top));

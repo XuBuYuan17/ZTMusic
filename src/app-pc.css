@@ -44,12 +44,6 @@ html:not(.mobile-runtime) .ly-left-cover {
   flex: none;
 }
 
-html:not(.mobile-runtime) .ly-cover-wrap {
-  width: 100%;
-  aspect-ratio: 1;
-  flex-shrink: 0;
-}
-
 html:not(.mobile-runtime) .ly-cover {
   width: 100%;
   height: 100%;

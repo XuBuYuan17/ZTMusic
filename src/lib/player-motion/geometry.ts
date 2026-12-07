@@ -15,15 +15,25 @@ export function surfaceFrame(progress: number, source: SurfaceRect, viewport: { 
   }
 }
 
-export function coverFrame(progress: number, source: SurfaceRect, target: SurfaceRect, sourceRadius = 0, targetRadius = 0) {
+/** A measured rectangle may briefly be non-square during layout changes.
+ * Inscribe a centered square rather than passing a distorted bitmap to motion.
+ */
+export function squareCoverRect(rect: SurfaceRect): SurfaceRect {
+  const side = Math.max(0, Math.min(rect.width, rect.height))
+  return { left: rect.left + (rect.width - side) / 2, top: rect.top + (rect.height - side) / 2, width: side, height: side }
+}
+
+export function coverFrame(progress: number, source: SurfaceRect, target: SurfaceRect, sourceRadius = 0, targetRadius = 0, horizontalProgress = progress) {
   const p = clampProgress(progress)
-  const side = lerp(source.width, target.width, p)
-  const scale = target.width > 0 ? side / target.width : 1
+  const from = squareCoverRect(source), to = squareCoverRect(target)
+  const side = lerp(from.width, to.width, p)
+  const scale = to.width > 0 ? side / to.width : 1
   return {
-    left: lerp(source.left, target.left, p),
-    top: lerp(source.top, target.top, p),
+    left: lerp(from.left, to.left, clampProgress(horizontalProgress)),
+    top: lerp(from.top, to.top, p),
+    baseSide: to.width,
     side,
     scale,
-    radius: scale > 0 ? lerp(sourceRadius, targetRadius, p) / scale : 0,
+    radius: scale > 0 ? lerp(Math.min(sourceRadius, from.width / 2), Math.min(targetRadius, to.width / 2), p) / scale : 0,
   }
 }

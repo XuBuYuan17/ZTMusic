@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { MotionGlobalConfig, processFrame } from 'motion'
 import { createPlayerSurfaceController } from './controller.ts'
-import { coverFrame, surfaceFrame } from './geometry.ts'
+import { coverFrame, squareCoverRect, surfaceFrame } from './geometry.ts'
 
 let reduce = false
 let clock = 0
@@ -131,6 +131,20 @@ for (const p of [0, .25, .5, 1]) {
   const cover = coverFrame(p, source, target, 8, 16)
   assert.ok(Math.abs(cover.radius * cover.scale - (8 + 8 * p)) < .001, 'visible corner radius follows the source and target without scaling distortion')
 }
+
+// Both renderers must keep artwork square even with stale/non-square measurements.
+const rectangularSource = { left: 16, top: 700, width: 48, height: 40 }
+const rectangularTarget = { left: 24, top: 120, width: 320, height: 280 }
+assert.deepEqual(squareCoverRect(rectangularSource), { left: 20, top: 700, width: 40, height: 40 })
+assert.deepEqual(squareCoverRect(rectangularTarget), { left: 44, top: 120, width: 280, height: 280 })
+for (let i = 0; i <= 100; i++) {
+  const p = i / 100
+  const cover = coverFrame(p, rectangularSource, rectangularTarget, 8, 16, p - .2 * p * (1 - p))
+  assert.equal(cover.baseSide, 280)
+  assert.ok(Math.abs(cover.baseSide * cover.scale - cover.side) < 1e-8)
+  assert.ok(Math.abs(cover.side - (40 + 240 * p)) < 1e-8)
+}
+assert.equal(coverFrame(1, rectangularSource, rectangularTarget).left, 44)
 
 // Exercise the real Motion spring as well as the deterministic interruption driver.
 MotionGlobalConfig.useManualTiming = true

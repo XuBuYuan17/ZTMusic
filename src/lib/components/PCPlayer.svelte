@@ -9,7 +9,8 @@
   import { useLyrics } from '../composables/useLyrics.svelte.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { PLAYER_THEME_OPTIONS, playerPresentation } from '../stores/player-presentation.svelte.ts';
-  import { scrollLyricIntoView } from '../utils/scroll-lyric.ts';
+  import PlayerLyrics from './PlayerLyrics.svelte';
+  import PlayerArtwork from './PlayerArtwork.svelte';
   import PlaybackControls from './PlaybackControls.svelte';
   import ProgressBar from './ProgressBar.svelte';
   import ArtistNames from './ArtistNames.svelte';
@@ -19,7 +20,6 @@
   import SongContextStrip from './SongContextStrip.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import Icon from './ui/Icon.svelte';
-  import { reducedMotion } from '../app/desktop-motion.ts';
   import { closeDrag } from '../app/close-drag.ts';
   import { playerMorph } from '../stores/player-morph.svelte.ts';
 
@@ -44,7 +44,6 @@
     || (player.currentTrack as (CompactTrack & { album?: CompactAlbum }) | null)?.album
     || null);
   let firstArtist = $derived(currentArtists.find(artist => artist?.id));
-  let lyricsEl = $state<HTMLDivElement | null>(null);
   let contextPanelRequest = $state<ContextPanel | null>(null);
   let showLyricsVolume = $state(false);
   let showLyricTools = $state(false);
@@ -75,26 +74,6 @@
       const items = [...(menuEl?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
       items.find(el => el.getClientRects().length > 0)?.focus({ preventScroll: true });
     });
-  });
-
-  $effect(() => {
-    if (!lyricsEl) return;
-    const index = lyricState.highlightIndex;
-    void playerPresentation.showTranslation;
-    let cancelled = false;
-    tick().then(() => {
-      if (!cancelled) scrollLyricIntoView(lyricsEl, index, '.ly-line', 0.32, reducedMotion() ? 'instant' : 'smooth');
-    });
-    return () => { cancelled = true };
-  });
-
-  $effect(() => {
-    if (!lyricsEl) return;
-    const observer = new ResizeObserver(() => {
-      scrollLyricIntoView(lyricsEl, lyricState.highlightIndex, '.ly-line', 0.32, 'instant');
-    });
-    observer.observe(lyricsEl);
-    return () => observer.disconnect();
   });
 
   function closeLyricTools(): void {
@@ -242,7 +221,7 @@
   <div class="ly-left" use:closeDrag>
     <div class="ly-left-cover">
       <div class="ly-cover-wrap" class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing}>
-          {#if player.cover}<img class="ly-cover" src={coverUrl(player.cover, 600)} alt="" referrerpolicy="no-referrer" />{:else}<span class="ly-cover ly-cover-placeholder"><Icon name="music" size={64} /></span>{/if}
+          {#if player.cover}<PlayerArtwork class="ly-cover" source={player.cover} size={600} hideOnError={false} />{:else}<span class="ly-cover ly-cover-placeholder"><Icon name="music" size={64} /></span>{/if}
 
       </div>
       <div class="ly-track-wrap">
@@ -315,27 +294,7 @@
   <!-- RIGHT COLUMN: Lyrics + Context -->
   <div class="ly-right">
     <div class="ly-right-panel">
-      <div class="ly-lyrics-scroll" class:empty={lyricState.loading || !lyricState.lyrics.length} bind:this={lyricsEl}>
-        <div class="ly-lyrics-inner">
-          {#if lyricState.loading}
-            <div class="ly-no-lyric" aria-busy="true">歌词加载中…</div>
-          {:else if lyricState.lyrics.length > 0}
-            {#each lyricState.lyrics as line, i}
-              <button class="ly-line" style="--distance:{Math.abs(i - lyricState.highlightIndex)}" class:active={i === lyricState.highlightIndex} class:sung={i < lyricState.highlightIndex}
-                aria-current={i === lyricState.highlightIndex ? 'true' : undefined}
-                onclick={() => { if (player.duration) player.seek(Math.max(0, Math.min(player.duration, Number(line.time)))); }}>
-                <span class="ly-line-text">{line.text || '...'}</span>
-                {#if playerPresentation.showTranslation && line.translation}<span class="ly-line-trans">{line.translation}</span>{/if}
-              </button>
-            {/each}
-          {:else}
-            <div class="ly-no-lyric">暂无歌词</div>
-          {/if}
-          {#if lyricState.sourceLabel && (lyricState.source !== 'netease' || lyricState.manual)}
-            <div class="ly-lyric-source">歌词来源：{lyricState.sourceLabel}{lyricState.manual ? ' · 手动匹配' : ''}</div>
-          {/if}
-        </div>
-      </div>
+      <PlayerLyrics active={true} layout="desktop" {lyricState} />
       <div class="morph-in" style="--s:0.2;--d:0.55">
         <SongContextStrip variant="desktop" activePanel={contextPanelRequest} showCards={false} onActivePanelChange={(value) => { contextPanelRequest = value }} onOpenArtist={handleOpenArtist} {onClose} />
       </div>
@@ -352,7 +311,6 @@
 </div>
 
 <style>
-  .ly-lyric-source { padding: 10px 0 4px; color: var(--text-tertiary); font-size: 12px; text-align: center; }
   .pc-more-quality:not([hidden]) { display: flex; flex-direction: column; }
   .pc-more-quality button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 20px; color: inherit; text-align: left; background: transparent; }
   .pc-more-quality button:hover, .pc-more-quality button:focus-visible { background: var(--bg-hover); }

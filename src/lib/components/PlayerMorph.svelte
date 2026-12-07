@@ -105,7 +105,7 @@
     {@const insets = [r.top, r.right, r.bottom, r.left].map(value => value + 'px').join(' ')}
     {@const sourceCover = playerMorph.sourceCover}
     {@const targetCover = playerMorph.targetCover ?? sourceCover}
-    {@const c = sourceCover && targetCover ? coverFrame(playerMorph.p, sourceCover, targetCover, sourceCover.radius, targetCover.radius) : null}
+    {@const c = sourceCover && targetCover ? coverFrame(playerMorph.p, sourceCover, targetCover, sourceCover.radius, targetCover.radius, playerMorph.horizontalProgress) : null}
     {@const t = playerMorph.titleRect}
     <div class="pm-focus" role="dialog" aria-modal="true" aria-label="正在播放" tabindex="-1" use:dialogFocus={() => playerMorph.close()}>
       <button class="pm-close" type="button" use:closeDrag={true} onclick={() => playerMorph.close()} aria-label="收起歌词页" title="点击或向下拖动收起">
@@ -129,7 +129,7 @@
           />
         </div>
         {#if c && sourceCover && targetCover}
-          <div class="pm-fcover" class:vinyl-theme={playerPresentation.theme === 'vinyl'} style="left:0;top:0;width:{targetCover.width}px;height:{targetCover.height}px;transform:translate({lerp(sourceCover.left, targetCover.left, playerMorph.horizontalProgress)}px, {c.top}px) scale({c.scale});border-radius:{c.radius}px">
+          <div class="pm-fcover" class:vinyl-theme={playerPresentation.theme === 'vinyl'} style="left:0;top:0;width:{c.baseSide}px;height:{c.baseSide}px;transform:translate({c.left}px, {c.top}px) scale({c.scale});border-radius:{c.radius}px">
             {#if fcoverSrc}<img src={fcoverSrc} alt="" referrerpolicy="no-referrer">{/if}
           </div>
         {/if}

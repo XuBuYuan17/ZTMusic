@@ -10,7 +10,8 @@
   import { player } from '../stores/player.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
   import { ncm } from '../api/client.ts';
-  import { coverUrl, progressiveCover } from '../utils/image.ts';
+  import { coverUrl } from '../utils/image.ts';
+  import PlayerArtwork from './PlayerArtwork.svelte';
   import { extractColor } from '../player/colors.ts';
   import { QUALITY_ORDER } from '../utils/constants.ts';
   import { QUALITY_LABELS } from '../player/quality.ts';
@@ -420,7 +421,7 @@
         {/key}
       {/if}
       <img draggable="false" class="am-vinyl-label" src={coverUrl(displayCover, 300)} alt="" referrerpolicy="no-referrer" onerror={(event) => event.currentTarget.setAttribute('hidden', '')} onload={(event) => event.currentTarget.removeAttribute('hidden')} />
-      <img draggable="false" class="am-flying-cover-img" use:progressiveCover={{ source: displayCover, size: 400 }} alt="" referrerpolicy="no-referrer" onerror={(event) => event.currentTarget.setAttribute('hidden', '')} onload={(event) => event.currentTarget.removeAttribute('hidden')} />
+      <PlayerArtwork class="am-flying-cover-img" source={displayCover} size={400} />
     {/if}
   {/snippet}
   {#if $responsive.isMobile}
@@ -651,7 +652,7 @@
     transform: scale(0.7) translateY(40px) !important;
     transition: transform 0.18s ease, opacity 0.18s ease !important;
   }
-  .am-flying-cover-img {
+  .am-flying-cover :global(.am-flying-cover-img) {
     position: relative;
     z-index: 2;
     width: 100%;
@@ -660,7 +661,7 @@
     display: block;
   }
 
-  .vinyl-theme .am-flying-cover-img {
+  .vinyl-theme :global(.am-flying-cover-img) {
     position: relative;
     inset: auto;
     z-index: 1;
@@ -689,7 +690,7 @@
     animation: vinyl-spin 14s linear infinite;
   }
 
-  .lyrics-mode.vinyl-theme .am-flying-cover-img {
+  .lyrics-mode.vinyl-theme :global(.am-flying-cover-img) {
     position: static;
     width: 100%;
     height: 100%;
