@@ -367,8 +367,8 @@ async function loadBiliPage(rid: number): Promise<void> {
     return
   }
   const tracks = result.value.items.map(item => biliTrack(item)).filter((track): track is DetailTrack => !!track)
-  _playlistDetail = { ...detail, tracks: [...detail.tracks, ...tracks] }
-  _biliFolder = { ...state, page: next, hasMore: result.value.hasMore }
+  _playlistDetail = { ...detail, trackCount: result.value.count ?? detail.trackCount, tracks: [...detail.tracks, ...tracks] }
+  _biliFolder = { ...state, folder: { ...state.folder, count: result.value.count ?? state.folder.count }, page: next, hasMore: result.value.hasMore }
   _playlistDetailLoading = false; _playlistLoadingMore = false
 }
 

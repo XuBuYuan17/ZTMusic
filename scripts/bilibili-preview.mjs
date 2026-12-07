@@ -317,7 +317,7 @@ export function createBilibiliPreview() {
         if (!Number.isSafeInteger(args.folder) || args.folder <= 0 || !Number.isInteger(args.page) || args.page < 1 || args.page > 1000) throw new Error('收藏夹参数无效')
         const result = (await upstream('https://api.bilibili.com/x/v3/fav/resource/list', { media_id: args.folder, pn: args.page, ps: 40 }, account.cookie)).data
         if (result.code !== 0) throw new Error(`获取收藏夹内容失败：${result.code}`)
-        data = { items: (result.data?.medias || []).slice(0, 40).map(item => ({ bvid: item.bvid, title: item.title, uploader: item.upper?.name, duration: item.duration, cover: item.cover })), hasMore: !!result.data?.has_more }
+        data = { items: (result.data?.medias || []).slice(0, 40).map(item => ({ bvid: item.bvid, title: item.title, uploader: item.upper?.name, duration: item.duration, cover: item.cover })), hasMore: !!result.data?.has_more, count: result.data?.info?.media_count ?? null }
       } else if (action === 'fav-create') {
         const title = typeof args.title === 'string' ? args.title.trim() : ''
         if (!title || title.length > 20 || /[\u0000-\u001f]/.test(title)) throw new Error('收藏夹名称需为 1~20 个字')

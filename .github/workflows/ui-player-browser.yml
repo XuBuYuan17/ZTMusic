@@ -61,6 +61,7 @@ jobs:
           node scripts/browser/pc-player-surface.mjs
           node scripts/browser/player-surface.mjs
           node scripts/browser/player-background.mjs
+          node scripts/browser/bili-library.mjs
       - uses: actions/upload-artifact@v5
         if: always()
         with:
