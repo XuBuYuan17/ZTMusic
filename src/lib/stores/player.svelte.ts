@@ -1275,10 +1275,12 @@ class PlayerState {
     this.cover = saved.cover
     this.duration = saved.duration
     this.currentTime = savedTime
-    this.currentTrack = findRestoredTrack(savedQueue, idx, savedId, saved.identity)
-    if (this.currentTrack) this.queueIndex = savedQueue.indexOf(this.currentTrack)
+    const selected = findRestoredTrack(savedQueue, idx, savedId, saved.identity)
+    this.currentTrack = selected
+    this.queueIndex = selected ? savedQueue.indexOf(selected) : -1
+    if (this.queueIndex !== idx) this.shuffleState = restoreShuffleState(null, savedQueue.length, this.queueIndex)
 
-    if (savedQueue.length > 0) writePersistedQueue(savedQueue, this.queueIndex, saved.shuffleState)
+    if (savedQueue.length > 0) writePersistedQueue(savedQueue, this.queueIndex, this.shuffleState)
 
     playbackDiagnostics.finish()
     this._diagnosticNativeTarget = null
@@ -1296,7 +1298,8 @@ class PlayerState {
 
     abortAllRequests()
     const restoredTrack = this.currentTrack
-    if (!restoredTrack && (saved.identity || typeof savedId === 'string' && /^(local:|webdav:|BV)/.test(savedId))) {
+    const canResolveMissingOnline = saved.identity ? saved.identity === trackIdentity({ id: savedId }) : /^\d+$/.test(String(savedId)) && !savedQueue.some(track => String(track.id) === String(savedId))
+    if (!restoredTrack && !canResolveMissingOnline) {
       this.loading = false
       return
     }

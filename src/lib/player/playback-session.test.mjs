@@ -1011,3 +1011,31 @@ await test('local and WebDAV media failures never invalidate the online song cac
     assert.equal(player.loading, false)
   }
 })
+
+await test('restoring a cleared online queue still resolves the saved online song', async () => {
+  const { player, engine, storage } = harness()
+  storage.set(STORAGE_KEYS.PLAYER_ID, '1')
+  storage.set(STORAGE_KEYS.PLAYER_IDENTITY, trackIdentity({ id: 1 }))
+  storage.set(STORAGE_KEYS.PLAYER_QUEUE, [])
+  player.restore()
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/1')
+  assert.equal(engine.paused, true)
+})
+
+await test('restoring a file identity never substitutes an online song with the same ID', async () => {
+  const { player, engine, storage, resolveWith } = harness()
+  const local = compactTrack({ ...track(1), source: 'local' })
+  storage.set(STORAGE_KEYS.PLAYER_ID, '1')
+  storage.set(STORAGE_KEYS.PLAYER_IDENTITY, trackIdentity(local))
+  storage.set(STORAGE_KEYS.PLAYER_QUEUE, [track(1)])
+  storage.set(STORAGE_KEYS.PLAYER_QI, '0')
+  let calls = 0
+  resolveWith(async () => { calls++; return { urls: ['https://audio.test/wrong'], firstUrlLevel: 'standard', isTrial: false } })
+  player.restore()
+  await settle()
+  assert.equal(calls, 0)
+  assert.equal(engine.src, '')
+  assert.equal(player.loading, false)
+  assert.equal(player.currentTrack, null)
+})
