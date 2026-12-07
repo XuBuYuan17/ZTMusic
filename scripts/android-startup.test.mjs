@@ -112,7 +112,9 @@ for (const [directory, color] of [['values', '#ffffff'], ['values-night', '#1111
 const adaptive = await read('src-tauri/android/res/mipmap-anydpi-v26/ic_launcher.xml')
 assert.match(adaptive, /<adaptive-icon[\s\S]*<background[\s\S]*<foreground/)
 const foreground = await read('src-tauri/android/res/drawable/zt_launcher_foreground.xml')
-assert.match(foreground, /<inset[\s\S]*android:inset="26%"/)
+// The generated foreground already includes the adaptive safe-zone padding.
+// A second XML inset would shrink the artwork again; icon-audit.py verifies the pixel contour.
+assert.match(foreground, /<inset[\s\S]*android:inset="0%"/, 'do not double-inset the generated safe-zone foreground')
 assert.match(foreground, /android:src="@drawable\/zt_portrait"/)
 assert.doesNotMatch(foreground, /android:(width|height)="80dp"/)
 assert.ok(!activity.includes('SplashActivity'))
@@ -141,7 +143,7 @@ try {
   assert.ok(!generatedMain.includes('__PACKAGE__'))
   const bytes = await readFile(join(project, 'app/src/main/res/drawable/zt_portrait.png'))
   const original = await readFile(new URL('../src-tauri/icons/android-foreground.png', import.meta.url))
-  assert.ok(bytes.equals(original), 'keep the selected portrait unchanged')
+  assert.ok(bytes.equals(original), 'copy the generated adaptive foreground unchanged')
   assert.equal(await readFile(join(project, 'app/src/main/res/drawable/zt_launcher_foreground.xml'), 'utf8'), foreground, 'copy the safe-zone foreground on every build')
   assert.equal(await readFile(join(project, 'app/src/main/res/drawable/zt_startup_empty.xml'), 'utf8'), emptyIcon, 'generator must copy the transparent system startup drawable')
 } finally {
