@@ -18,6 +18,7 @@ import { toSongRow, withRowKeys } from './song-row.ts'
   assert.equal(row.durationLabel, '4:05')
   assert.equal(row.addedLabel.startsWith('2023.') || row.addedLabel.startsWith('2024.'), true, 'added date is formatted')
   assert.equal(row.source, raw, 'raw track is kept for the context menu')
+  assert.equal(row.addedTitle, new Date(raw.addTime).toLocaleString('zh-CN'), 'reused date formatter preserves the original tooltip')
 
   // 同一首歌无论从哪个页面进来，归一结果一致 → 两端指向同一资源
   const neutral = { id: 7, name: '像风一样', artists: [{ id: 21, name: '薛之谦' }], album: { id: 31, name: '渡' }, picUrl: 'https://p/31.jpg', duration: 245000, addedAt: 1700000000000 }

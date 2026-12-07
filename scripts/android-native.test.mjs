@@ -35,6 +35,7 @@ assert.ok(nativeLyrics.includes('request("/lyric"') && nativeLyrics.includes('ve
 assert.ok(nativeEngine.includes('this.syncLyrics()') && nativeEngine.includes("androidCommand<{ accepted: boolean }>('lyricsSync'"), 'shared lyric result sync is independent of the lyric page')
 assert.ok(plugin.includes('action in setOf("lyricsSync", "lyricsInvalidate") && !PlaybackService.active'), 'lyric cache writes must not awaken a stopped service')
 assert.ok(service.includes('if (signature != lastCheckpointSignature)') && service.includes('else 30_000L'), 'the playback checkpoint must skip unchanged snapshots and back off while paused')
+assert.match(service, /"state" -> return snapshot\(\)/, 'read-only reconciliation must bypass the queue checkpoint write')
 assert.ok(settings.includes("androidCommand('overlayPermission')") && settings.includes('awaitingPermission'), 'permission must only be requested from the Android settings action')
 assert.ok(service.includes('BluetoothLyricsPublisher(player, lyrics)') && service.includes('bluetoothLyrics.sync()'), 'Bluetooth lyric bridge must follow the authoritative native player')
 assert.ok(service.includes('put("bluetoothLyricsEnabled"') && service.includes('getSharedPreferences("bluetooth-lyrics"'), 'Bluetooth lyric preference must persist and be returned to settings')

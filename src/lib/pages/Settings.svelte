@@ -24,6 +24,8 @@
   import AboutPage from './AboutPage.svelte'
   import MobileDockSettings from '../components/MobileDockSettings.svelte'
   import DevicePairing from '../components/DevicePairing.svelte'
+  import PlaybackDiagnostics from '../components/PlaybackDiagnostics.svelte'
+  import FrameDiagnostics from '../components/FrameDiagnostics.svelte'
   import { getBooleanSetting, setBooleanSetting } from '../utils/settings.ts'
 
   let { theme = 'dark', accentTheme = 'red', onSetTheme, onSetAccentTheme, category = null, onNavigate, onBack }: {
@@ -318,6 +320,8 @@
           <div class="m-settings-copy"><strong>持久缓存</strong><span>歌曲 URL 与 API 响应 · {settings.idbCacheText}</span></div>
           <span class="m-row-value danger">{settings.idbCleared || t('settings.clear', '清除')}</span>
         </button>
+        <PlaybackDiagnostics />
+        <FrameDiagnostics />
       </div>
 
           {/if}

@@ -61,6 +61,6 @@ for (const [name, page] of [['messages', messages], ['local', local], ['about', 
 const host = await read('../components/layout/DesktopPageHost.svelte')
 const mobile = await read('../components/MobileApp.svelte')
 assert.ok(host.includes("import('../../pages/pc/ListeningReport.svelte')"), 'desktop loads the report page')
-assert.ok(mobile.includes("import ListeningReportPage from '../pages/pc/ListeningReport.svelte'"), 'mobile loads the same report page')
+assert.ok(mobile.includes("lazyModule(() => import('../pages/pc/ListeningReport.svelte'))"), 'mobile loads the same report page on demand')
 
 console.log('page audit: standalone pages, input guards and platform states passed')

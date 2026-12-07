@@ -26,7 +26,7 @@
   import { playlistCountLabel, playlistEmptyText } from './playlist-copy.ts'
   import { playlistDisplayState, playlistFooterState } from './playlist-state.ts'
   import {
-    filterAndSortPlaylistTracks,
+    filterPlaylistTracks, sortPlaylistTracks,
     type PlaylistSortDir,
     type PlaylistSortKey,
   } from './playlist-sort.ts'
@@ -143,7 +143,8 @@
   const scrollViewport = getScrollViewport()
   const pageChrome = getPageChromeHost()
 
-  let visibleTracks = $derived(filterAndSortPlaylistTracks(playlistDetail?.tracks || [], trackSearch, trackSort, trackSortDir))
+  const sortedTracks = $derived(sortPlaylistTracks(playlistDetail?.tracks || [], trackSort, trackSortDir))
+  const visibleTracks = $derived(filterPlaylistTracks(sortedTracks, trackSearch))
   // 搜索与排序只作用于「已加载的曲目」，不是整张歌单；界面上必须说清楚这一点
   const loadedCount = $derived(playlistDetail?.tracks?.length || 0)
   const emptyText = $derived(playlistEmptyText({ loadedCount, hasMore }))
@@ -160,7 +161,6 @@
     hasMore,
     hasLoadedTracks: loadedCount > 0,
   }))
-
 
   let totalTrackCount = $derived(playlistDetail?.trackCount || playlistDetail?.trackIds?.length || playlistDetail?.tracks?.length || 0)
   let isWaitingForTracks = $derived(Boolean(loading && playlistDetail && (!playlistDetail.tracks || playlistDetail.tracks.length === 0)))

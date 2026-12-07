@@ -25,11 +25,11 @@
 
 <style>
   .background-settings { padding:12px 14px 16px; display:grid; gap:10px; color:var(--text); border-top:1px solid var(--border); }
-  h3 { margin:0; font-size:12px; font-weight:600; color:var(--text-secondary); }
+  h3 { margin:0; font-size:12px; font-weight:500; color:var(--text-secondary); }
   .background-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
-  .background-choice { display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:4px; min-width:0; border:1px solid transparent; border-radius:8px; color:inherit; background:transparent; font-size:11px; }
+  .background-choice { display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:4px; min-width:0; border:1px solid transparent; border-radius:var(--radius-md); color:inherit; background:transparent; font-size:11px; }
   .background-choice[aria-pressed="true"],.background-motion button[aria-pressed="true"] { border-color:var(--accent); background:var(--bg-hover); }
-  .background-swatch { aspect-ratio:1.8; border-radius:5px; border:1px solid var(--border); }
+  .background-swatch { aspect-ratio:1.8; border-radius:var(--radius-xs); border:1px solid var(--border); }
   .background-motion { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
-  .background-motion button { min-height:36px; border:1px solid var(--border); border-radius:7px; color:inherit; background:transparent; font-size:12px; }
+  .background-motion button { min-height:36px; border:1px solid var(--border); border-radius:var(--radius-sm); color:inherit; background:transparent; font-size:12px; }
 </style>

@@ -11,6 +11,7 @@ import type { SongId } from '../types/music.ts'
 
 export interface PersistedSession {
   trackId: SongId
+  identity: string | null
   queue: CompactTrack[]
   queueIndex: number
   shuffleState: ShuffleState
@@ -23,6 +24,7 @@ export interface PersistedSession {
 
 export interface NowPlayingSnapshot {
   id: SongId
+  identity?: string | null
   title: string
   artist: string
   cover: string
@@ -32,7 +34,9 @@ export interface NowPlayingSnapshot {
 function parseStoredTrackId(value: unknown): SongId {
   const raw = String(value || '')
   if (raw.startsWith('local:') || raw.startsWith('webdav:') || /^BV[0-9A-Za-z]{10}$/.test(raw)) return raw
-  return Number.parseInt(raw, 10) || 0
+  if (!/^[0-9]+$/.test(raw)) return 0
+  const number = Number(raw)
+  return Number.isSafeInteger(number) ? number : raw
 }
 
 /** 读回上次退出时的会话；没有可恢复的曲目时返回 null */
@@ -48,6 +52,7 @@ export function readPersistedSession({ includeQueue = true }: { includeQueue?: b
     : { queue: [], queueIndex: -1 }
   return {
     trackId,
+    identity: getStorage(STORAGE_KEYS.PLAYER_IDENTITY, '') || null,
     queue,
     queueIndex,
     shuffleState: includeQueue
@@ -64,6 +69,7 @@ export function readPersistedSession({ includeQueue = true }: { includeQueue?: b
 /** 记住「当前这首」，用于下次启动恢复 */
 export function writePersistedNowPlaying(track: NowPlayingSnapshot, queueIndex: number): void {
   setStorage(STORAGE_KEYS.PLAYER_ID, track.id)
+  setStorage(STORAGE_KEYS.PLAYER_IDENTITY, track.identity ?? '')
   setStorage(STORAGE_KEYS.PLAYER_TITLE, track.title)
   setStorage(STORAGE_KEYS.PLAYER_ARTIST, track.artist)
   setStorage(STORAGE_KEYS.PLAYER_COVER, track.cover)

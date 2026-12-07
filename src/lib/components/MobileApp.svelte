@@ -20,21 +20,13 @@
 
   import ExplorePage from '../pages/pc/Explore.svelte'
   import LibraryPage from '../pages/pc/Library.svelte'
-  import HomePage from '../pages/pc/Home.svelte'
+  import { lazyModule } from '../app/lazy-module.ts'
   import { settingsCategory, settingsView, SETTINGS_CATEGORIES } from '../pages/settings-navigation.ts'
-  import SettingsPage from '../pages/Settings.svelte'
-  import LikedPage from '../pages/pc/Liked.svelte'
-  import RecentPage from '../pages/pc/Recent.svelte'
   import DailyHistoryPage from '../pages/pc/DailyHistory.svelte'
-  import MessagesPage from '../pages/pc/Messages.svelte'
-  import ListeningReportPage from '../pages/pc/ListeningReport.svelte'
   import PlaylistPage from '../pages/PlaylistPage.svelte'
   import SearchPage from '../pages/SearchPage.svelte'
   import ArtistPage from '../pages/ArtistPage.svelte'
-  import LocalMusicPage from '../pages/LocalMusicPage.svelte'
-  import CloudDiskPage from '../pages/pc/CloudDisk.svelte'
   import UserProfilePage from '../pages/UserProfilePage.svelte'
-  import AboutPage from '../pages/AboutPage.svelte'
 
   let {
     activeView = 'explore', theme = 'dark', onNavigate, onOpenPlaylist, onOpenAlbum,
@@ -61,7 +53,14 @@
     onUnreadChange?: (count: unknown) => void
   } = $props()
 
-
+  const loadSettingsPage = lazyModule(() => import('../pages/Settings.svelte'))
+  const loadLikedPage = lazyModule(() => import('../pages/pc/Liked.svelte'))
+  const loadRecentPage = lazyModule(() => import('../pages/pc/Recent.svelte'))
+  const loadMessagesPage = lazyModule(() => import('../pages/pc/Messages.svelte'))
+  const loadListeningReportPage = lazyModule(() => import('../pages/pc/ListeningReport.svelte'))
+  const loadLocalMusicPage = lazyModule(() => import('../pages/LocalMusicPage.svelte'))
+  const loadCloudDiskPage = lazyModule(() => import('../pages/pc/CloudDisk.svelte'))
+  const loadAboutPage = lazyModule(() => import('../pages/AboutPage.svelte'))
   const primaryViews = ['explore', 'search', 'library', 'settings']
   // 只有「还能返回」的页面才启用边缘返回：主视图没有上一页
   const canEdgeBack = $derived(!primaryViews.includes(activeView) || router.routeStack.length > 0)
@@ -279,6 +278,7 @@
   }
 </script>
 
+{#snippet pageLoading()}<p role="status" class="loading-text">正在加载页面…</p>{/snippet}
 {#snippet dockTab(item: DockItem)}
   <button class="mobile-tab" class:active={selectedTab === item.id} type="button" data-view={item.id} aria-label={item.label} aria-current={selectedTab === item.id ? 'page' : undefined} onclick={() => handleNav(item.id)}>
     <span class="mobile-tab__icon"><Icon name={item.icon} size={24} strokeWidth={1.8} /></span><span class="mobile-tab__label">{item.label}</span>
@@ -331,7 +331,7 @@
       {#if activeView === 'settings'}
         <div class="mobile-shared-page mobile-route-page" data-route-key="settings" class:mobile-route-outgoing={leavingKey === 'settings'} class:playlist-source-outgoing={playlistSourceKey === 'settings'} style:display={activeView === 'settings' ? 'block' : 'none'} inert={activeView !== 'settings'} aria-hidden={activeView !== 'settings'}>
           <div class="settings-title-row"><h1 class="mobile-large-title">{titles.settings}</h1></div>
-          <SettingsPage {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} onNavigate={handleNav} />
+          {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} onNavigate={handleNav} />{/await}
         </div>
       {/if}
 
@@ -344,23 +344,23 @@
         </div>
       {/if}
       {#if settingsCategory(page.view) && viewKey === page.key}
-        <SettingsPage {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(page.view)} onNavigate={handleNav} onBack={router.goSettingsHome} />
+        {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(page.view)} onNavigate={handleNav} onBack={router.goSettingsHome} />{/await}
       {:else if page.view === 'about'}
-        <AboutPage />
+        {#await loadAboutPage()}{@render pageLoading()}{:then module}<module.default />{/await}
       {:else if page.view === 'liked'}
-        <LikedPage {onOpenArtist} {onOpenAlbum} {onOpenLogin} />
+        {#await loadLikedPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} {onOpenLogin} />{/await}
       {:else if page.view === 'recent'}
-        <RecentPage {onOpenArtist} {onOpenAlbum} />
+        {#await loadRecentPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} />{/await}
       {:else if page.view === 'cloud'}
-        <CloudDiskPage {onOpenArtist} {onOpenAlbum} />
+        {#await loadCloudDiskPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} />{/await}
       {:else if page.view === 'localMusic'}
-        <LocalMusicPage mobile active={viewKey === page.key} />
+        {#await loadLocalMusicPage()}{@render pageLoading()}{:then module}<module.default mobile active={viewKey === page.key} />{/await}
       {:else if page.view === 'listeningStats'}
-        <ListeningReportPage />
+        {#await loadListeningReportPage()}{@render pageLoading()}{:then module}<module.default />{/await}
       {:else if page.view === 'dailyHistory'}
         <DailyHistoryPage mobile {onOpenArtist} {onOpenAlbum} />
       {:else if page.view === 'messages'}
-        <MessagesPage onNavigate={handleNav} {targetUser} onUnreadChange={(count: unknown) => onUnreadChange?.(count)} />
+        {#await loadMessagesPage()}{@render pageLoading()}{:then module}<module.default onNavigate={handleNav} {targetUser} onUnreadChange={(count: unknown) => onUnreadChange?.(count)} />{/await}
       {:else if page.view === 'playlist' || page.view === 'album' || page.view === 'recommendation'}
         <PlaylistPage recommendation={page.view === 'recommendation'} playlistDetail={page.playlist} loading={page.loading} loadingMore={page.loadingMore}
           hasMore={page.hasMore} error={page.error} selectedId={page.id} heroColor={page.color}

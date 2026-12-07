@@ -212,3 +212,32 @@ export async function dbCleanExpired(): Promise<void> {
     }
   } catch {}
 }
+
+/** The browser fallback is trimmed on the same batched write path as SQLite. */
+export async function dbTrimApiCache(budget: number): Promise<void> {
+  let db: IDBDatabase
+  try { db = await openDB() } catch { return }
+  return new Promise(resolve => {
+    const tx = db.transaction(STORE_API, 'readwrite')
+    const store = tx.objectStore(STORE_API)
+    const entries: Array<{ key: string; savedAt: number; size: number }> = []
+    const request = store.openCursor()
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (cursor) {
+        const entry = cursor.value as ApiCacheRecord
+        entries.push({ key: entry.key, savedAt: entry.savedAt, size: new Blob([JSON.stringify(entry.value)]).size })
+        cursor.continue()
+        return
+      }
+      entries.sort((a, b) => b.savedAt - a.savedAt)
+      let bytes = 0
+      for (const entry of entries) {
+        if (entry.size > budget) { store.delete(entry.key); continue }
+        bytes += entry.size
+        if (bytes > budget) store.delete(entry.key)
+      }
+    }
+    tx.oncomplete = tx.onerror = tx.onabort = () => { db.close(); resolve() }
+  })
+}

@@ -17,7 +17,7 @@ globalThis.localStorage = {
 assert.deepEqual(SETTING_DEFAULTS, {
   default_page: 'home', layout_mode: 'auto', lyrics_blur_effect: 'true', lyrics_text_blur_effect: 'true',
   player_background: 'aurora', player_background_motion: 'slow',
-  wallpaper_video_play: 'true', accent_theme: 'red', restore_session: 'true', loudness_normalization: 'false', volume: '0.8', mode: 'list', preferred_quality: 'standard',
+  wallpaper_video_play: 'true', accent_theme: 'red', restore_session: 'true', loudness_normalization: 'false', volume: '0.8', mode: 'list', preferred_quality: 'standard', cache_limit_mb: '64',
 }, 'existing persisted keys and defaults must remain unchanged')
 assert.equal(SETTINGS_SCHEMA_VERSION, 4, 'a metadata refactor requires no data migration version bump')
 assert.ok(!('theme' in SETTING_DEFAULTS) && !('locale' in SETTING_DEFAULTS), 'externally owned preferences must not be seeded by settings migration')
@@ -49,7 +49,7 @@ for (const category of SETTINGS_CATEGORIES) {
     }
   }
 }
-assert.equal(fieldKeys.length, 8)
+assert.equal(fieldKeys.length, 9)
 assert.equal(new Set(fieldKeys).size, fieldKeys.length)
 assert.deepEqual(settingOptions(SETTING_DEFINITIONS.default_page, true).map(option => option.value), ['explore', 'library'])
 assert.deepEqual(settingOptions(SETTING_DEFINITIONS.default_page, false).map(option => option.value), ['home', 'explore', 'library'])

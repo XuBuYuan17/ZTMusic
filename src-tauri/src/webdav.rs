@@ -145,7 +145,8 @@ pub async fn webdav_cache_audio(
         .map_err(|error| format!("Cannot create WebDAV cache: {error}"))?;
 
     let extension = extension_from_url(&url);
-    let path = cache_dir.join(cache_file_name(url.as_str(), extension));
+    let cache_key = cache_file_name(url.as_str(), extension);
+    let path = cache_dir.join(&cache_key);
     if path
         .metadata()
         .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
@@ -212,7 +213,7 @@ pub async fn webdav_cache_audio(
         .as_nanos();
     let temp_path = cache_dir.join(format!(
         "{}.{}.part",
-        cache_file_name(url.as_str(), extension),
+        cache_key,
         nonce
     ));
     let mut file = OpenOptions::new()
@@ -225,7 +226,7 @@ pub async fn webdav_cache_audio(
         let _ = app.emit(
             "webdav-audio-progress",
             serde_json::json!({
-                "key": cache_file_name(url.as_str(), extension),
+                "key": &cache_key,
                 "downloaded": downloaded,
                 "total": content_length,
             }),

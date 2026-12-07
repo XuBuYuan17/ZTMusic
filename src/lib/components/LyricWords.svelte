@@ -17,8 +17,12 @@
   })
 
   $effect(() => {
-    now = player.currentTime
-    if (!player.playing || reduced) return
+    if (!player.playing || reduced) {
+      now = player.currentTime
+      return
+    }
+    // The running loop reads the engine clock, not the reactive progress store.
+    now = engine.currentTime
     let frame = 0
     let last = 0
     const update = (timestamp: number) => {

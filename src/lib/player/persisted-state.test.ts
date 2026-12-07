@@ -101,5 +101,14 @@ check('保存完整会话会一并写入进度', () => {
   assert.equal(store.get(STORAGE_KEYS.PLAYER_TIME), '12')
   assert.equal(readPersistedSession()?.time, 12)
 })
+check('unsafe integer IDs and source identity survive persistence', () => {
+  store.clear()
+  const id = '9007199254740993', identity = JSON.stringify(['online', id])
+  writePersistedNowPlaying({ id, identity, title: 'x', artist: '', cover: '', duration: 0 }, 0)
+  assert.equal(readPersistedSession()?.trackId, id)
+  assert.equal(readPersistedSession()?.identity, identity)
+  writePersistedNowPlaying({ id: 42, title: 'x', artist: '', cover: '', duration: 0 }, 0)
+  assert.equal(readPersistedSession()?.identity, null)
+})
 console.log(`\npersisted state: ${passed} passed, ${failed} failed`)
 process.exitCode = failed ? 1 : 0

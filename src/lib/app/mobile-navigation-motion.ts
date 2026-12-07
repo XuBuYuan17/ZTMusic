@@ -1,4 +1,7 @@
 import { takeCoverOrigin } from './desktop-motion.ts'
+import { frameDiagnostics } from './frame-diagnostics.ts'
+import { playlistDismissProgress, outgoingViewportClipTop, finishPlaylistDismiss } from './mobile-dismiss-geometry.ts'
+export { playlistDismissProgress, outgoingViewportClipTop, finishPlaylistDismiss } from './mobile-dismiss-geometry.ts'
 import { dampedOut, mobileSheetTiming } from './mobile-interaction.ts'
 
 export type MobileNavigationKind = 'tab' | 'push' | 'pop'
@@ -34,18 +37,6 @@ interface SharedReturnGeometry {
   radius: string
   viewportWidth: number
   viewportHeight: number
-}
-
-export function playlistDismissProgress(distance: number, travel: number): number {
-  return travel > 0 ? Math.max(0, Math.min(1, distance / travel)) : 0
-}
-
-export function outgoingViewportClipTop(viewportTop: number, pageTop: number): number {
-  return Math.max(0, viewportTop - pageTop)
-}
-
-export function finishPlaylistDismiss(progress: number, velocity: number, distance: number, cancelled = false): boolean {
-  return !cancelled && (progress >= .25 || (velocity >= .5 && distance >= 48))
 }
 
 export function mobileNavigationKind(direction: string, primary: boolean): MobileNavigationKind {
@@ -193,6 +184,7 @@ function attachPlaylistDismiss(
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return
       if (dy <= 0 || Math.abs(dy) <= Math.abs(dx) * 1.25) { pointer = null; return }
       active = true
+      frameDiagnostics.mark('playlist-drag')
       suppressClick = true
       box = copyRect(page.getBoundingClientRect())
       travel = Math.max(240, Math.min(box.height * .68, window.innerHeight * .62))
@@ -357,14 +349,17 @@ export function createMobileNavigationMotion() {
       }
 
       if (reduced) { if (surface && kind === 'pop') clearSharedCoverReturn(); done(); return }
+      frameDiagnostics.mark(kind === 'push' ? 'navigation-push' : kind === 'pop' ? 'navigation-pop' : 'navigation-tab')
 
-      const source = surface ? sharedCoverSource() : null
-      const sourceRect = kind === 'push' && snapshot?.origin ? snapshot.origin.rect : source?.getBoundingClientRect() ?? null
+      const playlistView = (kind === 'pop' ? outgoing : incoming)?.dataset?.routeKey?.split(':', 1)[0]
+      const playlistTransition = isDetailSheetView(playlistView)
+      // Bottom-sheet transitions never use shared-cover geometry.
+      const sharedSurface = surface && !playlistTransition
+      const source = sharedSurface ? sharedCoverSource() : null
+      const sourceRect = sharedSurface && kind === 'push' && snapshot?.origin ? snapshot.origin.rect : source?.getBoundingClientRect() ?? null
       const sourceRadius = source ? (getComputedStyle(source).borderRadius || getComputedStyle(source.parentElement!).borderRadius || '22px') : '22px'
       const incomingClip = sourceRect ? clipToRect(incoming, sourceRect, sourceRadius) : null
       const outgoingClip = outgoing && sourceRect ? clipToRect(outgoing, sourceRect, sourceRadius) : null
-      const playlistView = (kind === 'pop' ? outgoing : incoming)?.dataset?.routeKey?.split(':', 1)[0]
-      const playlistTransition = isDetailSheetView(playlistView)
       const duration = surface
         ? playlistTransition ? kind === 'pop' ? mobileMotion.playlistExit : mobileMotion.playlistEnter
           : kind === 'pop' ? mobileMotion.dismiss : mobileMotion.expand

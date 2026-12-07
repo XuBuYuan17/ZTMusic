@@ -7,6 +7,7 @@
 
 import { normalizeImageUrl } from '../utils/image.ts'
 import { LIMITS } from '../utils/constants.ts'
+import { sameTrack } from './track-identity.ts'
 import type { PlayMode } from '../types/player.ts'
 import type { SongId, TrackSource } from '../types/music.ts'
 
@@ -211,7 +212,7 @@ export function resolveQueueSelection(
 ): QueueSelectionResolution {
   const selectedIndex = Number.isInteger(index) && index >= 0 ? index : -1
   const queuedTrack = selectedIndex >= 0 ? queue[selectedIndex] : null
-  if (!queuedTrack || queuedTrack.id !== track.id) {
+  if (!queuedTrack || !sameTrack(queuedTrack, track)) {
     return { index: 0, state: replaceQueueState([track], 0) }
   }
   if (mode === 'shuffle' && shuffleState.order.length > 0) {

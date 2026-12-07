@@ -29,10 +29,6 @@
     player.playTrack(track, index)
   }
 
-  function handleClear(): void {
-    player.clearQueue()
-  }
-
   function handleRemove(e: MouseEvent, index: number): void {
     e.stopPropagation()
     player.removeQueueItem(index)
@@ -140,15 +136,19 @@
   function moveTouchDrag(event: PointerEvent): void {
     if (!touchDrag || event.pointerId !== touchDrag.pointer) return
     touchDrag.y = event.clientY
-    if (scrollFrame) cancelAnimationFrame(scrollFrame)
-    updateTouchDrag()
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateTouchDrag)
   }
 
   function finishTouchDrag(event?: PointerEvent, cancelled = false): void {
     if (!touchDrag || (event && event.pointerId !== touchDrag.pointer)) return
+    const sameQueue = touchDrag.queue === player.queue
+    // Apply the last pointer move before committing a drop between frames.
+    if (!cancelled && sameQueue && scrollFrame) {
+      cancelAnimationFrame(scrollFrame)
+      updateTouchDrag()
+    }
     const from = dragIndex
     const to = dragOverIndex
-    const sameQueue = touchDrag.queue === player.queue
     touchDrag = null
     if (scrollFrame) cancelAnimationFrame(scrollFrame)
     scrollFrame = 0
@@ -174,9 +174,6 @@
     }
   })
 
-  function coverOf(track: CompactTrack): string {
-    return extractCover(track)
-  }
 </script>
 
 {#if show}
@@ -192,7 +189,7 @@
         {/if}
       </div>
       <div class="queue-header-actions">
-        <button class="queue-clear-btn" onclick={handleClear} disabled={player.queue.length === 0}>
+        <button class="queue-clear-btn" onclick={() => player.clearQueue()} disabled={player.queue.length === 0}>
           清除
         </button>
         <button class="queue-close-btn" onclick={onClose} aria-label="关闭">
@@ -210,6 +207,7 @@
         </div>
       {:else}
         {#each player.queue as track, i}
+          {@const cover = extractCover(track)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (mobile rows group independent controls; desktop rows remain keyboard buttons) -->
           <div
             class="queue-item"
@@ -232,9 +230,9 @@
           >
             {#if mobileVisible}<button class="queue-item-open" type="button" aria-label={`播放 ${track.name}`} aria-busy={pendingIndex === i && player.loading} onclick={(e) => { e.stopPropagation(); handlePlayTrack(track, i) }}></button>{/if}
             <div class="queue-item-cover">
-              {#if coverOf(track)}
+              {#if cover}
                 <img
-                  src={coverUrl(coverOf(track), 100)}
+                  src={coverUrl(cover, 100)}
                   alt={track.name}
                   loading="lazy"
                   referrerpolicy="no-referrer"

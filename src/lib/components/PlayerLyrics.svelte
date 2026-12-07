@@ -64,7 +64,7 @@
 {#snippet lyricLine(line: DisplayLyricLine, i: number)}
   <button class:am-lyric-line={!desktop} class:ly-line={desktop} class:active={i === lyricState.highlightIndex}
     class:before={!desktop && i < lyricState.highlightIndex} class:sung={desktop && i < lyricState.highlightIndex}
-    style="--distance:{Math.abs(i - lyricState.highlightIndex)}"
+    style="--distance:{desktop ? Math.min(4, Math.abs(i - lyricState.highlightIndex)) : undefined}"
     aria-current={i === lyricState.highlightIndex ? 'true' : undefined}
     onclick={() => { if (player.duration) player.seek(Math.max(0, Math.min(player.duration, Number(line.time)))); }}>
     <span class:am-lyric-text={!desktop} class:ly-line-text={desktop}>{#if active && i === lyricState.highlightIndex && line.words?.length}<LyricWords words={line.words} />{:else}{line.text || '...'}{/if}</span>
