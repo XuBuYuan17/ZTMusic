@@ -6,6 +6,7 @@
  * 移动端（AppleMusicPlayer）与 PC（PCPlayer / PlayerLyrics）共用。
  */
 import { untrack } from 'svelte'
+import { findActiveLyricIndex } from '../utils/lyrics.ts'
 import type { DisplayLyricLine, LyricCandidate, LyricSourceId, LyricTrack } from '../services/lyrics/lyrics-types.ts'
 import { LYRIC_SOURCE_LABELS } from '../services/lyrics/lyrics-types.ts'
 import { resolveLyrics, getLyricOffset, setLyricOffset, adoptLyrics, resetLyrics, importLyricsFile } from '../services/lyrics/resolver.ts'
@@ -50,12 +51,8 @@ export function useLyrics() {
   const track = $derived(currentTrack())
   const trackKey = $derived(`${player.currentTrack?.source ?? ''}:${player.id ?? ''}`)
 
-  let highlightIndex = $derived.by((): number => {
-    if (lyrics.length === 0) return -1
-    const now = player.currentTime
-    for (let i = lyrics.length - 1; i >= 0; i--) if (now >= Number(lyrics[i]!.time)) return i
-    return -1
-  })
+  const timestamps = $derived(lyrics.map(line => Number(line.time)))
+  const highlightIndex = $derived(findActiveLyricIndex(timestamps, player.currentTime))
 
   async function loadOffset(target: LyricTrack | null, reqId: number): Promise<void> {
     const value = target ? await getLyricOffset(target) : 0

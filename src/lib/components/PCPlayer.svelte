@@ -321,7 +321,7 @@
             <div class="ly-no-lyric" aria-busy="true">歌词加载中…</div>
           {:else if lyricState.lyrics.length > 0}
             {#each lyricState.lyrics as line, i}
-              <button class="ly-line" style="--distance:{Math.abs(i - lyricState.highlightIndex)}" class:active={i === lyricState.highlightIndex} class:sung={i < lyricState.highlightIndex}
+              <button class="ly-line" style="--distance:{Math.min(4, Math.abs(i - lyricState.highlightIndex))}" class:active={i === lyricState.highlightIndex} class:sung={i < lyricState.highlightIndex}
                 aria-current={i === lyricState.highlightIndex ? 'true' : undefined}
                 onclick={() => { if (player.duration) player.seek(Math.max(0, Math.min(player.duration, Number(line.time)))); }}>
                 <span class="ly-line-text">{line.text || '...'}</span>

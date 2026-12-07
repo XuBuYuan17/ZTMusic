@@ -140,15 +140,19 @@
   function moveTouchDrag(event: PointerEvent): void {
     if (!touchDrag || event.pointerId !== touchDrag.pointer) return
     touchDrag.y = event.clientY
-    if (scrollFrame) cancelAnimationFrame(scrollFrame)
-    updateTouchDrag()
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateTouchDrag)
   }
 
   function finishTouchDrag(event?: PointerEvent, cancelled = false): void {
     if (!touchDrag || (event && event.pointerId !== touchDrag.pointer)) return
+    const sameQueue = touchDrag.queue === player.queue
+    // Apply the last pointer move before committing a drop between frames.
+    if (!cancelled && sameQueue && scrollFrame) {
+      cancelAnimationFrame(scrollFrame)
+      updateTouchDrag()
+    }
     const from = dragIndex
     const to = dragOverIndex
-    const sameQueue = touchDrag.queue === player.queue
     touchDrag = null
     if (scrollFrame) cancelAnimationFrame(scrollFrame)
     scrollFrame = 0

@@ -159,3 +159,14 @@ export function parseLyricResponse(data: unknown): ParsedLyric {
     yrcLines,
   }
 }
+
+/** Last timestamp <= position on the sorted lyric timeline (including duplicate timestamps). */
+export function findActiveLyricIndex(times: readonly number[], position: number): number {
+  let lo = 0, hi = times.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (times[mid]! <= position) lo = mid + 1
+    else hi = mid
+  }
+  return lo - 1
+}
