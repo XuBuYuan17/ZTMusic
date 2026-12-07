@@ -144,7 +144,11 @@ export function applyAccentProperties(element: HTMLElement, properties: Record<s
 export async function extractCoverAccent(url: string | null | undefined): Promise<Rgb | null> {
   if (!url || typeof Image === 'undefined' || typeof document === 'undefined') return null
   const cached = extractionCache.get(url)
-  if (cached) return cached
+  if (cached) {
+    extractionCache.delete(url)
+    extractionCache.set(url, cached)
+    return cached
+  }
   const promise = new Promise<Rgb | null>((resolve) => {
     const image = new Image()
     const timeout = setTimeout(() => resolve(null), 6000)
@@ -174,5 +178,6 @@ export async function extractCoverAccent(url: string | null | undefined): Promis
     image.src = url
   })
   extractionCache.set(url, promise)
+  if (extractionCache.size > 128) extractionCache.delete(extractionCache.keys().next().value!)
   return promise
 }

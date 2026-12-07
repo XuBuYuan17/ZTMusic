@@ -175,7 +175,7 @@
     if (!active) return
     const playlists = [...primaryPlaylists.slice(0, 12), ...secondaryPlaylists.slice(0, 12)]
     router.prefetchPlaylists(playlists.map(playlist => playlist.id), playlists.length)
-    for (const playlist of playlists) void preloadCover(playlist.picUrl, 360)
+    for (const playlist of [...primaryPlaylists.slice(0, 6), ...secondaryPlaylists.slice(0, 6)]) void preloadCover(playlist.picUrl, 360)
   })
   const songPanelTitle = $derived(primarySongBlock?.title || '新歌精选')
 
