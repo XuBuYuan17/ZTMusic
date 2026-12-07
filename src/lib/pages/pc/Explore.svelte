@@ -163,9 +163,11 @@
 
   const playlistBlocks = $derived(exploreBlocks.filter(block => block.kind === 'playlist'))
   const songBlocks = $derived(exploreBlocks.filter(block => block.kind === 'song'))
-  const primaryPlaylists = $derived<CoverCard[]>(((
-    playlistBlocks[0]?.items?.length ? playlistBlocks[0].items : [...explorePersonalized, ...exploreTopPlaylists]
-  ) as unknown as CoverCard[]).filter((item, index, items) => items.findIndex(other => other.id === item.id) === index))
+  const primaryPlaylists = $derived.by(() => {
+    const items = (playlistBlocks[0]?.items?.length ? playlistBlocks[0].items : [...explorePersonalized, ...exploreTopPlaylists]) as unknown as CoverCard[]
+    const seen = new Set<SongId>()
+    return items.filter(item => !seen.has(item.id) && !!seen.add(item.id))
+  })
   const secondaryPlaylistBlock = $derived(playlistBlocks[1])
   const secondaryPlaylists = $derived<CoverCard[]>(
     secondaryPlaylistBlock ? secondaryPlaylistBlock.items as unknown as CoverCard[] : []

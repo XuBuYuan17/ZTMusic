@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  filterAndSortPlaylistTracks,
+  filterAndSortPlaylistTracks, filterPlaylistTracks, sortPlaylistTracks,
   playlistAriaSort,
   playlistSortDirectionLabel,
   playlistSortLabel,
@@ -29,3 +29,31 @@ assert.equal(playlistAriaSort('title', 'desc', 'title'), 'descending')
 assert.equal(playlistAriaSort('title', 'desc', 'artist'), 'none')
 
 console.log('playlist-sort: 13 checks passed')
+
+const duplicates = [
+  { name: 'Alpha', ar: [{ name: ' 张三 ' }], dt: 100, playlistIndex: 2 },
+  { name: 'alpha', ar: [{ name: '张三' }], dt: 100, playlistIndex: 0 },
+  { name: 'Beta', artists: [{ name: '李四' }], addTime: 30, playlistIndex: 1 },
+  { name: 'No artist', playlistIndex: 3 },
+]
+for (const sort of ['title', 'artist', 'duration', 'added'] as const) {
+  for (const direction of ['asc', 'desc'] as const) {
+    const sorted = sortPlaylistTracks(duplicates, sort, direction)
+    for (const query of ['', 'alpha', '张三', 'missing']) {
+      assert.deepEqual(filterPlaylistTracks(sorted, query), filterAndSortPlaylistTracks(duplicates, query, sort, direction))
+    }
+  }
+}
+let artistReads = 0
+const many = Array.from({ length: 1000 }, (_, i) => ({
+  name: String(i),
+  get ar() { artistReads++; return [{ name: String((i * 7919) % 1000) }] },
+  playlistIndex: i,
+}))
+const ordered = sortPlaylistTracks(many, 'artist', 'asc')
+// playlistArtistText reads ar twice for an ar-backed track, but only once per sort key.
+assert.equal(artistReads, many.length * 2)
+assert.equal(ordered.length, many.length)
+assert.equal(filterPlaylistTracks(ordered, ''), ordered, 'empty search reuses the sorted array')
+assert.deepEqual(duplicates.map(track => track.playlistIndex), [2, 0, 1, 3], 'source order is never mutated')
+console.log('playlist sort: stable filtering, key evaluation and source immutability passed')
