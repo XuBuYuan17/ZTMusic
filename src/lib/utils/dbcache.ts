@@ -220,12 +220,21 @@ export async function dbTrimApiCache(budget: number): Promise<void> {
   return new Promise(resolve => {
     const tx = db.transaction(STORE_API, 'readwrite')
     const store = tx.objectStore(STORE_API)
-    const request = store.getAll()
+    const entries: Array<{ key: string; savedAt: number; size: number }> = []
+    const request = store.openCursor()
     request.onsuccess = () => {
-      const entries = (request.result as ApiCacheRecord[]).sort((a, b) => b.savedAt - a.savedAt)
+      const cursor = request.result
+      if (cursor) {
+        const entry = cursor.value as ApiCacheRecord
+        entries.push({ key: entry.key, savedAt: entry.savedAt, size: new Blob([JSON.stringify(entry.value)]).size })
+        cursor.continue()
+        return
+      }
+      entries.sort((a, b) => b.savedAt - a.savedAt)
       let bytes = 0
       for (const entry of entries) {
-        bytes += new Blob([JSON.stringify(entry.value)]).size
+        if (entry.size > budget) { store.delete(entry.key); continue }
+        bytes += entry.size
         if (bytes > budget) store.delete(entry.key)
       }
     }

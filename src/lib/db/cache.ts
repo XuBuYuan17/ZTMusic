@@ -147,13 +147,15 @@ let _expiredSwept = false
 // the existing TTL/offline retention policy still decides whether a hit is usable.
 export const CACHE_PRUNE_SQL = [
   `DELETE FROM api_cache WHERE key IN (
-    SELECT key FROM (SELECT key, SUM(length(CAST(value AS BLOB))) OVER
-      (ORDER BY saved_at DESC, key DESC ROWS UNBOUNDED PRECEDING) AS bytes FROM api_cache)
-    WHERE bytes > ?)`,
+    SELECT key FROM (SELECT key, size, SUM(CASE WHEN size <= ? THEN size ELSE 0 END) OVER
+      (ORDER BY saved_at DESC, key DESC ROWS UNBOUNDED PRECEDING) AS bytes
+      FROM (SELECT key, saved_at, length(CAST(value AS BLOB)) AS size FROM api_cache))
+    WHERE size > ? OR bytes > ?)`,
   `DELETE FROM song_urls WHERE song_id IN (
-    SELECT song_id FROM (SELECT song_id, SUM(length(CAST(urls AS BLOB))) OVER
-      (ORDER BY saved_at DESC, song_id DESC ROWS UNBOUNDED PRECEDING) AS bytes FROM song_urls)
-    WHERE bytes > ?)`,
+    SELECT song_id FROM (SELECT song_id, size, SUM(CASE WHEN size <= ? THEN size ELSE 0 END) OVER
+      (ORDER BY saved_at DESC, song_id DESC ROWS UNBOUNDED PRECEDING) AS bytes
+      FROM (SELECT song_id, saved_at, length(CAST(urls AS BLOB)) AS size FROM song_urls))
+    WHERE size > ? OR bytes > ?)`,
 ] as const
 
 let writesSinceSweep = 0
@@ -219,8 +221,7 @@ export const dbCache = {
     await ensureDB()
     if (!getDB()) {
       writeCache(key, value, ttl)
-      await dbApiWrite(key, value, ttl)
-      scheduleCacheSweep(serialized)
+      void dbApiWrite(key, value, ttl).then(() => scheduleCacheSweep(serialized)).catch(() => {})
       return
     }
     try {
@@ -245,8 +246,9 @@ export const dbCache = {
     if (!db) { await dbTrimApiCache(budget); return }
     try {
       await db.sql(`DELETE FROM song_urls WHERE expires_at <= ?`, [Date.now()])
-      await db.sql(CACHE_PRUNE_SQL[0], [Math.floor(budget * .9)])
-      await db.sql(CACHE_PRUNE_SQL[1], [Math.floor(budget * .1)])
+      const apiBudget = Math.floor(budget * .9), urlBudget = budget - apiBudget
+      await db.sql(CACHE_PRUNE_SQL[0], [apiBudget, apiBudget, apiBudget])
+      await db.sql(CACHE_PRUNE_SQL[1], [urlBudget, urlBudget, urlBudget])
     } catch (error) { debugLog('db', 'cache trim failed', { message: describeError(error) }) }
   },
 
