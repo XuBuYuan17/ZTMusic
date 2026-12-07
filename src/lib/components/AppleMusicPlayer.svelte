@@ -19,8 +19,8 @@
   import { useLike } from '../composables/useLike.svelte.ts';
   import { useLyrics } from '../composables/useLyrics.svelte.ts';
   import { playerPresentation, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
-  import AppleMusicControls from './AppleMusicControls.svelte';
-  import AppleMusicProgressBar from './AppleMusicProgressBar.svelte';
+  import PlaybackControls from './PlaybackControls.svelte';
+  import ProgressBar from './ProgressBar.svelte';
   import ArtistNames from './ArtistNames.svelte';
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
@@ -459,9 +459,9 @@
   <!-- Bottom controls (no background) -->
   <div class="am-bottom-controls" inert={lyricsMode} aria-hidden={lyricsMode}>
     <div class="am-bottom-progress">
-      <AppleMusicProgressBar currentTime={initialTrack ? 0 : player.currentTime} duration={displayDuration} remaining={$responsive.isMobile} disabled={!player.id} onseek={(t) => { player.seek(t) }} />
+      <ProgressBar variant="mobile" currentTime={initialTrack ? 0 : player.currentTime} duration={displayDuration} remaining={$responsive.isMobile} disabled={!player.id} onseek={(t) => { player.seek(t) }} />
     </div>
-    <AppleMusicControls {initialTrack} onqueue={handleToggleLocalQueue} showQueue={showLocalQueue} />
+    <PlaybackControls variant="mobile" mode={player.mode} playing={player.playing} disabled={!player.id} playDisabled={(!player.id && !initialTrack) || player.loading} onmodechange={(mode) => player.setMode(mode)} onprev={() => player.prev()} onnext={() => player.next()} onplaypause={() => { if (player.id) player.togglePlay(); else if (initialTrack) player.playTrack(initialTrack, 0); }} onqueue={handleToggleLocalQueue} showQueue={showLocalQueue} />
   </div>
 
   {#if !$responsive.isMobile}{@render playerSecondary(false)}{/if}

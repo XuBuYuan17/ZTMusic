@@ -278,11 +278,10 @@
             mode={player.mode}
             playing={player.playing}
             disabled={!player.id}
-            onshuffle={() => player.setMode(player.mode === 'shuffle' ? 'list' : 'shuffle')}
+            onmodechange={(mode) => player.setMode(mode)}
             onprev={() => player.prev()}
             onplaypause={() => player.togglePlay()}
             onnext={() => player.next()}
-            onrepeat={() => player.setMode(player.mode === 'repeat' ? 'list' : 'repeat')}
             onqueue={toggleLocalQueue}
             showQueue={showLocalQueue}
           />

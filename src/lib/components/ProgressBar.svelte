@@ -1,138 +1,118 @@
 <script lang="ts">
-  let {
-    currentTime = 0,
-    duration = 0,
-    disabled = false,
-    onseek,
-  }: {
+  let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', onseek }: {
     currentTime?: number
     duration?: number
     disabled?: boolean
+    remaining?: boolean
+    variant?: 'desktop' | 'mobile'
     onseek?: (time: number) => void
   } = $props()
 
-  let progressPct = $derived(duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0)
-  let dragging = $state(false)
-  let dragPct = $state(0)
+  let mobile = $derived(variant === 'mobile')
   let trackEl = $state<HTMLDivElement | null>(null)
+  let pointer = $state<number | null>(null)
+  let dragPct = $state(0)
+  let dragging = $derived(pointer !== null)
+  let available = $derived(!disabled && Number.isFinite(duration) && duration > 0)
+  let time = $derived(Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0)
+  let progressPct = $derived(available ? Math.max(0, Math.min(100, time / duration * 100)) : 0)
+  let displayPct = $derived(dragging ? dragPct : progressPct)
+  let displayTime = $derived(dragging ? dragPct / 100 * duration : time)
   let pendingSeek: number | null = null
-  let seekFrame: ReturnType<typeof requestAnimationFrame> | ReturnType<typeof setTimeout> | null = null
+  let seekFrame: number | null = null
 
-  $effect(() => () => {
-    if (seekFrame) {
-      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(seekFrame as number)
-      else clearTimeout(seekFrame)
-    }
+  function cancelPending(): void {
+    if (seekFrame !== null) cancelAnimationFrame(seekFrame)
+    seekFrame = null
+    pendingSeek = null
+  }
+  $effect(() => () => cancelPending())
+  $effect(() => {
+    if (!available) { pointer = null; cancelPending() }
   })
 
-  function fmt(sec: number): string {
-    if (!sec || isNaN(sec)) return '0:00'
-    const m = Math.floor(sec / 60)
-    const s = Math.floor(sec % 60)
-    return `${m}:${s.toString().padStart(2, '0')}`
+  function formatTime(seconds: number): string {
+    const sec = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
+    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')
   }
-
-  function fmtRemaining(sec: number): string {
-    if (!sec || isNaN(sec)) return '0:00'
-    const remaining = Math.max(0, duration - currentTime)
-    const m = Math.floor(remaining / 60)
-    const s = Math.floor(remaining % 60)
-    return `-${m}:${s.toString().padStart(2, '0')}`
+  function commitSeek(): void {
+    if (pendingSeek === null) return
+    const next = pendingSeek
+    pendingSeek = null
+    if (available) onseek?.(next)
   }
-
-  function clientXToPct(clientX: number): number {
-    if (!trackEl) return 0
+  function scheduleSeek(clientX: number): void {
+    if (!trackEl || !available) return
     const rect = trackEl.getBoundingClientRect()
-    return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100))
-  }
-
-  function seekFromPct(pct: number): void {
-    if (!duration) return
-    pendingSeek = (pct / 100) * duration
-    if (seekFrame) return
-    const frame = typeof requestAnimationFrame === 'function'
-      ? requestAnimationFrame
-      : (fn: FrameRequestCallback) => setTimeout(fn, 16)
-    seekFrame = frame(() => {
+    if (rect.width <= 0) return
+    dragPct = Math.max(0, Math.min(100, (clientX - rect.left) / rect.width * 100))
+    pendingSeek = dragPct / 100 * duration
+    if (seekFrame === null) seekFrame = requestAnimationFrame(() => {
       seekFrame = null
-      if (pendingSeek !== null) onseek?.(pendingSeek)
+      commitSeek()
     })
   }
-
-  function flushSeek(): void {
-    if (seekFrame) {
-      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(seekFrame as number)
-      else clearTimeout(seekFrame)
-      seekFrame = null
-    }
-    if (pendingSeek !== null) {
-      onseek?.(pendingSeek)
-      pendingSeek = null
-    }
+  function onPointerDown(event: PointerEvent & { currentTarget: HTMLDivElement }): void {
+    if (!available || pointer !== null || event.button !== 0 || !event.isPrimary) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.focus({ preventScroll: true })
+    pointer = event.pointerId
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch {}
+    scheduleSeek(event.clientX)
   }
-
-  function onPointerDown(e: PointerEvent & { currentTarget: HTMLDivElement }): void {
-    if (!duration || disabled) return
-    e.preventDefault()
-    dragging = true
-    e.currentTarget.setPointerCapture(e.pointerId)
-    const pct = clientXToPct(e.clientX)
-    dragPct = pct
-    seekFromPct(pct)
+  function onPointerMove(event: PointerEvent): void {
+    if (pointer !== event.pointerId) return
+    event.preventDefault()
+    event.stopPropagation()
+    scheduleSeek(event.clientX)
   }
-
-  function onPointerMove(e: PointerEvent & { currentTarget: HTMLDivElement }): void {
-    if (!dragging) return
-    const pct = clientXToPct(e.clientX)
-    dragPct = pct
-    seekFromPct(pct)
+  function finish(event: PointerEvent, commit: boolean): void {
+    if (pointer !== event.pointerId) return
+    event.stopPropagation()
+    if (commit) scheduleSeek(event.clientX)
+    if (seekFrame !== null) cancelAnimationFrame(seekFrame)
+    seekFrame = null
+    if (commit) commitSeek()
+    else pendingSeek = null
+    pointer = null
   }
-
-  function onPointerUp(): void {
-    flushSeek()
-    dragging = false
-  }
-
-  function onKeydown(e: KeyboardEvent): void {
-    if (!duration) return
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault()
-      const step = e.key === 'ArrowRight' ? 5 : -5
-      onseek?.(Math.max(0, Math.min(duration, currentTime + step)))
-    }
+  function onKeydown(event: KeyboardEvent): void {
+    if (!available) return
+    let next: number
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = time - 5
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = time + 5
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = duration
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+    onseek?.(Math.max(0, Math.min(duration, next)))
   }
 </script>
 
-<div class="pb">
-  <div
-    class="pb-track"
-    class:dragging
-    role="slider"
-    tabindex="0"
-    aria-label="播放进度"
-    aria-valuemin="0"
-    aria-valuemax={Math.floor(duration || 0)}
-    aria-valuenow={Math.floor(currentTime || 0)}
-    aria-disabled={!duration || disabled}
-    bind:this={trackEl}
-    onpointerdown={onPointerDown}
-    onpointermove={onPointerMove}
-    onpointerup={onPointerUp}
-    onpointercancel={onPointerUp}
-    onkeydown={onKeydown}
-  >
-    <div class="pb-fill" style="width:{dragging ? dragPct : progressPct}%"></div>
-    {#if (dragging ? dragPct : progressPct) > 0}
-      <div class="pb-thumb" style="left:{dragging ? dragPct : progressPct}%"></div>
-    {/if}
+<div class:pb={!mobile} class:am-progress-container={mobile}>
+  <div class:pb-track={!mobile} class:am-progress-bar={mobile} class:dragging
+    role="slider" tabindex={available ? 0 : -1} aria-label="播放进度"
+    aria-valuemin="0" aria-valuemax={Math.floor(Math.max(0, duration || 0))}
+    aria-valuenow={Math.floor(Math.max(0, Math.min(duration || 0, displayTime)))}
+    aria-disabled={!available} bind:this={trackEl}
+    onpointerdown={onPointerDown} onpointermove={onPointerMove}
+    onpointerup={(event) => finish(event, true)} onpointercancel={(event) => finish(event, false)}
+    onlostpointercapture={(event) => finish(event, false)} onkeydown={onKeydown}>
+    <div class:pb-rail={!mobile} class:am-progress-track={mobile}>
+      <div class:pb-fill={!mobile} class:am-progress-fill={mobile} style="width:{displayPct}%"></div>
+    </div>
+    <div class:pb-thumb={!mobile} class:am-progress-thumb={mobile} hidden={!mobile && displayPct <= 0} style="left:{displayPct}%"></div>
   </div>
-  <div class="pb-times">
-    <span class="pb-time">{fmt(dragging ? (dragPct / 100) * duration : currentTime)}</span>
-    <span class="pb-time">{fmtRemaining(duration)}</span>
+  <div class:pb-times={!mobile} class:am-progress-time={mobile}>
+    <span class:pb-time={!mobile} class:am-time-current={mobile}>{formatTime(displayTime)}</span>
+    <span class:pb-time={!mobile} class:am-time-duration={mobile}>{remaining ? '-' + formatTime(Math.max(0, duration - displayTime)) : formatTime(duration)}</span>
   </div>
 </div>
 
 <style>
+
   .pb {
     display: flex;
     flex-direction: column;
@@ -186,4 +166,79 @@
   .pb-time {
     font-variant-numeric: tabular-nums;
   }
+  .pb-rail { height: 100%; }
+
+  .am-progress-container {
+    width: min(100%, 300px);
+    margin: 0 auto;
+    padding: 4px 0;
+  }
+
+  .am-progress-bar {
+    position: relative;
+    height: 18px;
+    cursor: pointer;
+    touch-action: none;
+    padding: 6px 0;
+    outline: none;
+  }
+
+  .am-progress-bar:focus-visible {
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+  }
+
+  .am-progress-track {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 8px;
+    background: rgba(255, 255, 255, 0.24);
+    border-radius: 999px;
+    transform: translateY(-50%);
+    overflow: hidden;
+  }
+
+  .am-progress-fill {
+    height: 100%;
+    background: #fff;
+    border-radius: inherit;
+    transition: width 0.1s linear;
+  }
+
+  .am-progress-thumb {
+    position: absolute;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    background: white;
+    border-radius: 50%;
+    transform: translate(-50%, -50%) scale(0.62);
+    opacity: 0;
+    transition: all var(--dur-base) var(--ease-spring);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+
+  .am-progress-bar:hover .am-progress-thumb,
+  .am-progress-bar:active .am-progress-thumb,
+  .am-progress-bar:focus-visible .am-progress-thumb {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  .am-progress-bar:active .am-progress-fill {
+    background: #fff;
+  }
+
+  .am-progress-time {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .am-progress-bar.dragging .am-progress-fill { transition: none; }
 </style>

@@ -12,6 +12,9 @@ const [pc, mobile, lyrics, artwork, css, morph] = await Promise.all([
 for (const surface of [pc, mobile]) {
   assert.match(surface, /<PlayerLyrics\b/)
   assert.match(surface, /<PlayerArtwork\b/)
+  assert.match(surface, /<PlaybackControls\b/)
+  assert.match(surface, /<ProgressBar\b/)
+  assert.doesNotMatch(surface, /<AppleMusic(?:Controls|ProgressBar)\b/)
   assert.doesNotMatch(surface, /\{#each lyricState\.lyrics/)
 }
 assert.match(lyrics, /<LyricWords\b/)
