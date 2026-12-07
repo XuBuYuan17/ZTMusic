@@ -185,11 +185,12 @@ export async function dbGetStats(): Promise<DbCacheCounts> {
   try { db = await openDB() } catch { return { apiCache: 0, urlCache: 0, available: false } }
   try {
     const tx = db.transaction([STORE_API, STORE_URL], 'readonly')
-    const [apiCount, urlCount] = await Promise.all([STORE_API, STORE_URL].map(name => new Promise<number>(resolve => {
+    const count = (name: string) => new Promise<number>(resolve => {
       const request = tx.objectStore(name).count()
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => resolve(0)
-    })))
+    })
+    const [apiCount, urlCount] = await Promise.all([count(STORE_API), count(STORE_URL)])
     return { apiCache: apiCount, urlCache: urlCount, available: true }
   } catch { return { apiCache: 0, urlCache: 0, available: false } }
 }
