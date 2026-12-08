@@ -4,7 +4,7 @@
  * 退出码：0 = 过，1 = 挂。
  */
 import assert from 'node:assert/strict'
-import { isAndroidRuntime, isTauriDesktop, isTauriRuntime, runtimePlatform } from './runtime.ts'
+import { isHarmonyRuntime, isAndroidRuntime, isTauriDesktop, isTauriRuntime, runtimePlatform } from './runtime.ts'
 
 type RuntimeWindow = (Window & typeof globalThis) & { __TAURI_INTERNALS__?: unknown }
 
@@ -98,5 +98,12 @@ function restore(): void {
   assert.equal(isTauriDesktop(), false)
 }
 
+// ArkWeb may advertise Linux and Android compatibility tokens.
+setRuntime({ hasTauri: true, platform: 'Linux aarch64', userAgent: 'Mozilla/5.0 (Linux; Android; OpenHarmony)' })
+assert.equal(isHarmonyRuntime(), true)
+assert.equal(isAndroidRuntime(), false)
+assert.equal(isTauriDesktop(), false)
+setRuntime({ hasTauri: false, platform: 'HarmonyOS', userAgent: 'ArkWeb' })
+assert.equal(isHarmonyRuntime(), false)
 restore()
-console.log('runtime detection: 18 assertions passed')
+console.log('runtime detection passed')
