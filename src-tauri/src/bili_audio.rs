@@ -152,18 +152,20 @@ struct ProxyError {
     reason: &'static str,
     retryable: bool,
     total: Option<u64>,
+    os_code: Option<i32>,
+    io_kind: Option<std::io::ErrorKind>,
 }
 
 impl ProxyError {
     fn new(status: StatusCode, reason: &'static str, retryable: bool) -> Self {
-        Self { status, reason, retryable, total: None }
+        Self { status, reason, retryable, total: None, os_code: None, io_kind: None }
     }
 
     fn upstream(status: StatusCode, total: Option<u64>) -> Self {
         // Access denial is not a transport failure: surface it instead of attempting
         // to bypass a server's authorization decision.
         let retryable = status.is_server_error() || matches!(status.as_u16(), 404 | 408 | 410);
-        Self { status, reason: "CDN rejected audio request", retryable, total }
+        Self { status, reason: "CDN rejected audio request", retryable, total, os_code: None, io_kind: None }
     }
 
     fn bad_response(reason: &'static str) -> Self {
@@ -218,7 +220,7 @@ impl ProxyError {
         };
         log::warn!("[bili-audio] transport reason={reason} connect={} timeout={} redirect={} io_kind={io_kind:?} os_code={os_code:?}",
             error.is_connect(), error.is_timeout(), error.is_redirect());
-        Self::new(StatusCode::BAD_GATEWAY, reason, retryable)
+        Self { os_code, io_kind, ..Self::new(StatusCode::BAD_GATEWAY, reason, retryable) }
     }
 
     fn response(self) -> Response<Vec<u8>> {
@@ -336,7 +338,7 @@ async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>, 
                 return Ok(response);
             }
             Err(error) => {
-                trace.event("bili.cdn.failure", || serde_json::json!({"bvid":safe_bvid,"host":host,"mirror":index,"tls":proxy.tls_backend,"start":wanted.start,"end":wanted.end,"status":error.status.as_u16(),"reason":error.reason,"retryable":error.retryable,"durationMs":started.elapsed().as_millis() as u64}));
+                trace.event("bili.cdn.failure", || serde_json::json!({"bvid":safe_bvid,"host":host,"mirror":index,"tls":proxy.tls_backend,"start":wanted.start,"end":wanted.end,"status":error.status.as_u16(),"reason":error.reason,"retryable":error.retryable,"osCode":error.os_code,"ioKind":error.io_kind.map(|k|format!("{k:?}")),"durationMs":started.elapsed().as_millis() as u64}));
                 log::warn!("[bili-audio] track={track} host={host} mirror={index} tls={} range={}-{} status={} reason={}",
                     proxy.tls_backend, wanted.start, wanted.end, error.status.as_u16(), error.reason);
                 if !error.retryable { return Err(error); }
