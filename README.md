@@ -115,6 +115,10 @@
 
 ---
 
+## Nagi 桌面联动（开发中）
+
+Windows 端新增可选 [Nagi](https://github.com/XuBuYuan17/Nagi) 本地数据桥：在 Nagi 托盘开启 `ZTMusic lyrics and queue` 后，哲听将当前同步歌词及已确定的待播曲目提供给 Nagi；播放控制继续使用系统 SMTC。不开启不发布，关闭后清理快照，不暴露网络端口。需要双方对应开发版，尚待云端构建和实机联调。
+
 ## 📥 下载安装
 
 ### 稳定版
