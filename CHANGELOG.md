@@ -7,6 +7,583 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-08
+
+### 新增
+- morph both mobile dock styles into configurable navigation surface
+- add queue undo, local dislike and live search suggestions
+- unify like state and playback feedback
+- polish shared lyrics, seeking and queue actions
+- unify library profile layout with responsive visual slot
+- rank API-issued CDN mirrors by bounded passive host health
+- capture structured Bilibili backend and playback failures in app
+- add low-resolution Alive Orb lyric background prototype
+- edit real Bilibili folder title, description and privacy
+- manage real Bilibili favorite memberships with explicit differential saves
+- shared Bilibili favorite picker for playback and song menus
+- independent Bilibili library and real folder management actions
+- shared ambient lyric backgrounds with palette extraction and presets
+- add short-lived circuit breaker for user-configured playback plugins
+- separate README logo and generate contour-safe application icons
+- add bounded foreground frame cadence diagnostics with mobile motion markers
+- add opt-in playback diagnostics and redacted reports
+- share native lyrics cache and synchronize cross-source lyrics
+- shared audio and lyric selector with persistent tab views
+- shared candidate search, confirmation and remembered cross-provider binding
+- apply confirmed cross-platform bindings and recover to original source on failure
+- resolve saved cross-provider IDs natively, without storing stream URLs
+- wire cross-source selection through native contract and regression harness
+- wire cross-source selection through native contract and regression harness
+- wire cross-source selection through native contract and regression harness
+- wire cross-source selection through native contract and regression harness
+- resolve cross-provider selections and saved source preferences without changing track IDs
+- resolve remembered matches with original-source fallback on lookup failure
+- rank cross-platform candidates and resolve only selected provider IDs
+- store validated cross-provider track bindings by canonical identity
+- Media3 原生音源切换与失败恢复
+- 双端音源与词源选择卡片
+- polish app experience for v0.14.1
+- 多音源歌词匹配系统，布局按朝向判定并适配小屏
+- 登录态落盘，重启后不必重新扫码
+- 双音源搜索、资料库唱片柜与云盘，补齐 B 站桌面播放
+- add guest preview and Bilibili search foundations
+- begin independent Bilibili session and source matching
+- refine discovery and player interfaces
+- add Zheting QR sign-in option and configure packaging
+- integrate device pairing and refine player and discovery UI
+- animate cold launch and refresh mobile, playlist and player surfaces
+- animate the ZTmusic cold launch
+- replace app icon with centered record artwork
+- refine mobile artist and settings experience
+- replace app icon with new artwork
+- reveal mobile player drag handle on touch
+- stack mobile song and player action sheets
+- add playlist action to mobile player menu
+- improve mobile library and listening sync
+- two-row floating dock, unified menus and settings polish
+- add floating dock, word lyrics and app update check
+- integrate status bar with mobile pages
+- adapt layout for landscape screens
+- add loudness normalization and refine player UI
+- slide playlist detail from the bottom and refine page surfaces
+- converge library, daily history and report onto flat cards
+- add playlist groups and collection cover motion
+- share pages and interactions across layouts
+- share categorized preferences across layouts
+- unify player surface transitions with Motion
+- expose playback source plugins
+- expose playback source plugins
+- add playback source plugin manager
+- use source plugins as controlled fallback
+- add pluggable playback source registry
+- add optimized arm64 APK and mobile startup experience
+- preserve system launch with shared adaptive portrait and first-frame splash handoff
+- add compact daily, heart, roaming and private radar entrances
+- share folded song poster
+- allow cached song poster sharing
+- expose cached share posters with FileProvider
+- share song poster through native chooser
+- generate folded record share poster
+- add interactive playlist swipe-down dismissal
+- mirror reference route transitions
+- add reversible playlist cover motion
+- add Bluetooth and island lyrics toggle
+- wire Bluetooth lyric metadata into playback service
+- publish current lyric through MediaSession title
+- redesign Android desktop lyrics controls
+- add overlay settings state model
+- refine desktop lyrics settings and permission flow
+- unify mobile music experience
+- add native Media3 playback and mobile navigation
+- improve mobile layouts and interaction motion
+- add Android APK build workflow
+- add dev builds and clean repository layout
+- 完善播放体验与客户端功能
+- 页面加载优化、听歌报告、歌词页交互重排
+- refine desktop playback experience
+- refine library playlist UI
+- refine lyrics player UI
+- refine frontend search and playlist UI
+
+### 修复
+- narrow dock element type across morph renderer callbacks
+- keep navigation dismiss handle interactive through its drag
+- prevent uncomposed frames during mobile player swipe handoff
+- use shared radius and font weights in compact profile
+- flatten narrow library profile card into one editorial surface
+- cover polish edge cases and preserve swipe regression
+- preserve list rendering boundary and unify previous/retry controls
+- isolate mobile route stacking during playlist dismissal
+- guard cloud cache and retire obsolete state styles with cascade checks
+- unify page feedback and recover safely from list loading failures
+- guard interrupted gesture completions and detached player transitions
+- keep shared control styles scoped and update migrated control tests
+- fall back across independent audio renditions and trace denied redirects
+- accept bounded large Bilibili metadata and recover from blocked CDN redirects
+- correct optional API error code regex syntax
+- keep capture state across navigation and include OS error codes
+- use Windows native TLS for CDN audio and classify transport failures
+- reserve persistent desktop window chrome above app surfaces
+- refresh edited Bilibili folder metadata and verify actual favorite selection UI
+- refresh Bilibili folder counts and exercise real management UI in browser regression
+- restore explicit Android desktop layout and guard against leaked template text
+- remove leaked handler text from shared mobile playback controls
+- preserve tuple types for parallel IndexedDB counts
+- keep fallback cache accounting accurate and clear hot API cache with persistent data
+- end outgoing player surface lifecycle on layout changes
+- keep legacy online resume while rejecting ambiguous restored tracks
+- preserve provider-scoped track identity across queue selection and restoration
+- align Android startup test with generated adaptive foreground
+- preserve pause intent during delayed queue preparation
+- distinguish Media3 playback intent from observed playback state
+- suppress resampling alpha outside icon silhouette
+- retain architecture budgets and wire diagnostics into regression harness
+- observe actual media playing events and avoid disabled native tracking
+- bound lyric cache and cancel superseded fallback work
+- preserve Windows icon alpha and fit Android adaptive launcher safe zone
+- normalize media MIME parameters and tighten regression assertion
+- retain validated same-rendition CDN mirrors and log resolution metadata
+- validate CDN audio responses and align desktop media requests
+- prevent stale switch completion from committing state
+- wait for matching native transaction result rather than command acceptance
+- commit source bindings only at Media3 READY and roll back failed or timed-out switches
+- validate desktop candidate before replacing the current stream
+- prepare replacement audio without interrupting current playback
+- isolate lyric reset and file import across track changes
+- reconcile source selection with playback state and preserve bindings on quality changes
+- accept optional auth hooks when resolving remembered audio sources
+- stable track identity for editing and lyric loading lifecycle
+- stable track identity for editing and lyric loading lifecycle
+- stable track identity for editing and lyric loading lifecycle
+- preserve manually edited lyric keywords across native same-track snapshots
+- 未登录的 /login/status 也被判成有效，导致 cookie 丢了不提示重登
+- B 站 CDN 403 —— 工厂 UA 必须用浏览器 UA
+- 允许 bili 音轨进原生队列，否则整条队列被拒
+- B 站请求头只作用于 B 站音轨，不再全局影响网易云
+- 手动搜索不再按当前曲目元数据过滤候选
+- B 站 CDN 403 —— 原生播放器改用浏览器 UA
+- 旧队列里 B 站曲目仍带 song 前缀，按 BV 号兜底解析
+- B 站歌曲在原生播放器里解析失败导致整条播放卡死
+- 迷你播放器上滑展开被页面滚动抢走手势
+- localStorage 配额满时清接口缓存重试，设置不再静默丢失
+- 桌面端 B 站歌曲无法播放
+- validate search identity and shared styling
+- smooth fullscreen player return to mini player
+- keep daily history collection above its transition backdrop
+- make mobile daily history a compact date browser
+- keep player sheet stable when picking a playlist
+- persist Android test APK signing identity
+- accept the DEV branch name case-insensitively
+- remove duplicate settings back control
+- preserve layout and loudness defaults
+- avoid unnecessary root layout measurement when no outgoing controls
+- converge mobile search radii and skip dynamic values in the radius guard
+- release startup class and load mobile shell in parallel
+- preserve sessions across layout handoff
+- prevent page action loops and render desktop menus
+- keep shared artwork visible and clear desktop titlebar
+- redesign mobile settings and set version to 0.14.0
+- reject non-persistent SQLite backends
+- harden playback recovery and async session handling
+- remove visible startup animation
+- restore mini player to lyrics transition
+- tolerate iconless splash and exercise system media controls
+- distinguish user HUD feedback from native hydration and bootstrap native theme
+- coordinate splash reveal and restore native queues without service activation
+- reveal first WebView frame without requiring a splash overlay
+- allow WebView drawing under system splash and report landscape first frames
+- release refreshed documents and respect disabled native motion
+- type first-frame action and guard legacy animation API
+- preserve explicit shuffle playback in recommendation playlists
+- type cached continuations and show replenished songs in the playlist
+- present personal recommendations as regular playlist cards and lists
+- tighten mobile spacing and use outlined recommendation icons
+- use shared radius tokens and accessible context menus
+- apply library menu theme within existing header tracks
+- restore pre-PR player cover transition and ease playlist flights
+- keep comments sheet header interactive under nested focus management
+- preserve outgoing playlist positioning across CSS cascade
+- prevent comment compression and synchronize visible cover flights
+- isolate comments and surface cover flights
+- rebuild comments and shared cover motion
+- narrow playlist surface frame
+- unify comments and shared transitions
+- isolate share file provider
+- keep shared poster cache files immutable
+- harden song poster share fallbacks
+- keep hot comment composer above safe area
+- align hot comment type weight with bundled fonts
+- compact hot comment layout
+- sync playlist hero playback with active track
+- recover swipe dismiss when route import fails
+- narrow playlist dismiss scroll host
+- bind playlist play control to active queue tracks
+- reverse playlist surface back to source cover
+- toggle playlist hero play and pause state
+- preserve player artwork aspect during lyric morph
+- constrain action sheets to safe viewport
+- flatten island lyric metadata hierarchy
+- normalize artist and search overflow icons
+- load interaction polish after panel styles
+- restore panel motion and unify overflow controls
+- redesign playlist dismissal motion
+- keep diagnostic shell token-safe
+- preserve navigation frame tuple contract
+- redesign playlist return motion
+- keep playlist transition surface opaque
+- make playlist surface transitions opaque and smooth
+- only show playlist record while playing
+- install playlist record motion controller
+- animate playlist cover as a spinning record
+- keep shared cover return origin stable
+- use request cursor for pagination completion
+- make overlay permission state authoritative
+- actively reconcile stuck loading state
+- reconcile stale native playback snapshots
+- align loading state with actual playback
+- normalize prefetch ids
+- bound initial and incremental track loading
+- suppress startup-only 100 percent volume HUD
+- keep mini player loading state consistent with playback
+- recover WebView surface after background resume
+- add non-destructive WebView resume repaint guard
+- restore mobile listening stats and Android interactions
+- avoid obsolete Android SDK tools package
+- 统一歌词页 UI，优化滚动流畅性与面板动画
+- playlist pagination, request races, cache retention, WebDAV timeouts
+- recent plays use all-time record instead of week only
+- offset fixed overlays below custom titlebar
+- stabilize queue database and WebDAV caching
+- align settings copy across PC and mobile
+- restore SQLite on Tauri desktop and share runtime detection
+- survive missing D-Bus and add media key fallback
+- use bundled font weights in lyrics styles
+- parse LRC timestamps without milliseconds
+- pin resolved href to the base origin
+- add Android mobile entry point
+- build Android shared library
+
+### 优化
+- cancel stale queue layout work and guard cached list interactions
+- suspend hidden lyric frames and report interaction-specific frame cadence
+- skip redundant native media and playback state work
+- coalesce concurrent cache budget maintenance
+- reuse IndexedDB connection and await cache maintenance transactions
+- unify morph artwork loading and skip palettes for fixed player backgrounds
+- skip offscreen mobile playlist rendering and reuse date formatter
+- reuse playlist sort results across search changes and precompute text keys
+- avoid persistence on native state reads and reuse audio buffer sizing
+- lazy-load noncritical mobile routes without changing page cache
+- reuse warm cover preloads and limit unused image work
+- keep cache trimming off response path and bound fallback scan memory
+- bound persistent data cache with configurable budget and complete clearing
+- skip unused artwork and sheet geometry; retain queue panel budget
+- reduce lyric timeline scans and coalesce queue drag layout work
+- reuse unchanged Android queues and keep lyric animation loop stable
+- restore discovery and library snapshots on startup
+- keep lyrics scroll quiet until damped cover motion settles
+- restore damped cover choreography with compositor-only lyric reveal
+- batch layout reads and avoid clipping scrolling lyrics during mode change
+- snap initial lyric position during cover transition
+- allow cancelling lyric scroll when cover mode returns
+- simplify lyrics entrance animation
+- remove branded splash and shorten Android launch
+- render local shell before media connection and avoid duplicate queue parsing
+- remove animated splash screen
+- mount app without splash delay
+- tighten player lyrics transition
+- prewarm top playlist results
+- track pagination cursor independently
+- make prefetch cache progressive and bounded
+- expose cache age for fresh-entry reuse
+- cancel stale results and prefetch playlists
+- prefetch details from library cards
+- dedupe and prefetch playlist details
+
+### 重构
+- centralize calibrated timings and remove duplicate player menu animation
+- extract mobile page bar and share overlay handles and action rows
+- share page headings and icon actions; fix avatar fallback typing
+- share profile avatar, identity badges and connection status
+- share profile stat grid and preserve visual animation phase
+- share more and back controls across player layouts
+- simplify lyrics to one flowing cover palette and remove artwork shadows
+- remove unused player close path and hidden lyric overlay
+- share the actual player core layout and fix browser test contracts
+- keep cache capacity policy outside the storage facade
+- share player metadata, menu and lyric lifecycle under one surface host
+- unify playback controls and seek bar across player layouts
+- share lyric and artwork rendering with square cover geometry
+- centralize source selection and isolate file playback recovery
+- isolate playback request ownership and guard stale play promises and timers
+- keep playlist cabinet within architecture budget
+- remove redundant stored track ID parser and preserve architecture budget
+- render artist tracks through playlist table
+- defer router access for swipe dismissal
+- keep shared surface easing scoped to cover geometry
+- use dedicated settings page
+- simplify mobile hierarchy and controls
+- 移动端复用 PC 界面
+- 移动端复用 PC 界面
+- rename VolumeHud to PlayerHud
+- split oversized UI into focused Svelte components
+- migrate codebase from JavaScript to TypeScript
+- drop dead error guard and broken cache stats wrapper
+
+### 文档
+- refresh README showcase images
+- display the packaged rounded app icon in README
+- rewrite README as a concise project introduction
+- document single canonical icon source and actual artifact verification
+- update Android build entry and preserve test signing instructions
+- describe two consolidated workflow entries and explicit platform switches
+- redesign README with modern layout
+- restructure documentation with multi-source guide
+- update CLAUDE.md references to new doc structure
+- restructure documentation with multi-source guide
+- document Android live preview
+- define playback source plugin protocol
+- update references after TypeScript migration
+- soften backend URL and add a note from the author
+- document Fedora build setup and correct letter-spacing rule
+- add CLAUDE.md
+
+### 其他
+- keep only installer build and release management workflows
+- regenerate application icon assets
+- sync main into DEV
+- remove obsolete PR9 rendering workflow
+- remove completed one-off Android test packaging workflow
+- remove one-off discovery test APK workflow after successful build
+- settle shared navigation files before gesture work
+- finalize shared navigation test batch
+- finalize reversible shared surface batch
+- keep reversible navigation regression coverage
+- preserve reversible playlist navigation implementation
+- remove Android support and refine desktop UI
+- adopt TypeScript with svelte-check and strip-types test runner
+- ignore generated Tauri mobile scaffold
+- rebuild daily history with shared playlist layout
+- remove classic mobile dock selection line
+- animate mobile dock selection in both layouts
+- remove duplicate library header actions on mobile
+- enlarge mobile player drag handle
+- synchronize floating mobile dock and mini player
+- use playlist sheet motion for daily history
+- restore cover waterfall for mobile liked music
+- unify mobile playlist management sheets
+- match mobile action sheets to queue palette
+- align mobile player more sheet with song actions
+- simplify mobile song action sheet
+- align library appearance without changing layout
+- load playlist layout polish
+- tighten playlist hero hierarchy
+- redesign mobile search hierarchy
+- load unified action panel system
+- unify compact floating action panels
+- load mobile artist polish
+- unify mobile artist page
+- refine playlist record center label
+- keep paused playlist record circular
+- load playlist motion layer
+- add playlist record playback morph
+- unify mobile visual language
+- load mobile search polish
+- align mobile search with current surfaces
+- align lyrics settings with design tokens
+- refine lyrics player action overlay
+- enlarge window title
+- Apple Music-style flat cover grid and liked collage
+- verify both mobile surfaces reset when switching layouts
+- measure percentage radii in pixels and exercise shared surface host
+- add real desktop and mobile player browser regression workflow
+- validate native lyric payload identity, offsets and bounds
+- exercise 206, 403 and ignored seek ranges via loopback HTTP
+- guard large icon geometry and transparency against canonical logo
+- inspect canonical and packaged icon alpha, geometry and resource selection
+- keep desktop source panel width and flush shell edges
+- reject invalid source transaction result payloads
+- guard native commit and timeout rollback ordering
+- cover failed candidate and cancelled source preparation
+- guard shared source selector entrypoints and interaction structure
+- preserve Android package and signing checks inside unified workflow
+- assert unified workflow routing and release permission boundaries
+- validate cross-source binding isolation and lyric keyword draft guard
+- correct minimum-reveal geometry fixture
+- lock damped cover timing and clip-free lyric reveal
+- cover transition cancels lyric scroll frame
+- update guards for weekly module removal from library
+- use short synthetic session cookies
+- cover playback source plugins
+- parse named platform MediaSession playback states
+- connect inspector only after native first-frame readiness
+- observe locked playback through system MediaSession
+- require secure keyguard during media-control acceptance
+- use locked-screen hardware media keys on API 31
+- dispatch MediaSession controls using shell identity
+- establish playback position before checking cold restore
+- attach playback acceptance to a fresh WebView process
+- await silent restore independently from first-frame reveal
+- select the current process WebView for each cold launch
+- close inspected WebView context directly
+- wait for library theme transitions before color assertions
+- gate test APK on production browser rendering regressions
+- serve fixture covers through an HTTP URL
+- seed fixture through provider API
+- measure real component rendering in Chromium
+- align guards with isolated comments
+- guard isolated comment columns
+- guard rebuilt comment and return motion
+- resolve playlist layout fixture from src
+- guard compact playlist hero hierarchy
+- keep comment composer visible
+- guard poster share and hot comment layout
+- lock playlist hero playback ownership
+- preserve shared return coverage
+- assert swipe-dismiss fallback helpers remain stable
+- cover swipe-dismiss recovery path
+- keep swipe dismiss regression coverage aligned
+- cover swipe-down dismiss thresholds
+- document shared cover reverse fallback
+- cover reversible playlist surface navigation
+- guard uniform player cover scaling
+- guard sheet safe-area behavior
+- lock single-tier island lyric metadata
+- lock layered playlist back transition
+- lock natural playlist return motion
+- enforce splash-free immediate mount
+- allow dedicated settings surface
+- lock restrained mobile hierarchy
+- cover unified action panel styling
+- lock responsive player morph timing
+- cover opaque playlist surface motion
+- match record shape to playback state
+- cover playlist record spin and reset
+- extend shared cover DOM stub
+- lock reference navigation motion
+- cover Bluetooth and island lyric bridge
+- update router cache mocks
+- expire entries after their own creation time
+- lock cursor-based completion policy
+- cover independent pagination cursor
+- cover cache freshness age
+- cover overlay permission state transitions
+- cover state reconcile cadence
+- lock bounded loading policy
+- lock buffering and playing state semantics
+- make installer routing generic
+- cover manual installer routing
+- lock mobile PR desktop build routing
+- cover resume transition cleanup
+- Merge UI redesign and playback performance improvements into DEV
+- Merge persistent desktop window chrome from UI into ui-performance
+- ci: run existing UI browser regression on integration branch
+- Merge UI and playback performance branches, preserving shared player surfaces and cache settings
+- ci(ui): validate UI branch pushes without automatic packaging
+- Merge DEV into main
+- Merge pull request #35 from XuBuYuan17/feat/native-lyrics-engine
+- Merge pull request #34 from XuBuYuan17/fix/windows-desktop-icon-alpha
+- Merge Windows Bilibili audio proxy reliability fix into latest integration
+- ci: exercise native audio proxy regression tests in Windows builds
+- Merge icon pipeline audit into latest integration test branch (PRs #26, #31, #32)
+- ci: expose icon audit failures without losing test installation artifacts
+- ci: extract application and installer icons from real Windows and Android build outputs
+- build: establish README icon as the sole generation source
+- ui(library): enlarge desktop playlist cabinet covers and add a themed record display surface
+- refine: keep desktop edge alignment within global CSS budget
+- ui(desktop): enlarge source panel, add layered material and align shell to window edges
+- ui(desktop): enlarge source panel, add layered material and align shell to window edges
+- ui(desktop): enlarge source panel, add layered material and align shell to window edges
+- ui(desktop): enlarge source panel, add layered material and align shell to window edges
+- ux: only report success after source preparation acknowledgement
+- types: validate native source transaction acknowledgements
+- types: optional engine source preparation contract
+- ux: avoid duplicate track metadata in desktop source popover
+- ux: consolidate mobile player source menu entry while retaining lyric shortcut
+- ux: open unified source selector from desktop and mobile player menus
+- ux: open unified source selector from desktop and mobile player menus
+- ux: inline lyric preview, persistent search controls and fixed apply footer
+- ux: immediate source selection, compact candidates and fixed recording confirmation
+- Merge DEV into feat/track-source-binding
+- Merge pull request #30 from XuBuYuan17/DEV
+- Merge pull request #29 from XuBuYuan17/chore/unify-workflows
+- ci: remove superseded workflow entry after consolidation
+- ci: remove superseded workflow entry after consolidation
+- ci: consolidate version preparation and merged release tagging with job-level privileges
+- ci: unify Windows Linux and Android packaging under Build Installers
+- Merge pull request #27 from XuBuYuan17/DEV
+- merge: consolidate multi-source development into main
+- Merge DEV into multi-source branch
+- WIP: LX 音乐源支持（协议、播放、设置页与测试）
+- ci: build installers on DEV pushes too
+- refine mobile discovery and player presentation
+- refine(mobile): smooth cover transitions
+- Merge remote-tracking branch 'origin/fix/mobile-cover-lyrics-jank-20261110' into DEV
+- Merge branch 'codex/playlist-groups' into DEV
+- ci(android): remove one-off damping comparison workflow after run started
+- ci(android): one-off APK to compare damping and cover-to-lyrics reveal
+- ci: remove one-off APK workflow after starting test build
+- ci: one-off Android arm64 APK build for cover/lyrics performance verification
+- ci(android): restore manual-only official APK workflow
+- ci(android): use debug APK for temporary PR validation
+- ci(android): trigger a one-off arm64 test APK build for mobile animation fix
+- Merge branch 'codex/shared-settings': share categorized settings across layouts
+- Merge pull request #18: shared pages and mobile player interactions
+- Merge pull request #15 from XuBuYuan17/feat/playback-source-plugins
+- ci: allow manual installers from feature branches
+- Merge pull request #11 from XuBuYuan17/codex/android-arm64-release
+- Merge pull request #9 from XuBuYuan17/fix/mobile-ui-polish
+- ci(android): keep emulator root retry in one runner command
+- ci(android): use the native WebView inspection connector for startup checks
+- ci(android): enable emulator WebView inspection and bound startup log output
+- ci(android): stop stale emulator log collectors and unblock bounded diagnostics
+- ci(android): collect bounded startup diagnostics using the existing APK
+- ci(android): inspect the verified APK across Android versions without rebuilding it
+- ci: remove one-off library preview APK trigger
+- ci(android): remove completed one-off cover-restore test build
+- ci(android): remove completed one-off PR9 test build workflow
+- ci(android): isolate requested PR9 test build and preserve manual-only APK policy
+- ci(android): correct browser-check gate condition
+- ci(android): remove temporary visible motion workflow
+- ci(android): build visible motion test
+- ci(android): remove temporary revised build workflow
+- ci(android): build revised PR9 interaction test
+- ci(android): remove temporary PR9 build workflow
+- ci(android): build PR9 interaction fixes
+- ci(android): remove temporary APK upload workflow
+- ci(android): retry direct APK transfer
+- ci(android): use fallback direct APK host
+- ci(android): retry direct APK upload endpoint
+- ci(android): upload direct PR9 test APK
+- ci(android): publish direct PR9 test APK
+- ci(android): remove temporary PR9 build workflow
+- ci(android): build PR9 test APK
+- ci(android): restore manual-only APK workflow
+- ci(android): trigger PR test APK build
+- revert(mobile): keep playlist playback ownership behavior
+- ci(android): restore manual-only trigger
+- ci(android): trigger one-off APK build
+- ci(android): restore manual APK trigger
+- ci(android): trigger latest APK after verified source checks
+- ci(android): restore manual APK trigger
+- ci(android): trigger latest remote APK build
+- ci(android): restore manual-trigger invariant
+- ci(android): restore manual APK trigger
+- ci(android): run one-shot test APK build
+- ci(android): allow one-shot branch APK trigger
+- ci(android): restore manual APK trigger
+- ci(android): trigger one test APK build
+- ci: default to source checks only
+- ci: make installer builds opt-in
+- ci: skip desktop installers for mobile PR branches
+- Merge pull request #4 from XuBuYuan17/codex/mobile-layout-issue-1
+- Merge pull request #2 from XuBuYuan17/codex/mobile-layout-issue-1
+- Add desktop titlebar and cache page snapshots
+- Merge remote-tracking branch 'origin/main'
+- ci: sign Android release APK
+- ci: build Android arm64 APK only
+- ci: add Android APK build
+
 ## [1.4.1] - 2026-08-19
 
 ### 修复
