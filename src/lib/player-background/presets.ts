@@ -4,6 +4,7 @@ export const BACKGROUND_PRESETS = [
   { value: 'paper', label: '纸页', preview: 'linear-gradient(135deg,#f7f1e6,#e6ddcc)' },
   { value: 'spotlight', label: '深夜舞台', preview: 'radial-gradient(ellipse at 25% 50%,#735039,#101012 70%)' },
   { value: 'atmosphere', label: '呼吸色场', preview: 'radial-gradient(ellipse at 80% 20%,#6d8581,#263b4b 70%)' },
+  { value: 'orb', label: '灵球', preview: 'radial-gradient(circle at 36% 45%, #8898af 0%, #465c7a 30%, transparent 32%), radial-gradient(circle at 64% 56%, #996879 0%, #533f5d 34%, transparent 36%), radial-gradient(circle at 90% 12%,#536f72,transparent 50%), #202632' },
   { value: 'minimal', label: '纯净', preview: 'linear-gradient(135deg,#151517,#151517)' },
 ] as const
 export type BackgroundPreset = typeof BACKGROUND_PRESETS[number]['value']

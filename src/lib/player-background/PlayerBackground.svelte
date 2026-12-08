@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import './foreground.css'
+  import { orbCanvas } from './orb-canvas.ts'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import { coverUrl } from '../utils/image.ts'
   import { DEFAULT_PALETTE, extractPalette, darkColor, cssColor, type CoverPalette } from './palette.ts'
@@ -53,8 +54,12 @@
     <div class="ambient-layer" class:active={active===i} data-preset={layer.preset}
       style:--c0={shade(layer.palette,0)} style:--c1={shade(layer.palette,1)} style:--c2={shade(layer.palette,2)} style:--c3={shade(layer.palette,3,46)}
       style:--texture={layer.palette.texture ? 'url("'+layer.palette.texture+'")' : 'none'}>
-      <div class="ambient-field"></div>
-      <div class="ambient-field second"></div>
+      {#if layer.preset === 'orb'}
+        <canvas class="orb-canvas" aria-hidden="true" use:orbCanvas={{palette:layer.palette,moving:moving&&active===i,motion:playerPresentation.backgroundMotion}}></canvas>
+      {:else}
+        <div class="ambient-field"></div>
+        <div class="ambient-field second"></div>
+      {/if}
     </div>
   {/each}
 </div>
@@ -80,6 +85,8 @@
   [data-preset="atmosphere"] { background:var(--c3); }
   [data-preset="atmosphere"] .ambient-field { background:radial-gradient(ellipse at 50% 60%,var(--c2),transparent 64%),linear-gradient(135deg,var(--c0),var(--c3)); animation:ambient-breathe 30s ease-in-out infinite alternate; }
   [data-preset="atmosphere"] .second { background:radial-gradient(ellipse at 80% 15%,var(--c1),transparent 68%); animation:ambient-drift 38s ease-in-out infinite alternate-reverse; }
+  [data-preset="orb"] { background:radial-gradient(circle at 32% 44%,var(--c0),transparent 48%),radial-gradient(circle at 70% 60%,var(--c1),transparent 48%),var(--c3); }
+  .orb-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   [data-preset="minimal"] { background:#101012; }
   [data-preset="minimal"] .ambient-field { display:none; }
   [data-ambient-motion="full"] [data-preset="aurora"] .ambient-field,[data-ambient-motion="full"] [data-preset="atmosphere"] .ambient-field { animation-duration:16s; }

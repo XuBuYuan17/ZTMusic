@@ -10,8 +10,9 @@ for(const rgb of [[255,255,255],[255,0,0],[0,255,0],[0,0,255],[128,128,64]] as [
   assert.ok(contrast(darkColor(rgb),[255,255,255])>=4.5)
 }
 assert.ok(contrast([42,41,38],[224,213,194])>=4.5)
-assert.equal(BACKGROUND_PRESETS.length,6)
-assert.deepEqual(BACKGROUND_PRESETS.filter(p => usesCoverPalette(p.value)).map(p => p.value), ['aurora','cinema','spotlight','atmosphere'])
+assert.equal(BACKGROUND_PRESETS.length,7)
+assert.deepEqual(BACKGROUND_PRESETS.filter(p => usesCoverPalette(p.value)).map(p => p.value), ['aurora','cinema','spotlight','atmosphere','orb'])
+assert.equal(normalizeBackground('orb'),'orb')
 assert.equal(normalizeBackground('invalid'),'aurora')
 assert.equal(normalizeBackgroundMotion('invalid'),'slow')
 console.log('ambient palette: alpha, distinct colors, contrast bounds and preset fallback passed')

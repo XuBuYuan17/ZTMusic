@@ -16,7 +16,7 @@ try {
     const bg=page.locator('.ambient-background')
     await bg.waitFor()
     await page.evaluate(()=>{window.testArtwork=document.querySelector('.ly-cover-wrap,.am-flying-cover');window.testLyrics=document.querySelector('.ly-lyrics-scroll,.am-lyrics-area')})
-    for(const preset of ['aurora','cinema','paper','spotlight','atmosphere','minimal']){
+    for(const preset of ['aurora','cinema','paper','spotlight','atmosphere','orb','minimal']){
       await page.evaluate(preset=>window.mobileFixture.setPlayerBackground(preset),preset)
       await page.waitForFunction(preset=>document.querySelector('.ambient-layer.active')?.dataset.preset===preset,preset)
       await page.waitForTimeout(850)
@@ -26,6 +26,19 @@ try {
       if(preset==='paper'){
         const color=await page.locator(desktop?'.ly-track-title':'.am-corner-title').evaluate(n=>getComputedStyle(n).color)
         assert.equal(color,'rgb(42, 41, 38)')
+      }
+      if(preset==='orb'){
+        const canvas=bg.locator('.ambient-layer.active canvas')
+        await canvas.waitFor()
+        await page.waitForFunction(()=>Number(document.querySelector('.ambient-layer.active canvas')?.getAttribute('data-orb-frame'))>0)
+        const size=await canvas.evaluate(n=>[n.width,n.height])
+        assert.ok(Math.max(...size)<=192)
+        await page.evaluate(()=>window.mobileFixture.setPlayerBackgroundMotion('off'))
+        await page.waitForFunction(()=>document.querySelector('.ambient-layer.active canvas')?.getAttribute('data-orb-running')==='false')
+        const frame=await canvas.getAttribute('data-orb-frame')
+        await page.waitForTimeout(250)
+        assert.equal(await canvas.getAttribute('data-orb-frame'),frame)
+        await page.evaluate(()=>window.mobileFixture.setPlayerBackgroundMotion('slow'))
       }
       await page.screenshot({path:'browser-artifacts/ambient-'+(desktop?'pc':'mobile')+'-'+preset+'.png'})
       if(!desktop && preset==='paper'){await page.locator('.am-flying-cover').click();await page.waitForTimeout(650)}
@@ -46,5 +59,5 @@ try {
     assert.deepEqual(errors,[])
     await page.close()
   }
-  console.log('ambient background: six presets, shared node identity, paper foreground, reduced motion and persisted selection passed')
+  console.log('ambient background: seven presets, shared node identity, paper foreground, reduced motion and persisted selection passed')
 }finally{await browser.close()}
