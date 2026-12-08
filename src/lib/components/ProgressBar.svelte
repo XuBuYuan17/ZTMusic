@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getBooleanSetting, setBooleanSetting } from '../utils/settings.ts'
+  import { untrack } from 'svelte'
   let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', onseek }: {
     currentTime?: number
     duration?: number
@@ -8,6 +10,11 @@
     onseek?: (time: number) => void
   } = $props()
 
+  let showRemaining = $state(untrack(() => getBooleanSetting('player_show_remaining', String(remaining))))
+  function toggleTime() {
+    showRemaining = !showRemaining
+    setBooleanSetting('player_show_remaining', showRemaining)
+  }
   let mobile = $derived(variant === 'mobile')
   let trackEl = $state<HTMLDivElement | null>(null)
   let pointer = $state<number | null>(null)
@@ -19,11 +26,8 @@
   let displayPct = $derived(dragging ? dragPct : progressPct)
   let displayTime = $derived(dragging ? dragPct / 100 * duration : time)
   let pendingSeek: number | null = null
-  let seekFrame: number | null = null
 
   function cancelPending(): void {
-    if (seekFrame !== null) cancelAnimationFrame(seekFrame)
-    seekFrame = null
     pendingSeek = null
   }
   $effect(() => () => cancelPending())
@@ -47,10 +51,7 @@
     if (rect.width <= 0) return
     dragPct = Math.max(0, Math.min(100, (clientX - rect.left) / rect.width * 100))
     pendingSeek = dragPct / 100 * duration
-    if (seekFrame === null) seekFrame = requestAnimationFrame(() => {
-      seekFrame = null
-      commitSeek()
-    })
+    // Preview locally; only pointer release commits to the playback engine.
   }
   function onPointerDown(event: PointerEvent & { currentTarget: HTMLDivElement }): void {
     if (!available || pointer !== null || event.button !== 0 || !event.isPrimary) return
@@ -71,8 +72,6 @@
     if (pointer !== event.pointerId) return
     event.stopPropagation()
     if (commit) scheduleSeek(event.clientX)
-    if (seekFrame !== null) cancelAnimationFrame(seekFrame)
-    seekFrame = null
     if (commit) commitSeek()
     else pendingSeek = null
     pointer = null
@@ -107,11 +106,14 @@
   </div>
   <div class:pb-times={!mobile} class:am-progress-time={mobile}>
     <span class:pb-time={!mobile} class:am-time-current={mobile}>{formatTime(displayTime)}</span>
-    <span class:pb-time={!mobile} class:am-time-duration={mobile}>{remaining ? '-' + formatTime(Math.max(0, duration - displayTime)) : formatTime(duration)}</span>
+    <button type="button" class="time-toggle" class:pb-time={!mobile} class:am-time-duration={mobile} aria-label={showRemaining ? '显示歌曲总时长' : '显示剩余时间'} onclick={toggleTime}>{showRemaining ? '-' + formatTime(Math.max(0, duration - displayTime)) : formatTime(duration)}</button>
   </div>
 </div>
 
 <style>
+  .time-toggle { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .time-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
 
   .pb {
     display: flex;

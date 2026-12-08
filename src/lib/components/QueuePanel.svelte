@@ -189,6 +189,7 @@
         {/if}
       </div>
       <div class="queue-header-actions">
+        <button class="queue-close-btn" type="button" aria-label="定位当前歌曲" title="定位当前歌曲" disabled={player.queueIndex < 0} onclick={() => scrollToCurrent(reducedMotion() ? 'auto' : 'smooth')}><Icon name="music" size={18} /></button>
         <button class="queue-clear-btn" onclick={() => player.clearQueue()} disabled={player.queue.length === 0}>
           清除
         </button>

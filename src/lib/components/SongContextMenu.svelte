@@ -4,6 +4,9 @@
   import { responsive } from '../utils/responsive.ts'
   import { dialogFocus, desktopFeedback, desktopPanel, reducedMotion } from '../app/desktop-motion.ts'
   import type { SongId } from '../types/music.ts'
+  import { player } from '../stores/player.svelte.ts'
+  import { toast } from '../stores/toast.svelte.ts'
+  import type { CompactTrackInput } from '../player/queue.ts'
   import { auth } from '../stores/auth.svelte.ts'
   import { ncm } from '../api/client.ts'
   import { coverUrl, normalizeImageUrl } from '../utils/image.ts'
@@ -98,7 +101,7 @@
 
   const MENU_WIDTH = 278
   const MENU_MARGIN = 12
-  const MENU_HEIGHT = $derived(playlistMode === 'menu' ? 320 : 448)
+  const MENU_HEIGHT = $derived(playlistMode === 'menu' ? 408 : 448)
 
   let menuLeft = $derived(Math.max(MENU_MARGIN, Math.min(x || MENU_MARGIN, (typeof window !== 'undefined' ? window.innerWidth : 1200) - MENU_WIDTH - MENU_MARGIN)))
   // 桌面自定义标题栏时菜单不得进入顶部 38px 区域（标题栏 z-index 更高会盖住）
@@ -214,6 +217,23 @@
     } finally {
       if (mt?.id === trackId) likeLoading = false
     }
+  }
+
+  function queueSong(next: boolean): void {
+    if (!mt?.id) return
+    const item = { ...(track as CompactTrackInput), ...(isBili ? { source: 'bilibili' as const } : {}) }
+    if (!player.queue.length) {
+      player.playQueue([item], 0)
+      toast.info('开始播放')
+    } else if (next) {
+      player.playNext(item)
+      toast.success('已设为下一首播放')
+    } else {
+      const count = player.appendQueue([item])
+      if (count) toast.success('已加入播放队列')
+      else toast.info('歌曲已在队列中或队列已满')
+    }
+    dismissMenu()
   }
 
   function openPlaylistPanel(mode: PlaylistMode): void {
@@ -333,6 +353,16 @@
       </div>
     </header>
     <div class="song-menu__body">
+    {#if playlistMode === 'menu'}
+      <div class="song-menu__group">
+        <button class="song-menu__item" type="button" onclick={() => queueSong(true)}>
+          <span class="song-menu__icon"><Icon name="queue" size={16} /></span><span>下一首播放</span>
+        </button>
+        <button class="song-menu__item" type="button" onclick={() => queueSong(false)}>
+          <span class="song-menu__icon"><Icon name="add" size={16} /></span><span>加入播放队列</span>
+        </button>
+      </div>
+    {/if}
     {#if isBili}
       <div class="song-menu__group">
         <button class="song-menu__item" onclick={() => openBiliPicker()}>
