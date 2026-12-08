@@ -32,4 +32,7 @@ assert.equal(buildSurfaceMenu({ ...options, shareBusy: true }).find(item => item
 const biliMenu = buildSurfaceMenu({ ...options, biliFavorite: true })
 assert.equal(biliMenu.find(item => item.label === '管理 B 站收藏')?.disabled, false)
 assert.ok(!biliMenu.some(item => ['添加到歌单', '从歌单移除'].includes(item.label)))
+assert.ok(!desktop.some(item => item.label.includes('不喜欢')))
+assert.equal(buildSurfaceMenu({ ...options, actions: { ...options.actions, dislike: noop } }).find(item => item.icon === 'heart-off')?.label, '不喜欢（仅本机推荐）')
+assert.equal(buildSurfaceMenu({ ...options, disliked: true, actions: { ...options.actions, dislike: noop } }).find(item => item.icon === 'heart-off')?.label, '撤销不喜欢')
 console.log('player surface model: track metadata, source-safe playlists and shared menu policies passed')

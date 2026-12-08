@@ -27,6 +27,7 @@
   import { parseMusicLink } from '../search/links.ts'
   import { rememberSearch, readSearchHistory } from '../search/history.ts'
   import SearchStartView from '../components/search/SearchStartView.svelte'
+  import SearchSuggestions from '../components/search/SearchSuggestions.svelte'
 
   interface ArtistRefish { id?: SongId; name: string }
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
@@ -54,6 +55,7 @@
   let destroyed = false
   let songActions = $state<{ bindRow: RowBinder } | null>(null)
   let searchInput = $state<HTMLInputElement | null>(null)
+  let suggesting = $state(false), composing = $state(false)
 
   function focusSearchInput(): void {
     searchInput?.focus()
@@ -98,6 +100,7 @@
   }
 
   function clearSearch(): void {
+    suggesting = false
     // Invalidate an already running search. Its promise may still resolve, but
     // the request id gate below prevents stale results from repopulating UI.
     requestId++
@@ -149,6 +152,7 @@
   }
 
   async function doSearch(): Promise<void> {
+    if (composing) return; suggesting = false
     const kw = keyword.trim()
     if (!kw) { clearSearch(); return }
     const currentRequest = ++requestId
@@ -275,12 +279,14 @@
       placeholder="搜索歌曲、歌手、专辑或粘贴 BV 链接"
       bind:this={searchInput}
       bind:value={keyword}
-      oninput={(event) => { if (!(event.currentTarget as HTMLInputElement).value.trim()) clearSearch() }}
+      oncompositionstart={() => { composing = true }} oncompositionend={() => { composing = false; suggesting = true }}
+      oninput={(event) => { if (!(event.currentTarget as HTMLInputElement).value.trim()) clearSearch(); else { suggesting = true; requestId++; loading = false } }}
     />
     {#if keyword}
       <button type="button" class="sr-bar__clear" onclick={clearSearch} aria-label="清空搜索"><Icon name="close" size={15} strokeWidth={2} /></button>
     {/if}
   </form>
+  <SearchSuggestions {keyword} active={active && suggesting && !composing} onSelect={runQuery} />
 
   {#if keyword.trim() !== '' && !loading && !searchError}
     <div class="sr-controls">

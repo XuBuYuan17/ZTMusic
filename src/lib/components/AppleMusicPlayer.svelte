@@ -6,6 +6,7 @@
   import Icon from './ui/Icon.svelte';
   import type { SongId } from '../types/music.ts';
   import { player } from '../stores/player.svelte.ts';
+  import { discoveryPlayback } from '../stores/discovery-playback.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
   import { coverUrl } from '../utils/image.ts';
   import PlayerBackground from '../player-background/PlayerBackground.svelte';
@@ -92,7 +93,9 @@
     shareBusy: sharing.busy, canEditPlaylist: canAddToPlaylist,
     hasAlbum: !!album?.id, hasArtist: !!firstArtist?.id,
     hasTranslation: lyricState.lyrics.some(line => line.translation), showTranslation: playerPresentation.showTranslation,
+    disliked: discoveryPlayback.disliked,
     actions: {
+      dislike: discoveryPlayback.canDislike ? () => { void discoveryPlayback.toggleDislike() } : undefined,
       like: like.toggle, queue: handleToggleLocalQueue, share: shareTrack,
       add: () => { void openPlaylistPicker('add') }, remove: () => { void openPlaylistPicker('remove') },
       album: openAlbum, artist: openArtist, quality: () => openSecondaryPanel('quality'),

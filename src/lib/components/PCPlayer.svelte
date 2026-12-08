@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import type { SongId } from '../types/music.ts';
   import { player } from '../stores/player.svelte.ts';
+  import { discoveryPlayback } from '../stores/discovery-playback.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
   import { toast } from '../stores/toast.svelte.ts';
   import { coverUrl } from '../utils/image.ts';
@@ -152,7 +153,9 @@
     shareBusy: sharing.busy, canEditPlaylist: canEditOnlinePlaylist(player.currentTrack, player.id),
     hasAlbum: !!album?.id, hasArtist: !!firstArtist?.id,
     hasTranslation: lyricState.lyrics.some(line => line.translation), showTranslation: playerPresentation.showTranslation,
+    disliked: discoveryPlayback.disliked,
     actions: {
+      dislike: discoveryPlayback.canDislike ? () => { void discoveryPlayback.toggleDislike() } : undefined,
       like: like.toggle, queue: toggleLocalQueue ?? (() => {}), share: shareTrack,
       add: () => openMenuView('add'), remove: () => openMenuView('remove'),
       album: openAlbum, artist: openArtist, quality: () => openMenuView('quality'),

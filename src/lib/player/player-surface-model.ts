@@ -24,7 +24,7 @@ export type SurfaceMenuItem = {
   checked?: boolean
   group?: string
 }
-type MenuAction = 'like' | 'queue' | 'share' | 'add' | 'remove' | 'album' | 'artist' | 'quality' | 'translation' | 'theme' | 'comments' | 'songs' | 'playlists' | 'appearance'
+type MenuAction = 'like' | 'dislike' | 'queue' | 'share' | 'add' | 'remove' | 'album' | 'artist' | 'quality' | 'translation' | 'theme' | 'comments' | 'songs' | 'playlists' | 'appearance'
 type MenuOptions = {
   layout: 'desktop' | 'mobile'
   nested: boolean
@@ -32,6 +32,7 @@ type MenuOptions = {
   liked: boolean
   likeBusy: boolean
   biliFavorite?: boolean
+  disliked?: boolean
   shareBusy: boolean
   canEditPlaylist: boolean
   hasAlbum: boolean
@@ -49,6 +50,7 @@ export function buildSurfaceMenu(o: MenuOptions): SurfaceMenuItem[] {
   const context = { disabled: !o.hasTrack, keepOpen: mobile && o.nested }
   const entries: Record<MenuAction, SurfaceMenuItem> = {
     like: item('like', o.biliFavorite ? '管理 B 站收藏' : o.liked ? '取消收藏' : '收藏', o.biliFavorite ? 'folder' : o.liked ? 'heart-filled' : 'heart', { disabled: !o.hasTrack || o.likeBusy, group: mobile ? '播放与收藏' : undefined }),
+    dislike: item('dislike', o.disliked ? '撤销不喜欢' : '不喜欢（仅本机推荐）', 'heart-off', { disabled: !o.hasTrack }),
     queue: item('queue', '播放队列', mobile ? 'queue-music' : 'list', { disabled: !o.hasTrack }),
     share: item('share', '分享', 'share', { disabled: !o.hasTrack || o.shareBusy, keepOpen: !mobile }),
     add: item('add', '添加到歌单', 'add', { disabled: !o.canEditPlaylist, keepOpen: true }),
@@ -64,7 +66,7 @@ export function buildSurfaceMenu(o: MenuOptions): SurfaceMenuItem[] {
     appearance: item('appearance', '切换应用外观', 'moon'),
   }
   const order: MenuAction[] = mobile
-    ? ['like', 'add', 'remove', 'queue', 'share', 'album', 'artist', 'comments', 'songs', 'playlists', 'quality', 'translation', 'theme', 'appearance']
-    : ['like', 'queue', 'share', 'add', 'remove', 'album', 'artist', 'quality', 'translation', 'theme', 'comments', 'songs', 'playlists']
+    ? ['like', 'dislike', 'add', 'remove', 'queue', 'share', 'album', 'artist', 'comments', 'songs', 'playlists', 'quality', 'translation', 'theme', 'appearance']
+    : ['like', 'dislike', 'queue', 'share', 'add', 'remove', 'album', 'artist', 'quality', 'translation', 'theme', 'comments', 'songs', 'playlists']
   return order.filter(key => (key !== 'translation' || o.hasTranslation) && (!o.biliFavorite || (key !== 'add' && key !== 'remove')) && !!o.actions[key]).map(key => entries[key])
 }

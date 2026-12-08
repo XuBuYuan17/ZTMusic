@@ -12,6 +12,8 @@
   import { extractCover } from '../utils/normalize.ts'
   import ArtistNames from './ArtistNames.svelte'
   import Icon from './ui/Icon.svelte'
+  import QueueEditFeedback from './QueueEditFeedback.svelte'
+  import { queueEdits } from '../stores/queue-edits.svelte.ts'
 
   let { show = false, onClose, onOpenArtist, mobileVisible = false }: {
     show?: boolean
@@ -20,19 +22,16 @@
     mobileVisible?: boolean
   } = $props()
   let pendingIndex = $state<number | null>(null)
-
   function handleOpenArtist(id: SongId): void {
     onOpenArtist?.(id as number | null)
   }
-
   function handlePlayTrack(track: CompactTrack, index: number): void {
     pendingIndex = index
     player.playTrack(track, index)
   }
-
   function handleRemove(e: MouseEvent, index: number): void {
     e.stopPropagation()
-    player.removeQueueItem(index)
+    const removal = queueEdits.capture(index); if (player.removeQueueItem(index)) queueEdits.remember(removal)
   }
 
   function handleItemKeyDown(e: KeyboardEvent, track: CompactTrack, index: number): void {
@@ -165,7 +164,7 @@
     }
   }
 
-  $effect(() => { if (show && mobileVisible) return () => finishTouchDrag(undefined, true) })
+  $effect(() => { if (show) return () => { queueEdits.cancelClear(); if (mobileVisible) finishTouchDrag(undefined, true) } })
 
   $effect(() => {
     if (show && player.queue.length) {
@@ -190,7 +189,7 @@
       </div>
       <div class="queue-header-actions">
         <button class="queue-close-btn" type="button" aria-label="定位当前歌曲" title="定位当前歌曲" disabled={player.queueIndex < 0} onclick={() => scrollToCurrent(reducedMotion() ? 'auto' : 'smooth')}><Icon name="music" size={18} /></button>
-        <button class="queue-clear-btn" onclick={() => player.clearQueue()} disabled={player.queue.length === 0}>
+        <button class="queue-clear-btn" onclick={queueEdits.askClear} disabled={player.queue.length === 0}>
           清除
         </button>
         <button class="queue-close-btn" onclick={onClose} aria-label="关闭">
@@ -198,6 +197,7 @@
         </button>
       </div>
     </div>
+    <QueueEditFeedback />
     <div class="queue-list" bind:this={queueListEl}>
       {#if player.queue.length === 0}
         <div class="queue-empty">

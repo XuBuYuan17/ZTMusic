@@ -14,6 +14,7 @@ interface Driver {
   snapshot(): RecommendationSnapshot
   replace(queue: CompactTrack[], index: number): void
   state(active: boolean, busy: boolean, error: string): void
+  excluded?(id: SongId): boolean
 }
 
 /** 补歌只拥有自己启动的队列；切换账号、普通点播或编辑队列后，迟到响应必须丢弃。 */
@@ -51,7 +52,7 @@ export function createRecommendationQueue(driver: Driver) {
       const seen = new Set(current.queue.map(track => String(track.id)))
       const fresh = batch.filter(track => {
         const key = String(track.id)
-        if (seen.has(key)) return false
+        if (seen.has(key) || driver.excluded?.(track.id)) return false
         seen.add(key)
         return true
       })
