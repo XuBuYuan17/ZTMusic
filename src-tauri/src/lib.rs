@@ -229,6 +229,7 @@ pub fn run() {
             bilibili::bili_fav_create,
             bilibili::bili_fav_delete,
             bilibili::bili_fav_deal,
+            bilibili::bili_fav_membership,
             bilibili::bili_resolve,
     bilibili::bili_view_detail,
     bilibili::bili_subtitles,

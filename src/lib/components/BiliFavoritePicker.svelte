@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { biliCover, dealBiliVideo, loadBiliFolders, type BiliFolder } from '../player/bilibili-library.ts'
+  import { biliFavoriteChanges, dealBiliVideo, loadBiliMembership, type BiliMembership } from '../player/bilibili-library.ts'
   import { toast } from '../stores/toast.svelte.ts'
   import MobileSheet from './ui/MobileSheet.svelte'
   import Icon from './ui/Icon.svelte'
@@ -8,28 +8,44 @@
   let { bvid, title, fromFolder, onChanged, onClose }: {
     bvid: string; title: string; fromFolder?: number; onChanged?: () => void; onClose: () => void
   } = $props()
-  let folders = $state<BiliFolder[]>([])
+  let folders = $state<BiliMembership[]>([])
+  let selected = $state(new Set<number>())
+  let moveTo = $state<number | null>(null)
   let loading = $state(true)
   let error = $state('')
-  let applying = $state<number | null>(null)
-  const heading = $derived(fromFolder ? '移动到 B 站收藏夹' : '添加到 B 站收藏夹')
+  let applying = $state(false)
+  const heading = $derived(fromFolder ? '移动到 B 站收藏夹' : '管理 B 站收藏')
   const targets = $derived(folders.filter(folder => folder.id !== fromFolder))
+  const changes = $derived(fromFolder
+    ? moveTo === null ? { add: [], del: [] } : biliFavoriteChanges(folders, selected, { from: fromFolder, to: moveTo })
+    : biliFavoriteChanges(folders, selected))
+  const changed = $derived(changes.add.length + changes.del.length > 0)
   async function load(): Promise<void> {
-    loading = true; error = ''
-    const result = await loadBiliFolders()
+    loading = true; error = ''; folders = []; selected = new Set(); moveTo = null
+    const result = await loadBiliMembership(bvid)
     loading = false
-    if (result.status === 'ok') folders = result.value
-    else error = result.status === 'loggedOut' ? '请先在音源设置中登录 B 站' : result.message
+    if (result.status === 'ok') {
+      folders = result.value
+      selected = new Set(folders.filter(folder => folder.selected).map(folder => folder.id))
+      if (fromFolder && !selected.has(fromFolder)) error = '视频已不在原收藏夹中，请返回刷新'
+    } else error = result.status === 'loggedOut' ? '请先在音源设置中登录 B 站' : result.message
   }
   onMount(() => { void load() })
-  function close(): void { if (applying === null) onClose() }
-  async function apply(folder: BiliFolder): Promise<void> {
-    if (applying !== null) return
-    applying = folder.id; error = ''
-    const result = await dealBiliVideo(bvid, [folder.id], fromFolder ? [fromFolder] : [])
-    applying = null
+  function close(): void { if (!applying) onClose() }
+  function toggle(id: number): void {
+    if (fromFolder) { moveTo = id; return }
+    const next = new Set(selected)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    selected = next
+  }
+  async function apply(): Promise<void> {
+    if (applying || !changed) return
+    if (changes.add.length > 20 || changes.del.length > 20) { error = '单次最多加入或移出各 20 个收藏夹'; return }
+    applying = true; error = ''
+    const result = await dealBiliVideo(bvid, changes.add, changes.del)
+    applying = false
     if (!result.ok) { error = result.message; return }
-    toast.success(fromFolder ? '已移动到 B 站收藏夹' : '已加入 B 站收藏夹')
+    toast.success(fromFolder ? '已移动到 B 站收藏夹' : '已更新 B 站收藏')
     onChanged?.()
     onClose()
   }
@@ -43,14 +59,17 @@
     {:else if !targets.length}<p>没有可用收藏夹。可先在音源设置中创建收藏夹。</p>
     {:else}
       {#each targets as folder (folder.id)}
-        <button class="bili-picker-row" type="button" disabled={applying !== null} onclick={() => void apply(folder)}>
-          <span class="bili-picker-cover">{#if biliCover(folder.cover)}<img src={biliCover(folder.cover)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<Icon name="folder" size={20} />{/if}</span>
-          <span class="bili-picker-copy"><strong>{folder.title}</strong><small>{applying === folder.id ? '处理中…' : folder.count + ' 项'}</small></span>
-          <Icon name="chevron-right" size={16} />
+        <button class="bili-picker-row" type="button" disabled={applying} aria-pressed={fromFolder ? moveTo === folder.id : selected.has(folder.id)} onclick={() => toggle(folder.id)}>
+          <span class="bili-picker-cover"><Icon name="folder" size={20} /></span>
+          <span class="bili-picker-copy"><strong>{folder.title}</strong><small>{folder.count} 项{folder.selected ? ' · 已收藏' : ''}</small></span>
+          <Icon name={(fromFolder ? moveTo === folder.id : selected.has(folder.id)) ? 'check' : 'add'} size={20} />
         </button>
       {/each}
     {/if}
-    <button type="button" class="bili-picker-refresh" disabled={loading || applying !== null} onclick={() => void load()}>重新读取收藏夹</button>
+    <div class="bili-picker-actions">
+      <button type="button" class="bili-picker-refresh" disabled={loading || applying} onclick={() => void load()}>刷新</button>
+      <button type="button" class="bili-picker-save" disabled={loading || applying || !changed} onclick={() => void apply()}>{applying ? '保存中…' : fromFolder ? '确认移动' : '保存收藏'}</button>
+    </div>
   </div>
 </MobileSheet>
 
@@ -64,9 +83,12 @@
   .bili-picker-row:hover { background: var(--bg-hover); }
   .bili-picker-row:disabled { opacity: .6; cursor: default; }
   .bili-picker-cover { display: grid; place-items: center; flex: none; width: 42px; height: 42px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-elevated); }
-  .bili-picker-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .bili-picker-row[aria-pressed="true"] { color: var(--accent); background: var(--accent-bg); }
   .bili-picker-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
   .bili-picker-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
   small { color: var(--text-secondary); font-size: 12px; }
+  .bili-picker-actions { display: flex; gap: 10px; justify-content: flex-end; padding-top: 8px; }
+  .bili-picker-save { border: 0; border-radius: var(--radius-md); background: var(--accent); color: #fff; padding: 0 18px; min-height: 38px; cursor: pointer; }
+  .bili-picker-save:disabled { opacity: .5; cursor: default; }
   .bili-picker-refresh { border: 0; background: transparent; color: var(--accent); min-height: 38px; cursor: pointer; }
 </style>

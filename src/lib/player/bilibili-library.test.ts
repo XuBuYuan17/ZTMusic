@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { BILI_LIBRARY_CHANGE, createBiliFolder, dealBiliVideo, deleteBiliFolder, biliCover, visibleBiliFolders } from './bilibili-library.ts'
+import { biliFavoriteChanges, loadBiliMembership, BILI_LIBRARY_CHANGE, createBiliFolder, dealBiliVideo, deleteBiliFolder, biliCover, visibleBiliFolders } from './bilibili-library.ts'
 
 assert.equal(biliCover('http://i1.hdslb.com/bfs/archive/a.jpg'), 'https://i1.hdslb.com/bfs/archive/a.jpg')
 assert.equal(biliCover('//i2.hdslb.com/bfs/archive/b.jpg'), 'https://i2.hdslb.com/bfs/archive/b.jpg')
@@ -18,13 +18,19 @@ console.log('Bilibili library: cover allowlist and folder visibility passed')
 const events = new EventTarget()
 globalThis.window = Object.assign(events, { location: { hostname: 'localhost' } }) as unknown as Window & typeof globalThis
 const requests: { url: string; body: unknown }[] = []
+const membership = [{ id: 1, title: 'a', count: 2, selected: true }, { id: 2, title: 'b', count: 0, selected: false }, { id: 3, title: 'c', count: 1, selected: true }]
+assert.deepEqual(biliFavoriteChanges(membership, new Set([2, 3])), { add: [2], del: [1] })
+assert.deepEqual(biliFavoriteChanges(membership, new Set([1, 3])), { add: [], del: [] })
+assert.deepEqual(biliFavoriteChanges(membership, new Set(), { from: 1, to: 3 }), { add: [], del: [1] })
+assert.deepEqual(biliFavoriteChanges(membership, new Set(), { from: 1, to: 2 }), { add: [2], del: [1] })
+assert.deepEqual(biliFavoriteChanges(membership, new Set(), { from: 2, to: 3 }), { add: [], del: [] })
 let changed = 0
 let fail = false
 events.addEventListener(BILI_LIBRARY_CHANGE, () => changed++)
 const originalFetch = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   requests.push({ url: String(input), body: JSON.parse(String(init?.body)) })
-  return new Response(JSON.stringify(fail ? { error: 'denied' } : {}), { status: fail ? 403 : 200 })
+  return new Response(JSON.stringify(fail ? { error: 'denied' } : String(input).endsWith('/session') ? { status: 'success' } : String(input).endsWith('/fav-membership') ? membership : {}), { status: fail ? 403 : 200 })
 }
 try {
   assert.deepEqual(await createBiliFolder('测试', true), { ok: true })
@@ -36,6 +42,8 @@ try {
     { url: '/__bili_preview/fav-delete', body: { folder: 2 } },
   ])
   assert.equal(changed, 3)
+  assert.deepEqual(await loadBiliMembership('BV1234567890'), { status: 'ok', value: membership })
+  assert.deepEqual(requests.slice(-2), [{ url: '/__bili_preview/session', body: {} }, { url: '/__bili_preview/fav-membership', body: { bvid: 'BV1234567890' } }])
   fail = true
   assert.deepEqual(await deleteBiliFolder(1), { ok: false, message: 'denied' })
   assert.equal(changed, 3, 'failed writes never announce a successful collection change')

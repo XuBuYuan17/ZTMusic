@@ -57,3 +57,26 @@ export function deleteBiliFolder(folder: number): Promise<BiliWrite> {
 export function dealBiliVideo(bvid: string, add: number[] = [], del: number[] = []): Promise<BiliWrite> {
   return write(() => biliCall('bili_fav_deal', { bvid, add, del }), '收藏操作失败')
 }
+
+export interface BiliMembership extends BiliFolder { selected: boolean }
+
+export async function loadBiliMembership(bvid: string): Promise<BiliLoad<BiliMembership[]>> {
+  try {
+    const session = await biliCall<{ status: string }>('bili_session')
+    if (session.status !== 'success') return { status: 'loggedOut' }
+    return { status: 'ok', value: await biliCall<BiliMembership[]>('bili_fav_membership', { bvid }) }
+  } catch (error) { return { status: 'error', message: error instanceof Error ? error.message : '读取视频收藏状态失败' } }
+}
+
+export function biliFavoriteChanges(folders: readonly BiliMembership[], selected: ReadonlySet<number>, move?: { from: number; to: number }) {
+  if (move) {
+    const source = folders.find(folder => folder.id === move.from)
+    const target = folders.find(folder => folder.id === move.to)
+    if (!source?.selected || !target || source.id === target.id) return { add: [], del: [] }
+    return { add: target.selected ? [] : [target.id], del: [source.id] }
+  }
+  return {
+    add: folders.filter(folder => !folder.selected && selected.has(folder.id)).map(folder => folder.id),
+    del: folders.filter(folder => folder.selected && !selected.has(folder.id)).map(folder => folder.id),
+  }
+}

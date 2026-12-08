@@ -491,13 +491,38 @@ pub async fn bili_fav_delete(app: AppHandle, state: State<'_, AppState>, bili: S
     Ok(())
 }
 
+/// 读取当前视频在自己创建的收藏夹中的实际归属。
+#[tauri::command]
+pub async fn bili_fav_membership(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, bvid: String) -> Result<Value, String> {
+    let bytes = bvid.as_bytes();
+    if bytes.len() != 12 || !bvid.starts_with("BV") || !bytes[2..].iter().all(u8::is_ascii_alphanumeric) { return Err("视频标识无效".into()); }
+    restore(&app, &bili)?;
+    let (cookie, mid, generation) = {
+        let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+        (session.cookie.clone().ok_or("请先登录 B 站")?, session.mid.ok_or("B 站账号信息不完整")?, session.generation)
+    };
+    let view = json(request(&state.client, "https://api.bilibili.com/x/web-interface/view").header(COOKIE, &cookie).query(&[("bvid", bvid.as_str())]).send().await.map_err(|_| "获取视频信息失败")?).await?;
+    same_session(&bili, generation)?;
+    if view["code"].as_i64() != Some(0) { return Err("获取视频信息失败".into()); }
+    let aid = view["data"]["aid"].as_u64().filter(|aid| *aid > 0).ok_or("视频信息不完整")?;
+    let data = json(request(&state.client, "https://api.bilibili.com/x/v3/fav/folder/created/list-all").header(COOKIE, cookie).query(&[("up_mid", mid), ("rid", aid), ("type", 2)]).send().await.map_err(|_| "读取视频收藏状态失败")?).await?;
+    same_session(&bili, generation)?;
+    if data["code"].as_i64() != Some(0) { return Err(format!("读取视频收藏状态失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    let list = &data["data"]["list"];
+    if list.is_null() && data["data"]["count"].as_u64() == Some(0) { return Ok(serde_json::json!([])); }
+    let list = list.as_array().ok_or("收藏夹状态数据不完整")?;
+    if list.iter().any(|item| !matches!(item["fav_state"].as_u64(), Some(0 | 1))) { return Err("收藏状态不完整，请重试".into()); }
+    Ok(Value::Array(list.iter().map(|item| serde_json::json!({"id":item["id"],"title":item["title"],"count":item["media_count"],"selected":item["fav_state"].as_u64()==Some(1)})).collect()))
+}
+
 /// 收藏 / 取消收藏 / 移动都是同一个接口：给 add 就是加入，给 del 就是移出，两个都给就是移动
 #[tauri::command]
 pub async fn bili_fav_deal(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, bvid: String, add: Vec<u64>, del: Vec<u64>) -> Result<(), String> {
     let bytes = bvid.as_bytes();
     if bytes.len() != 12 || !bvid.starts_with("BV") || !bytes[2..].iter().all(u8::is_ascii_alphanumeric) { return Err("视频标识无效".into()); }
-    let add: Vec<u64> = add.into_iter().filter(|id| *id > 0).take(20).collect();
-    let del: Vec<u64> = del.into_iter().filter(|id| *id > 0).take(20).collect();
+    if add.len() > 20 || del.len() > 20 { return Err("单次最多变更 20 个加入和 20 个移出收藏夹".into()); }
+    let add: Vec<u64> = add.into_iter().filter(|id| *id > 0).collect();
+    let del: Vec<u64> = del.into_iter().filter(|id| *id > 0).collect();
     if add.is_empty() && del.is_empty() { return Err("没有要变更的收藏夹".into()); }
     let add_ids = add.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
     let del_ids = del.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
