@@ -11,6 +11,8 @@ export function isTauriRuntime(): boolean {
 
 /** 拼接 navigator 的平台信息，类比 `native-media.js` 里的 runtimePlatform() */
 export function runtimePlatform(): string {
+  // The OHOS CI build sets this marker: ArkWeb UA strings can also contain Linux/Android.
+  if (import.meta.env?.VITE_ZT_OHOS === '1' && isTauriRuntime()) return 'HarmonyOS OHOS'
   if (typeof navigator === 'undefined') return ''
   const nav = navigator as NavigatorWithUAData
   return [
@@ -24,7 +26,7 @@ export function runtimePlatform(): string {
 export function isTauriDesktop(): boolean {
   if (!isTauriRuntime()) return false
   const p = runtimePlatform()
-  return !/Android|iPhone|iPad|iPod/i.test(p) && /Linux|Win|Mac/i.test(p)
+  return !/Android|iPhone|iPad|iPod|HarmonyOS|OpenHarmony|OHOS/i.test(p) && /Linux|Win|Mac/i.test(p)
 }
 
 /**
@@ -33,5 +35,10 @@ export function isTauriDesktop(): boolean {
  * 只复用上面的 isTauriRuntime / runtimePlatform，不引入新的识别规则。
  */
 export function isAndroidRuntime(): boolean {
-  return isTauriRuntime() && /Android/i.test(runtimePlatform())
+  return isTauriRuntime() && !isHarmonyRuntime() && /Android/i.test(runtimePlatform())
+}
+
+/** ArkWeb must not select Android's Media3 plugin or desktop window APIs. */
+export function isHarmonyRuntime(): boolean {
+  return isTauriRuntime() && /HarmonyOS|OpenHarmony|OHOS/i.test(runtimePlatform())
 }
