@@ -343,7 +343,7 @@
   {/snippet}
 
   {#if $responsive.isMobile}
-    <button class="am-mobile-like" aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>
+    <button class="am-mobile-like" class:like-pop={like.mutating && like.liked} aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>
       <Icon name={like.bili ? 'folder' : like.liked ? 'heart-filled' : 'heart'} size={22} fill={like.liked ? 'currentColor' : 'none'} />
     </button>
     <div class="am-mobile-footer" inert={lyricsMode} aria-hidden={lyricsMode}>
@@ -365,6 +365,10 @@
 {#if like.biliTarget}<BiliFavoritePicker {...like.biliTarget} onClose={like.closeBili} />{/if}
 
 <style>
+  .like-pop :global(svg) { animation: like-pop 260ms cubic-bezier(.2,.85,.35,1); }
+  @keyframes like-pop { 0% { scale: .85; } 48% { scale: 1.18; } 100% { scale: 1; } }
+  @media (prefers-reduced-motion: reduce) { .like-pop :global(svg) { animation: none; } }
+
   .apple-music-player {
     --am-cover-size: 296px;
     --am-cover-half: 148px;

@@ -3,6 +3,7 @@
   import type { CompactTrack } from '../player/queue.ts'
   import type { SongId } from '../types/music.ts'
   import type { useLyrics } from '../composables/useLyrics.svelte.ts'
+  import { trackIdentity } from '../player/track-identity.ts'
   import { player } from '../stores/player.svelte.ts'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import { closeDrag } from '../app/close-drag.ts'
@@ -76,7 +77,7 @@
     </div>
     <div class:ly-left-controls={desktop} class:am-bottom-controls={!desktop} inert={!desktop && lyricsMode} aria-hidden={!desktop && lyricsMode}>
       <div class:morph-in={desktop} class:am-bottom-progress={!desktop} style="--s:0.2;--d:0.55">
-        <ProgressBar variant={desktop ? 'desktop' : 'mobile'} currentTime={initialTrack && !player.id ? 0 : player.currentTime} {duration} remaining disabled={!player.id} onseek={(t) => player.seek(t)} />
+        <ProgressBar variant={desktop ? 'desktop' : 'mobile'} currentTime={initialTrack && !player.id ? 0 : player.currentTime} {duration} remaining trackKey={trackIdentity(player.currentTrack) ?? String(player.id)} disabled={!player.id} onseek={(t) => player.seek(t)} />
       </div>
       <div class:morph-in={desktop} class:surface-mobile-group={!desktop} style="--s:0.2;--d:0.55">
         <PlaybackControls variant={desktop ? 'lyrics' : 'mobile'} mode={player.mode} playing={player.playing} disabled={!player.id}

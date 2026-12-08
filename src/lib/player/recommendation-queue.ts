@@ -70,6 +70,14 @@ export function createRecommendationQueue(driver: Driver) {
 
   return {
     stop,
+    discardExcludedUpcoming(): void {
+      const snapshot = driver.snapshot()
+      if (!valid(snapshot) || !session || !driver.excluded) return
+      const remaining = snapshot.queue.slice(snapshot.index + 1).filter(track => !driver.excluded?.(track.id))
+      if (remaining.length === snapshot.queue.length - snapshot.index - 1) return
+      driver.replace([...snapshot.queue.slice(0, snapshot.index + 1), ...remaining], snapshot.index)
+      session.revision = driver.snapshot().revision
+    },
     start(next: (id: SongId) => Promise<CompactTrack[]>): void {
       stop()
       const snapshot = driver.snapshot()

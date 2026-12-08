@@ -166,16 +166,16 @@
   function queueSong(next: boolean): void {
     if (!mt?.id) return
     const item = { ...(track as CompactTrackInput), ...(isBili ? { source: 'bilibili' as const } : {}) }
-    if (!player.queue.length) {
+    if (next && !player.queue.length) {
       player.playQueue([item], 0)
       toast.info('开始播放')
     } else if (next) {
       player.playNext(item)
-      toast.success('已设为下一首播放')
+      toast.success(player.mode === 'list' ? '已设为下一首播放' : '已插入当前歌曲之后，播放模式不变')
     } else {
       const count = player.appendQueue([item])
       if (count) toast.success('已加入播放队列')
-      else toast.info('歌曲已在队列中或队列已满')
+      else toast.info('播放队列已满')
     }
     dismissMenu()
   }

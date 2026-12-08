@@ -38,6 +38,8 @@
     node.addEventListener('wheel', suspendFollow, { passive: true });
     node.addEventListener('pointerdown', down);
     node.addEventListener('pointermove', move);
+    const touchMove = () => suspendFollow();
+    node.addEventListener('touchmove', touchMove, { passive: true });
     node.addEventListener('pointerup', end);
     node.addEventListener('pointercancel', end);
     node.addEventListener('pointerleave', end);
@@ -46,6 +48,7 @@
       node.removeEventListener('wheel', suspendFollow);
       node.removeEventListener('pointerdown', down);
       node.removeEventListener('pointermove', move);
+      node.removeEventListener('touchmove', touchMove);
       node.removeEventListener('pointerup', end);
       node.removeEventListener('pointercancel', end);
       node.removeEventListener('pointerleave', end);

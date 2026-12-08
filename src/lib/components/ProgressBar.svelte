@@ -1,12 +1,13 @@
 <script lang="ts">
   import { getBooleanSetting, setBooleanSetting } from '../utils/settings.ts'
   import { untrack } from 'svelte'
-  let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', onseek }: {
+  let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', trackKey = '', onseek }: {
     currentTime?: number
     duration?: number
     disabled?: boolean
     remaining?: boolean
     variant?: 'desktop' | 'mobile'
+    trackKey?: string
     onseek?: (time: number) => void
   } = $props()
 
@@ -31,6 +32,7 @@
     pendingSeek = null
   }
   $effect(() => () => cancelPending())
+  $effect(() => { trackKey; pointer = null; cancelPending() })
   $effect(() => {
     if (!available) { pointer = null; cancelPending() }
   })

@@ -42,6 +42,7 @@ export const discoveryPlayback = {
     }
     set.add(value); setStorage(key, [...set].slice(-500)); preferenceRevision++
     toast.info('已标记不喜欢（仅本机推荐）')
+    continuation.discardExcludedUpcoming()
     if (player.queueIndex + 1 < player.queue.length) { player.next(); return }
     player.pause()
     await continuation.update()
@@ -56,7 +57,7 @@ export const discoveryPlayback = {
     if (!allowed.length) { toast.info('没有符合本机推荐偏好的歌曲'); return }
     player.setMode('list')
     player.playQueue(allowed, Math.max(0, allowed.indexOf(selected!)))
-    continuation.start(async id => excludedRecommendations(await next(id), exclusions()))
+    continuation.start(next)
     kind = mode
   },
   update(): void { void continuation.update() },

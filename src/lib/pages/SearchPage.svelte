@@ -116,7 +116,7 @@
   }
 
   /** 链接导入：识别成功就直接进内容，识别失败只提示，不影响普通搜索 */
-  async function importLink(kw: string): Promise<boolean> {
+  async function importLink(kw: string, currentRequest: number): Promise<boolean> {
     const target = parseMusicLink(kw)
     if (!target) return false
     if (target.kind === 'unsupported') {
@@ -139,12 +139,14 @@
     }
     try {
       const tracks = await musicService.getTracks([Number(target.id)])
+      if (currentRequest !== requestId) return true
       resetResults()
       loading = false
       if (!tracks.length) { importNotice = '没有找到这首歌曲'; return true }
       results = { songs: tracks, artists: [], playlists: [] }
       player.playQueue(tracks, 0)
     } catch {
+      if (currentRequest !== requestId) return true
       loading = false
       importNotice = '歌曲导入失败，请稍后重试'
     }
@@ -159,7 +161,7 @@
     loading = true
     searchError = ''
     resetResults()
-    if (await importLink(kw)) return
+    if (await importLink(kw, currentRequest) || currentRequest !== requestId) return
     // 历史由起始页自己读；这里只负责写入
     rememberSearch(kw, readSearchHistory())
     // B 站并行、不阻塞网易云先出结果；它自己失败就只是少一段结果

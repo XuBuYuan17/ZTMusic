@@ -7,7 +7,7 @@ import { ncm } from '../api/client.ts'
 import { parseLikeCheck } from '../utils/like-check.ts'
 import { notifyLikeChange } from '../services/likes.ts'
 
-interface LikeState { liked: boolean; busy: boolean; known: boolean }
+interface LikeState { liked: boolean; busy: boolean; known: boolean; mutating?: boolean }
 const empty: LikeState = { liked: false, busy: false, known: false }
 const states = new SvelteMap<string, LikeState>()
 function uid(): SongId | null {
@@ -33,7 +33,10 @@ async function refresh(owner: SongId, id: SongId) {
     let result: unknown
     try { result = await ncm.songLikeCheck(id) }
     catch { result = await ncm.likelist(owner) }
-    if (states.get(key) === pending) put(key, { liked: parseLikeCheck(result, id), known: true, busy: false })
+    if (states.get(key) === pending) {
+      if (uid() !== owner) states.delete(key)
+      else put(key, { liked: parseLikeCheck(result, id), known: true, busy: false })
+    }
   } catch {
     if (states.get(key) === pending) put(key, before)
   }
@@ -62,11 +65,14 @@ export function useTrackLike(getId: () => SongId | null | undefined, enabled: ()
     if (before.busy) return
     if (!before.known) { onMessage?.('无法读取收藏状态，请重试'); return }
     const nextLiked = !before.liked
-    const pending = { liked: nextLiked, busy: true, known: true }
+    const pending = { liked: nextLiked, busy: true, known: true, mutating: true }
     put(entryKey, pending)
     try {
       await ncm.like(id, nextLiked, owner)
-      if (states.get(entryKey) === pending) put(entryKey, { ...pending, busy: false })
+      if (states.get(entryKey) === pending) {
+        if (uid() !== owner) states.delete(entryKey)
+        else put(entryKey, { ...pending, busy: false, mutating: false })
+      }
       if (uid() === owner) {
         notifyLikeChange(id)
         if (getId() === id) onMessage?.(nextLiked ? '已收藏' : '已取消收藏')
@@ -76,7 +82,7 @@ export function useTrackLike(getId: () => SongId | null | undefined, enabled: ()
       if (uid() === owner && getId() === id) onMessage?.('收藏失败，已恢复')
     }
   }
-  return { get liked() { return state.liked }, get busy() { return state.busy }, toggle }
+  return { get liked() { return state.liked }, get busy() { return state.busy }, get mutating() { return !!state.mutating }, toggle }
 }
 
 export function useLike(onMessage?: (text: string) => void) {
@@ -91,6 +97,7 @@ export function useLike(onMessage?: (text: string) => void) {
   return {
     get liked() { return shared.liked },
     get busy() { return shared.busy },
+    get mutating() { return shared.mutating },
     get bili() { return bili },
     get label() { return bili ? '管理 B 站收藏' : shared.liked ? '取消收藏' : '收藏' },
     get biliTarget() { return biliTarget },
