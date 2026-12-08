@@ -39,3 +39,10 @@ assert.ok(avatar.includes('{#key portrait}') && avatar.includes('failedPortrait 
 assert.ok(identityBadge.includes("kind === 'level'") && identityBadge.includes('overflow-wrap: anywhere'))
 assert.ok(card.includes('<ConnectionChip') && connectionChip.includes('{#if onOpen}'))
 assert.ok(connectionChip.includes('已连接') && connectionChip.includes('未连接') && connectionChip.includes('focus-visible'))
+
+// Narrow cards flatten decoration without introducing a second identity or stats tree.
+assert.match(card, /@container account \(max-width: 719px\)/)
+assert.match(card, /\.account-card__info\s*\{\s*display: contents;/)
+assert.match(card, /\.account-card__signature\s*\{\s*grid-column: 1 \/ -1;/)
+assert.match(card, /\.account-card__stats > div\)[^}]*border: 0;[^}]*background: transparent/)
+assert.match(card, /button\.connection-chip\)\s*\{\s*min-height: 44px;/)

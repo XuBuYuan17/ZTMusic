@@ -14,3 +14,7 @@
 - Own and public profiles share ProfileAvatar and IdentityBadge; source URLs go through the existing cover helper and failed portraits fall back to the same icon. Responsive sizes remain owned by the parent layout. Long public nicknames wrap instead of forcing a single line.
 - ConnectionChip distinguishes interactive service settings links from display-only status; text remains explicit regardless of color, with existing touch targets and focus treatment.
 - Rendering regression now follows StatGrid delegation and checks actual dl/dt/dd semantics instead of requiring inline markup.
+
+## Narrow-card refinement
+- Below 720px, flatten identity, social counts, connections and statistics into one surface; allow the signature to span the full width, retain explicit connection status and 44px interactive targets. Keep the shared DOM and the existing 58:42 wide-card composition. Subdue the backdrop behind text without changing stored visual-mode preferences.
+- Source guard and browser checks cover flat stat cells, full-width signature and minimum connection touch targets. Native visual acceptance remains separate.

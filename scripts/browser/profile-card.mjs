@@ -37,12 +37,18 @@ try {
         const slot = node.querySelector('.account-card__visual')
         return {width:node.clientWidth,scroll:node.scrollWidth,position:getComputedStyle(slot).position,
           social:getComputedStyle(node.querySelector('.account-card__social')).display,
-          stats:node.querySelectorAll('.account-card__stats dd').length}
+          stats:node.querySelectorAll('.account-card__stats dd').length,
+          tiles:[...node.querySelectorAll('.account-card__stats > div')].map(el=>({border:getComputedStyle(el).borderTopWidth,background:getComputedStyle(el).backgroundColor})),
+          signature:node.querySelector('.account-card__signature') ? getComputedStyle(node.querySelector('.account-card__signature')).gridColumn : null,
+          buttons:[...node.querySelectorAll('button.connection-chip')].map(el=>el.getBoundingClientRect().height)}
       })
       assert.ok(geometry.scroll <= geometry.width + 2, 'no horizontal overflow at '+width)
       assert.equal(geometry.position,'absolute')
       assert.notEqual(geometry.social,'none')
       assert.equal(geometry.stats,3)
+      assert.ok(geometry.tiles.every(tile=>tile.border==='0px' && tile.background==='rgba(0, 0, 0, 0)'), 'no nested stat surfaces at '+width)
+      if (geometry.signature) assert.equal(geometry.signature,'1 / -1')
+      assert.ok(geometry.buttons.every(height=>height>=44), 'connection actions retain touch targets')
     }
   }
   await page.emulateMedia({reducedMotion:'reduce'})

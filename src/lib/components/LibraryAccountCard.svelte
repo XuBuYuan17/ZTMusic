@@ -129,9 +129,29 @@
     }
     .account-card__content, .account-card--compact .account-card__content { padding: var(--space-6); }
   }
-  @container account (max-width: 480px) {
-    .account-card__content, .account-card--compact .account-card__content { padding: var(--space-3); gap: var(--space-3); }
-    .account-card__identity { --profile-avatar-size: 52px; gap: var(--space-2); }
-    .account-card h1 { font-size: 17px; }
+  /* Narrow cards: one editorial surface, no nested pills or stat tiles. */
+  @container account (max-width: 719px) {
+    .account-card__content, .account-card--compact .account-card__content { padding: 14px; gap: 8px; }
+    .account-card__scrim { background: color-mix(in srgb, var(--bg-surface) 94%, transparent); }
+    .account-card__identity { --profile-avatar-size: 48px; align-items: center; gap: 4px 10px; }
+    .account-card__info { display: contents; }
+    .account-card__identity-line { grid-column: 2; gap: 3px 6px; }
+    .account-card h1 { font-size: 18px; font-weight: 650; }
+    .account-card__identity-line :global(.identity-badge) { padding: 0; border: 0; border-radius: 0; background: transparent; }
+    .account-card__social { flex-basis: 100%; padding: 0; border: 0; background: transparent; font-size: 11px; gap: 10px; }
+    .account-card__signature { grid-column: 1 / -1; margin: 4px 0 0; max-width: none; font-size: 12px; }
+    .account-card__connections { grid-column: 1 / -1; margin: 0; gap: 4px 12px; }
+    .account-card__connections :global(.connection-chip) { padding: 0 4px; border: 0; border-radius: 6px; background: transparent; }
+    .account-card__connections :global(button.connection-chip) { min-height: 44px; }
+    .account-card__connections :global(button.connection-chip:hover) { background: var(--bg-hover); }
+    .account-card__content :global(.account-card__stats) { gap: 0; padding-top: 10px; }
+    .account-card__content :global(.account-card__stats > div) { padding: 0 4px; border: 0; border-radius: 0; background: transparent; text-align: center; gap: 2px; }
+    .account-card__content :global(.account-card__stats dd) { font-size: 17px; font-weight: 650; }
+  }
+  @container account (max-width: 340px) {
+    .account-card__content, .account-card--compact .account-card__content { padding: 12px; }
+    .account-card__identity { --profile-avatar-size: 44px; }
+    .account-card h1 { font-size: 16px; }
+    .account-card__connections { gap: 4px 8px; }
   }
 </style>
