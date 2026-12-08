@@ -49,6 +49,10 @@ assertEqual(shouldUseMobileLayout(390, 844, 'pc', 'android'), true, 'narrow APK 
 assertEqual(shouldUseMobileLayout(844, 390, 'mobile', 'android'), true, 'APK mobile override remains available')
 assertEqual(shouldUseMobileLayout(844, 390, 'auto', 'other'), false, 'the desktop shell still switches by orientation')
 
+assertEqual(shouldUseMobileLayout(844, 390, 'auto', 'ohos'), true, 'OHOS auto keeps handheld layout')
+assertEqual(shouldUseMobileLayout(1440, 900, 'pc', 'ohos'), false, 'OHOS honors explicit PC mode')
+assertEqual(shouldUseMobileLayout(390, 844, 'pc', 'ohos'), true, 'OHOS narrow viewport keeps mobile fallback')
+
 // ?mobile 在两种方向都强制手持端布局
 locationState.search = '?mobile'
 assertEqual(shouldUseMobileLayout(844, 390, 'pc', 'android'), true, '?mobile overrides explicit Android PC mode')
