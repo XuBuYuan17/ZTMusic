@@ -10,6 +10,8 @@
     size = 'md',
     mode = 'list',
     playing = false,
+    loading = false,
+    error = '',
     disabled = false,
     onshuffle,
     onprev,
@@ -26,6 +28,8 @@
     size?: 'sm' | 'md' | 'lg'
     mode?: PlayMode
     playing?: boolean
+    loading?: boolean
+    error?: string
     disabled?: boolean
     onshuffle?: () => void
     onprev?: () => void
@@ -114,8 +118,12 @@
   </button>
 
   <!-- 播放/暂停 -->
-  <button class={playClass} class:playing={mobile && playing} onclick={(e) => handleClick(e, onplaypause)} aria-label={playing ? '暂停' : '播放'} disabled={playDisabled ?? (isLyrics ? false : disabled)}>
-    {#if mobile}
+  <button class={playClass} class:playing={mobile && playing} onclick={(e) => handleClick(e, onplaypause)} aria-label={error ? '重试播放' : loading ? '取消等待播放' : playing ? '暂停' : '播放'} aria-busy={loading} disabled={playDisabled ?? (isLyrics ? false : disabled)}>
+    {#if error}
+      <Icon name="refresh" size={playSize} />
+    {:else if loading}
+      <span class="play-loading-ring" aria-hidden="true"><Icon name="pause" size={playSize * .6} /></span>
+    {:else if mobile}
       <svg viewBox="0 0 24 24" fill="currentColor" class="am-icon am-icon--play am-pause-symbol" aria-hidden="true">
         <path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2"/>
       </svg>
@@ -154,6 +162,11 @@
 </div>
 
 <style>
+  .play-loading-ring { width: 1.25em; height: 1.25em; min-width: 26px; min-height: 26px; display: grid; place-items: center; position: relative; }
+  .play-loading-ring::after { content: ''; position: absolute; inset: -3px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: play-loading-spin 800ms linear infinite; }
+  @keyframes play-loading-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .play-loading-ring::after { animation: none; } }
+
   .pc {
     display: flex;
     align-items: center;

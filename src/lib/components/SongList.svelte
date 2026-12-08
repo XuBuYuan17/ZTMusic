@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { SongId } from '../types/music.ts'
+  import { player } from '../stores/player.svelte.ts'
+  import { sameTrack, type TrackIdentity } from '../player/track-identity.ts'
   import SongRow from './SongRow.svelte'
   import { withRowKeys, type SongRowData } from './song-row.ts'
 
@@ -187,7 +189,7 @@
         </tr>
       {/if}
       {#each keyed as { key, row }, i (key)}
-        <SongRow {row} index={i} current={currentId === row.id} {rowActions} {showSource} clickBlocked={isClickBlocked}
+        <SongRow {row} index={i} current={currentId != null && String(currentId) === String(row.id) && (!player.currentTrack || sameTrack(row.source as TrackIdentity, player.currentTrack))} playing={player.playing} {rowActions} {showSource} clickBlocked={isClickBlocked}
           onPlay={() => onPlay?.(row)} {onOpenArtist} {onOpenAlbum} />
       {/each}
       {#if showFooter}

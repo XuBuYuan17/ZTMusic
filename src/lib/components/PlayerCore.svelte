@@ -80,9 +80,10 @@
       </div>
       <div class:morph-in={desktop} class:surface-mobile-group={!desktop} style="--s:0.2;--d:0.55">
         <PlaybackControls variant={desktop ? 'lyrics' : 'mobile'} mode={player.mode} playing={player.playing} disabled={!player.id}
-          playDisabled={desktop ? undefined : (!player.id && !initialTrack) || player.loading}
+          loading={player.loading && !player.playing} error={player.error || ''}
+          playDisabled={!player.id && !initialTrack}
           onmodechange={(mode) => player.setMode(mode)} onprev={() => player.prev()} onnext={() => player.next()}
-          onplaypause={() => { if (player.id) player.togglePlay(); else if (initialTrack) player.playTrack(initialTrack, 0); else if (desktop) player.togglePlay() }}
+          onplaypause={() => { if (player.id && player.error) player.retryPlayback(); else if (player.id) player.togglePlay(); else if (initialTrack) player.playTrack(initialTrack, 0); else if (desktop) player.togglePlay() }}
           onqueue={onQueue} {showQueue} />
       </div>
     </div>

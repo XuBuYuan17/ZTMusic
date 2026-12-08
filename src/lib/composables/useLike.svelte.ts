@@ -1,93 +1,98 @@
-/**
- * useLike — shared "喜欢/收藏" state & API for the current track
- *
- * Centralises like-check + toggle so both mobile (AppleMusicPlayer) and PC
- * (PCPlayer) share one real implementation. Previously PCPlayer only flipped
- * a local boolean (fake like); this wires it to the real NCM like API with
- * login checks and race-safe request IDs.
- *
- * Usage:
- *   const like = useLike(onMessage)  // onMessage(text) optional toast callback
- *   like.liked        // reactive boolean for current player.id
- *   like.busy         // true while a toggle request is in flight
- *   like.toggle()     // async, performs the like/unlike
- */
+import { untrack } from 'svelte'
+import { SvelteMap } from 'svelte/reactivity'
 import type { SongId } from '../types/music.ts'
 import { player } from '../stores/player.svelte.ts'
 import { auth } from '../stores/auth.svelte.ts'
 import { ncm } from '../api/client.ts'
 import { parseLikeCheck } from '../utils/like-check.ts'
-import { debugLog } from '../utils/error.ts'
+import { notifyLikeChange } from '../services/likes.ts'
+
+interface LikeState { liked: boolean; busy: boolean; known: boolean }
+const empty: LikeState = { liked: false, busy: false, known: false }
+const states = new SvelteMap<string, LikeState>()
+function uid(): SongId | null {
+  const value = auth.user?.userId || auth.user?.id
+  return auth.isLoggedIn && (typeof value === 'number' || typeof value === 'string') ? value : null
+}
+const keyFor = (owner: SongId, id: SongId) => JSON.stringify([String(owner), String(id)])
+function put(key: string, state: LikeState) {
+  states.set(key, state)
+  if (states.size > 512) {
+    for (const [old, value] of states) {
+      if (old !== key && !value.busy) { states.delete(old); break }
+    }
+  }
+}
+async function refresh(owner: SongId, id: SongId) {
+  const key = keyFor(owner, id)
+  const before = states.get(key) ?? empty
+  if (before.busy || before.known) return
+  const pending = { ...before, busy: true }
+  put(key, pending)
+  try {
+    let result: unknown
+    try { result = await ncm.songLikeCheck(id) }
+    catch { result = await ncm.likelist(owner) }
+    if (states.get(key) === pending) put(key, { liked: parseLikeCheck(result, id), known: true, busy: false })
+  } catch {
+    if (states.get(key) === pending) put(key, before)
+  }
+}
+
+/** Shared per-account/per-track state, including in-flight optimistic mutations. */
+export function useTrackLike(getId: () => SongId | null | undefined, enabled: () => boolean, onMessage?: (text: string) => void) {
+  const key = $derived.by(() => {
+    const owner = uid(), id = getId()
+    return owner != null && id && enabled() ? keyFor(owner, id) : null
+  })
+  const state = $derived(key ? states.get(key) ?? empty : empty)
+  $effect(() => {
+    const owner = uid(), id = getId()
+    if (owner != null && id && enabled()) untrack(() => { void refresh(owner, id) })
+  })
+  async function toggle() {
+    const owner = uid(), id = getId()
+    if (!enabled() || !id) return
+    if (owner == null) { onMessage?.('请先登录'); return }
+    const entryKey = keyFor(owner, id)
+    if (states.get(entryKey)?.busy) return
+    if (!states.get(entryKey)?.known) await refresh(owner, id)
+    if (uid() !== owner || getId() !== id || !enabled()) return
+    const before = states.get(entryKey) ?? empty
+    if (before.busy) return
+    if (!before.known) { onMessage?.('无法读取收藏状态，请重试'); return }
+    const nextLiked = !before.liked
+    const pending = { liked: nextLiked, busy: true, known: true }
+    put(entryKey, pending)
+    try {
+      await ncm.like(id, nextLiked, owner)
+      if (states.get(entryKey) === pending) put(entryKey, { ...pending, busy: false })
+      if (uid() === owner) {
+        notifyLikeChange(id)
+        if (getId() === id) onMessage?.(nextLiked ? '已收藏' : '已取消收藏')
+      }
+    } catch {
+      if (states.get(entryKey) === pending) put(entryKey, before)
+      if (uid() === owner && getId() === id) onMessage?.('收藏失败，已恢复')
+    }
+  }
+  return { get liked() { return state.liked }, get busy() { return state.busy }, toggle }
+}
 
 export function useLike(onMessage?: (text: string) => void) {
-  let liked = $state(false)
-  let busy = $state(false)
   let biliTarget = $state<{ bvid: string; title: string } | null>(null)
   const bili = $derived(player.currentTrack?.source === 'bilibili')
-  let requestId = 0
-
-  function activeUid(): string | number | undefined {
-    const rawUid: unknown = auth.user?.userId || auth.user?.id
-    return typeof rawUid === 'number' || typeof rawUid === 'string' ? rawUid : undefined
-  }
-
-  // Re-check liked status whenever the current track changes.
-  $effect(() => {
-    const id = player.id
-    if (!id || player.currentTrack?.source === 'bilibili') { requestId++; liked = false; return }
-    checkLiked(id)
-  })
-
-  async function checkLiked(id: SongId): Promise<void> {
-    if (!auth.isLoggedIn || !id) return
-    const rid = ++requestId
-    try {
-      const res = await ncm.songLikeCheck(id)
-      if (rid === requestId && player.id === id) liked = parseLikeCheck(res, id)
-    } catch (err) {
-      const message = (err as { message?: unknown } | null | undefined)?.message
-      debugLog('useLike', 'check-error', { id, error: message || String(err) })
-      // songLikeCheck 在这台服务端上不稳（SongContextMenu.svelte 早就为此加了同款兜底）。
-      // 不兜底的话异常被吞掉、liked 永远停在 false，红心永远是空心
-      const uid = activeUid()
-      if (!uid) return
-      try {
-        const list = await ncm.likelist(uid)
-        if (rid === requestId && player.id === id) liked = parseLikeCheck(list, id)
-      } catch (err2) {
-        const message2 = (err2 as { message?: unknown } | null | undefined)?.message
-        debugLog('useLike', 'likelist-error', { id, error: message2 || String(err2) })
-      }
-    }
-  }
-
-  async function toggle(): Promise<void> {
+  const shared = useTrackLike(() => player.id, () => !bili, onMessage)
+  async function toggle() {
     if (!player.id) return
     if (bili) { biliTarget = { bvid: String(player.id), title: player.title }; return }
-    if (!auth.isLoggedIn) { onMessage?.('请先登录'); return }
-    const uid = activeUid()
-    if (!uid) { onMessage?.('登录状态异常'); return }
-    busy = true
-    const nextLiked = !liked
-    const trackId = player.id
-    try {
-      await ncm.like(trackId, nextLiked, uid)
-      if (player.id !== trackId) return
-      liked = nextLiked
-      onMessage?.(nextLiked ? '已收藏' : '已取消收藏')
-    } catch {
-      onMessage?.('收藏失败')
-    } finally {
-      // 无论用户是否已切歌，都要释放 busy，避免按钮永久卡在 loading
-      busy = false
-    }
+    await shared.toggle()
   }
-
   return {
-    get liked() { return liked },
-    get busy() { return busy },
+    get liked() { return shared.liked },
+    get busy() { return shared.busy },
     get bili() { return bili },
-    get label() { return bili ? '管理 B 站收藏' : liked ? '取消收藏' : '收藏' },
+    get label() { return bili ? '管理 B 站收藏' : shared.liked ? '取消收藏' : '收藏' },
     get biliTarget() { return biliTarget },
     closeBili() { biliTarget = null },
     toggle,

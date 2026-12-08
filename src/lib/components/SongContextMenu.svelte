@@ -8,11 +8,8 @@
   import { toast } from '../stores/toast.svelte.ts'
   import type { CompactTrackInput } from '../player/queue.ts'
   import { auth } from '../stores/auth.svelte.ts'
-  import { ncm } from '../api/client.ts'
   import { coverUrl, normalizeImageUrl } from '../utils/image.ts'
-  import { parseLikeCheck } from '../utils/like-check.ts'
-  import { debugLog } from '../utils/error.ts'
-  import { notifyLikeChange } from '../services/likes.ts'
+  import { useTrackLike } from '../composables/useLike.svelte.ts'
   import { dealBiliVideo } from '../player/bilibili-library.ts'
   import BiliFavoritePicker from './BiliFavoritePicker.svelte'
   import Icon from './ui/Icon.svelte'
@@ -64,11 +61,8 @@
   let playlistMode = $state<PlaylistMode>('menu')
   let biliTarget = $state<{ bvid: string; title: string; fromFolder?: number; onChanged?: () => void } | null>(null)
   let biliBusy = $state(false)
-  let liked = $state(false)
-  let likeLoading = $state(false)
   let toastText = $state('')
   let lastTrackId = $state<SongId | null>(null)
-  let likeCheckRequestId = 0
 
   function rec(v: unknown): Record<string, unknown> | null {
     return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null
@@ -81,6 +75,9 @@
   const mt = $derived(asMenuTrack(track))
   // B 站封面是绝对地址，别再拼网易云的 ?param
   const isBili = $derived(!!bili || /^BV[0-9A-Za-z]{10}$/.test(String(mt?.id)))
+  const sharedLike = useTrackLike(() => mt?.id, () => show && !isBili, showToast)
+  const liked = $derived(sharedLike.liked)
+  const likeLoading = $derived(sharedLike.busy)
   const headerCover = $derived(isBili ? normalizeImageUrl(albumOf(mt)?.picUrl || mt?.picUrl) : coverUrl(albumOf(mt)?.picUrl || mt?.picUrl, 96))
 
   function activeUid(): SongId | null {
@@ -123,16 +120,11 @@
     toastText = ''
     if (lastTrackId !== mt.id) {
       lastTrackId = mt.id
-      liked = false
-      likeLoading = false
-      if (!isBili) checkLiked()
     }
   })
 
   $effect(() => {
     if (!auth.isLoggedIn) {
-      liked = false
-      likeLoading = false
       playlistMode = 'menu'
     }
   })
@@ -163,61 +155,13 @@
     return artistsOf(t).find(artist => artist?.id)
   }
 
-  async function checkLiked(): Promise<void> {
-    const t = mt
-    if (!auth.isLoggedIn || !t?.id) return
-    const requestId = ++likeCheckRequestId
-    const trackId = t.id
-    try {
-      const res = await ncm.songLikeCheck(trackId)
-      if (requestId === likeCheckRequestId && mt?.id === trackId) liked = parseLikeCheck(res, trackId)
-    } catch (err) {
-      debugLog('SongContextMenu', 'like-check-fallback', { error: (err as { message?: unknown } | null | undefined)?.message || String(err) })
-      const uid = activeUid()
-      if (!uid) return
-      try {
-        const res = await ncm.likelist(uid)
-        const r = rec(res)
-        const rawIds = r?.ids || r?.data || []
-        const ids: unknown[] = Array.isArray(rawIds) ? rawIds : []
-        if (requestId === likeCheckRequestId && mt?.id === trackId) liked = ids.map(Number).includes(Number(trackId))
-      } catch (err2) { debugLog('SongContextMenu', 'likelist-error', { error: (err2 as { message?: unknown } | null | undefined)?.message || String(err2) }) }
-    }
-  }
-
   function showToast(text: string): void {
     toastText = text
     onToast?.(text)
     safeTimeout(() => { if (toastText === text) toastText = '' }, 1600)
   }
 
-  async function toggleLike(): Promise<void> {
-    const t = mt
-    if (!auth.isLoggedIn || !t?.id || likeLoading) {
-      if (!auth.isLoggedIn) showToast('请先登录')
-      return
-    }
-    const uid = activeUid()
-    if (!uid) {
-      showToast('登录状态异常')
-      return
-    }
-    likeLoading = true
-    const nextLiked = !liked
-    const trackId = t.id
-    try {
-      await ncm.like(trackId, nextLiked, uid)
-      if (mt?.id !== trackId) return
-      liked = nextLiked
-      // 让喜欢页等列表据此刷新；请求失败时不会走到这里，行也不会丢
-      notifyLikeChange(trackId as SongId)
-      showToast(nextLiked ? '已添加到我喜欢' : '已取消喜欢')
-    } catch {
-      showToast('操作失败')
-    } finally {
-      if (mt?.id === trackId) likeLoading = false
-    }
-  }
+  const toggleLike = sharedLike.toggle
 
   function queueSong(next: boolean): void {
     if (!mt?.id) return

@@ -1030,6 +1030,13 @@ class PlayerState {
     this.playing = false
   }
 
+  retryPlayback(): void {
+    if (!this.id) return
+    this.save()
+    this.restore(true)
+    this._shouldAutoPlay = true
+  }
+
   /** 切换播放/暂停 */
   togglePlay(): void {
     if (!this.id) return
