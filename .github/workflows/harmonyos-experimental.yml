@@ -1,0 +1,139 @@
+name: HarmonyOS Experimental HAP
+
+on:
+  push:
+    branches: ['feat/harmonyos']
+    paths:
+      - '.github/workflows/harmonyos-experimental.yml'
+      - 'scripts/ohos/**'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'public/**'
+      - 'plugins/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'vite.config.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harmonyos-experimental-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_NET_RETRY: 5
+  CARGO_HTTP_TIMEOUT: 120
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+  TAURI_OHOS_REV: e3bf6eb168bacc7bb5c8c32d923bb8beaf77c92b
+
+jobs:
+  arm64-hap:
+    if: github.ref == 'refs/heads/feat/harmonyos'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.28.1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Verify shared frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm verify
+          test -f dist/index.html
+      - name: Install build host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libssl-dev libgl1-mesa-dev unzip
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.96.0'
+          targets: aarch64-unknown-linux-ohos
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Setup HarmonyOS CLI tools (third-party SDK mirror)
+        uses: ErBWs/setup-ohos@4dbb63025116eb6165ceac58a4bf47cbdc5ac721
+        with:
+          version: '6.1.1.280'
+          cache: true
+      - name: Verify SDK and expose native tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$OHOS_NDK_HOME/native"
+          test -d "$OHOS_NDK_HOME/ets"
+          echo "OHOS_HOME=$OHOS_NDK_HOME" >> "$GITHUB_ENV"
+          echo "OHOS_SDK_NATIVE=$OHOS_NDK_HOME/native" >> "$GITHUB_ENV"
+          echo "DEVECO_SDK_HOME=$HOS_SDK_HOME" >> "$GITHUB_ENV"
+          echo "$OHOS_NDK_HOME/toolchains" >> "$GITHUB_PATH"
+          # cargo-mobile2 currently assumes one extra SDK path level.
+          # Restore the actual SDK root for Hvigor without changing upstream.
+          real_hvigor="$(command -v hvigorw)"
+          mkdir -p "$RUNNER_TEMP/ohos-bin"
+          printf '#!/bin/bash\nexport DEVECO_SDK_HOME="$HOS_SDK_HOME"\nexec "%s" "$@"\n' "$real_hvigor" > "$RUNNER_TEMP/ohos-bin/hvigorw"
+          chmod +x "$RUNNER_TEMP/ohos-bin/hvigorw"
+          echo "$RUNNER_TEMP/ohos-bin" >> "$GITHUB_PATH"
+          ohpm -v
+          hvigorw -v
+      - name: Cache experimental Rust tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-tauri
+            ~/.cargo/bin/ohrs
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ohos-tools-v1-${{ runner.os }}-${{ env.TAURI_OHOS_REV }}-rust1.96
+      - name: Install experimental Tauri CLI and ohrs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v cargo-tauri >/dev/null; then
+            cargo install tauri-cli --git https://github.com/tauri-apps/tauri --rev "$TAURI_OHOS_REV" --locked
+          fi
+          if ! command -v ohrs >/dev/null; then
+            cargo install ohrs --locked
+          fi
+          cargo tauri ohos build --help
+          ohrs --version
+      - name: Prepare isolated OHOS Rust dependencies
+        run: python3 scripts/ohos/experiment.py prepare
+      - name: Initialize HarmonyOS project
+        working-directory: src-tauri
+        run: |
+          cargo tauri ohos init --ci --skip-targets-install --config "$GITHUB_WORKSPACE/src-tauri/tauri.ohos-experiment.json"
+      - name: Build ARM64 HAP
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo tauri ohos build --ci --target aarch64 --config "$GITHUB_WORKSPACE/src-tauri/tauri.ohos-experiment.json" 2>&1 | tee "$GITHUB_WORKSPACE/ohos-build.log"
+      - name: Verify native library and HAP contents
+        run: python3 scripts/ohos/experiment.py verify-hap
+      - name: Upload experimental HAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZTMusic-HarmonyOS-arm64-${{ github.sha }}
+          path: ohos-artifacts/*.hap
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HarmonyOS-diagnostics-${{ github.sha }}
+          path: |
+            ohos-build.log
+            src-tauri/Cargo.lock
+          if-no-files-found: ignore
+          retention-days: 7
