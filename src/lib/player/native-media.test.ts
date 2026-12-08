@@ -8,6 +8,9 @@ assert.equal(selectMediaBackend(true, 'Linux x86_64'), 'native', 'Tauri Linux sh
 assert.equal(selectMediaBackend(true, 'MacIntel'), 'web', 'Tauri macOS should keep Media Session')
 assert.equal(selectMediaBackend(true, 'Linux aarch64 Android'), 'android', 'Android must use its own service, not Web Media Session or Linux MPRIS')
 
+assert.equal(selectMediaBackend(true, 'Linux aarch64 OpenHarmony'), 'web', 'OHOS must not use Linux MPRIS')
+assert.equal(selectMediaBackend(true, 'Linux Android HarmonyOS'), 'web', 'OHOS must not use Android Media3')
+
 const root = new URL('../../../', import.meta.url)
 const smtc = await readFile(new URL('src-tauri/src/windows_smtc.rs', root), 'utf8')
 const tauriLib = await readFile(new URL('src-tauri/src/lib.rs', root), 'utf8')
