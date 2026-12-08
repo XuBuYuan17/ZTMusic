@@ -3,6 +3,8 @@
   import DesktopPageHost from '../../src/lib/components/layout/DesktopPageHost.svelte'
   import { setLayoutMode } from '../../src/lib/utils/layout-mode.ts'
   import MobileApp from '../../src/lib/components/MobileApp.svelte'
+  import MobileNavSheet from '../../src/lib/components/MobileNavSheet.svelte'
+  import { mobileNavSheet } from '../../src/lib/app/mobile-nav-sheet.svelte.ts'
   import PlayerSurface from '../../src/lib/components/PlayerSurface.svelte'
   import MobileMiniPlayer from '../../src/lib/components/MobileMiniPlayer.svelte'
   import PlayerBar from '../../src/lib/components/PlayerBar.svelte'
@@ -45,6 +47,7 @@
       openPlayer: () => surface.open(),
       closePlayer: () => surface.close(),
       surface,
+      navSurface: mobileNavSheet.controller,
       pcMorph: playerMorph,
       setPlayerBackgroundMotion,
       setPlayerTheme: (theme: PlayerTheme) => { playerPresentation.theme = theme },
@@ -107,6 +110,7 @@
     {/if}
   </main>
 </div>
+{#if !desktopLayout}<MobileNavSheet activeView={router.activeView} onNavigate={(view: string) => router.handleNav(view)} />{/if}
 <div class="player-bar-wrap">
   {#if pcSurface}<PlayerBar onOpenSheet={() => playerMorph.open()} onToggleQueue={() => queueOpen = !queueOpen} showQueuePanel={queueOpen} />
   {:else}<MobileMiniPlayer controller={surface} onOpenSheet={() => surface.open()} onToggleQueue={() => {}} />{/if}
