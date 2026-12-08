@@ -19,6 +19,7 @@
   import SongListActions from '../components/SongListActions.svelte'
   import { getScrollViewport } from '../app/scroll-viewport.ts'
   import SongList from '../components/SongList.svelte'
+  import PageState from '../components/ui/PageState.svelte'
   import { toSongRows, type SongRowData } from '../components/song-row.ts'
   import Icon from '../components/ui/Icon.svelte'
   import { biliTrack } from '../player/bilibili-track.ts'
@@ -301,15 +302,15 @@
   {/if}
 
   {#if loading}
-    <div class="sr-loading"><span class="sr-spinner" aria-hidden="true"></span><span>正在搜索…</span></div>
+    <PageState kind="loading" message="正在搜索…" />
   {:else if searchError}
-    <div class="sr-state" role="alert"><p>{searchError}</p><button type="button" class="sr-state__action" onclick={() => void doSearch()}>重试</button></div>
+    <PageState kind="error" icon="search" message={searchError} onRetry={() => void doSearch()} />
   {:else if keyword.trim() === ''}
     <SearchStartView onQuery={runQuery} onFocusInput={focusSearchInput} {importNotice} />
   {:else if emptySourceNotice}
-    <div class="sr-state"><Icon name="search" size={42} strokeWidth={1.2} /><p>B 站暂无可播放结果</p></div>
+    <PageState icon="search" message="B 站暂无可播放结果" />
   {:else if !hasAnyResult}
-    <div class="sr-state"><Icon name="search" size={42} strokeWidth={1.2} /><p>未找到相关结果</p></div>
+    <PageState icon="search" message="未找到相关结果" />
   {:else}
     {#if importNotice}<p class="sr-notice" role="alert">{importNotice}</p>{/if}
 
@@ -602,12 +603,6 @@
   .sr-playlist small { overflow: hidden; color: var(--text-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 
-  .sr-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 64px 0; color: var(--text-tertiary); font-size: 13px; }
-  .sr-spinner { width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: srSpin .8s linear infinite; }
-  @keyframes srSpin { to { transform: rotate(360deg); } }
-  .sr-state { display: grid; place-items: center; gap: 10px; min-height: 240px; color: var(--text-tertiary); }
-  .sr-state p { margin: 0; }
-  .sr-state__action { min-height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-size: 13px; cursor: pointer; }
   :global(.sr-notice) { margin: 0; color: var(--danger); font-size: 13px; }
   .sr-ph { display: grid; place-items: center; width: 100%; height: 100%; background: var(--bg-surface); color: var(--text-tertiary); }
 
@@ -633,7 +628,4 @@
   :global(html.mobile-runtime) .sr-playlists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :global(html.mobile-runtime) .sr-playlists--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :global(html.mobile-runtime) .sr-person img, :global(html.mobile-runtime) .sr-person__ph { width: 68px; height: 68px; }
-  @media (prefers-reduced-motion: reduce) {
-    .sr-spinner { animation: none; }
-  }
 </style>

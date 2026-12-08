@@ -1,8 +1,9 @@
 <script module lang="ts">
-  let cloudSnapshot: { userId: unknown; tracks: unknown[] } | null = null
+  let cloudSnapshot: { userId: unknown; tracks: unknown[]; hasMore: boolean } | null = null
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte'
   import type { SongId } from '../../types/music.ts'
   import type { CompactTrackInput } from '../../player/queue.ts'
   import { auth } from '../../stores/auth.svelte.ts'
@@ -14,6 +15,7 @@
   import { toSongRows } from '../../components/song-row.ts'
   import { getScrollViewport, restoreScrollTop, trackScrollTop } from '../../app/scroll-viewport.ts'
   import ErrorBlock from '../../components/ui/ErrorBlock.svelte'
+  import PageState from '../../components/ui/PageState.svelte'
   import Icon from '../../components/ui/Icon.svelte'
 
   const PAGE_SIZE = 200
@@ -23,29 +25,39 @@
     onOpenAlbum?: (id: unknown) => void
   } = $props()
 
-  let tracks = $state<CloudDiskTrack[]>((cloudSnapshot && cloudSnapshot.userId === auth.user?.userId ? cloudSnapshot.tracks : []) as CloudDiskTrack[])
-  let loading = $state(false)
+  const initial = cloudSnapshot?.userId === auth.user?.userId ? cloudSnapshot : null
+  let tracks = $state<CloudDiskTrack[]>((initial?.tracks ?? []) as CloudDiskTrack[])
+  let loading = $state(auth.isLoggedIn && !initial)
   let loadingMore = $state(false)
-  let hasMore = $state(false)
+  let hasMore = $state(initial?.hasMore ?? false)
   let error = $state('')
+  let pagingError = $state('')
+  let owner = auth.user?.userId
   let songActions = $state<{ bindRow: (track: unknown) => { oncontextmenu: (event: MouseEvent) => void } } | null>(null)
   let request = 0
 
   async function load(reset = true): Promise<void> {
-    if (!reset && (loadingMore || !hasMore)) return
+    const uid = auth.user?.userId
+    if (!auth.isLoggedIn || !uid || (!reset && (loading || loadingMore || !hasMore))) return
     const rid = ++request
-    if (reset) { loading = true; error = '' } else loadingMore = true
+    const current = () => rid === request && auth.isLoggedIn && auth.user?.userId === uid
+    if (reset) { loading = true; loadingMore = false; error = ''; pagingError = '' }
+    else { loadingMore = true; pagingError = '' }
     try {
       const payload = await ncm.userCloud(PAGE_SIZE, reset ? 0 : tracks.length)
-      if (rid !== request) return
+      if (!current()) return
       const page = cloudTracks(payload)
       tracks = reset ? page : [...tracks, ...page]
-      cloudSnapshot = { userId: auth.user?.userId, tracks: [...tracks] }
       hasMore = cloudHasMore(payload, page.length, PAGE_SIZE)
+      cloudSnapshot = { userId: uid, tracks: [...tracks], hasMore }
     } catch (e) {
-      if (rid === request) error = (e as { message?: string } | null | undefined)?.message || '读取云盘失败'
+      if (current()) {
+        const message = (e as { message?: string } | null | undefined)?.message || '读取云盘失败'
+        if (reset) error = message
+        else pagingError = message
+      }
     } finally {
-      if (rid === request) { loading = false; loadingMore = false }
+      if (current()) { loading = false; loadingMore = false }
     }
   }
 
@@ -57,7 +69,18 @@
   function playAll(): void { if (tracks.length) player.playQueue(tracks as unknown as CompactTrackInput[], 0) }
 
   $effect(() => {
-    if (!cloudSnapshot || cloudSnapshot.userId !== auth.user?.userId) void load()
+    const uid = auth.user?.userId
+    const loggedIn = auth.isLoggedIn
+    untrack(() => {
+      if (uid !== owner || !loggedIn) {
+        owner = uid; tracks = []; hasMore = false; error = ''; pagingError = ''
+      }
+      if (!loggedIn) { loading = false; loadingMore = false; return }
+      if (cloudSnapshot?.userId === uid) {
+        tracks = cloudSnapshot.tracks as CloudDiskTrack[]; hasMore = cloudSnapshot.hasMore; loading = false
+      } else void load()
+    })
+    return () => { request++ }
   })
 
   const scrollViewport = getScrollViewport()
@@ -76,7 +99,7 @@
     <div class="cloud-hero__copy">
       <p class="cloud-hero__kicker">我的上传</p>
       <h1>网易云云盘</h1>
-      <p class="cloud-hero__meta">{loading && !tracks.length ? '正在读取云盘…' : tracks.length ? `共 ${tracks.length} 首歌曲${hasMore ? ' · 还有更多' : ''}` : '还没有上传的音乐'}</p>
+      <p class="cloud-hero__meta">{loading && !tracks.length ? '正在读取云盘…' : tracks.length ? `共 ${tracks.length} 首歌曲${hasMore ? ' · 还有更多' : ''}` : error ? '读取云盘失败' : '还没有上传的音乐'}</p>
     </div>
     {#if tracks.length}
       <button class="cloud-hero__play" type="button" onclick={playAll}>
@@ -86,7 +109,7 @@
     {/if}
   </header>
   {#if !auth.isLoggedIn}
-    <div class="empty-state"><p>登录网易云后即可查看云盘歌曲</p></div>
+    <PageState icon="cloud" message="登录网易云后即可查看云盘歌曲" />
   {:else if loading && tracks.length === 0}
     <div class="cloud-list playlist-track-surface">
       <SongList skeleton rows={[]} skeletonLabel="加载云盘" />
@@ -100,25 +123,21 @@
         rowActions={songActions?.bindRow ?? null}
         onPlay={(row) => playTrack(row.source as CloudDiskTrack)}
         showFooter
-        {hasMore}
+        hasMore={hasMore && !error && !loading}
         {loadingMore}
-        error={error}
+        error={pagingError}
         onLoadMore={() => void load(false)}
         {onOpenArtist}
         {onOpenAlbum}
       />
     </div>
+  {:else if error}
+    <ErrorBlock message={error} onRetry={() => void load()} />
   {:else}
-    <div class="empty-state">
-      <div class="large-icon">
-        <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 18a4 4 0 0 1 .6-8A5.5 5.5 0 0 1 17 9.6 3.7 3.7 0 0 1 17.4 18z"/></svg>
-      </div>
-      <p>云盘里还没有歌曲</p>
-      <p style="font-size:13px;color:var(--text-tertiary);margin-top:4px;">在网易云客户端上传音乐后会出现在这里</p>
-    </div>
+    <PageState icon="cloud" message="云盘里还没有歌曲" detail="在网易云客户端上传音乐后会出现在这里" />
   {/if}
   {#if error && tracks.length > 0}
-    <ErrorBlock message={error} onRetry={() => void load()} />
+    <ErrorBlock compact message={error} onRetry={() => void load()} retrying={loading} />
   {/if}
 
   <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} onBindRow={(fn: (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }) => { songActions = { bindRow: fn } }} />
