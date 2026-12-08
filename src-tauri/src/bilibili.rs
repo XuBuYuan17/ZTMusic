@@ -458,7 +458,7 @@ pub async fn bili_resolve(
         let mut urls = Vec::new();
         for url in candidates.filter_map(bili_audio_url) {
             if !urls.contains(&url) { urls.push(url); }
-            if urls.len() == 4 { break; }
+            if urls.len() == crate::bili_audio::MAX_MIRRORS { break; }
         }
         trace.event("bili.rendition", || serde_json::json!({
             "bvid":safe_bvid,"cid":cid,"id":item["id"].as_i64(),"bandwidth":item["bandwidth"].as_i64(),

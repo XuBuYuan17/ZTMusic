@@ -12,7 +12,9 @@ pub const SCHEME: &str = "biliaudio";
 const MAX_CHUNK: u64 = 8 * 1024 * 1024;
 const ENTRY_TTL: Duration = Duration::from_secs(2 * 60 * 60);
 const MAX_ENTRIES: usize = 64;
-const MAX_MIRRORS: usize = 4;
+pub(crate) const MAX_MIRRORS: usize = 6;
+const HEALTH_TTL: Duration = Duration::from_secs(600);
+const MAX_HEALTH_HOSTS: usize = 128;
 // Same CDN media-request profile as the existing Android Media3 implementation.
 // Keep APP_USER_AGENT for the app's other APIs.
 const MEDIA_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -40,8 +42,76 @@ struct Entry {
     expires: Instant,
 }
 
+#[derive(Clone, Copy)]
+struct HostHealth {
+    updated: Instant,
+    failures: u8,
+    successes: u32,
+    // Transfer cost normalized by bytes, not an RTT measurement.
+    ms_per_mib: Option<u64>,
+    cooldown: Option<Instant>,
+}
+
+#[derive(Default)]
+struct CdnHealth {
+    hosts: HashMap<String, HostHealth>,
+}
+
+impl CdnHealth {
+    fn record(&mut self, host: &str, now: Instant, success: Option<(u64, u64)>) {
+        self.hosts.retain(|_, h| now.saturating_duration_since(h.updated) < HEALTH_TTL);
+        if self.hosts.len() >= MAX_HEALTH_HOSTS && !self.hosts.contains_key(host) {
+            if let Some(old) = self.hosts.iter().min_by_key(|(_, h)| h.updated).map(|(k, _)| k.clone()) {
+                self.hosts.remove(&old);
+            }
+        }
+        let health = self.hosts.entry(host.to_owned()).or_insert(HostHealth {
+            updated: now, failures: 0, successes: 0, ms_per_mib: None, cooldown: None,
+        });
+        health.updated = now;
+        if let Some((bytes, millis)) = success {
+            health.failures = 0;
+            health.successes = health.successes.saturating_add(1);
+            health.cooldown = None;
+            // Avoid using tiny metadata/range reads to estimate throughput.
+            if bytes >= 64 * 1024 {
+                let cost = millis.saturating_mul(1024 * 1024).checked_div(bytes).unwrap_or(0).clamp(1, 120_000);
+                health.ms_per_mib = Some(health.ms_per_mib.map_or(cost, |old| (old * 3 + cost) / 4));
+            }
+        } else {
+            health.failures = health.failures.saturating_add(1).min(5);
+            health.cooldown = Some(now + Duration::from_secs(10 * u64::from(health.failures)));
+        }
+    }
+
+    // Keep every API-issued candidate. Cooling is a soft priority, not a ban.
+    fn order(&self, urls: &[reqwest::Url], preferred: usize, now: Instant) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..urls.len().min(MAX_MIRRORS)).collect();
+        order.sort_by_key(|&i| {
+            let host = urls[i].host_str().unwrap_or_default();
+            let h = self.hosts.get(host).filter(|h| now.saturating_duration_since(h.updated) < HEALTH_TTL);
+            let cooling = h.and_then(|h| h.cooldown).is_some_and(|until| until > now);
+            let failures = h.map_or(0, |h| h.failures);
+            let known_good = h.is_some_and(|h| h.successes > 0 && h.failures == 0);
+            (cooling, failures, !known_good, i != preferred, h.and_then(|h| h.ms_per_mib).unwrap_or(u64::MAX), i)
+        });
+        // Preserve a healthy preferred mirror for subsequent ranges, but try
+        // other hosts before repeatedly hitting the same failed family of URLs.
+        let mut seen = std::collections::HashSet::new();
+        let mut first = Vec::new();
+        let mut repeated = Vec::new();
+        for i in order {
+            if seen.insert(urls[i].host_str().unwrap_or_default()) { first.push(i); }
+            else { repeated.push(i); }
+        }
+        first.extend(repeated);
+        first
+    }
+}
+
 pub struct AudioProxy {
     entries: Mutex<HashMap<String, Entry>>,
+    health: Mutex<CdnHealth>,
     client: reqwest::Client,
     tls_backend: &'static str,
 }
@@ -88,7 +158,7 @@ fn media_client() -> (reqwest::Client, &'static str) {
 impl Default for AudioProxy {
     fn default() -> Self {
         let (client, tls_backend) = media_client();
-        Self { entries: Mutex::new(HashMap::new()), client, tls_backend }
+        Self { entries: Mutex::new(HashMap::new()), health: Mutex::new(CdnHealth::default()), client, tls_backend }
     }
 }
 
@@ -350,14 +420,20 @@ async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>, 
     let range = range_header.map(|v| v.to_str().map_err(|_| ProxyError::new(StatusCode::RANGE_NOT_SATISFIABLE, "invalid range header", false))).transpose()?;
     let wanted = wanted_range(range).map_err(|_| ProxyError::new(StatusCode::RANGE_NOT_SATISFIABLE, "unsupported or invalid byte range", false))?;
     let mut last_error = ProxyError::bad_response("no usable CDN audio address");
-    for offset in 0..entry.urls.len().min(MAX_MIRRORS) {
-        let index = (entry.preferred + offset) % entry.urls.len();
+    let order = proxy.health.lock().map(|health| health.order(&entry.urls, entry.preferred, Instant::now()))
+        .unwrap_or_else(|_| (0..entry.urls.len().min(MAX_MIRRORS)).collect());
+    trace.event("bili.cdn.schedule", || serde_json::json!({"bvid":safe_bvid,"rendition":entry.rendition,"hosts":order.iter().filter_map(|&i|entry.urls[i].host_str()).collect::<Vec<_>>() }));
+    for index in order {
+        if let Some(error) = entry.group.denial() { return Err(error); }
         let url = &entry.urls[index];
         let host = url.host_str().unwrap_or("unknown");
         let started = Instant::now();
         match fetch_audio(&proxy.client, url, wanted, range.is_some()).await {
             Ok(response) => {
                 trace.event("bili.cdn.response", || serde_json::json!({"bvid":safe_bvid,"host":host,"mirror":index,"tls":proxy.tls_backend,"start":wanted.start,"end":wanted.end,"status":response.status().as_u16(),"bytes":response.body().len(),"contentRange":response.headers().get("content-range").and_then(|v|v.to_str().ok()),"durationMs":started.elapsed().as_millis() as u64}));
+                if let Ok(mut health) = proxy.health.lock() {
+                    health.record(host, Instant::now(), Some((response.body().len() as u64, started.elapsed().as_millis() as u64)));
+                }
                 proxy.remember_mirror(token, index);
                 log::info!("[bili-audio] track={track} host={host} mirror={index} tls={} range={}-{} status={} bytes={}",
                     proxy.tls_backend, wanted.start, wanted.end, response.status().as_u16(), response.body().len());
@@ -374,6 +450,11 @@ async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>, 
                         entry.group.deny(&error);
                     }
                     return Err(error);
+                }
+                // Only transient transport failures affect the host score.
+                // Access denials and range/content errors can be track-specific.
+                if matches!(error.reason, "CDN redirect failed or denied" | "CDN network timeout" | "CDN TLS renegotiation failed" | "CDN DNS lookup failed" | "CDN TLS handshake or transport failed" | "CDN connection failed" | "CDN response body failed" | "CDN HTTP transport failed") {
+                    if let Ok(mut health) = proxy.health.lock() { health.record(host, Instant::now(), None); }
                 }
                 last_error = error;
             }
@@ -418,6 +499,25 @@ mod tests {
         for value in ["bytes 0-99/150", "bytes 100-200/300", "bytes 100-99/150", "bytes 100-149/149", "bytes 100-149/*"] {
             assert_eq!(parse_content_range(value, wanted), None, "{value}");
         }
+    }
+
+    #[test]
+    fn health_orders_distinct_hosts_and_recovers_without_discarding_candidates() {
+        let mut health = CdnHealth::default();
+        let now = Instant::now();
+        let urls: Vec<_> = [
+            "https://a.bilivideo.com/audio?x=1",
+            "https://a.bilivideo.com/audio?x=2",
+            "https://b.bilivideo.com/audio",
+            "https://c.bilivideo.com/audio",
+        ].into_iter().map(|url| reqwest::Url::parse(url).unwrap()).collect();
+        assert_eq!(health.order(&urls,0,now),vec![0,2,3,1]);
+        health.record("a.bilivideo.com",now,None);
+        health.record("b.bilivideo.com",now,Some((1024*1024,100)));
+        assert_eq!(health.order(&urls,0,now),vec![2,3,0,1]);
+        health.record("a.bilivideo.com",now,Some((1024*1024,80)));
+        assert_eq!(health.order(&urls,0,now)[0],0);
+        assert_eq!(health.order(&urls,0,now+HEALTH_TTL),vec![0,2,3,1]);
     }
 
     #[test]
