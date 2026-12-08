@@ -65,6 +65,24 @@ tao = { version = "=0.36.0", default-features = false }
                           'cfg(all(target_os = "linux", not(target_env = "ohos")))')
         new = new.replace('cfg(not(any(target_os = "linux", target_os = "windows")))',
                           'cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "windows")))')
+        new = new.replace('cfg(not(any(target_os = "windows", target_os = "linux")))',
+                          'cfg(not(any(target_os = "windows", all(target_os = "linux", not(target_env = "ohos")))))')
+        if path.name == "lib.rs":
+            # ArkWeb requires custom schemes to be registered by the Ability macro
+            # before the WebView exists (upstream mobile_entry_point has a fixed list).
+            new = replace_once(new, '#[cfg_attr(mobile, tauri::mobile_entry_point)]',
+                               '#[cfg_attr(all(mobile, not(target_env = "ohos")), tauri::mobile_entry_point)]')
+            new += '''
+#[cfg(target_env = "ohos")]
+use tauri::ohos::*;
+
+#[cfg(target_env = "ohos")]
+#[tauri::ohos::openharmony_ability_derive::ability(webview, protocol = "tauri,ipc,asset,isolation,biliaudio")]
+pub fn openharmony(app: tauri::ohos::openharmony_ability::OpenHarmonyApp) {
+    tauri::ohos::APP.lock().unwrap().replace(app);
+    run();
+}
+'''
         if new != old:
             path.write_text(new)
             print("OHOS cfg:", path.relative_to(ROOT))
@@ -77,6 +95,23 @@ tao = { version = "=0.36.0", default-features = false }
     }
     (NATIVE / "tauri.ohos-experiment.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n")
     print("Prepared OHOS-only dependency and platform overlay.")
+
+def configure_project():
+    # The generated ArkTS host needs INTERNET for Rust API requests and media.
+    module = NATIVE / "gen" / "ohos" / "entry" / "src" / "main" / "module.json5"
+    text = module.read_text()
+    if "ohos.permission.INTERNET" not in text:
+        if re.search(r'["\']?requestPermissions["\']?\s*:', text):
+            text, count = re.subn(r'(["\']?requestPermissions["\']?\s*:\s*\[)',
+                                  r'\1 {"name":"ohos.permission.INTERNET"},', text, count=1)
+        else:
+            text, count = re.subn(r'(["\']?module["\']?\s*:\s*\{)',
+                                  r'\1\n    "requestPermissions": [{"name":"ohos.permission.INTERNET"}],',
+                                  text, count=1)
+        if count != 1:
+            raise RuntimeError("Could not insert INTERNET permission")
+        module.write_text(text)
+    print("Verified OHOS INTERNET permission")
 
 def verify_hap():
     import zipfile
@@ -108,7 +143,9 @@ if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["prepare"]:
         prepare()
+    elif sys.argv[1:] == ["configure-project"]:
+        configure_project()
     elif sys.argv[1:] == ["verify-hap"]:
         verify_hap()
     else:
-        raise SystemExit("Usage: experiment.py prepare|verify-hap")
+        raise SystemExit("Usage: experiment.py prepare|configure-project|verify-hap")
