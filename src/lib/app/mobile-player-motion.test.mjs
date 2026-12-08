@@ -42,6 +42,12 @@ reduce = false
 lyric.update({ text: '新歌曲第三行', lyric: true, song: 2 })
 lyric.destroy()
 assert.equal(calls.at(-1).animation.cancelled, true)
+const sameLine = miniLyricMotion(element(), { text: 'A', lyric: true, song: 1 })
+sameLine.update({ text: 'B', lyric: true, song: 1 })
+const sameLineAnimation = calls.at(-1).animation
+sameLine.update({ text: 'B', lyric: true, song: 2 })
+assert.equal(sameLineAnimation.cancelled, true, 'same text on another song invalidates the previous animation')
+sameLine.destroy()
 
 const large = { left: 24, top: 150, width: 300, height: 300 }
 const small = { left: 24, top: 64, width: 48, height: 48 }
@@ -114,6 +120,13 @@ await Promise.all([first, second])
 assert.equal(mode, false)
 assert.equal(calls.length, count + 4, 'two changes in one frame only animate the final mode, including controls and footer')
 controller.destroy()
+const detached = createMobilePlayerMotion()
+const detachedChange = detached.change(root, change)
+root.isConnected = false
+await detachedChange
+assert.equal(cover.style.cssText, '', 'detached root releases temporary inline styles')
+root.isConnected = true
+detached.destroy()
 
 let frame
 const sourceImage = { complete: true, naturalWidth: 100, src: 'cover.jpg', dataset: {}, getBoundingClientRect: () => small }

@@ -29,9 +29,10 @@ export function miniLyricMotion(node: HTMLElement, value: { text: string; lyric:
   return {
     update(next: typeof value) {
       const changed = next.text !== previous.text
-      const animate = changed && next.lyric && previous.lyric && next.song === previous.song
+      const sameContext = next.lyric === previous.lyric && next.song === previous.song
+      const animate = changed && next.lyric && sameContext
       previous = next
-      if (!changed) return
+      if (!changed && sameContext) return
       animation.cancel()
       if (animate && !reducedMotion()) animation.run(node,
         [{ opacity: .35, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
@@ -124,7 +125,8 @@ export function createMobilePlayerMotion() {
       update()
       pendingLayout = true
       await tick()
-      if (version !== generation || !node.isConnected) return
+      if (version !== generation) return
+      if (!node.isConnected) { intendedLyrics = null; cancel(); return }
       pendingLayout = false
       if (reducedMotion()) { cancel(); return }
 

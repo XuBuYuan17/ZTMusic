@@ -117,10 +117,10 @@ function clearSharedCoverReturn(): void {
   document.querySelector<HTMLElement>('[data-shared-cover-return="true"]')?.removeAttribute('data-shared-cover-return')
 }
 
-function attachPlaylistDismiss(
+export function attachPlaylistDismiss(
   page: HTMLElement,
   geometry: SharedReturnGeometry,
-  commit: () => Promise<void>,
+  commit: (isCurrent: () => boolean) => Promise<void>,
   sheet = false,
 ): (preserve?: boolean) => void {
   const maybeScroller = page.closest<HTMLElement>('.mobile-page-content')
@@ -138,6 +138,7 @@ function attachPlaylistDismiss(
   let travel = 1
   let animation: Animation | null = null
   let committing = false
+  let gestureGeneration = 0
 
   const fullClip = 'inset(0px 0px 0px 0px round 0px)'
   const reset = () => {
@@ -151,7 +152,7 @@ function attachPlaylistDismiss(
     if (pointer !== null || committing || event.button !== 0 || !event.isPrimary || scroller.scrollTop > 1) return
     if (Math.abs(window.innerWidth - geometry.viewportWidth) > 8 || Math.abs(window.innerHeight - geometry.viewportHeight) > 8) return
     if ((event.target as Element).closest('button, a, input, textarea, select, [role="slider"], [contenteditable="true"]')) return
-    animation?.cancel()
+    gestureGeneration++; animation?.cancel()
     reset()
     pointer = event.pointerId
     startX = event.clientX
@@ -204,6 +205,9 @@ function attachPlaylistDismiss(
     const from = sheet ? page.style.transform || 'translate3d(0,0,0)' : page.style.clipPath || interpolatedClip(box, geometry.rect, geometry.radius, progress)
     const frames = (start: string, end: string): Keyframe[] => sheet ? [{ transform: start }, { transform: end }] : [{ clipPath: start }, { clipPath: end }]
     const full = sheet ? 'translate3d(0,0,0)' : fullClip
+    const version = gestureGeneration
+    const isCurrent = () => version === gestureGeneration
+    const resetCurrent = () => { if (isCurrent()) reset() }
     if (complete) {
       committing = true
       const target = sheet ? `translate3d(0,${Math.max(0, window.innerHeight - box.top)}px,0)` : interpolatedClip(box, geometry.rect, geometry.radius, 1)
@@ -213,18 +217,20 @@ function attachPlaylistDismiss(
         fill: 'forwards',
       })
       animation.finished.then(() => {
+        if (!isCurrent()) return
         if (sheet) page.style.transform = target
         else page.style.clipPath = target
-        void commit().catch(() => {
+        void commit(isCurrent).catch(() => {
+          if (!isCurrent()) return
           committing = false
           page.style.removeProperty('will-change')
           animation = page.animate(frames(target, full), {
             duration: 220,
             easing: 'cubic-bezier(.22,.8,.2,1)',
           })
-          animation.finished.then(reset).catch(reset)
+          animation.finished.then(resetCurrent).catch(resetCurrent)
         })
-      }).catch(() => {})
+      }).catch(() => { if (isCurrent()) { committing = false; reset() } })
       return
     }
 
@@ -232,7 +238,7 @@ function attachPlaylistDismiss(
       duration: 300,
       easing: 'cubic-bezier(.22,.8,.2,1)',
     })
-    animation.finished.then(reset).catch(reset)
+    animation.finished.then(resetCurrent).catch(resetCurrent)
   }
 
   function click(event: MouseEvent): void {
@@ -250,6 +256,7 @@ function attachPlaylistDismiss(
   page.addEventListener('click', click, true)
 
   return (preserve = false) => {
+    gestureGeneration++
     page.removeEventListener('pointerdown', down)
     page.removeEventListener('pointermove', move)
     page.removeEventListener('pointerup', finish)
@@ -289,15 +296,12 @@ export function createMobileNavigationMotion() {
   function armDismiss(page: HTMLElement, rect: RectLike, radius: string, sheet: boolean): void {
     dismissCleanup = attachPlaylistDismiss(page, {
       rect: copyRect(rect), radius, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
-    }, async () => {
+    }, async (isCurrent) => {
+      const { router } = await import('../stores/router.svelte.ts')
+      if (!isCurrent()) return
       skipNextInteractivePop = true
-      try {
-        const { router } = await import('../stores/router.svelte.ts')
-        router.goBack()
-      } catch (error) {
-        skipNextInteractivePop = false
-        throw error
-      }
+      try { router.goBack() }
+      catch (error) { skipNextInteractivePop = false; throw error }
     }, sheet)
   }
 
@@ -329,6 +333,7 @@ export function createMobileNavigationMotion() {
         if (incomingSheet && !reduced) armDismiss(incoming, incoming.getBoundingClientRect(), '22px', true)
         done()
         if (outgoing) queueMicrotask(() => {
+          if (current !== generation) return
           outgoing.style.removeProperty('clip-path')
           outgoing.style.removeProperty('transform')
           outgoing.style.removeProperty('will-change')

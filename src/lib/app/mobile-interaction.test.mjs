@@ -117,6 +117,26 @@ coverAction.destroy()
 assert.equal(rootStyle.translate, undefined)
 assert.equal(listeners.size, 0)
 
+// A queued completion from a removed sheet cannot close a newer sheet.
+globalThis.window.matchMedia = () => ({ matches: false })
+let lateFinish
+let lateClose = 0
+const panel = { style: { removeProperty(name) { delete this[name] } }, dataset: {},
+  getBoundingClientRect: () => ({height: 400}),
+  animate() { return { finished: new Promise(resolve => { lateFinish = resolve }), cancel() {} } }
+}
+node.parentElement = panel
+const lateAction = mobileDrag(node, { panel: true, close: () => lateClose++ })
+listeners.get('pointerdown')(event(100))
+listeners.get('pointerup')(event(230,'pointerup'))
+lateFinish()
+lateAction.destroy()
+await Promise.resolve()
+assert.equal(lateClose,0,'queued completion after destroy is ignored')
+assert.equal(panel.dataset.sheetDismissed,undefined)
+node.parentElement = null
+globalThis.window.matchMedia = media
+
 // Long press owns only the card gesture; scrolling and independent controls cancel it.
 const originalGlobals = { window: globalThis.window, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout }
 const pressTimers = new Map()

@@ -53,29 +53,34 @@ export function pageMotion(node: HTMLElement, value: { identity: string; directi
 const handledPresses = new WeakSet<Event>()
 export function desktopFeedback(node: HTMLElement) {
   let active: HTMLElement | null = null
+  let pointer: number | null = null
   const animation = replaceAnimation()
   const targetSelector = 'button:not([disabled]):not(.artist-link):not(.artist-name), [data-motion="card"]'
   function down(event: PointerEvent) {
     if (handledPresses.has(event)) return
-    if (event.button !== 0 || reducedMotion() || document.documentElement.classList.contains('mobile-runtime')) return
+    if (pointer !== null || !event.isPrimary || event.button !== 0 || reducedMotion() || document.documentElement.classList.contains('mobile-runtime')) return
     const target = (event.target as Element).closest<HTMLElement>(targetSelector)
     if (!target || target.closest('[role="slider"], input, .track-table tbody, .queue-item, .profile-home__track-list, .user-page__tracks') || target.getAttribute('aria-disabled') === 'true') return
     if (active && active !== target) animation.cancel()
     handledPresses.add(event)
     active = target
+    pointer = event.pointerId
     animation.run(target, [{ scale: getComputedStyle(target).scale }, { scale: target.dataset.motion === 'card' ? '.98' : '.96' }], { duration: motion.press, fill: 'forwards', easing: 'ease-out' })
   }
   function up(event: PointerEvent) {
+    if (pointer !== event.pointerId) return
     const target = active
-    active = null
-    if (!target) return
+    active = null; pointer = null
+    if (!target || !target.isConnected || reducedMotion()) { animation.cancel(); return }
     animation.run(target, [{ scale: getComputedStyle(target).scale }, { scale: event.type === 'pointercancel' ? '1' : '1.015', offset: .55 }, { scale: '1' }], { duration: motion.release, easing: 'ease-out' })
   }
+  function reset() { active = null; pointer = null; animation.cancel() }
   node.addEventListener('pointerdown', down)
   node.addEventListener('click', rememberCardOrigin, true)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
-  return { destroy() { animation.cancel(); node.removeEventListener('pointerdown', down); node.removeEventListener('click', rememberCardOrigin, true); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) } }
+  window.addEventListener('blur', reset)
+  return { destroy() { reset(); window.removeEventListener('blur', reset); node.removeEventListener('pointerdown', down); node.removeEventListener('click', rememberCardOrigin, true); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) } }
 }
 
 // 卡片 → 详情页封面的共享元素飞入：点击时（捕获阶段，源页面卸载前）记下卡片封面的位置，
