@@ -99,7 +99,7 @@
   }
 
   const BACKDROP_MODE_OPTIONS = [
-    { value: 'netease', label: '网易云背景图' }, { value: 'image', label: '自定义图片' }, { value: 'html', label: '自定义 HTML' },
+    { value: 'netease', label: '网易云背景图' }, { value: 'spectrum', label: '动态频谱（模拟）' }, { value: 'ambient', label: '流动色彩' }, { value: 'image', label: '自定义图片' }, { value: 'html', label: '自定义 HTML' },
   ]
   let backdropInput = $state<HTMLInputElement | null>(null)
   if (typeof window !== 'undefined') void cardBackdrop.init()

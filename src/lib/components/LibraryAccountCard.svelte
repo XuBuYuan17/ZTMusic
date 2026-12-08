@@ -1,8 +1,10 @@
 <script lang="ts">
   import { coverRectUrl, coverUrl } from '../utils/image.ts'
   import Icon from './ui/Icon.svelte'
+  import ProfileVisualSlot from './library/ProfileVisualSlot.svelte'
+  import type { CardBackdropMode } from '../stores/card-backdrop.svelte.ts'
 
-  let { profile, follow, fans, stats, connections = [], compact = false, backdropUrl = '', backdropHtml = '' }: {
+  let { profile, follow, fans, stats, connections = [], compact = false, backdropUrl = '', backdropHtml = '', visualMode = 'netease', active = true, playing = false, trackCover = '' }: {
     profile: { nickname: string; avatarUrl: string; backgroundUrl: string; identityLabel: string; signature: string; level: number | null }
     follow: string
     fans: string
@@ -15,24 +17,27 @@
     backdropUrl?: string
     /** 自定义背景 HTML，设置后不再用网易云背景 */
     backdropHtml?: string
+    visualMode?: CardBackdropMode
+    active?: boolean
+    playing?: boolean
+    trackCover?: string
   } = $props()
 
   const portrait = $derived(coverUrl(profile.avatarUrl, 192))
   const backdrop = $derived(coverRectUrl(profile.backgroundUrl, 880, 520))
   const backdropImage = $derived(backdropUrl || backdrop)
+  const hasVisual = $derived(visualMode === 'spectrum' || visualMode === 'ambient' || Boolean(backdropHtml || backdropImage))
 </script>
 
-<header class="account-card" class:account-card--compact={compact} class:account-card--custom={Boolean(backdropUrl || backdropHtml)}>
-  {#if backdropHtml}
-    <iframe class="account-card__backdrop account-card__backdrop--frame" title="自定义背景" tabindex="-1" aria-hidden="true"
-      sandbox="allow-scripts" srcdoc={backdropHtml}></iframe>
-  {:else if backdropImage}
-    {#key backdropImage}
-      <img class="account-card__backdrop" src={backdropImage} alt="" decoding="async" referrerpolicy="no-referrer"
-        onerror={(event) => event.currentTarget.setAttribute('hidden', '')} />
-    {/key}
-  {/if}
-
+<header class="account-card" class:account-card--compact={compact}>
+  <div class="account-card__layout" class:has-visual={hasVisual}>
+    {#if hasVisual}
+      <div class="account-card__visual" aria-hidden="true">
+        <ProfileVisualSlot mode={visualMode} image={backdropImage} html={backdropHtml} {active} {playing} cover={trackCover} />
+      </div>
+      <div class="account-card__scrim" aria-hidden="true"></div>
+    {/if}
+    <div class="account-card__content">
   <div class="account-card__identity">
     <span class="account-card__avatar" aria-hidden="true">
       <Icon name="user" size={28} />
@@ -48,21 +53,19 @@
         <h1>{profile.nickname}</h1>
         {#if profile.level && profile.level > 0}<span class="account-card__level">Lv.{profile.level}</span>{/if}
         {#if profile.identityLabel}<span class="account-card__role">{profile.identityLabel}</span>{/if}
+        <span class="account-card__social"><span>关注 <strong>{follow}</strong></span><span>粉丝 <strong>{fans}</strong></span></span>
       </div>
       {#if profile.signature}<p class="account-card__signature">{profile.signature}</p>{/if}
       {#if connections.length}
         <div class="account-card__connections">
           {#each connections as connection (connection.id)}
-            <button type="button" class="account-card__connection" onclick={() => connection.onOpen?.()}>
+            <button type="button" class="account-card__connection" class:connected={connection.connected} data-service={connection.id} onclick={() => connection.onOpen?.()}>
               <i class:off={!connection.connected} aria-hidden="true"></i>{connection.label} · {connection.connected ? '已连接' : '未连接'}
             </button>
           {/each}
         </div>
       {/if}
-      <div class="account-card__social">
-        <span>关注 <strong>{follow}</strong></span>
-        <span>粉丝 <strong>{fans}</strong></span>
-      </div>
+
     </div>
   </div>
 
@@ -71,197 +74,111 @@
       <div><dt>{stat.label}</dt><dd>{stat.value}</dd></div>
     {/each}
   </dl>
+    </div>
+  </div>
 </header>
 
 <style>
   .account-card {
-    --account-avatar-size: 88px;
-    --account-backdrop-opacity: .42;
-    container-type: inline-size;
-    position: relative;
-    isolation: isolate;
-    display: grid;
-    gap: 22px;
+    container: account / inline-size;
     min-width: 0;
-    padding: clamp(16px, 3vw, 30px);
+    width: 100%;
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
+    overflow: hidden;
     background: var(--bg-surface);
   }
-
-  :global(html[data-theme="dark"]) .account-card { --account-backdrop-opacity: .28; }
-
-  /* 资料库首页的紧凑版：头像放大，行距与数据区收紧，整体比之前更矮 */
-  .account-card--compact {
-    --account-avatar-size: 96px;
-    gap: 12px;
-    padding: 14px 16px;
+  .account-card__layout {
+    position: relative; isolation: isolate; display: grid; min-width: 0;
   }
-  .account-card--compact .account-card__identity { gap: 18px; }
-  .account-card--compact h1 { font-size: 21px; }
-  .account-card--compact .account-card__signature { margin-top: 3px; font-size: 13px; line-height: 1.5; }
-  .account-card--compact .account-card__connections { margin-top: 7px; }
-  .account-card--compact .account-card__connection { min-height: 26px; }
-  .account-card--compact .account-card__social { margin-top: 6px; font-size: 11.5px; }
-  .account-card--compact .account-card__stats { padding-top: 9px; gap: 3px; }
-  .account-card--compact .account-card__stats dt { font-size: 11px; }
-  .account-card--compact .account-card__stats dd { font-size: 17px; }
-
-  .account-card__backdrop {
-    position: absolute;
-    z-index: -1;
-    inset: 0 0 auto auto;
-    width: 57%;
-    height: 82%;
-    border-radius: 0 var(--radius-xl) 0 0;
-    object-fit: cover;
-    object-position: right center;
-    opacity: var(--account-backdrop-opacity);
-    pointer-events: none;
-    mask-image: linear-gradient(to right, transparent, #000 78%), linear-gradient(to bottom, #000 48%, transparent);
-    mask-composite: intersect;
+  .account-card__visual {
+    position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
   }
-
-  /* 自定义 HTML 用沙箱 iframe 承载：没有 allow-same-origin，拿不到父页面和本地存储 */
-  .account-card__backdrop--frame { border: 0; background: transparent; color-scheme: normal; }
-
-  /* 自定义背景（图片 / HTML）铺满整张卡，靠一层 scrim 保住文字对比度 */
-  .account-card--custom .account-card__backdrop {
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    object-position: center;
-    opacity: 1;
-    mask-image: none;
+  .account-card__scrim {
+    position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(180deg,
+      color-mix(in srgb, var(--bg-surface) 86%, transparent),
+      color-mix(in srgb, var(--bg-surface) 96%, transparent));
   }
-
-  .account-card--custom::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background:
-      linear-gradient(to bottom, transparent 46%, color-mix(in srgb, var(--bg-surface) 62%, transparent)),
-      linear-gradient(100deg,
-        color-mix(in srgb, var(--bg-surface) 90%, transparent) 4%,
-        color-mix(in srgb, var(--bg-surface) 54%, transparent) 48%,
-        color-mix(in srgb, var(--bg-surface) 30%, transparent));
-    pointer-events: none;
+  .account-card__content {
+    position: relative; z-index: 2; min-width: 0; display: grid;
+    align-content: center; gap: var(--space-4); padding: var(--space-5);
   }
-
   .account-card__identity {
-    position: relative;
-    display: grid;
-    grid-template-columns: var(--account-avatar-size) minmax(0, 1fr);
-    align-items: center;
-    gap: 20px;
-    min-width: 0;
+    display: grid; grid-template-columns: 60px minmax(0, 1fr);
+    align-items: start; gap: var(--space-3); min-width: 0;
   }
-
   .account-card__avatar {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: var(--account-avatar-size);
-    height: var(--account-avatar-size);
-    overflow: hidden;
-    border-radius: 50%;
-    background: var(--bg-elevated);
-    color: var(--text-secondary);
+    position: relative; display: grid; place-items: center;
+    width: 60px; aspect-ratio: 1; overflow: hidden; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-secondary);
   }
-
   .account-card__avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .account-card__info { min-width: 0; }
-  .account-card__identity-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; min-width: 0; }
-
+  .account-card__identity-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; min-width: 0; }
   .account-card h1 {
-    max-width: 100%;
-    min-width: 0;
-    margin: 0;
-    color: var(--text);
-    font-size: 28px;
-    font-weight: 700;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
+    max-width: 100%; min-width: 0; margin: 0; color: var(--text);
+    font-size: 19px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;
   }
-
-  .account-card__level {
-    padding: 3px 7px;
-    border-radius: 999px;
-    background: var(--accent-bg);
-    color: var(--accent);
-    font-size: 11px;
-    font-weight: 700;
-    white-space: nowrap;
+  .account-card__level, .account-card__role, .account-card__social {
+    max-width: 100%; padding: 2px 7px; border-radius: 999px;
+    background: var(--bg-layer); color: var(--text-secondary); font-size: 11px;
+    border: 1px solid var(--border); overflow-wrap: anywhere;
   }
-
-  .account-card__role { max-width: 100%; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
-
+  .account-card__level { background: var(--accent-bg); color: var(--accent); font-weight: 700; white-space: nowrap; }
+  .account-card__social { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; font-variant-numeric: tabular-nums; }
+  .account-card__social strong { color: var(--text); font-weight: 500; }
   .account-card__signature {
-    display: -webkit-box;
-    max-width: 56ch;
-    margin: 8px 0 0;
-    overflow: hidden;
-    color: var(--text-secondary);
-    font-size: 14px;
-    line-height: 1.55;
-    overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    display: -webkit-box; max-width: 56ch; margin: 5px 0 0; overflow: hidden;
+    color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+    -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
   }
-
-  .account-card__connections { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .account-card__connection { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--bg-surface) 70%, transparent); color: var(--text-secondary); font-size: 12px; cursor: pointer; }
-  .account-card__connection:hover { border-color: color-mix(in srgb, var(--text) 24%, var(--border)); color: var(--text); }
-  .account-card__connection i { width: 6px; height: 6px; border-radius: 50%; background: #3ecf8e; }
+  .account-card__connections { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .account-card__connection {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 28px;
+    max-width: 100%; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--bg-layer); color: var(--text-secondary); font-size: 11px; text-align: left;
+  }
+  .account-card__connection.connected { background: color-mix(in srgb, var(--service-color, #22a36b) 12%, var(--bg-surface)); }
+  .account-card__connection[data-service="bilibili"] { --service-color: #e46c9c; }
+  .account-card__connection i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--service-color, #22a36b); }
   .account-card__connection i.off { background: var(--text-tertiary); }
-
-  .account-card__social { display: flex; flex-wrap: wrap; gap: 5px 18px; margin-top: 10px; color: var(--text-secondary); font-size: 12px; }
-  .account-card__social strong { margin-inline-start: 3px; color: var(--text); font-weight: 500; }
-
+  .account-card__connection:hover { border-color: var(--border-strong); color: var(--text); }
+  .account-card__connection:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .account-card__stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    margin: 0;
-    padding: 15px 0 0;
-    border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2); margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--border);
   }
-
-  .account-card__stats > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .account-card__stats dt { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
-  .account-card__stats dd { order: -1; margin: 0; color: var(--text); font-size: 24px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
-
-  /* 窄容器（手机）：头像与文字并排，签名限一行，关注/粉丝收起，整体压到 ~170px 高。
-     注意 container-type 在卡片自身上，所以卡片自己的 padding/gap 只能走媒体查询。 */
-  @media (max-width: 480px) {
-    .account-card {
-      gap: 10px;
-      padding: 12px 14px;
-      border-radius: var(--radius-lg);
-    }
+  .account-card__stats > div {
+    display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px;
+    border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-layer);
   }
+  .account-card__stats dt { color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
+  .account-card__stats dd {
+    order: -1; margin: 0; color: var(--text); font-size: 17px; line-height: 1.25;
+    font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  }
+  .account-card--compact .account-card__content { padding: var(--space-4); }
 
-  @container (max-width: 480px) {
-    .account-card__identity {
-      --account-avatar-size: 56px;
-      grid-template-columns: var(--account-avatar-size) minmax(0, 1fr);
-      gap: 10px;
-      align-items: center;
+  /* One DOM; the container (not the OS or viewport) selects the layout. */
+  @container account (min-width: 720px) {
+    .account-card__layout.has-visual { grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); min-height: 208px; }
+    .has-visual .account-card__content { grid-area: 1 / 1; background: var(--bg-surface); }
+    .has-visual .account-card__visual { position: relative; inset: auto; grid-area: 1 / 2; min-height: 100%; }
+    .has-visual .account-card__scrim {
+      grid-area: 1 / 2; background: linear-gradient(90deg, var(--bg-surface), transparent 45%);
     }
-
-    .account-card h1 { font-size: 17px; line-height: 1.25; }
-    .account-card__level { padding: 1px 6px; font-size: 10px; }
-    .account-card__role { font-size: 11px; }
-    .account-card__signature { margin-top: 3px; font-size: 12px; line-height: 1.45; -webkit-line-clamp: 1; line-clamp: 1; }
-    .account-card__connections { margin-top: 6px; gap: 6px; }
-    .account-card__connection { min-height: 22px; padding: 0 8px; gap: 5px; font-size: 11px; }
-    .account-card__social { display: none; }
-    .account-card__stats { padding-top: 8px; gap: 4px; }
-    .account-card__stats dt { font-size: 11px; }
+    .account-card__content, .account-card--compact .account-card__content { padding: var(--space-6); }
+  }
+  @container account (max-width: 480px) {
+    .account-card__content, .account-card--compact .account-card__content { padding: var(--space-3); gap: var(--space-3); }
+    .account-card__identity { grid-template-columns: 52px minmax(0, 1fr); gap: var(--space-2); }
+    .account-card__avatar { width: 52px; }
+    .account-card h1 { font-size: 17px; }
+    .account-card__stats > div { padding: 8px; }
     .account-card__stats dd { font-size: 16px; }
+  }
+  @media (pointer: coarse) {
+    .account-card__connection { min-height: 44px; }
   }
 </style>

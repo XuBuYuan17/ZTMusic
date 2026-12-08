@@ -641,6 +641,10 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
         compact
         backdropUrl={cardBackdrop.imageUrl}
         backdropHtml={cardBackdrop.htmlSource}
+        visualMode={cardBackdrop.mode}
+        active={router.activeView === 'library'}
+        playing={player.playing && !player.loading}
+        trackCover={player.cover}
         profile={{ ...data.profile, nickname: data.profile.nickname || auth.user?.nickname || '我的资料库',
           avatarUrl: data.profile.avatarUrl || auth.user?.avatarUrl || '' }}
         connections={[
