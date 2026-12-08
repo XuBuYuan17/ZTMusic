@@ -1,7 +1,7 @@
 type RGB = [number, number, number]
 type Lab = [number, number, number]
-export interface CoverPalette { colors: RGB[]; texture: string }
-export const DEFAULT_PALETTE: CoverPalette = { colors: [[52,77,101],[110,58,83],[65,93,88],[35,39,54]], texture: '' }
+export interface CoverPalette { colors: RGB[] }
+export const DEFAULT_PALETTE: CoverPalette = { colors: [[52,77,101],[110,58,83],[65,93,88],[35,39,54]] }
 const linear = (v: number) => { const x = v / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4 }
 export function luminance(rgb: RGB): number {
   return .2126 * linear(rgb[0]) + .7152 * linear(rgb[1]) + .0722 * linear(rgb[2])
@@ -53,6 +53,30 @@ export function darkColor(rgb: RGB, ceiling=105): RGB {
   return rgb.map(v=>Math.round(v*factor)) as RGB
 }
 export function cssColor(rgb: RGB): string { return 'rgb('+rgb.join(',')+')' }
+
+/** Five overlapping color fields, retaining cover hue and tonal differences.
+ *  Very dark and monochrome art gets tonal variations, not unrelated accent colors.
+ *  Bound each field's luminance before compositing to preserve white lyric contrast.
+ */
+export function flowColors(palette: CoverPalette): { base: RGB; fields: RGB[] } {
+  const colors = palette.colors.length ? palette.colors : DEFAULT_PALETTE.colors
+  const darkest = colors.reduce((a,b)=>luminance(a)<=luminance(b)?a:b)
+  const base = darkest.map(v=>Math.round(12+v*.095)) as RGB
+  const strengths = [126, 110, 140, 94, 120]
+  const fields = strengths.map((strength,i)=>{
+    const source=colors[i%colors.length]!
+    const peak=Math.max(...source)
+    const mix=peak<1 ? [1,1,1] : source.map(v=>v/peak)
+    const target=strength*(.53+.47*Math.sqrt(peak/255))
+    const rgb=mix.map(v=>Math.round(13+v*target)) as RGB
+    // Relative luminance 0.14 gives white text a contrast of at least 5.5:1.
+    const factor=luminance(rgb)>.14 ? Math.sqrt(.14/luminance(rgb)) : 1
+    let result=rgb.map(v=>Math.floor(v*factor)) as RGB
+    while(luminance(result)>.14) result=result.map(v=>Math.floor(v*.98)) as RGB
+    return result
+  })
+  return {base,fields}
+}
 const cache=new Map<string,CoverPalette>()
 const pending=new Map<string,Promise<CoverPalette|null>>()
 export function extractPalette(url: string): Promise<CoverPalette|null> {
@@ -76,12 +100,7 @@ export function extractPalette(url: string): Promise<CoverPalette|null> {
         if(!ctx){done(null);return}
         ctx.drawImage(img,0,0,48,48)
         const colors=representativeColors(ctx.getImageData(0,0,48,48).data)
-        // Blur a tiny raster once; no viewport-sized filter on the rendering path.
-        const texture=document.createElement('canvas');texture.width=texture.height=64
-        const tc=texture.getContext('2d')
-        let image=''
-        if(tc){tc.fillStyle=cssColor(darkColor(colors[0]!));tc.fillRect(0,0,64,64);tc.filter='blur(8px)';tc.drawImage(img,-12,-12,88,88);image=texture.toDataURL('image/png')}
-        done({colors,texture:image})
+        done({colors})
       }catch{done(null)}
     }
     img.onerror=()=>done(null)

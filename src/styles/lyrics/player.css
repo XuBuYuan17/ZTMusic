@@ -192,7 +192,7 @@ html:not(.mobile-runtime) .ly-pc-player .ly-play-row { justify-content: space-be
   width: min(100%, clamp(320px, 28vw, 480px));
   aspect-ratio: 1;
   flex: none;
-  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease, box-shadow 0.42s ease;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease;
 }
 .ly-cover {
   position: absolute; inset: 0; display: block;
@@ -200,8 +200,8 @@ html:not(.mobile-runtime) .ly-pc-player .ly-play-row { justify-content: space-be
   height: 100%;
   border-radius: var(--radius-md);
   object-fit: cover;
-  box-shadow: 0 26px 70px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.12);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.42s ease, filter 0.42s ease;
+  box-shadow: none;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease;
 }
 
 .ly-track-wrap {
@@ -596,7 +596,7 @@ html:not(.mobile-runtime) :is(.ly-cover-wrap, .pm-fcover).vinyl-theme {
 html:not(.mobile-runtime) .ly-cover-wrap.vinyl-theme {
   overflow: hidden;
   border-radius: 50%;
-  box-shadow: 0 26px 70px rgba(0,0,0,.24);
+  box-shadow: none;
 }
 html:not(.mobile-runtime) .ly-cover-wrap.vinyl-theme .ly-cover {
   inset: 28%; width: 44%;

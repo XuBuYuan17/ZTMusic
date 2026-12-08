@@ -1,97 +1,113 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import './foreground.css'
-  import { orbCanvas } from './orb-canvas.ts'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import { coverUrl } from '../utils/image.ts'
-  import { DEFAULT_PALETTE, extractPalette, darkColor, cssColor, type CoverPalette } from './palette.ts'
-  import { usesCoverPalette, type BackgroundPreset } from './presets.ts'
+  import { DEFAULT_PALETTE, extractPalette, flowColors, cssColor, type CoverPalette } from './palette.ts'
+
   let { cover = '', paused = false }: { cover?: string; paused?: boolean } = $props()
-  type Layer = { preset: BackgroundPreset; palette: CoverPalette }
-  let palette = $state<CoverPalette>(DEFAULT_PALETTE)
-  const initialPreset = untrack(() => playerPresentation.background)
-  let layers = $state<Layer[]>([{ preset: initialPreset, palette: DEFAULT_PALETTE },{ preset: initialPreset, palette: DEFAULT_PALETTE }])
+  let palette = $state.raw<CoverPalette>(DEFAULT_PALETTE)
+  let layers = $state.raw([flowColors(DEFAULT_PALETTE), flowColors(DEFAULT_PALETTE)])
   let active = $state(0)
-  let instant = $state(true)
+  let applied = DEFAULT_PALETTE
   let hidden = $state(false)
   let reduced = $state(false)
-  let economical = $state(false)
+
   onMount(()=>{
     const media=window.matchMedia('(prefers-reduced-motion: reduce)')
     const update=()=>{hidden=document.hidden;reduced=media.matches}
-    economical=(navigator.hardwareConcurrency || 8)<=4
     update()
     document.addEventListener('visibilitychange',update)
     media.addEventListener('change',update)
     return ()=>{document.removeEventListener('visibilitychange',update);media.removeEventListener('change',update)}
   })
-  const paletteUrl = $derived(usesCoverPalette(playerPresentation.background) ? coverUrl(cover,100) : '')
+  const paletteUrl = $derived(coverUrl(cover,100))
   $effect(()=>{
     const url=paletteUrl
     let current=true
-    if(!url)palette=DEFAULT_PALETTE
+    if(!url) palette=DEFAULT_PALETTE
     else void extractPalette(url).then(result=>{if(current)palette=result??DEFAULT_PALETTE})
     return ()=>{current=false}
   })
   $effect(()=>{
-    const preset = playerPresentation.background
-    const next={preset,palette:usesCoverPalette(preset) ? palette : DEFAULT_PALETTE}
+    const next=palette
     untrack(()=>{
-      const previous=layers[active]!
-      instant=(previous.preset==='paper') !== (next.preset==='paper') || reduced
+      if(next===applied)return
+      applied=next
       const index=1-active
-      layers[index]=next
+      const updated=[...layers]
+      updated[index]=flowColors(next)
+      layers=updated
       active=index
     })
   })
-  const moving=$derived(!paused&&!hidden&&!reduced&&!economical&&playerPresentation.backgroundMotion!=='off')
-  function shade(p: CoverPalette,index: number,cap=105){return cssColor(darkColor(p.colors[index%p.colors.length]!,cap))}
+  const moving=$derived(!paused&&!hidden&&!reduced&&playerPresentation.backgroundMotion!=='off')
 </script>
 
-<div class="ambient-background" aria-hidden="true" data-ambient-preset={playerPresentation.background}
-  data-ambient-motion={playerPresentation.backgroundMotion} class:instant class:paused={!moving}>
+<div class="ambient-background" aria-hidden="true" data-ambient-preset="aurora"
+  data-ambient-motion={playerPresentation.backgroundMotion} class:paused={!moving} class:instant={reduced||hidden}>
   {#each layers as layer,i}
-    <div class="ambient-layer" class:active={active===i} data-preset={layer.preset}
-      style:--c0={shade(layer.palette,0)} style:--c1={shade(layer.palette,1)} style:--c2={shade(layer.palette,2)} style:--c3={shade(layer.palette,3,46)}
-      style:--texture={layer.palette.texture ? 'url("'+layer.palette.texture+'")' : 'none'}>
-      {#if layer.preset === 'orb'}
-        <canvas class="orb-canvas" aria-hidden="true" use:orbCanvas={{palette:layer.palette,moving:moving&&active===i,motion:playerPresentation.backgroundMotion}}></canvas>
-      {:else}
-        <div class="ambient-field"></div>
-        <div class="ambient-field second"></div>
-      {/if}
+    <div class="ambient-layer" class:active={active===i}
+      style:--base={cssColor(layer.base)}
+      style:--c0={layer.fields[0]!.join(',')}
+      style:--c1={layer.fields[1]!.join(',')}
+      style:--c2={layer.fields[2]!.join(',')}
+      style:--c3={layer.fields[3]!.join(',')}
+      style:--c4={layer.fields[4]!.join(',')}>
+      <div class="ambient-field field-a"></div>
+      <div class="ambient-field field-b"></div>
+      <div class="ambient-field field-c"></div>
     </div>
   {/each}
+  <div class="ambient-veil"></div>
 </div>
 
 <style>
   .ambient-background { position:absolute; inset:0; overflow:hidden; pointer-events:none; isolation:isolate; background:#171719; }
-  .ambient-layer { position:absolute; inset:0; overflow:hidden; opacity:0; transition:opacity 760ms ease; background:#171719; }
+  .ambient-layer { position:absolute; inset:0; overflow:hidden; opacity:0; transition:opacity 1100ms ease; background:var(--base); }
   .ambient-layer.active { opacity:1; }
   .instant .ambient-layer { transition:none; }
-  .ambient-field { position:absolute; inset:-18%; pointer-events:none; }
-  [data-preset="aurora"] { background:var(--c3); }
-  [data-preset="aurora"] .ambient-field { background:radial-gradient(ellipse at 20% 20%,var(--c0),transparent 58%),radial-gradient(ellipse at 85% 75%,var(--c1),transparent 64%); animation:ambient-drift 26s ease-in-out infinite alternate; }
-  [data-preset="aurora"] .second { background:radial-gradient(ellipse at 28% 85%,var(--c2),transparent 59%); animation-direction:alternate-reverse; animation-duration:32s; }
-  [data-preset="cinema"] { background:var(--c3); }
-  [data-preset="cinema"] .ambient-field { inset:0; background-image:linear-gradient(90deg,rgba(0,0,0,.67),rgba(0,0,0,.72)),var(--texture); background-position:center; background-size:cover; }
-  [data-preset="cinema"] .second { display:none; }
-  [data-preset="paper"] { background:#f0eadf; }
-  [data-preset="paper"] .ambient-field { inset:0; background:radial-gradient(ellipse at 0% 0%,#fcf8ef,transparent 75%),radial-gradient(ellipse at 90% 95%,#e0d5c2,transparent 85%); }
-  [data-preset="paper"] .second { background-image:radial-gradient(circle,#776952 0.35px,transparent .6px); background-size:5px 5px; opacity:.09; }
-  [data-preset="spotlight"] { background:#101012; }
-  [data-preset="spotlight"] .ambient-field { inset:0; background:radial-gradient(ellipse at 27% 45%,var(--c0),transparent 65%); }
-  [data-preset="spotlight"] .second { display:none; }
-  [data-preset="atmosphere"] { background:var(--c3); }
-  [data-preset="atmosphere"] .ambient-field { background:radial-gradient(ellipse at 50% 60%,var(--c2),transparent 64%),linear-gradient(135deg,var(--c0),var(--c3)); animation:ambient-breathe 30s ease-in-out infinite alternate; }
-  [data-preset="atmosphere"] .second { background:radial-gradient(ellipse at 80% 15%,var(--c1),transparent 68%); animation:ambient-drift 38s ease-in-out infinite alternate-reverse; }
-  [data-preset="orb"] { background:radial-gradient(circle at 32% 44%,var(--c0),transparent 48%),radial-gradient(circle at 70% 60%,var(--c1),transparent 48%),var(--c3); }
-  .orb-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-  [data-preset="minimal"] { background:#101012; }
-  [data-preset="minimal"] .ambient-field { display:none; }
-  [data-ambient-motion="full"] [data-preset="aurora"] .ambient-field,[data-ambient-motion="full"] [data-preset="atmosphere"] .ambient-field { animation-duration:16s; }
+
+  /* Rasterize broad gradients once per palette. The overlapping fields move in
+     different directions on the compositor; no animated gradient stops or blur. */
+  .ambient-field { position:absolute; inset:-24%; pointer-events:none; transform-origin:center; }
+  .field-a {
+    background:radial-gradient(ellipse 58% 64% at 24% 29%,rgba(var(--c0),.98) 0%,rgba(var(--c0),.75) 30%,rgba(var(--c0),0) 100%),
+      radial-gradient(ellipse 53% 61% at 79% 78%,rgba(var(--c1),.97) 0%,rgba(var(--c1),.6) 34%,rgba(var(--c1),0) 100%);
+    animation:flow-a 18s cubic-bezier(.42,0,.58,1) infinite alternate;
+  }
+  .field-b {
+    background:radial-gradient(ellipse 55% 58% at 71% 24%,rgba(var(--c2),.92) 0%,rgba(var(--c2),.65) 27%,rgba(var(--c2),0) 100%),
+      radial-gradient(ellipse 57% 61% at 24% 78%,rgba(var(--c3),.88) 0%,rgba(var(--c3),.52) 32%,rgba(var(--c3),0) 100%);
+    animation:flow-b 23s cubic-bezier(.42,0,.58,1) infinite alternate;
+    animation-delay:-8s;
+  }
+  .field-c {
+    background:radial-gradient(ellipse 58% 49% at 48% 52%,rgba(var(--c4),.70) 0%,rgba(var(--c4),.38) 31%,rgba(var(--c4),0) 100%);
+    animation:flow-c 27s cubic-bezier(.42,0,.58,1) infinite alternate;
+    animation-delay:-14s;
+  }
+  .ambient-veil { position:absolute; inset:0; background:linear-gradient(120deg,rgba(0,0,0,.02),rgba(0,0,0,.08) 50%,rgba(0,0,0,.23)); pointer-events:none; }
+  [data-ambient-motion="full"] .field-a { animation-duration:11s; }
+  [data-ambient-motion="full"] .field-b { animation-duration:14s; }
+  [data-ambient-motion="full"] .field-c { animation-duration:17s; }
   .paused .ambient-field,.ambient-layer:not(.active) .ambient-field,:global(.surface-transitioning) .ambient-field,:global([data-player-mode-moving]) .ambient-field { animation-play-state:paused !important; }
-  @keyframes ambient-drift { from {transform:translate(-3%,-3%) scale(1.02)} to {transform:translate(5%,4%) scale(1.13)} }
-  @keyframes ambient-breathe { from {transform:scale(1.01);opacity:.7} to {transform:scale(1.15);opacity:1} }
-  @media (prefers-reduced-motion:reduce) { .ambient-layer { transition:none; } .ambient-field { animation:none !important; } }
+  @keyframes flow-a {
+    0% {transform:translate(-13%,-9%) rotate(-7deg) scale(1.06)}
+    48% {transform:translate(2%,12%) rotate(2deg) scale(1.15)}
+    100% {transform:translate(15%,-6%) rotate(9deg) scale(1.08)}
+  }
+  @keyframes flow-b {
+    0% {transform:translate(13%,10%) rotate(8deg) scale(1.1)}
+    54% {transform:translate(-11%,2%) rotate(-6deg) scale(1.18)}
+    100% {transform:translate(-4%,-14%) rotate(-9deg) scale(1.08)}
+  }
+  @keyframes flow-c {
+    0% {transform:translate(-14%,12%) scale(1.12)}
+    42% {transform:translate(14%,5%) scale(.98)}
+    100% {transform:translate(4%,-13%) scale(1.18)}
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .ambient-layer { transition:none; }
+    .ambient-field { animation-play-state:paused !important; }
+  }
 </style>

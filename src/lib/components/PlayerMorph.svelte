@@ -80,7 +80,7 @@
   let titleFont = $derived(lerp(playerMorph.sourceFont, playerMorph.targetFont, playerMorph.p))
   let titleLineHeight = $derived(lerp(playerMorph.sourceLineHeight, playerMorph.targetLineHeight, playerMorph.p))
   let titleWeight = $derived(lerp(playerMorph.sourceWeight, playerMorph.targetWeight, playerMorph.p))
-  let titleTarget = $derived(playerPresentation.background === 'paper' ? 42 : 255)
+  const titleTarget = 255
   let titleColor = $derived([
     Math.round(lerp(sourceColor[0]!, titleTarget, playerMorph.p)),
     Math.round(lerp(sourceColor[1]!, titleTarget, playerMorph.p)),
@@ -115,7 +115,7 @@
       </button>
       <div class="pm-scrim"></div>
       <div class="pm-outline" aria-hidden="true" style:inset={insets} style:border-radius={r.radius + 'px'}></div>
-      <div class="pm-surface" data-player-background={playerPresentation.background} style="clip-path: inset({insets} round {r.radius}px)">
+      <div class="pm-surface" style="clip-path: inset({insets} round {r.radius}px)">
         <div class="pm-glass"></div>
         <div class="pm-solid"></div>
         <div class="pm-ambient"><PlayerBackground cover={player.cover || ''} paused={!playerMorph.isOpen} /></div>

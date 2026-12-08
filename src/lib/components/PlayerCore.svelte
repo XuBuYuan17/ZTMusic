@@ -102,7 +102,7 @@
     z-index: 10;
     border-radius: var(--radius-lg);
     overflow: hidden;
-    box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+    box-shadow: none;
     cursor: pointer;
     transition: transform .45s ease, opacity .45s ease, border-radius .45s ease;
     -webkit-tap-highlight-color: transparent;
@@ -119,7 +119,7 @@
     height: var(--am-cover-size);
     overflow: visible;
     border-radius: var(--radius-lg);
-    box-shadow: 0 16px 42px rgba(0,0,0,0.44);
+    box-shadow: none;
   }
 
   :global(.vinyl-theme) .am-flying-cover::before {
@@ -136,7 +136,7 @@
       repeating-radial-gradient(circle at center, #202124 0 1px, #111214 2px 4px, #070708 5px 6px),
       radial-gradient(circle at 35% 28%, rgba(255,255,255,0.18), transparent 22%),
       radial-gradient(circle at center, #1a1b1d 0, #070708 70%);
-    box-shadow: 0 18px 42px rgba(0,0,0,0.46), inset 0 0 0 1px rgba(255,255,255,0.08), inset 0 0 46px rgba(0,0,0,0.76);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08), inset 0 0 46px rgba(0,0,0,0.76);
     animation: vinyl-spin 14s linear infinite;
   }
 
@@ -178,7 +178,7 @@
   :global(.lyrics-mode.vinyl-theme) .am-flying-cover {
     overflow: hidden;
     border-radius: var(--radius-md);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.36);
+    box-shadow: none;
   }
 
   :global(.lyrics-mode.vinyl-theme) .am-flying-cover::before,
