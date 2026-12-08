@@ -527,12 +527,6 @@
     padding-bottom: 0;
   }
 
-  /* 收藏夹可能很多，列表自己滚，别把整个菜单撑出屏幕 */
-  .song-menu__folders {
-    max-height: 236px;
-    overflow-y: auto;
-  }
-
   .song-menu__item {
     display: grid;
     grid-template-columns: 26px minmax(0, 1fr) auto;

@@ -39,3 +39,5 @@ resolve({data:[{id:3}],hasMore:false}); await late
 assert.equal(ctx.cloudSnapshot.userId,1,'late old account response cannot overwrite snapshot')
 assert.equal(ctx.tracks.length,2)
 console.log('page state: shared semantics, cloud failure recovery, cached pagination and account guard passed')
+
+assert.ok(cloud.includes('if (cloudSnapshot && cloudSnapshot.userId === uid)'), 'cache access requires a non-null snapshot')

@@ -75,9 +75,9 @@
       if (uid !== owner || !loggedIn) {
         owner = uid; tracks = []; hasMore = false; error = ''; pagingError = ''
       }
-      if (!loggedIn) { loading = false; loadingMore = false; return }
-      if (cloudSnapshot?.userId === uid) {
-        tracks = cloudSnapshot.tracks as CloudDiskTrack[]; hasMore = cloudSnapshot.hasMore; loading = false
+      if (!loggedIn || !uid) { loading = false; loadingMore = false; return }
+      if (cloudSnapshot && cloudSnapshot.userId === uid) {
+        tracks = cloudSnapshot.tracks as CloudDiskTrack[]; hasMore = cloudSnapshot.hasMore; loading = false; loadingMore = false
       } else void load()
     })
     return () => { request++ }
