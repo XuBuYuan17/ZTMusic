@@ -446,6 +446,11 @@ pub async fn bili_resolve(
         .collect();
     let mut ordered = if aac.is_empty() { audio } else { aac };
     ordered.sort_by_key(|item| std::cmp::Reverse(item.get("bandwidth").and_then(Value::as_i64).unwrap_or(0)));
+    let mut local_urls = Vec::new();
+    let group = crate::bili_audio::RenditionGroup::default();
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|value| value.as_nanos()).unwrap_or_default();
+    // Each registered URL is one rendition. The frontend reloads the decoder
+    // between renditions; a proxy range request never mixes encodings.
     for item in &ordered {
         let base = item.get("baseUrl").and_then(Value::as_str).or_else(|| item.get("base_url").and_then(Value::as_str));
         let backups = item.get("backupUrl").and_then(Value::as_array).or_else(|| item.get("backup_url").and_then(Value::as_array));
@@ -460,15 +465,19 @@ pub async fn bili_resolve(
             "hasBase":base.is_some(),"backups":backups.map(|a|a.len()).unwrap_or(0),"acceptedMirrors":urls.len()
         }));
         if !urls.is_empty() {
-            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|value| value.as_nanos()).unwrap_or_default();
-            let token = format!("{bvid}-{cid}-{nanos:x}");
-            log::info!("[bili-audio] resolve bvid={bvid} cid={cid} rendition={} mirrors={}",
-                item.get("id").and_then(Value::as_i64).unwrap_or_default(), urls.len());
-            let local = proxy.register(token, urls);
-            return Ok(serde_json::json!({ "url": local }));
+            let rendition = item.get("id").and_then(Value::as_i64).unwrap_or_default();
+            let token = format!("{bvid}-{cid}-{nanos:x}-{}", local_urls.len());
+            log::info!("[bili-audio] resolve bvid={bvid} cid={cid} rendition={rendition} mirrors={}", urls.len());
+            local_urls.push(proxy.register(token, urls, rendition, group.clone()));
+            if local_urls.len() >= 3 { break; }
         }
     }
-    Err("当前视频没有可用音频".into())
+    if let Some(first) = local_urls.first() {
+        trace.event("bili.resolve.candidates", || serde_json::json!({"bvid":safe_bvid,"cid":cid,"renditions":local_urls.len()}));
+        Ok(serde_json::json!({"url":first,"urls":local_urls}))
+    } else {
+        Err("当前视频没有可用音频".into())
+    }
     }.await;
     // Every failure above is a local constant or a formatted numeric HTTP/API code.
     trace.event("bili.resolve.end", || serde_json::json!({"bvid":safe_bvid,"ok":result.is_ok(),"reason":result.as_ref().err()}));

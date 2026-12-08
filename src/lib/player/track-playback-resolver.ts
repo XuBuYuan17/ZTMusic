@@ -1,3 +1,4 @@
+import { validatedBiliUrls } from './bilibili-playback-urls.ts'
 import { biliCall } from './bilibili-transport.ts'
 import { resolveBoundSource, resolveCrossSource } from './cross-source.ts'
 import { isCrossSourceFor } from './track-source-binding.ts'
@@ -58,14 +59,9 @@ export async function getTrackPlayableUrls(
   signal.throwIfAborted()
   if (useBinding) { const bound = await resolveBoundSource(track, authOpts, signal); signal.throwIfAborted(); if (bound) return bound }
   if (track?.source === 'bilibili') {
-    const result = await biliCall<{ url: string }>('bili_resolve', { bvid: String(track.id) })
+    const result = await biliCall<{ url: string; urls?: string[] }>('bili_resolve', { bvid: String(track.id) })
     signal.throwIfAborted()
-    const url = new URL(result.url, window.location.origin)
-    // 浏览器开发走本地辅助服务的同源流；桌面端走 Rust 的 biliaudio 协议（它补 Referer 转发 CDN）
-    const viaPreview = url.origin === window.location.origin && url.pathname.startsWith('/__bili_preview/stream/')
-    const viaDesktop = url.pathname.startsWith('/audio/') && (url.protocol === 'biliaudio:' || url.hostname === 'biliaudio.localhost')
-    if (!viaPreview && !viaDesktop) throw new Error('B 站播放地址无效')
-    return { urls: [url.href], firstUrlLevel: 'bilibili', isTrial: false }
+    return { urls: validatedBiliUrls(result, window.location.origin), firstUrlLevel: 'bilibili', isTrial: false }
   }
   const initial = track ? getWebLxConfig() : null
   if (track && initial?.selectedId) {

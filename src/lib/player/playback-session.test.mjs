@@ -1,3 +1,4 @@
+import { validatedBiliUrls } from './bilibili-playback-urls.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
@@ -70,7 +71,7 @@ function harness() {
     return { urls, firstUrlLevel: 'standard', isTrial: false }
   }
   const context = {
-    engine, projectNativePlayback, sourceRecoveryPolicy, trackIdentity: value => { identityReads++; return trackIdentity(value) }, sameTrack, findRestoredTrack, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
+    engine, validatedBiliUrls, projectNativePlayback, sourceRecoveryPolicy, trackIdentity: value => { identityReads++; return trackIdentity(value) }, sameTrack, findRestoredTrack, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
@@ -190,6 +191,30 @@ await test('LX identity mismatch tries only the same-ID official fallback', asyn
   assert.equal(player._firstUrlLevel, 'lx-original:standard')
   assert.equal(backgroundCalls, 0)
   assert.deepEqual(notices, ['音源未能解析，已切换至网易云'])
+})
+
+await test('Bilibili recovery uses another rendition without touching online cache', async () => {
+  const { player, engine, invalidated } = harness()
+  const first = 'http://biliaudio.localhost/audio/first'
+  const second = 'http://biliaudio.localhost/audio/second'
+  player._firstUrlLevel = 'bilibili'
+  player._fallback.updateUrls([first,second])
+  player._fallback.next()
+  engine.load(first)
+  player._shouldAutoPlay = true
+  player._sourceFailed('EngineErrorNoFallback',{src:first,code:4})
+  assert.equal(engine.src,second)
+  assert.deepEqual(invalidated,[])
+  player._sourceFailed('EngineErrorNoFallback',{src:first,code:4})
+  assert.equal(engine.src,second,'late error from prior rendition is ignored')
+})
+
+await test('Bilibili proxy candidates are validated and bounded', () => {
+  const a='http://biliaudio.localhost/audio/a'
+  const b='http://biliaudio.localhost/audio/b'
+  assert.deepEqual(validatedBiliUrls({url:a,urls:[a,'https://evil.example/audio/x',b]},'http://localhost:1420'),[a,b])
+  assert.deepEqual(validatedBiliUrls({url:a},'http://localhost:1420'),[a])
+  assert.throws(()=>validatedBiliUrls({url:'https://evil.example/audio/x'},'http://localhost:1420'))
 })
 
 await test('a failed new track resolution cannot leave the previous track audible', async () => {

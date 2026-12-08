@@ -2,7 +2,7 @@
 //! URLs are registered; no cookies or signed URLs are exposed to logs or the UI.
 use std::collections::HashMap;
 use std::error::Error as _;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::http::{Request, Response, StatusCode};
@@ -17,8 +17,24 @@ const MAX_MIRRORS: usize = 4;
 // Keep APP_USER_AGENT for the app's other APIs.
 const MEDIA_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
+/// A terminal CDN denial applies to all renditions from this resolution.
+/// No credentials or URL are stored in this gate.
+#[derive(Clone, Default)]
+pub(crate) struct RenditionGroup(Arc<Mutex<Option<(StatusCode, &'static str)>>>);
+
+impl RenditionGroup {
+    fn denial(&self) -> Option<ProxyError> {
+        self.0.lock().ok().and_then(|value| *value).map(|(status, reason)| ProxyError::new(status, reason, false))
+    }
+    fn deny(&self, error: &ProxyError) {
+        if let Ok(mut value) = self.0.lock() { *value = Some((error.status, error.reason)); }
+    }
+}
+
 #[derive(Clone)]
 struct Entry {
+    rendition: i64,
+    group: RenditionGroup,
     urls: Vec<reqwest::Url>,
     preferred: usize,
     expires: Instant,
@@ -34,8 +50,14 @@ fn media_client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 5 {
+                    crate::playback_capture::Trace::begin().event("bili.redirect.denied", || serde_json::json!({"reason":"hop-limit","hops":attempt.previous().len()}));
                     attempt.error("audio redirect limit")
                 } else if crate::bilibili::bili_audio_url(attempt.url().as_str()).is_none() {
+                    let target = attempt.url();
+                    let host = target.host_str().unwrap_or_default();
+                    let official = host == "bilivideo.com" || host.ends_with(".bilivideo.com") || host == "bilivideo.cn" || host.ends_with(".bilivideo.cn");
+                    // Do not export untrusted hostnames, paths, queries or usernames.
+                    crate::playback_capture::Trace::begin().event("bili.redirect.denied", || serde_json::json!({"reason":"target-policy","https":target.scheme()=="https","officialHost":official,"port":target.port(),"hops":attempt.previous().len()}));
                     attempt.error("untrusted audio redirect")
                 } else {
                     attempt.follow()
@@ -72,7 +94,7 @@ impl Default for AudioProxy {
 
 impl AudioProxy {
     /// All URLs must belong to the same rendition, so a seek never mixes encodings.
-    pub fn register(&self, token: String, urls: Vec<reqwest::Url>) -> String {
+    pub(crate) fn register(&self, token: String, urls: Vec<reqwest::Url>, rendition: i64, group: RenditionGroup) -> String {
         if let Ok(mut entries) = self.entries.lock() {
             let now = Instant::now();
             entries.retain(|_, entry| entry.expires > now);
@@ -81,7 +103,7 @@ impl AudioProxy {
                     entries.remove(&oldest);
                 }
             }
-            entries.insert(token.clone(), Entry { urls, preferred: 0, expires: now + ENTRY_TTL });
+            entries.insert(token.clone(), Entry { urls, rendition, group, preferred: 0, expires: now + ENTRY_TTL });
         }
         if cfg!(any(windows, target_os = "android")) {
             format!("http://{SCHEME}.localhost/audio/{token}")
@@ -321,6 +343,8 @@ async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>, 
     trace.event("bili.proxy.request", || serde_json::json!({"bvid":safe_bvid,"hasRange":request.headers().contains_key("range")}));
     let proxy = app.state::<AudioProxy>();
     let entry = proxy.lookup(token).ok_or_else(|| ProxyError::new(StatusCode::GONE, "audio address expired; replay the track", false))?;
+    if let Some(error) = entry.group.denial() { return Err(error); }
+    trace.event("bili.proxy.rendition", || serde_json::json!({"bvid":safe_bvid,"rendition":entry.rendition}));
     let track = token.split('-').take(2).collect::<Vec<_>>().join("-");
     let range_header = request.headers().get("range");
     let range = range_header.map(|v| v.to_str().map_err(|_| ProxyError::new(StatusCode::RANGE_NOT_SATISFIABLE, "invalid range header", false))).transpose()?;
@@ -343,7 +367,14 @@ async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>, 
                 trace.event("bili.cdn.failure", || serde_json::json!({"bvid":safe_bvid,"host":host,"mirror":index,"tls":proxy.tls_backend,"start":wanted.start,"end":wanted.end,"status":error.status.as_u16(),"reason":error.reason,"retryable":error.retryable,"osCode":error.os_code,"ioKind":error.io_kind.map(|k|format!("{k:?}")),"durationMs":started.elapsed().as_millis() as u64}));
                 log::warn!("[bili-audio] track={track} host={host} mirror={index} tls={} range={}-{} status={} reason={}",
                     proxy.tls_backend, wanted.start, wanted.end, error.status.as_u16(), error.reason);
-                if !error.retryable { return Err(error); }
+                if !error.retryable {
+                    // A different rendition must not circumvent access denials or TLS security errors.
+                    // Invalid ranges are local to this request, not a group-wide denial.
+                    if matches!(error.status.as_u16(), 401 | 403 | 451) || error.reason == "CDN TLS certificate error" || error.reason == "CDN request configuration failed" {
+                        entry.group.deny(&error);
+                    }
+                    return Err(error);
+                }
                 last_error = error;
             }
         }
@@ -387,6 +418,16 @@ mod tests {
         for value in ["bytes 0-99/150", "bytes 100-200/300", "bytes 100-99/150", "bytes 100-149/149", "bytes 100-149/*"] {
             assert_eq!(parse_content_range(value, wanted), None, "{value}");
         }
+    }
+
+    #[test]
+    fn authorization_denial_is_shared_only_within_one_resolution() {
+        let group = RenditionGroup::default();
+        let next = group.clone();
+        assert!(next.denial().is_none());
+        group.deny(&ProxyError::upstream(StatusCode::FORBIDDEN,None));
+        assert_eq!(next.denial().unwrap().status,StatusCode::FORBIDDEN);
+        assert!(RenditionGroup::default().denial().is_none());
     }
 
     #[test]

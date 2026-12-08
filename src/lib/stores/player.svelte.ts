@@ -589,6 +589,12 @@ class PlayerState {
     if (!recovery.onlineFallback) {
       this._fallback.removeUrl(url)
       engine.pause()
+      // Bilibili candidates are distinct renditions of the same BV/CID.
+      // Do not invoke another provider or touch the online URL cache.
+      if ((this._firstUrlLevel === 'bilibili' || this._firstUrlLevel.startsWith('cross:bilibili:')) && this._fallback.getUrls().length > 0) {
+        this._fallbackNext(context)
+        return
+      }
       this._clearLoadingTimer()
       this.loading = false
       this.playing = false
