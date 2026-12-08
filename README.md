@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icon.png" width="96" alt="哲听">
+  <img src="public/app-icon.png" width="96" alt="哲听">
 </p>
 
 <h1 align="center">哲听 · ZTMusic</h1>

@@ -1,6 +1,6 @@
 # 应用图标生成与验收
 
-README 继续使用原始 `public/icon.png`，不要替换它。独立应用母版为 `public/app-icon.png`（1024×1024、224px 白色圆角、真透明外角），Tauri `src-tauri/icons/icon.png` 与母版一致，favicon 为 128px 衍生资源。
+原始 Logo `public/icon.png` 保持不变，作为图标生成源；README 展示打包使用的应用母版 `public/app-icon.png`。独立应用母版为 `public/app-icon.png`（1024×1024、224px 白色圆角、真透明外角），Tauri `src-tauri/icons/icon.png` 与母版一致，favicon 为 128px 衍生资源。
 
 使用 Python 3.12、Pillow 11.3.0 和锁定的 Tauri CLI：
 ```sh
