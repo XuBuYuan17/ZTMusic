@@ -8,7 +8,8 @@
   import { fade } from 'svelte/transition'
   import type { Snippet } from 'svelte'
   import { dialogFocus, reducedMotion } from '../../app/desktop-motion.ts'
-  import { mobileDrag, mobileSheet } from '../../app/mobile-interaction.ts'
+  import { mobileSheet } from '../../app/mobile-interaction.ts'
+  import SheetHandle from './SheetHandle.svelte'
 
   let {
     show = true,
@@ -48,8 +49,8 @@
   <div class="sheet-host" use:portal>
     <button class={backdropClass} type="button" aria-label={closeLabel} onclick={onDismiss ?? onClose} transition:fade={{ duration: reducedMotion() ? 0 : 240 }}></button>
     <div class={panelClass} data-bottom-panel={bottomPanel ? '' : undefined} role="dialog" aria-modal="true" aria-label={title} tabindex="-1"
-      use:dialogFocus={onClose} in:mobileSheet={{ desktopCentered }} out:mobileSheet={{ desktopCentered }} onoutroend={onOutroEnd}>
-      <button class="m-sheet-handle" type="button" aria-label={closeLabel} onclick={onClose} use:mobileDrag={{ close: onClose, panel: true }}></button>
+      use:dialogFocus={() => (onDismiss ?? onClose)()} in:mobileSheet={{ desktopCentered }} out:mobileSheet={{ desktopCentered }} onoutroend={onOutroEnd}>
+      <SheetHandle label={closeLabel} {onClose} />
       {@render header?.()}
       {@render children?.()}
     </div>

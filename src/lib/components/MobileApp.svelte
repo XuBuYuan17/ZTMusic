@@ -15,8 +15,7 @@
   import { t } from '../i18n/index.svelte.ts'
   import Icon from './ui/Icon.svelte'
   import BackButton from './ui/BackButton.svelte'
-  import PageHeading from './ui/PageHeading.svelte'
-  import IconActionButton from './ui/IconActionButton.svelte'
+  import MobilePageBar from './layout/MobilePageBar.svelte'
   import { playerSurfaceGesture } from '../player-motion/gesture.ts'
   import { mobileNavSheet } from '../app/mobile-nav-sheet.svelte.ts'
 
@@ -289,17 +288,9 @@
 
 <div class="mobile-app" use:mobileEdgeBack={{ enabled: () => canEdgeBack && settingsCategory(activeView) === null, onBack: () => { requestBack() } }} class:settings-view={activeView === 'settings' || settingsCategory(activeView) !== null} class:secondary={!isPrimaryView} bind:this={rootEl} use:mobileViewport>
   {#if !isPrimaryView && !coverHeaderless && !settingsCategory(activeView)}
-  <PageHeading variant="shell" class={`mobile-page-bar ${scrollTop > 64 ? 'collapsed' : ''}`}
-    title={activeChrome?.title || titles[activeView] || '哲听'}
-    titleClass={activeView === 'playlist' || activeView === 'album' || activeView === 'recommendation' ? 'mobile-playlist-label' : ''}
-    actionsClass="mobile-detail-actions">
-    {#snippet actions()}
-      <BackButton onclick={() => (activeChrome?.back ?? onBack)?.()} />
-      {#each pageBarActions as action (action.id)}
-        <IconActionButton icon={action.icon} label={action.label} disabled={action.disabled} onclick={action.run} size={24} />
-      {/each}
-    {/snippet}
-  </PageHeading>
+  <MobilePageBar title={activeChrome?.title || titles[activeView] || '哲听'} collapsed={scrollTop > 64}
+    hiddenTitle={activeView === 'playlist' || activeView === 'album' || activeView === 'recommendation'}
+    actions={pageBarActions} onBack={() => (activeChrome?.back ?? onBack)?.()} />
   {/if}
 
   <main class="mobile-page-content" id="main-content" bind:this={contentEl} onscroll={handleContentScroll} use:settingsBackGesture={{ enabled: () => settingsCategory(activeView) !== null, back: router.goSettingsHome }}>
