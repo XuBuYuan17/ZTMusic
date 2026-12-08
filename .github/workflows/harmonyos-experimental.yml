@@ -95,13 +95,18 @@ jobs:
             ~/.cargo/bin/ohrs
             ~/.cargo/registry
             ~/.cargo/git
-          key: ohos-tools-v1-${{ runner.os }}-${{ env.TAURI_OHOS_REV }}-rust1.96
+          key: ohos-tools-v2-rustls-${{ runner.os }}-${{ env.TAURI_OHOS_REV }}-rust1.96
       - name: Install experimental Tauri CLI and ohrs
         shell: bash
         run: |
           set -euo pipefail
           if ! command -v cargo-tauri >/dev/null; then
-            cargo install tauri-cli --git https://github.com/tauri-apps/tauri --rev "$TAURI_OHOS_REV" --locked
+            # The pinned upstream CLI lockfile uses ureq 3.0.3 and
+            # rustls-platform-verifier 0.3.4, whose old webpki error lacks
+            # std::error::Error. Use rustls with bundled public trust roots
+            # instead of the optional platform-certs backend. TLS validation stays enabled.
+            cargo install tauri-cli --git https://github.com/tauri-apps/tauri \
+              --rev "$TAURI_OHOS_REV" --locked --no-default-features --features rustls
           fi
           if ! command -v ohrs >/dev/null; then
             cargo install ohrs --locked
