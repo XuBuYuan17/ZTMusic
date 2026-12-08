@@ -16,6 +16,7 @@ interface ControllerOptions {
   reducedMotion?: () => boolean
   viewportHeight?: () => number
   now?: () => number
+  spring?: { stiffness: number; damping: number; mass: number }
   animate?: (value: MotionValue<number>, target: number, options: SpringOptions) => { stop: () => void }
 }
 
@@ -65,7 +66,7 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
     }
     publish('animating')
     animation = spring(sheetProgress, next, {
-      type: 'spring', ...playerSurfaceSpring,
+      type: 'spring', ...(options.spring ?? playerSurfaceSpring),
       velocity: Math.max(-10, Math.min(10, velocity)),
       onComplete: () => {
         if (disposed || version !== generation) return

@@ -4,7 +4,7 @@
 export const desktopMotionTiming = { press: 90, release: 280, menu: 220, panel: 320, page: 300, lyrics: 480 } as const
 export const mobileSheetTiming = { enter: 420, exit: 300, backdrop: 240 } as const
 export const gestureReturnTiming = { duration: 360, easing: 'cubic-bezier(.22,.8,.2,1)' } as const
-export const playerSurfaceSpring = { stiffness: 180, damping: 25, mass: 1 } as const
+export const playerSurfaceSpring = { stiffness: 480, damping: 34, mass: 1 } as const
 
 export const mobileMotion = {
   tab: 260,
