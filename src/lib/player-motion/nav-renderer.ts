@@ -6,12 +6,13 @@ import { navIconFrame, navMorphFrame } from './nav-geometry.ts'
 /** One clipped surface, with the actual configured dock SVGs handed off to
  * their destination icons. No layout reads in the progress callback. */
 export function renderNavMorph(root: HTMLElement, controller: PlayerSurfaceController) {
-  const dock = document.querySelector<HTMLElement>('.mobile-tab-bar')
+  const sourceDock = document.querySelector<HTMLElement>('.mobile-tab-bar')
   const surface = root.querySelector<HTMLElement>('.nav-morph-surface')!
   const panel = root.querySelector<HTMLElement>('.nav-card')!
   const flights = root.querySelector<HTMLElement>('.nav-flights')!
   const scrim = root.querySelector<HTMLElement>('.nav-card-backdrop')!
-  if (!dock) { controller.reset(); return { destroy() {} } }
+  if (!sourceDock) { controller.reset(); return { destroy() {} } }
+  const dock: HTMLElement = sourceDock
   const floating = dock.classList.contains('floating')
   root.classList.toggle('surface-floating', floating)
   const source = dock.getBoundingClientRect()
