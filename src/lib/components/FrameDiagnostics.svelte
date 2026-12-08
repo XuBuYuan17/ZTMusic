@@ -43,6 +43,10 @@
       <div><span>超过 50 / 100 ms</span><strong>{r.stats.over50Ms} / {r.stats.over100Ms}</strong></div>
     </div>
     <p>固定阈值用于发现明显卡顿，不是掉帧数量。高刷新率设备需结合中位间隔判断。</p>
+    <details><summary>分交互性能（{r.interactions.length}）</summary>
+      <p>每次操作之后最多观察 800 ms，遇到下一次操作提前结束。按回调结束时间统计，不等于该动画自身的耗时。</p>
+      <ol>{#each r.interactions as item}<li><span>{item.label} · {item.durationMs} ms · {item.stats.intervals} 个间隔</span><span>P95 {ms(item.stats.p95Ms)} / &gt;50ms {item.stats.over50Ms}</span></li>{/each}</ol>
+    </details>
     <details><summary>交互时间标记（{r.markers.length}）</summary>
       <ol>{#each r.markers as mark}<li><span>{mark.label}</span><span>{mark.elapsedMs} ms</span></li>{/each}</ol>
     </details>

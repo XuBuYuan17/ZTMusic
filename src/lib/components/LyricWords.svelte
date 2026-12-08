@@ -7,16 +7,22 @@
   let { words }: { words: Array<{ time: number; duration: number; text: string }> } = $props()
   let now = $state(0)
   let reduced = $state(false)
+  let hidden = $state(true)
 
   onMount(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => { reduced = query.matches }
+    const update = () => { reduced = query.matches; hidden = document.hidden }
     update()
     query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      query.removeEventListener('change', update)
+      document.removeEventListener('visibilitychange', update)
+    }
   })
 
   $effect(() => {
+    if (hidden) return
     if (!player.playing || reduced) {
       now = player.currentTime
       return
@@ -26,7 +32,8 @@
     let frame = 0
     let last = 0
     const update = (timestamp: number) => {
-      if (!document.hidden && timestamp - last >= 33) {
+      if (document.hidden) return
+      if (timestamp - last >= 33) {
         now = engine.currentTime
         last = timestamp
       }

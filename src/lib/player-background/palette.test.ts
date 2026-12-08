@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { representativeColors, DEFAULT_PALETTE, darkColor, contrast, flowColors } from './palette.ts'
+import { representativeColors, DEFAULT_PALETTE, darkColor, contrast, flowColors, sameFlowColors } from './palette.ts'
 import { BACKGROUND_PRESETS, normalizeBackgroundMotion } from './presets.ts'
 import { getSetting } from '../utils/settings.ts'
 const pixels=[255,0,0,255,255,0,0,255,0,0,255,255,0,255,0,0]
@@ -24,3 +24,6 @@ assert.equal(getSetting('player_background','paper'),'aurora')
 assert.equal(getSetting('player_background','orb'),'aurora')
 assert.equal(normalizeBackgroundMotion('invalid'),'slow')
 console.log('ambient palette: five hue-preserving fields, contrast bounds and legacy background fallback passed')
+
+assert.equal(sameFlowColors(flowColors(DEFAULT_PALETTE),flowColors({colors:DEFAULT_PALETTE.colors.map(c=>[...c])})),true)
+assert.equal(sameFlowColors(flowColors({colors:[[255,0,0]]}),flowColors({colors:[[0,0,255]]})),false)

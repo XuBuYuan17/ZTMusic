@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import { coverUrl } from '../utils/image.ts'
-  import { DEFAULT_PALETTE, extractPalette, flowColors, cssColor, type CoverPalette } from './palette.ts'
+  import { DEFAULT_PALETTE, extractPalette, flowColors, sameFlowColors, cssColor, type CoverPalette } from './palette.ts'
 
   let { cover = '', paused = false }: { cover?: string; paused?: boolean } = $props()
   let palette = $state.raw<CoverPalette>(DEFAULT_PALETTE)
@@ -33,9 +33,11 @@
     untrack(()=>{
       if(next===applied)return
       applied=next
+      const colors=flowColors(next)
+      if(sameFlowColors(colors,layers[active]!))return
       const index=1-active
       const updated=[...layers]
-      updated[index]=flowColors(next)
+      updated[index]=colors
       layers=updated
       active=index
     })
@@ -63,8 +65,10 @@
 
 <style>
   .ambient-background { position:absolute; inset:0; overflow:hidden; pointer-events:none; isolation:isolate; background:#171719; }
-  .ambient-layer { position:absolute; inset:0; overflow:hidden; opacity:0; transition:opacity 1100ms ease; background:var(--base); }
-  .ambient-layer.active { opacity:1; }
+  /* Keep the outgoing palette visible during its fade only. Afterwards the
+     transparent gradient subtree is hidden, without removing its animation phase. */
+  .ambient-layer { position:absolute; inset:0; overflow:hidden; opacity:0; visibility:hidden; transition:opacity 1100ms ease, visibility 0s 1100ms; background:var(--base); }
+  .ambient-layer.active { opacity:1; visibility:visible; transition-delay:0s; }
   .instant .ambient-layer { transition:none; }
 
   /* Rasterize broad gradients once per palette. The overlapping fields move in

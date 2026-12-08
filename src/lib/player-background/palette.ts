@@ -77,6 +77,12 @@ export function flowColors(palette: CoverPalette): { base: RGB; fields: RGB[] } 
   })
   return {base,fields}
 }
+/** Compare final render colors, not object identity or cover URL. */
+export function sameFlowColors(a: ReturnType<typeof flowColors>, b: ReturnType<typeof flowColors>): boolean {
+  return a.base.every((value, i) => value === b.base[i]) &&
+    a.fields.length === b.fields.length &&
+    a.fields.every((field, i) => field.every((value, j) => value === b.fields[i]?.[j]))
+}
 const cache=new Map<string,CoverPalette>()
 const pending=new Map<string,Promise<CoverPalette|null>>()
 export function extractPalette(url: string): Promise<CoverPalette|null> {

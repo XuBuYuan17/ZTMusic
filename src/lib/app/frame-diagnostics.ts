@@ -10,9 +10,10 @@ export interface FrameStats {
   intervals: number; meanHz: number | null; medianMs: number | null; p95Ms: number | null; maxMs: number | null
   over25Ms: number; over50Ms: number; over100Ms: number
 }
+export interface InteractionFrameStats { label: MotionLabel; elapsedMs: number; durationMs: number; stats: FrameStats }
 export interface FrameReport {
-  schemaVersion: 1; reason: StopReason; durationMs: number; stats: FrameStats
-  markers: FrameMarker[]; slowIntervals: Array<{ elapsedMs: number; intervalMs: number }>
+  schemaVersion: 2; reason: StopReason; durationMs: number; stats: FrameStats
+  interactions: InteractionFrameStats[]; markers: FrameMarker[]; slowIntervals: Array<{ elapsedMs: number; intervalMs: number }>
 }
 export interface FrameSnapshot { running: boolean; report: FrameReport | null }
 const round = (n: number) => Math.round(n * 10) / 10
@@ -49,13 +50,13 @@ const browserHost: FrameHost = {
     return () => document.removeEventListener('visibilitychange', fn)
   },
 }
-interface SamplingSession { started: number; previous: number | null; intervals: number[]; markers: FrameMarker[]; slow: FrameReport['slowIntervals']; frame: number | null; timer: ReturnType<typeof setTimeout> | null; unwatch: (() => void) | null }
+interface SamplingSession { started: number; previous: number | null; intervals: number[]; intervalEnds: number[]; markers: FrameMarker[]; slow: FrameReport['slowIntervals']; frame: number | null; timer: ReturnType<typeof setTimeout> | null; unwatch: (() => void) | null }
 export function createFrameDiagnostics(host: FrameHost = browserHost) {
   let active: SamplingSession | null = null
   let report: FrameReport | null = null
   const listeners = new Set<(snapshot: FrameSnapshot) => void>()
   function snapshot(): FrameSnapshot {
-    return { running: active !== null, report: report ? { ...report, stats: { ...report.stats }, markers: report.markers.map(x => ({...x})), slowIntervals: report.slowIntervals.map(x => ({...x})) } : null }
+    return { running: active !== null, report: report ? { ...report, stats: { ...report.stats }, interactions: report.interactions.map(x => ({...x, stats: {...x.stats}})), markers: report.markers.map(x => ({...x})), slowIntervals: report.slowIntervals.map(x => ({...x})) } : null }
   }
   function publish(): void {
     for (const listener of listeners) { try { listener(snapshot()) } catch { /* keep sampling independent of UI */ } }
@@ -72,13 +73,21 @@ export function createFrameDiagnostics(host: FrameHost = browserHost) {
     const session = active
     if (!session) return
     cleanup()
-    report = { schemaVersion: 1, reason, durationMs: round(Math.max(0, host.now() - session.started)), stats: frameStats(session.intervals), markers: session.markers, slowIntervals: session.slow }
+    const durationMs = round(Math.max(0, host.now() - session.started))
+    // Each marker opens an observation window of up to 800 ms, truncated
+    // by the next marker or the end of sampling. This is not an animation duration.
+    const interactions = session.markers.map((mark, i) => {
+      const end = Math.min(durationMs, mark.elapsedMs + 800, session.markers[i+1]?.elapsedMs ?? Infinity)
+      const values = session.intervals.filter((_, index) => session.intervalEnds[index]! > mark.elapsedMs && session.intervalEnds[index]! <= end)
+      return {...mark, durationMs: round(Math.max(0,end-mark.elapsedMs)), stats: frameStats(values)}
+    })
+    report = { schemaVersion: 2, reason, durationMs, stats: frameStats(session.intervals), interactions, markers: session.markers, slowIntervals: session.slow }
     publish()
   }
   function start(): boolean {
     if (active || host.hidden()) return false
     report = null
-    const session: SamplingSession = { started: host.now(), previous: null, intervals: [], markers: [], slow: [], frame: null, timer: null, unwatch: null }
+    const session: SamplingSession = { started: host.now(), previous: null, intervals: [], intervalEnds: [], markers: [], slow: [], frame: null, timer: null, unwatch: null }
     active = session
     function frame(timestamp: number): void {
       if (active !== session) return
@@ -91,6 +100,7 @@ export function createFrameDiagnostics(host: FrameHost = browserHost) {
           if (previous !== null) {
             const delta = timestamp - previous
             session.intervals.push(delta)
+            session.intervalEnds.push(Math.max(0, timestamp - session.started))
             if (delta > 25 && session.slow.length < 100) session.slow.push({ elapsedMs: round(Math.max(0, timestamp - session.started)), intervalMs: round(delta) })
           }
         }
