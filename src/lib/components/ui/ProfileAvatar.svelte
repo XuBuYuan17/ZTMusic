@@ -10,15 +10,16 @@
     iconSize?: number
   } = $props()
   const portrait = $derived(coverUrl(source, imageSize))
+  let failedPortrait = $state('')
 </script>
 
 <!-- The adjacent profile name provides the identity; the portrait is decorative. -->
 <span class={`profile-avatar ${className}`} class:hero={variant === 'hero'} aria-hidden="true">
   <Icon name="user" size={iconSize} />
-  {#if portrait}
+  {#if portrait && portrait !== failedPortrait}
     {#key portrait}
       <img src={portrait} alt="" decoding="async" referrerpolicy="no-referrer"
-        onerror={(event) => event.currentTarget.hidden = true} />
+        onerror={() => { failedPortrait = portrait }} />
     {/key}
   {/if}
 </span>
@@ -31,6 +32,5 @@
     background: var(--bg-elevated); color: var(--text-secondary);
   }
   img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  img[hidden] { display: none; }
   .hero { border-color: rgb(255 255 255 / .68); border-width: 2px; background: rgb(255 255 255 / .12); color: white; }
 </style>

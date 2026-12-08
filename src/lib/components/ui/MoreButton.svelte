@@ -2,13 +2,14 @@
   import Icon from './Icon.svelte'
 
   let { class: className = '', label = '更多操作', open, controls, popup,
-    overlay = false, element = $bindable(null), onOpen }: {
+    overlay = false, disabled = false, element = $bindable(null), onOpen }: {
     class?: string
     label?: string
     open?: boolean
     controls?: string
     popup?: 'menu' | 'dialog'
     overlay?: boolean
+    disabled?: boolean
     element?: HTMLButtonElement | null
     onOpen: (event: MouseEvent) => void
   } = $props()
@@ -16,6 +17,7 @@
 
 <button
   type="button"
+  {disabled}
   class={`zt-more-button ${overlay ? 'zt-more-button--overlay' : ''} ${open ? 'active' : ''} ${className}`}
   aria-label={label}
   aria-expanded={open}
@@ -43,6 +45,7 @@
     .zt-more-button:hover { color: var(--text); }
     .zt-more-button--overlay:hover { color: white; }
   }
+  .zt-more-button:disabled { opacity: .45; cursor: default; }
   .zt-more-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .zt-more-button--overlay:focus-visible { outline-color: rgb(255 255 255 / .78); }
   @media (prefers-reduced-motion: no-preference) {

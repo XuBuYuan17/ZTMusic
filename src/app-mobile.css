@@ -816,7 +816,6 @@ html.mobile-runtime .mobile-detail-actions { grid-column: 2 / 4; grid-row: 1; di
 /* 返回统一在右端：DOM 里放在最前（tab 顺序），视觉上用 order 排到操作后面 */
 html.mobile-runtime .mobile-detail-actions > .back-button { order: 1; }
 html.mobile-runtime .mobile-detail-actions button:not(.back-button) { width: 48px; height: 48px; display: grid; place-items: center; background: transparent; color: var(--text); }
-html.mobile-runtime .mobile-detail-actions button:last-child:not(.back-button) svg { rotate: 90deg; }
 html.mobile-runtime .mobile-page-bar h1.mobile-playlist-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr { grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 20px 16px; min-height: 58px; padding: 8px 44px 8px 8px; gap: 1px 10px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: 400; line-height: 20px; }

@@ -15,6 +15,8 @@
   import { t } from '../i18n/index.svelte.ts'
   import Icon from './ui/Icon.svelte'
   import BackButton from './ui/BackButton.svelte'
+  import PageHeading from './ui/PageHeading.svelte'
+  import IconActionButton from './ui/IconActionButton.svelte'
   import { playerSurfaceGesture } from '../player-motion/gesture.ts'
   import { mobileNavSheet } from '../app/mobile-nav-sheet.svelte.ts'
 
@@ -287,15 +289,17 @@
 
 <div class="mobile-app" use:mobileEdgeBack={{ enabled: () => canEdgeBack && settingsCategory(activeView) === null, onBack: () => { requestBack() } }} class:settings-view={activeView === 'settings' || settingsCategory(activeView) !== null} class:secondary={!isPrimaryView} bind:this={rootEl} use:mobileViewport>
   {#if !isPrimaryView && !coverHeaderless && !settingsCategory(activeView)}
-  <header class="mobile-page-bar" class:collapsed={scrollTop > 64}>
-    <h1 class:mobile-playlist-label={activeView === 'playlist' || activeView === 'album' || activeView === 'recommendation'}>{activeChrome?.title || titles[activeView] || '哲听'}</h1>
-    <div class="mobile-detail-actions">
+  <PageHeading variant="shell" class={`mobile-page-bar ${scrollTop > 64 ? 'collapsed' : ''}`}
+    title={activeChrome?.title || titles[activeView] || '哲听'}
+    titleClass={activeView === 'playlist' || activeView === 'album' || activeView === 'recommendation' ? 'mobile-playlist-label' : ''}
+    actionsClass="mobile-detail-actions">
+    {#snippet actions()}
       <BackButton onclick={() => (activeChrome?.back ?? onBack)?.()} />
       {#each pageBarActions as action (action.id)}
-        <button type="button" aria-label={action.label} disabled={action.disabled} onclick={action.run}><Icon name={action.icon} size={24} /></button>
+        <IconActionButton icon={action.icon} label={action.label} disabled={action.disabled} onclick={action.run} size={24} />
       {/each}
-    </div>
-  </header>
+    {/snippet}
+  </PageHeading>
   {/if}
 
   <main class="mobile-page-content" id="main-content" bind:this={contentEl} onscroll={handleContentScroll} use:settingsBackGesture={{ enabled: () => settingsCategory(activeView) !== null, back: router.goSettingsHome }}>

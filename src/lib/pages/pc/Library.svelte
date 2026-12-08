@@ -24,6 +24,8 @@
   import { getScrollViewport } from '../../app/scroll-viewport.ts'
   import { isTouchDevice, responsive } from '../../utils/responsive.ts'
   import Icon from '../../components/ui/Icon.svelte'
+  import PageHeading from '../../components/ui/PageHeading.svelte'
+  import IconActionButton from '../../components/ui/IconActionButton.svelte'
   import PlaylistActionSheet, { queuePlaylist, sharePlaylist, playlistPortal, type PlaylistAction } from '../../components/PlaylistActionSheet.svelte'
   import LikedCoverFalls from '../../components/LikedCoverFalls.svelte'
   import LibraryAccountCard from '../../components/LibraryAccountCard.svelte'
@@ -575,15 +577,22 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   })
 </script>
 
+{#snippet libraryHeading()}
+  <PageHeading class="library-topline" title="资料库" actionsClass="library-topline__tools">
+    {#snippet actions()}
+      {#if auth.isLoggedIn}
+        <IconActionButton icon="search" label="搜索资料库" pressed={libSearchOpen}
+          onclick={() => { libSearchOpen = !libSearchOpen; if (!libSearchOpen) libQuery = '' }} />
+      {/if}
+      <IconActionButton icon="settings" label="音乐服务" onclick={() => onNavigate?.('settings-sources')} />
+    {/snippet}
+  </PageHeading>
+{/snippet}
+
 <div class="library-page fade-in">
   {#if !auth.isLoggedIn}
     <div class="library-unified">
-      <header class="library-topline">
-        <h1>资料库</h1>
-        <div class="library-topline__tools">
-          <button type="button" aria-label="音乐服务" title="音乐服务" onclick={() => onNavigate?.('settings-sources')}><Icon name="settings" size={18} /></button>
-        </div>
-      </header>
+      {@render libraryHeading()}
 
       <div class="library-guest-login">
         <div><h2>登录后同步你的歌单</h2><p>网易云歌单和「我喜欢的音乐」，登录一次就都在这里</p></div>
@@ -627,13 +636,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     {#if notice}<div class="library-notice" role="status">{notice}</div>{/if}
 
     <div class="library-unified">
-      <header class="library-topline">
-        <h1>资料库</h1>
-        <div class="library-topline__tools">
-          <button type="button" aria-label="搜索资料库" title="搜索资料库" aria-pressed={libSearchOpen} class:active={libSearchOpen} onclick={() => { libSearchOpen = !libSearchOpen; if (!libSearchOpen) libQuery = '' }}><Icon name="search" size={18} /></button>
-          <button type="button" aria-label="音乐服务" title="音乐服务" onclick={() => onNavigate?.('settings-sources')}><Icon name="settings" size={18} /></button>
-        </div>
-      </header>
+      {@render libraryHeading()}
       {#if libSearchOpen}
         <input class="library-filter" type="search" placeholder="搜索已收藏的歌单与收藏夹" aria-label="搜索资料库" bind:value={libQuery} />
       {/if}
@@ -851,11 +854,6 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
 <style>
   .library-unified { display: grid; gap: 28px; }
-  .library-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-  .library-topline h1 { margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -.02em; }
-  .library-topline__tools { display: flex; gap: 6px; }
-  .library-topline__tools button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
-  .library-topline__tools button:hover, .library-topline__tools button.active { background: var(--bg-hover); color: var(--text); }
   .library-filter { width: 100%; min-height: 42px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text); font-size: 14px; }
   .library-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   /* 我喜欢的音乐：固定正方形，封面铺满整卡，标题压在底部渐变上 */
@@ -908,7 +906,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
   /* 手机端：顶部大标题由外层提供，页面内的 topline 收起来；主视觉压成横幅，入口两列排 */
   :global(html.mobile-runtime) .library-page { max-width: 560px; }
-  :global(html.mobile-runtime) .library-topline { display: none; }
+  :global(html.mobile-runtime) .library-page :global(.library-topline) { display: none; }
   :global(html.mobile-runtime) .library-unified { gap: 18px; }
   /* 手机上四张卡排成 2×2 的正方形：把入口组摊平，和「我喜欢的音乐」同处一个网格 */
   :global(html.mobile-runtime) .library-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
