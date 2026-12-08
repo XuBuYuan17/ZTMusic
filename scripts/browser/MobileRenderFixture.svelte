@@ -6,6 +6,7 @@
   import PlayerSurface from '../../src/lib/components/PlayerSurface.svelte'
   import MobileMiniPlayer from '../../src/lib/components/MobileMiniPlayer.svelte'
   import PlayerBar from '../../src/lib/components/PlayerBar.svelte'
+  import WindowTitleBar from '../../src/lib/components/WindowTitleBar.svelte'
   import { playerMorph } from '../../src/lib/stores/player-morph.svelte.ts'
   import { setPlayerBackground, setPlayerBackgroundMotion, playerPresentation, type PlayerTheme } from '../../src/lib/stores/player-presentation.svelte.ts'
   import { createPlayerSurfaceController } from '../../src/lib/player-motion/controller.ts'
@@ -54,9 +55,6 @@
       setDesktopTitlebar: (enabled: boolean) => {
         desktopTitlebar = enabled
         document.documentElement.classList.toggle('desktop-titlebar', enabled)
-        // Real native chrome currently reserves 0 CSS px. Exercise a nonzero synthetic inset explicitly.
-        if (enabled) document.documentElement.style.setProperty('--titlebar-h', '32px')
-        else document.documentElement.style.removeProperty('--titlebar-h')
       },
       seekForSurfaceTest: () => { player.seek = time => { player.currentTime = time } },
       setSurfaceArtwork: (value: string) => { player.cover = value === 'normal' ? user.avatarUrl : value },
@@ -92,7 +90,7 @@
     } })
   })
 </script>
-{#if desktopTitlebar}<header class="fixture-titlebar" aria-label="测试窗口标题栏">哲听 Dev</header>{/if}
+{#if desktopTitlebar}<WindowTitleBar immersive={playerMorph.active || showPlayer} />{/if}
 <div class="app-shell" use:desktopFeedback use:mobileFeedback>
   <main class="main-area">
     {#if desktopLayout}
@@ -112,6 +110,3 @@
 <PlayerSurface mobile={!pcSurface} show={showPlayer} controller={surface} onClose={() => surface.close()}
   showLocalQueue={queueOpen} toggleLocalQueue={() => queueOpen = !queueOpen} />
 
-<style>
-  .fixture-titlebar { position: fixed; inset: 0 0 auto; height: var(--titlebar-h); z-index: 700; padding: 8px 14px; background: var(--bg); }
-</style>

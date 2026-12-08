@@ -95,7 +95,6 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   let messageTargetUser = $state<MessageTargetUser | null>(null)
   let notificationUnread = $state(0)
   let isMobile = $state(isMobileRuntime())
-  let showDesktopWindowControls = $derived(!isMobile && !showSheet && !playerMorph.active && !router.isSecondaryView)
   let mobileDialogOpen = $state(false)
   $effect(() => {
     if (!isMobile) return
@@ -421,6 +420,10 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
 
 <WallpaperLayer />
 
+{#if hasCustomTitlebar || previewCustomTitlebar}
+  <WindowTitleBar immersive={playerMorph.active || showSheet} />
+{/if}
+
 <main class="app-shell" inert={isMobile && (showSheet || showQueuePanel || showLogin || showFollowDialog || mobileNavSheet.open)} use:desktopFeedback class:has-wallpaper={wallpaper.active} data-theme={theme}>
   <a href="#main-content" class="skip-link">跳到主要内容</a>
   <Sidebar
@@ -441,10 +444,7 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
     <button class="mobile-sidebar-backdrop" type="button" aria-label="关闭导航菜单" onclick={() => closeMobileDrawer()}></button>
   {/if}
 
-  <div class="main-area" inert={isMobile && showMobileDrawer} data-tauri-drag-region="">
-    {#if showDesktopWindowControls && (hasCustomTitlebar || previewCustomTitlebar)}
-      <WindowTitleBar />
-    {/if}
+  <div class="main-area" inert={isMobile && showMobileDrawer}>
     {#if isMobile}
       {#await loadMobileApp() then module}
         <module.default

@@ -266,7 +266,7 @@ export function dialogFocus(node: HTMLElement, close: () => void) {
       let branch: HTMLElement = node
       while (branch.parentElement && branch !== document.body) {
         for (const sibling of branch.parentElement.children) {
-          if (!(sibling instanceof HTMLElement) || sibling === branch || (sibling.inert && !mobileIsolation.has(sibling)) || sibling.matches('script, style, [class*="backdrop"], [class*="scrim"]')) continue
+          if (!(sibling instanceof HTMLElement) || sibling === branch || (sibling.inert && !mobileIsolation.has(sibling)) || sibling.matches('script, style, [data-window-chrome], [class*="backdrop"], [class*="scrim"]')) continue
           mobileIsolation.set(sibling, (mobileIsolation.get(sibling) || 0) + 1)
           sibling.inert = true
           isolated.push(sibling)

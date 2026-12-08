@@ -126,6 +126,7 @@ html.desktop-titlebar .skip-link:focus {
   --z-overlay: 200;
   --z-dialog: 400;
   --z-toast: 600;
+  --z-window-chrome: 10000;
 }
 
 [data-theme="dark"] {
