@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { buildDockItems, DEFAULT_MOBILE_DOCK, moveDockTab, normalizeMobileDock, toggleDockTab } from './mobile-dock.ts'
+import { buildExpandedDockItems, buildDockItems, DEFAULT_MOBILE_DOCK, moveDockTab, normalizeMobileDock, toggleDockTab } from './mobile-dock.ts'
 
 assert.deepEqual(normalizeMobileDock(null), DEFAULT_MOBILE_DOCK)
 assert.deepEqual(normalizeMobileDock({ layout: 'bad', labels: 'false', tabs: ['bogus', 'search', 'search'], icons: { search: 'bogus', library: 'grid' } }), { layout: 'classic', labels: true, tabs: ['search', 'settings'], icons: { library: 'grid' } })
@@ -21,3 +21,13 @@ assert.deepEqual(buildDockItems(DEFAULT_MOBILE_DOCK).map(item => item.id), ['exp
 assert.deepEqual(buildDockItems(smaller).map(item => item.id), ['explore', 'library', 'settings'], 'hidden pages do not add a more button')
 assert.equal(buildDockItems(normalizeMobileDock({ tabs: ['library'], icons: { library: 'grid' } }))[0]?.icon, 'grid')
 console.log('Mobile dock: normalization, icon choices, count limits and settings access passed')
+
+for (const layout of ['classic', 'floating'] as const) {
+  const config = normalizeMobileDock({ layout, labels: false, tabs: ['recent', 'settings', 'library'], icons: { recent: 'clock', library: 'grid', localMusic: 'folder' } })
+  const expanded = buildExpandedDockItems(config)
+  assert.deepEqual(expanded.map(item => item.id), ['recent', 'settings', 'library', 'explore', 'search', 'localMusic'])
+  assert.equal(expanded[0]?.icon, 'clock')
+  assert.equal(expanded[2]?.icon, 'grid')
+  assert.equal(expanded.at(-1)?.icon, 'folder')
+  assert.deepEqual(buildDockItems(config).map(item => item.id), config.tabs)
+}

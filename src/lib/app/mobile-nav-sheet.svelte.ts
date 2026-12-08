@@ -9,7 +9,7 @@ import { createPlayerSurfaceController } from '../player-motion/controller.ts'
 const controller = createPlayerSurfaceController()
 
 let open = $state(false)
-controller.subscribe(({ phase, target }) => { open = target === 1 && phase !== 'closed' })
+controller.subscribe(({ phase }) => { open = phase !== 'closed' })
 
 export const mobileNavSheet = {
   controller,
