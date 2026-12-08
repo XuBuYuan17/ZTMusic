@@ -79,7 +79,10 @@ export function renderNavMorph(root: HTMLElement, controller: PlayerSurfaceContr
     }
   }
   const offProgress = controller.sheetProgress.on('change', () => frame.render(render))
-  const offPhase = controller.subscribe(() => render())
+  const offPhase = controller.subscribe(({ phase }) => {
+    render()
+    if (phase === 'open' && !root.contains(document.activeElement)) root.focus({ preventScroll: true })
+  })
   // A changed viewport invalidates both measured rectangles. Return to the dock
   // rather than displaying stale geometry after rotation or keyboard resize.
   const resize = () => controller.reset()

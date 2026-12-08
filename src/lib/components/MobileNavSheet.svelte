@@ -41,9 +41,9 @@
   <div class="nav-morph" role="dialog" aria-modal="true" aria-label="快捷导航" tabindex="-1" use:mount use:dialogFocus={close}>
     <button class="nav-card-backdrop" type="button" tabindex="-1" aria-label="关闭导航" onclick={close}></button>
     <div class="nav-morph-surface">
-      <section class="nav-card" inert={phase !== 'open'}>
+      <section class="nav-card">
         <button class="nav-handle" type="button" aria-label="收起导航" onclick={close} use:playerSurfaceGesture={{ controller, opening: false }}><span></span></button>
-        <div class="nav-card__body">
+        <div class="nav-card__body" inert={phase !== 'open'}>
           <header class="nav-header"><h2>导航</h2><button class="nav-dismiss" type="button" aria-label="关闭导航" onclick={close}><Icon name="chevron-down" size={22} /></button></header>
           <button class="nav-account" type="button" onclick={account}>
             <span class="nav-account__avatar">
@@ -90,11 +90,11 @@
   .nav-morph:global(.surface-floating) .nav-morph-surface { background: var(--bg-surface); }
   .nav-card {
     position: absolute; inset: max(12dvh, calc(env(safe-area-inset-top) + 12px)) max(0px, calc((100vw - 560px) / 2)) 0;
-    display: flex; flex-direction: column; border-radius: var(--radius-xl) var(--radius-xl) 0 0; pointer-events: auto;
+    display: flex; flex-direction: column; border-radius: var(--radius-xl) var(--radius-xl) 0 0; pointer-events: none;
   }
   .nav-morph:global(.surface-floating) .nav-card { inset: max(12dvh, calc(env(safe-area-inset-top) + 12px)) max(10px, calc((100vw - 560px) / 2), env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, calc((100vw - 560px) / 2), env(safe-area-inset-left)); border-radius: var(--radius-xl); }
-  .nav-card[inert] { pointer-events: none; }
-  .nav-handle { display: grid; place-items: center; height: 32px; flex: none; border: 0; background: transparent; touch-action: none; opacity: var(--nav-body-opacity, 0); }
+  .nav-card__body:not([inert]) { pointer-events: auto; }
+  .nav-handle { display: grid; place-items: center; height: 44px; flex: none; border: 0; background: transparent; touch-action: none; pointer-events: auto; opacity: var(--nav-body-opacity, 0); }
   .nav-handle span { width: 36px; height: 4px; border-radius: 999px; background: var(--text-secondary); opacity: .5; }
   .nav-card__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); opacity: var(--nav-body-opacity, 0); }
   .nav-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
