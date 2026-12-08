@@ -14,6 +14,7 @@
   import { canViewTransition, shouldAnimateLayoutFlip, startLayoutTransition } from './lib/app/layout-transition.ts'
   import type { SongId } from './lib/types/music.ts'
   import { player } from './lib/stores/player.svelte.ts'
+  import { installNagiBridge } from './lib/player/nagi-bridge.ts'
   import { discoveryPlayback } from './lib/stores/discovery-playback.svelte.ts'
   import { playerMorph } from './lib/stores/player-morph.svelte.ts'
   import { createPlayerSurfaceController } from './lib/player-motion/controller.ts'
@@ -63,6 +64,7 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   let { onReady }: { onReady?: () => void } = $props()
   const notifyShellReady = (_node?: HTMLElement) => { onReady?.() }
   onMount(() => { if (!isMobileRuntime()) notifyShellReady() })
+  onMount(installNagiBridge)
 
   const hasCustomTitlebar = isTauriDesktop()
   const previewCustomTitlebar = import.meta.env.DEV && new URLSearchParams(location.search).has('titlebar-preview')
