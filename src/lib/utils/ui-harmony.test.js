@@ -44,3 +44,15 @@ const desktopMobileNextGuard = playerCss.indexOf('.player-bar .action-btn--mobil
 assert.ok(desktopMobileNextGuard > genericAction, '桌面隐藏规则必须位于通用 action 按钮规则之后')
 
 console.log('UI harmony self-check: contrast, radii and desktop player controls are consistent')
+
+// More actions share one button implementation on both layout surfaces.
+const moreButton = await readFile(new URL('src/lib/components/ui/MoreButton.svelte',ROOT),'utf8')
+const songMore = await readFile(new URL('src/lib/components/SongMoreButton.svelte',ROOT),'utf8')
+const playerMore = await readFile(new URL('src/lib/components/PlayerMoreMenu.svelte',ROOT),'utf8')
+const pcPlayer = await readFile(new URL('src/lib/components/PCPlayer.svelte',ROOT),'utf8')
+const sharedBack = await readFile(new URL('src/lib/components/ui/BackButton.svelte',ROOT),'utf8')
+assert.ok(moreButton.includes('name="more"') && moreButton.includes('bind:this={element}'))
+for(const consumer of [songMore,playerMore,pcPlayer]) assert.ok(consumer.includes('<MoreButton'), 'same more button on list and player')
+assert.ok(pcPlayer.includes('<BackButton variant="capsule"') && sharedBack.includes('class="ly-back-capsule"'))
+assert.ok(appCss.includes('--control-touch: 44px') && appCss.includes('--motion-press: 120ms'))
+assert.ok(appCss.includes('prefers-reduced-motion: no-preference') && appCss.includes('.zt-more-glyph'))

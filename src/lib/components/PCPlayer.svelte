@@ -19,6 +19,8 @@
   import SongContextStrip from './SongContextStrip.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import Icon from './ui/Icon.svelte';
+  import MoreButton from './ui/MoreButton.svelte';
+  import BackButton from './ui/BackButton.svelte';
   import { playerMorph } from '../stores/player-morph.svelte.ts';
 
   type ContextPanel = 'songs' | 'playlists' | 'comments';
@@ -186,10 +188,7 @@
   </div>
 
   <div class="ly-back-rail morph-in" style="--s:0.2;--d:0.55">
-    <button class="ly-back-capsule" type="button" onclick={() => onClose?.()} aria-label="返回">
-      <span class="ly-back-icon"><Icon name="arrow-left" size={20} strokeWidth={2} /></span>
-      <span class="ly-back-label">返回</span>
-    </button>
+    <BackButton variant="capsule" label="返回" tone="overlay" onclick={() => onClose?.()} />
   </div>
 
   <PlayerCore desktop {lyricState} onOpenArtist={handleOpenArtist} onQueue={toggleLocalQueue} showQueue={showLocalQueue}>
@@ -203,9 +202,7 @@
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>
               {/if}
             </button>
-            <button class="ly-star-btn" class:active={showLyricTools} type="button" bind:this={menuAnchor} onclick={toggleLyricTools} aria-label="更多" aria-haspopup="menu" aria-controls={showLyricTools ? "pc-lyric-menu" : undefined} aria-expanded={showLyricTools}>
-              <Icon name="more" size={16} strokeWidth={2} />
-            </button>
+            <MoreButton class="ly-star-btn" overlay bind:element={menuAnchor} onOpen={toggleLyricTools} label="更多" controls={showLyricTools ? 'pc-lyric-menu' : undefined} open={showLyricTools} />
             <PlayerMoreMenu open={showLyricTools} desktopAnchor={menuAnchor} {menuWidth} bind:menuElement={menuEl}
               onClose={closeLyricTools} onDismiss={dismissMenu} sourceDetail={menuView === 'quality' || menuView === 'lyrics'} items={moreMenuItems} showItems={menuView === 'main'} message={menuMessage}
               cover={player.cover ? coverUrl(player.cover, 96) : ''} title={player.title || ''} artist={player.artist || ''}>

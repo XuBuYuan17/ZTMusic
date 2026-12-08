@@ -4,6 +4,7 @@
   import { dialogFocus, desktopPanel, reducedMotion } from '../app/desktop-motion.ts';
   import { lyricMenu } from '../app/lyric-menu.ts';
   import Icon from './ui/Icon.svelte';
+  import MoreButton from './ui/MoreButton.svelte';
   import { fade } from 'svelte/transition';
   import { responsive } from '../utils/responsive.ts';
 
@@ -84,9 +85,7 @@
 
 <div class="am-more-shell" class:desktop-lyrics={!!desktopAnchor}>
   {#if !desktopAnchor}
-  <button class="am-more-btn" class:active={open} type="button" aria-label="更多操作" aria-expanded={open} onclick={() => onToggle?.()}>
-    <span class="am-more-dots" aria-hidden="true"><Icon name="more" size={24} /></span>
-  </button>
+  <MoreButton class="am-more-btn" overlay {open} onOpen={() => onToggle?.()} />
   {/if}
   {#if open}
     {#if !desktopAnchor}
@@ -149,46 +148,7 @@
   }
   .source-detail .am-more-track img { width: 52px; height: 52px; }
 
-  .am-more-btn {
-    position: relative;
-    z-index: 42;
-    width: 38px;
-    height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-sm);
-    opacity: 0.9;
-    color: rgba(255,255,255,0.92);
-    background: rgba(20,20,20,0.28);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    transition: transform 0.16s var(--ease-out), background 0.16s var(--ease-out), color 0.16s var(--ease-out), opacity 0.16s var(--ease-out);
-  }
-
-  .am-more-btn:hover,
-  .am-more-btn:focus-visible {
-    opacity: 0.88;
-    background: rgba(255,255,255,0.1);
-  }
-
-  .am-more-btn:active {
-    transform: scale(0.94);
-  }
-
-  .am-more-btn.active {
-    opacity: 1;
-    color: #fff;
-    background: rgba(255,255,255,0.16);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 24px rgba(0,0,0,0.18);
-  }
-
-  .am-more-dots {
-    display: grid;
-    place-items: center;
-  }
-  :global(html.mobile-runtime) .am-more-dots { rotate: 90deg; }
+  .am-more-shell :global(.am-more-btn) { position: relative; z-index: 42; }
 
   .am-more-backdrop {
     position: fixed;
@@ -241,17 +201,17 @@
   .am-more-group { display: contents; }
 
   .am-more-item {
-    min-height: 44px;
+    min-height: var(--control-touch);
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 20px;
+    gap: var(--space-3);
+    padding: 10px var(--space-5);
     color: inherit;
     font-size: 14px;
     font-weight: 500;
     text-align: left;
     background: transparent;
-    transition: background 0.1s;
+    transition: background var(--motion-feedback);
   }
 
   .am-more-item :global(svg) {

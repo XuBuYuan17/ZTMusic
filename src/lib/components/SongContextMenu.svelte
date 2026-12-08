@@ -539,8 +539,8 @@
     align-items: center;
     gap: 9px;
     width: 100%;
-    min-height: 36px;
-    padding: 0 8px;
+    min-height: var(--control-menu-desktop);
+    padding: 0 var(--space-2);
     border: none;
     border-radius: var(--radius-xs);
     background: transparent;
@@ -550,7 +550,7 @@
     font-weight: 500;
     text-align: left;
     cursor: pointer;
-    transition: background 0.12s, color 0.12s;
+    transition: background var(--motion-feedback), color var(--motion-feedback);
   }
 
   .song-menu__item:hover:not(:disabled) {
