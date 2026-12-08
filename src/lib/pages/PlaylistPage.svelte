@@ -17,8 +17,9 @@
   import PlaylistTrackTable from '../components/PlaylistTrackTable.svelte'
   import PlaylistStatus from '../components/PlaylistStatus.svelte'
   import BiliPromptModal from '../components/BiliPromptModal.svelte'
+  import BiliFolderEditor from '../components/BiliFolderEditor.svelte'
   import ConfirmDialog from '../components/ConfirmDialog.svelte'
-  import { dealBiliVideo, deleteBiliFolder, loadBiliFolders, type BiliFolder } from '../player/bilibili-library.ts'
+  import { dealBiliVideo, deleteBiliFolder } from '../player/bilibili-library.ts'
   import { bilibiliInput } from '../player/bilibili-track.ts'
   import { getScrollViewport } from '../app/scroll-viewport.ts'
   import { getPageChromeHost, type PageAction } from '../app/page-chrome.svelte.ts'
@@ -123,12 +124,12 @@
   const ownPlaylist = $derived(creatorId != null && auth.user?.userId != null && String(creatorId) === String(auth.user.userId))
   const favoriteKnown = $derived(typeof playlistDetail?.subscribed === 'boolean')
   // ── B 站收藏夹管理：建/删收藏夹、加入/移出/移动视频 ──
-  let biliFolders = $state<BiliFolder[]>([])
+  let biliEditOpen = $state(false)
   let biliAddOpen = $state(false)
   let biliDeleteOpen = $state(false)
   const biliFolderId = $derived(Number(playlistDetail?.id) || 0)
   const biliMenu = $derived(isBiliFolder && biliFolderId
-    ? { folder: biliFolderId, folders: biliFolders.map(folder => ({ id: folder.id, title: folder.title })), onChanged: () => router.retryDetail() }
+    ? { folder: biliFolderId, onChanged: () => router.retryDetail() }
     : null)
   let toolbar = $state<{ open: () => void } | null>(null)
   let lastViewKey = $state(initialViewKey)
@@ -188,13 +189,6 @@
     void sharePlaylist(detail.id, detail.name, detailType)
   }
   function openMoreMenu(): void { heroMenuOpen = true }
-  // B 站收藏夹列表只服务右键菜单的「移动到收藏夹」，进页面取一次
-  $effect(() => {
-    if (!isBiliFolder) return
-    let alive = true
-    void loadBiliFolders().then(result => { if (alive && result.status === 'ok') biliFolders = result.value })
-    return () => { alive = false }
-  })
   async function addBiliVideo(text: string): Promise<void> {
     const parsed = bilibiliInput(text)
     if (!parsed) throw new Error('请输入 BV 号或 B 站视频链接')
@@ -212,6 +206,7 @@
   }
   const biliHeroMenu = $derived<PlaylistAction[]>(isBiliFolder ? [
     { label: '添加视频', icon: 'add', onSelect: () => { biliAddOpen = true } },
+    { label: '编辑收藏夹', icon: 'edit', onSelect: () => { biliEditOpen = true } },
     { label: '删除收藏夹', icon: 'trash', danger: true, onSelect: () => { biliDeleteOpen = true } },
   ] : [])
   async function togglePlaylistFavorite(): Promise<void> {
@@ -392,6 +387,7 @@
   <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} bili={biliMenu} onBindRow={(fn) => { songActions = { bindRow: fn } }} />
   <PlaylistSortSheet show={showSortSheet} sort={trackSort} direction={trackSortDir} onSort={(sort) => { if (sort !== trackSort) setSort(sort) }} onDirection={(direction) => trackSortDir = direction} onClose={() => showSortSheet = false} />
   {#if isBiliFolder}
+    {#if biliEditOpen}<BiliFolderEditor folder={biliFolderId} onClose={() => biliEditOpen = false} onSaved={router.retryDetail} />{/if}
     {#if biliAddOpen}
       <BiliPromptModal
         title="添加视频"

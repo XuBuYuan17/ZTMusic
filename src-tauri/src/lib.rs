@@ -230,6 +230,8 @@ pub fn run() {
             bilibili::bili_fav_delete,
             bilibili::bili_fav_deal,
             bilibili::bili_fav_membership,
+            bilibili::bili_fav_info,
+            bilibili::bili_fav_edit,
             bilibili::bili_resolve,
     bilibili::bili_view_detail,
     bilibili::bili_subtitles,

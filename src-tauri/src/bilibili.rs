@@ -491,6 +491,46 @@ pub async fn bili_fav_delete(app: AppHandle, state: State<'_, AppState>, bili: S
     Ok(())
 }
 
+// Editing reads the owner's current metadata rather than overwriting unknown fields.
+async fn editable_folder_info(app: &AppHandle, state: &AppState, bili: &State<'_, BiliState>, folder: u64) -> Result<(Value, String, u64), String> {
+    if folder == 0 { return Err("收藏夹参数无效".into()); }
+    restore(app, bili)?;
+    let (cookie, mid, generation) = {
+        let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+        (session.cookie.clone().ok_or("请先登录 B 站")?, session.mid.ok_or("B 站账号信息不完整")?, session.generation)
+    };
+    let result = json(request(&state.client, "https://api.bilibili.com/x/v3/fav/folder/info").header(COOKIE, &cookie).query(&[("media_id", folder)]).send().await.map_err(|_| "读取收藏夹资料失败")?).await?;
+    same_session(bili, generation)?;
+    if result["code"].as_i64() != Some(0) { return Err(format!("读取收藏夹资料失败：{}", result["code"].as_i64().unwrap_or(-1))); }
+    let info = &result["data"];
+    if info["mid"].as_u64() != Some(mid) || info["id"].as_u64() != Some(folder) { return Err("只能编辑自己的收藏夹".into()); }
+    if info["title"].as_str().is_none() || info["intro"].as_str().is_none() || info["attr"].as_u64().is_none() || info["cover"].as_str().is_none() { return Err("收藏夹资料不完整，请重试".into()); }
+    Ok((info.clone(), cookie, generation))
+}
+
+#[tauri::command]
+pub async fn bili_fav_info(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, folder: u64) -> Result<Value, String> {
+    let (info, _, _) = editable_folder_info(&app, &state, &bili, folder).await?;
+    Ok(serde_json::json!({"id":folder,"title":info["title"],"intro":info["intro"],"privacy":info["attr"].as_u64().unwrap_or(0)&1==1,"cover":info["cover"]}))
+}
+
+#[tauri::command]
+pub async fn bili_fav_edit(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, folder: u64, title: String, intro: String, privacy: bool) -> Result<(), String> {
+    let title = title.trim().to_owned();
+    if title.is_empty() || title.chars().count() > 20 || title.chars().any(char::is_control) { return Err("收藏夹名称需为 1~20 个字".into()); }
+    if intro.chars().count() > 200 { return Err("简介最多 200 个字".into()); }
+    let (info, cookie, generation) = editable_folder_info(&app, &state, &bili, folder).await?;
+    let csrf = csrf_of(&cookie).ok_or("登录信息缺少操作凭证，请重新登录 B 站")?;
+    let media_id = folder.to_string();
+    let cover = info["cover"].as_str().unwrap_or("");
+    let privacy = if privacy { "1" } else { "0" };
+    let form = [("media_id", media_id.as_str()), ("title", title.as_str()), ("intro", intro.as_str()), ("privacy", privacy), ("cover", cover), ("csrf", csrf.as_str())];
+    let data = json(post(&state.client, "https://api.bilibili.com/x/v3/fav/folder/edit", &cookie).form(&form).send().await.map_err(|_| "编辑收藏夹失败")?).await?;
+    same_session(&bili, generation)?;
+    if data["code"].as_i64() != Some(0) { return Err(format!("编辑收藏夹失败：{}", data["code"].as_i64().unwrap_or(-1))); }
+    Ok(())
+}
+
 /// 读取当前视频在自己创建的收藏夹中的实际归属。
 #[tauri::command]
 pub async fn bili_fav_membership(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>, bvid: String) -> Result<Value, String> {

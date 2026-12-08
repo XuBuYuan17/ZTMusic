@@ -80,3 +80,14 @@ export function biliFavoriteChanges(folders: readonly BiliMembership[], selected
     del: folders.filter(folder => folder.selected && !selected.has(folder.id)).map(folder => folder.id),
   }
 }
+
+export interface BiliFolderInfo { id: number; title: string; intro: string; privacy: boolean; cover: string }
+
+export async function loadBiliFolderInfo(folder: number): Promise<BiliLoad<BiliFolderInfo>> {
+  try { return { status: 'ok', value: await biliCall<BiliFolderInfo>('bili_fav_info', { folder }) } }
+  catch (error) { return { status: 'error', message: error instanceof Error ? error.message : '读取收藏夹资料失败' } }
+}
+
+export function editBiliFolder(folder: number, title: string, intro: string, privacy: boolean): Promise<BiliWrite> {
+  return write(() => biliCall('bili_fav_edit', { folder, title, intro, privacy }), '编辑收藏夹失败')
+}

@@ -33,7 +33,6 @@
   /** B 站收藏夹里的曲目：菜单换成收藏夹操作，不再谈喜欢/歌单 */
   interface BiliMenu {
     folder: number
-    folders: { id: number; title: string }[]
     onChanged?: () => void
   }
 

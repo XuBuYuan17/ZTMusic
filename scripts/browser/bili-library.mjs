@@ -17,6 +17,15 @@ try {
         writes.push({ action, ...body })
         folders = [...folders, { id: 200, title: body.title, count: 0 }]
         break
+      case 'fav-info': {
+        const folder = folders.find(folder => folder.id === body.folder)
+        json = { ...folder, intro: '原有简介', privacy: true, cover: '' }
+        break
+      }
+      case 'fav-edit':
+        writes.push({ action, ...body })
+        folders = folders.map(folder => folder.id === body.folder ? { ...folder, title: body.title } : folder)
+        break
       case 'fav-deal':
         writes.push({ action, ...body })
         folders = folders.map(folder => body.add.includes(folder.id) ? { ...folder, count: folder.count + 1 } : folder)
@@ -51,13 +60,22 @@ try {
   await add.waitFor({ state: 'detached' })
   await settings.getByRole('button', { name: /新收藏夹.*1 项/ }).waitFor()
   await manage.click()
+  await menu.getByRole('button', { name: '编辑收藏夹', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '编辑 B 站收藏夹', exact: true })
+  await editor.getByLabel('收藏夹名称').fill('改名收藏夹')
+  assert.equal(await editor.getByLabel('简介').inputValue(), '原有简介')
+  assert.equal(await editor.getByLabel('私密收藏夹').isChecked(), true)
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  const renamed = settings.getByRole('button', { name: '管理收藏夹 改名收藏夹', exact: true })
+  await renamed.click()
   await menu.getByRole('button', { name: '删除收藏夹（同步 B 站）', exact: true }).click()
   const del = page.getByRole('dialog', { name: '删除 B 站收藏夹', exact: true })
   await del.getByRole('button', { name: '删除', exact: true }).click()
-  await manage.waitFor({ state: 'detached' })
+  await renamed.waitFor({ state: 'detached' })
   assert.deepEqual(writes, [
     { action: 'fav-create', title: '新收藏夹', privacy: false },
     { action: 'fav-deal', bvid: 'BV1234567890', add: [200], del: [] },
+    { action: 'fav-edit', folder: 200, title: '改名收藏夹', intro: '原有简介', privacy: true },
     { action: 'fav-delete', folder: 200 },
   ])
   console.log('Bili collection UI: independent login, create, add, refresh, delete passed')

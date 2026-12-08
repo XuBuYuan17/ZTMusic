@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { biliFavoriteChanges, loadBiliMembership, BILI_LIBRARY_CHANGE, createBiliFolder, dealBiliVideo, deleteBiliFolder, biliCover, visibleBiliFolders } from './bilibili-library.ts'
+import { editBiliFolder, loadBiliFolderInfo, biliFavoriteChanges, loadBiliMembership, BILI_LIBRARY_CHANGE, createBiliFolder, dealBiliVideo, deleteBiliFolder, biliCover, visibleBiliFolders } from './bilibili-library.ts'
 
 assert.equal(biliCover('http://i1.hdslb.com/bfs/archive/a.jpg'), 'https://i1.hdslb.com/bfs/archive/a.jpg')
 assert.equal(biliCover('//i2.hdslb.com/bfs/archive/b.jpg'), 'https://i2.hdslb.com/bfs/archive/b.jpg')
@@ -24,13 +24,14 @@ assert.deepEqual(biliFavoriteChanges(membership, new Set([1, 3])), { add: [], de
 assert.deepEqual(biliFavoriteChanges(membership, new Set(), { from: 1, to: 3 }), { add: [], del: [1] })
 assert.deepEqual(biliFavoriteChanges(membership, new Set(), { from: 1, to: 2 }), { add: [2], del: [1] })
 assert.deepEqual(biliFavoriteChanges(membership, new Set(), { from: 2, to: 3 }), { add: [], del: [] })
+const info = { id: 1, title: 'a', intro: '原简介', privacy: true, cover: 'https://i0.hdslb.com/a.jpg' }
 let changed = 0
 let fail = false
 events.addEventListener(BILI_LIBRARY_CHANGE, () => changed++)
 const originalFetch = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   requests.push({ url: String(input), body: JSON.parse(String(init?.body)) })
-  return new Response(JSON.stringify(fail ? { error: 'denied' } : String(input).endsWith('/session') ? { status: 'success' } : String(input).endsWith('/fav-membership') ? membership : {}), { status: fail ? 403 : 200 })
+  return new Response(JSON.stringify(fail ? { error: 'denied' } : String(input).endsWith('/session') ? { status: 'success' } : String(input).endsWith('/fav-membership') ? membership : String(input).endsWith('/fav-info') ? info : {}), { status: fail ? 403 : 200 })
 }
 try {
   assert.deepEqual(await createBiliFolder('测试', true), { ok: true })
@@ -44,7 +45,11 @@ try {
   assert.equal(changed, 3)
   assert.deepEqual(await loadBiliMembership('BV1234567890'), { status: 'ok', value: membership })
   assert.deepEqual(requests.slice(-2), [{ url: '/__bili_preview/session', body: {} }, { url: '/__bili_preview/fav-membership', body: { bvid: 'BV1234567890' } }])
+  assert.deepEqual(await loadBiliFolderInfo(1), { status: 'ok', value: info })
+  assert.deepEqual(await editBiliFolder(1, '新名称', info.intro, info.privacy), { ok: true })
+  assert.deepEqual(requests.at(-1), { url: '/__bili_preview/fav-edit', body: { folder: 1, title: '新名称', intro: '原简介', privacy: true } })
+  assert.equal(changed, 4)
   fail = true
   assert.deepEqual(await deleteBiliFolder(1), { ok: false, message: 'denied' })
-  assert.equal(changed, 3, 'failed writes never announce a successful collection change')
+  assert.equal(changed, 4, 'failed writes never announce a successful collection change')
 } finally { globalThis.fetch = originalFetch }
