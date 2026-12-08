@@ -988,7 +988,8 @@ class PlayerState {
   }
 
   /** 上一首 */
-  prev(): void {
+  prev(restartCurrent = true): void {
+    if (restartCurrent && this.id && this.currentTime > 3) { this.seek(0); return }
     if (engine.previous) { engine.previous(); return }
     abortAllRequests()
     if (this.queue.length === 0) return
@@ -1032,9 +1033,8 @@ class PlayerState {
 
   retryPlayback(): void {
     if (!this.id) return
-    this.save()
-    this.restore(true)
-    this._shouldAutoPlay = true
+    if (engine.native && this.currentTrack) { this.playTrack(this.currentTrack, this.queueIndex); return }
+    this.save(); this.restore(true); this._shouldAutoPlay = true
   }
 
   /** 切换播放/暂停 */

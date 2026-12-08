@@ -343,7 +343,7 @@
           <section class="sr-block">
             <header class="sr-block-head"><h2>音乐</h2>{#if mixedRows.length > 20}<button type="button" onclick={() => activeCategory = 'songs'}>查看全部</button>{/if}</header>
             <div class="playlist-track-surface">
-            <SongList rows={mixedRows.slice(0, 20)} currentId={player.id} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
+            <SongList rows={mixedRows.slice(0, 20)} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
             </div>
           </section>
         {/if}
@@ -412,7 +412,7 @@
         <section class="sr-block">
           <header class="sr-block-head"><h2>全部单曲</h2><button type="button" onclick={playAllSongs}>播放全部</button></header>
           <div class="playlist-track-surface">
-          <SongList rows={mixedRows} currentId={player.id} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
+          <SongList rows={mixedRows} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
           </div>
         </section>
       </div>

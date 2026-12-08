@@ -135,7 +135,7 @@
   {:else}
     <SongList
       {rows}
-      currentId={player.id}
+      currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
       rowActions={songActions?.bindRow ?? null}
       emptyText="还没有喜欢的歌曲"
       onPlay={(row) => playTrack(row.source as NormalizedSong)}

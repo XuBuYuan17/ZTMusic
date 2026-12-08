@@ -315,7 +315,7 @@
 
   <PlayerCore {lyricsMode} {initialTrack} {lyricState} onCoverClick={handleCoverClick}
     coverGesture={$responsive.isMobile ? { controller: surfaceController,
-      changeTrack: (direction) => { playerRoot.style.removeProperty('--cover-drag-x'); if (player.id) { if (direction > 0) player.next(); else player.prev(); } },
+      changeTrack: (direction) => { playerRoot.style.removeProperty('--cover-drag-x'); if (player.id) { if (direction > 0) player.next(); else player.prev(false); } },
       horizontal: (x) => { playerRoot.style.setProperty('--cover-drag-x', `${Math.max(-48, Math.min(48, x * .4))}px`); },
       blocked: () => !!(secondaryPanel || showMoreMenu || showLocalQueue) } : undefined}
     onOpenArtist={handleOpenArtist} onQueue={handleToggleLocalQueue} showQueue={showLocalQueue} />

@@ -369,7 +369,7 @@
           {hasMore}
           {loadingMore}
           {error}
-          currentId={player.id}
+          currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
           showFooter={footerState !== 'hidden'}
           {emptyText}
           sort={trackSort}

@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { SongId } from '../types/music.ts'
-  import { player } from '../stores/player.svelte.ts'
   import { sameTrack, type TrackIdentity } from '../player/track-identity.ts'
   import SongRow from './SongRow.svelte'
   import { withRowKeys, type SongRowData } from './song-row.ts'
@@ -14,7 +13,7 @@
     skeleton = false,
     waiting = false,
     loading = false,
-    currentId = null,
+    currentId = null, currentTrack = null, playing = false,
     rowActions = null,
     showSource = false,
     emptyText = '没有匹配的歌曲',
@@ -42,7 +41,7 @@
     waiting?: boolean
     loading?: boolean
     /** 与播放器当前曲目一致的行（沿用播放器状态来源） */
-    currentId?: SongId | number | null
+    currentId?: SongId | number | null; currentTrack?: TrackIdentity | null; playing?: boolean
     rowActions?: ((track: unknown) => { oncontextmenu: (event: MouseEvent) => void }) | null
     /** 多音源混合列表：每行标注来源平台（单音源页面保持只有 B 站标注） */
     showSource?: boolean
@@ -189,7 +188,7 @@
         </tr>
       {/if}
       {#each keyed as { key, row }, i (key)}
-        <SongRow {row} index={i} current={currentId != null && String(currentId) === String(row.id) && (!player.currentTrack || sameTrack(row.source as TrackIdentity, player.currentTrack))} playing={player.playing} {rowActions} {showSource} clickBlocked={isClickBlocked}
+        <SongRow {row} index={i} current={currentId != null && String(currentId) === String(row.id) && (!currentTrack || sameTrack(row.source as TrackIdentity, currentTrack))} {playing} {rowActions} {showSource} clickBlocked={isClickBlocked}
           onPlay={() => onPlay?.(row)} {onOpenArtist} {onOpenAlbum} />
       {/each}
       {#if showFooter}
