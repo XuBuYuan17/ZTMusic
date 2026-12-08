@@ -12,7 +12,9 @@
   <a href="docs/README.md">开发文档</a>
 </p>
 
-<img src="docs/assets/readme/desktop-showcase.png" alt="桌面端发现页和歌词页" width="100%">
+<img src="docs/assets/readme/desktop-showcase.webp" alt="ZTmusic 桌面端界面展示" width="100%">
+
+<p align="center"><em>桌面端 · 资料库、私人歌单、发现与通知</em></p>
 
 哲听以网易云音乐为主要入口，也支持 B 站音频、本地文件和 WebDAV 音乐库。不同来源的歌曲可以放在同一个播放队列中，不必为不同的音乐库来回切换播放器。
 
@@ -20,21 +22,9 @@
 
 ## 界面
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/readme/desktop-library-light.png" alt="浅色资料库" width="100%"></td>
-    <td width="50%"><img src="docs/assets/readme/desktop-queue-dark.png" alt="深色播放队列" width="100%"></td>
-  </tr>
-  <tr>
-    <td>资料库 · 浅色</td>
-    <td>播放队列 · 深色</td>
-  </tr>
-</table>
+<img src="docs/assets/readme/mobile-showcase.webp" alt="ZTmusic 移动端界面展示" width="100%">
 
-<p align="center">
-  <img src="docs/assets/readme/mobile-discovery-dark.png" alt="移动端发现页" width="300">
-</p>
-<p align="center"><sub>移动端发现页</sub></p>
+<p align="center"><em>移动端 · 搜索、资料库、私人歌单、发现与歌单详情</em></p>
 
 ## 下载与运行
 
