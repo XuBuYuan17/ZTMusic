@@ -28,3 +28,14 @@ assert.ok(card.includes('<StatGrid') && hero.includes('<StatGrid'), 'own and pub
 assert.ok(statGrid.includes('<dl') && statGrid.includes('<dt>') && statGrid.includes('<dd>'))
 assert.ok(statGrid.includes('tabular-nums') && statGrid.includes('minmax(0, 1fr)'))
 assert.ok(visual.includes('infinite alternate paused') && visual.includes('animation-play-state: running'))
+
+const avatar = await read('../ui/ProfileAvatar.svelte')
+const identityBadge = await read('../ui/IdentityBadge.svelte')
+const connectionChip = await read('../ui/ConnectionChip.svelte')
+for (const consumer of [card, hero]) {
+  assert.ok(consumer.includes('<ProfileAvatar') && consumer.includes('<IdentityBadge'), 'profiles share avatar and identity labels')
+}
+assert.ok(avatar.includes('{#key portrait}') && avatar.includes('currentTarget.hidden = true') && avatar.includes('object-fit: cover'))
+assert.ok(identityBadge.includes("kind === 'level'") && identityBadge.includes('overflow-wrap: anywhere'))
+assert.ok(card.includes('<ConnectionChip') && connectionChip.includes('{#if onOpen}'))
+assert.ok(connectionChip.includes('已连接') && connectionChip.includes('未连接') && connectionChip.includes('focus-visible'))

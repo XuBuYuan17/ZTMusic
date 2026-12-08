@@ -169,7 +169,10 @@ assert.ok(!librarySource.includes('Home.svelte'), '资料库不得再渲染整�
 assert.ok(!homePage.includes('profileOnly'), '主页不再提供裁切式的 profileOnly 模式')
 assert.ok(librarySource.includes('LikedCoverFalls'), '资料库的喜欢入口复用封面瀑布流')
 assert.ok(librarySource.includes('<LibraryAccountCard') && libraryAccountCard.includes('profile.nickname'), '资料库通过共用卡片展示个人身份信息')
-assert.match(libraryAccountCard, /<dl[^>]+aria-label="账号数据"/, '账号统计应使用语义化的标签和值')
+const statGrid = await readFile(new URL('../components/ui/StatGrid.svelte', import.meta.url), 'utf8')
+assert.match(libraryAccountCard, /<StatGrid[^>]+label="账号数据"/, '资料卡必须使用公共统计组件并提供名称')
+assert.match(statGrid, /<dl[^>]+aria-label=\{label\}/, '账号统计应使用语义化的标签和值')
+assert.ok(statGrid.includes('<dt>') && statGrid.includes('<dd>'), '统计标签与数值仍必须成对')
 assert.ok(!homePage.includes('likedPlaylist?.trackCount ?? 0} 首'), '入口文案不得在页面里各自硬编码')
 // D03：最近播放模块
 assert.ok(homePage.includes('RecentTracksModule') && librarySource.includes('RecentTracksModule'), '两端复用同一个最近播放模块')

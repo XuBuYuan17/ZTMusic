@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { coverRectUrl, coverUrl } from '../utils/image.ts'
-  import Icon from './ui/Icon.svelte'
+  import { coverRectUrl } from '../utils/image.ts'
+  import ProfileAvatar from './ui/ProfileAvatar.svelte'
+  import IdentityBadge from './ui/IdentityBadge.svelte'
+  import ConnectionChip from './ui/ConnectionChip.svelte'
   import StatGrid from './ui/StatGrid.svelte'
   import ProfileVisualSlot from './library/ProfileVisualSlot.svelte'
   import type { CardBackdropMode } from '../stores/card-backdrop.svelte.ts'
@@ -24,7 +26,6 @@
     trackCover?: string
   } = $props()
 
-  const portrait = $derived(coverUrl(profile.avatarUrl, 192))
   const backdrop = $derived(coverRectUrl(profile.backgroundUrl, 880, 520))
   const backdropImage = $derived(backdropUrl || backdrop)
   const hasVisual = $derived(visualMode === 'spectrum' || visualMode === 'ambient' || Boolean(backdropHtml || backdropImage))
@@ -40,29 +41,19 @@
     {/if}
     <div class="account-card__content">
   <div class="account-card__identity">
-    <span class="account-card__avatar" aria-hidden="true">
-      <Icon name="user" size={28} />
-      {#if portrait}
-        {#key portrait}
-          <img src={portrait} alt="" decoding="async" referrerpolicy="no-referrer"
-            onerror={(event) => event.currentTarget.setAttribute('hidden', '')} />
-        {/key}
-      {/if}
-    </span>
+    <ProfileAvatar class="account-card__avatar" source={profile.avatarUrl} />
     <div class="account-card__info">
       <div class="account-card__identity-line">
         <h1>{profile.nickname}</h1>
-        {#if profile.level && profile.level > 0}<span class="account-card__level">Lv.{profile.level}</span>{/if}
-        {#if profile.identityLabel}<span class="account-card__role">{profile.identityLabel}</span>{/if}
+        {#if profile.level && profile.level > 0}<IdentityBadge class="account-card__level" kind="level" text={`Lv.${profile.level}`} />{/if}
+        <IdentityBadge class="account-card__role" text={profile.identityLabel} />
         <span class="account-card__social"><span>关注 <strong>{follow}</strong></span><span>粉丝 <strong>{fans}</strong></span></span>
       </div>
       {#if profile.signature}<p class="account-card__signature">{profile.signature}</p>{/if}
       {#if connections.length}
         <div class="account-card__connections">
           {#each connections as connection (connection.id)}
-            <button type="button" class="account-card__connection" class:connected={connection.connected} data-service={connection.id} onclick={() => connection.onOpen?.()}>
-              <i class:off={!connection.connected} aria-hidden="true"></i>{connection.label} · {connection.connected ? '已连接' : '未连接'}
-            </button>
+            <ConnectionChip class="account-card__connection" service={connection.id} label={connection.label} connected={connection.connected} onOpen={connection.onOpen} />
           {/each}
         </div>
       {/if}
@@ -102,27 +93,21 @@
     align-content: center; gap: var(--space-4); padding: var(--space-5);
   }
   .account-card__identity {
-    display: grid; grid-template-columns: 60px minmax(0, 1fr);
+    --profile-avatar-size: 60px;
+    display: grid; grid-template-columns: var(--profile-avatar-size) minmax(0, 1fr);
     align-items: start; gap: var(--space-3); min-width: 0;
   }
-  .account-card__avatar {
-    position: relative; display: grid; place-items: center;
-    width: 60px; aspect-ratio: 1; overflow: hidden; border-radius: 50%;
-    border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-secondary);
-  }
-  .account-card__avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .account-card__info { min-width: 0; }
   .account-card__identity-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; min-width: 0; }
   .account-card h1 {
     max-width: 100%; min-width: 0; margin: 0; color: var(--text);
     font-size: 19px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;
   }
-  .account-card__level, .account-card__role, .account-card__social {
+  .account-card__social {
     max-width: 100%; padding: 2px 7px; border-radius: 999px;
     background: var(--bg-layer); color: var(--text-secondary); font-size: 11px;
     border: 1px solid var(--border); overflow-wrap: anywhere;
   }
-  .account-card__level { background: var(--accent-bg); color: var(--accent); font-weight: 700; white-space: nowrap; }
   .account-card__social { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; font-variant-numeric: tabular-nums; }
   .account-card__social strong { color: var(--text); font-weight: 500; }
   .account-card__signature {
@@ -131,17 +116,6 @@
     -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
   }
   .account-card__connections { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
-  .account-card__connection {
-    display: inline-flex; align-items: center; gap: 6px; min-height: 28px;
-    max-width: 100%; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px;
-    background: var(--bg-layer); color: var(--text-secondary); font-size: 11px; text-align: left;
-  }
-  .account-card__connection.connected { background: color-mix(in srgb, var(--service-color, #22a36b) 12%, var(--bg-surface)); }
-  .account-card__connection[data-service="bilibili"] { --service-color: #e46c9c; }
-  .account-card__connection i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--service-color, #22a36b); }
-  .account-card__connection i.off { background: var(--text-tertiary); }
-  .account-card__connection:hover { border-color: var(--border-strong); color: var(--text); }
-  .account-card__connection:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .account-card__content :global(.account-card__stats) { padding-top: var(--space-3); border-top: 1px solid var(--border); }
   .account-card--compact .account-card__content { padding: var(--space-4); }
 
@@ -157,11 +131,7 @@
   }
   @container account (max-width: 480px) {
     .account-card__content, .account-card--compact .account-card__content { padding: var(--space-3); gap: var(--space-3); }
-    .account-card__identity { grid-template-columns: 52px minmax(0, 1fr); gap: var(--space-2); }
-    .account-card__avatar { width: 52px; }
+    .account-card__identity { --profile-avatar-size: 52px; gap: var(--space-2); }
     .account-card h1 { font-size: 17px; }
-  }
-  @media (pointer: coarse) {
-    .account-card__connection { min-height: 44px; }
   }
 </style>
