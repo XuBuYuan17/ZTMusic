@@ -1,5 +1,5 @@
 import { getSetting, setSetting } from './settings.ts'
-import { isAndroidRuntime } from './runtime.ts'
+import { isAndroidRuntime, isHarmonyRuntime } from './runtime.ts'
 
 export const LAYOUT_MODE_KEY = 'layout_mode'
 
@@ -32,7 +32,7 @@ export function shouldUseMobileLayout(
   width: number,
   height: number,
   mode: string = getLayoutMode(),
-  platform: 'android' | 'other' = isAndroidRuntime() ? 'android' : 'other',
+  platform: 'android' | 'ohos' | 'other' = isHarmonyRuntime() ? 'ohos' : isAndroidRuntime() ? 'android' : 'other',
 ): boolean {
   // URL 调试参数优先级最高，即使用户设置了 pc 也强制手持端布局
   if (isForcedMobileParam()) return true
@@ -43,7 +43,7 @@ export function shouldUseMobileLayout(
   // 这时即使选了 pc 也退回移动外壳；窗口拉宽后自动恢复
   if (mode === 'pc') return width > 0 && width < DESKTOP_MIN_WIDTH
 
-  if (platform === 'android') return true
+  if (platform === 'android' || platform === 'ohos') return true
 
   // auto 模式：宽 > 高就是 PC 布局，其余（竖屏 / 正方形）走移动外壳。
   // 尺寸还没就绪时按 PC 处理，避免启动闪一下移动外壳。
