@@ -3,6 +3,7 @@
   import { coverUrl } from '../utils/image.ts'
   import { formatPlayCount } from '../format.ts'
   import Icon from './ui/Icon.svelte'
+  import StatGrid from './ui/StatGrid.svelte'
 
   let {
     profile,
@@ -67,11 +68,7 @@
       </div>
     {/if}
 
-    <div class="user-profile-hero__stats">
-      {#each stats as stat}
-        <div><strong>{stat.value}</strong><span>{stat.label}</span></div>
-      {/each}
-    </div>
+    <StatGrid class="user-profile-hero__stats" label="用户数据" variant="hero" {stats} />
   </div>
 </section>
 
@@ -98,10 +95,7 @@
   .user-profile-hero__actions button.active, .user-profile-hero__actions button.secondary { color: white; background: rgba(255,255,255,.12); backdrop-filter: blur(18px); }
   .user-profile-hero__actions button.artist { color: white; background: var(--accent); border-color: color-mix(in srgb, var(--accent) 72%, white); }
   .user-profile-hero__actions button:disabled { opacity: .58; }
-  .user-profile-hero__stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 126px)); gap: 8px; }
-  .user-profile-hero__stats div { min-width: 0; display: grid; gap: 2px; padding: 10px 12px; border: 1px solid rgba(255,255,255,.09); border-radius: var(--radius-md); background: rgba(0,0,0,.18); backdrop-filter: blur(16px); }
-  .user-profile-hero__stats strong { overflow: hidden; font-size: 17px; font-weight: 700; text-overflow: ellipsis; }
-  .user-profile-hero__stats span { color: rgba(255,255,255,.55); font-size: 11px; }
+  .user-profile-hero__content :global(.user-profile-hero__stats) { grid-column: 1 / -1; }
 
   :global(html.mobile-runtime) .user-profile-hero { min-height: 220px; border-radius: var(--radius-lg); }
   :global(html.mobile-runtime) .user-profile-hero__content { min-height: 220px; grid-template-columns: 1fr; grid-template-rows: auto auto; gap: 14px; padding: 22px 18px 18px; }
@@ -111,7 +105,5 @@
   :global(html.mobile-runtime) .user-profile-hero p { max-height: 42px; overflow: hidden; margin-top: 6px; font-size: 12px; }
   :global(html.mobile-runtime) .user-profile-hero__actions { align-self: auto; }
   :global(html.mobile-runtime) .user-profile-hero__actions button { flex: 1; min-height: 44px; }
-  :global(html.mobile-runtime) .user-profile-hero__stats { grid-column: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-  :global(html.mobile-runtime) .user-profile-hero__stats div { padding: 8px 5px; text-align: center; }
-  :global(html.mobile-runtime) .user-profile-hero__stats strong { font-size: 14px; }
+  :global(html.mobile-runtime) .user-profile-hero__content :global(.user-profile-hero__stats) { grid-column: auto; }
 </style>

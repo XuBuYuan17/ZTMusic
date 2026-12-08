@@ -64,8 +64,9 @@
     flex: 0 1 5px; height: 72px; border-radius: 999px;
     background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 35%, var(--text-secondary)));
     transform: scaleY(.16); opacity: .8; transform-origin: center;
+    animation: profile-spectrum var(--duration) var(--ease-in-out) var(--delay) infinite alternate paused;
   }
-  .profile-spectrum.moving span { animation: profile-spectrum var(--duration) var(--ease-in-out) var(--delay) infinite alternate; }
+  .profile-spectrum.moving span { animation-play-state: running; }
   @keyframes profile-spectrum { from { transform: scaleY(.16); } to { transform: scaleY(var(--peak)); } }
-  @media (prefers-reduced-motion: reduce) { .profile-spectrum.moving span { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .profile-spectrum span { animation: none; } }
 </style>

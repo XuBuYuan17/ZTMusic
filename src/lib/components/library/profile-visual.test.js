@@ -21,3 +21,10 @@ assert.ok(visual.includes('active && visible && !hidden') && visual.includes('en
 assert.ok(visual.includes('sandbox="allow-scripts"') && !visual.includes('allow-same-origin') && !visual.includes('innerHTML'))
 assert.ok(visual.includes('scaleY(var(--peak))') && visual.includes('<PlayerBackground'))
 console.log('library profile: shared responsive structure, visual modes, lifecycle and sandbox checks passed')
+
+const hero = await read('../UserProfileHero.svelte')
+const statGrid = await read('../ui/StatGrid.svelte')
+assert.ok(card.includes('<StatGrid') && hero.includes('<StatGrid'), 'own and public profiles reuse one semantic stats grid')
+assert.ok(statGrid.includes('<dl') && statGrid.includes('<dt>') && statGrid.includes('<dd>'))
+assert.ok(statGrid.includes('tabular-nums') && statGrid.includes('minmax(0, 1fr)'))
+assert.ok(visual.includes('infinite alternate paused') && visual.includes('animation-play-state: running'))

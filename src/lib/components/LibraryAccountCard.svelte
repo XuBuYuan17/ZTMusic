@@ -1,6 +1,7 @@
 <script lang="ts">
   import { coverRectUrl, coverUrl } from '../utils/image.ts'
   import Icon from './ui/Icon.svelte'
+  import StatGrid from './ui/StatGrid.svelte'
   import ProfileVisualSlot from './library/ProfileVisualSlot.svelte'
   import type { CardBackdropMode } from '../stores/card-backdrop.svelte.ts'
 
@@ -69,11 +70,7 @@
     </div>
   </div>
 
-  <dl class="account-card__stats" aria-label="账号数据">
-    {#each stats as stat (stat.label)}
-      <div><dt>{stat.label}</dt><dd>{stat.value}</dd></div>
-    {/each}
-  </dl>
+  <StatGrid class="account-card__stats" label="账号数据" {stats} />
     </div>
   </div>
 </header>
@@ -97,8 +94,8 @@
   .account-card__scrim {
     position: absolute; inset: 0; z-index: 1; pointer-events: none;
     background: linear-gradient(180deg,
-      color-mix(in srgb, var(--bg-surface) 86%, transparent),
-      color-mix(in srgb, var(--bg-surface) 96%, transparent));
+      color-mix(in srgb, var(--bg-surface) 82%, transparent),
+      color-mix(in srgb, var(--bg-surface) 92%, transparent));
   }
   .account-card__content {
     position: relative; z-index: 2; min-width: 0; display: grid;
@@ -145,19 +142,7 @@
   .account-card__connection i.off { background: var(--text-tertiary); }
   .account-card__connection:hover { border-color: var(--border-strong); color: var(--text); }
   .account-card__connection:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .account-card__stats {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2); margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--border);
-  }
-  .account-card__stats > div {
-    display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px;
-    border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-layer);
-  }
-  .account-card__stats dt { color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
-  .account-card__stats dd {
-    order: -1; margin: 0; color: var(--text); font-size: 17px; line-height: 1.25;
-    font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
-  }
+  .account-card__content :global(.account-card__stats) { padding-top: var(--space-3); border-top: 1px solid var(--border); }
   .account-card--compact .account-card__content { padding: var(--space-4); }
 
   /* One DOM; the container (not the OS or viewport) selects the layout. */
@@ -175,8 +160,6 @@
     .account-card__identity { grid-template-columns: 52px minmax(0, 1fr); gap: var(--space-2); }
     .account-card__avatar { width: 52px; }
     .account-card h1 { font-size: 17px; }
-    .account-card__stats > div { padding: 8px; }
-    .account-card__stats dd { font-size: 16px; }
   }
   @media (pointer: coarse) {
     .account-card__connection { min-height: 44px; }
