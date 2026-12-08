@@ -8,7 +8,6 @@
   import Icon from './ui/Icon.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
   import SourceSelectionPanel from './SourceSelectionPanel.svelte';
-  import BackgroundSettings from '../player-background/BackgroundSettings.svelte';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
 
   export type Panel = 'quality' | 'comments' | 'playlists' | 'songs' | 'theme' | 'lyrics';
@@ -89,7 +88,6 @@
             <span>{option.label}</span>
           </button>
         {/each}
-        <BackgroundSettings />
         <button class="am-secondary-row" type="button" onclick={() => onToggleTheme?.()}>
           <Icon name="sun" size={18} strokeWidth={1.8} />
           <span>切换明暗色</span>

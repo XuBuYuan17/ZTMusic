@@ -7,7 +7,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   const player = root.querySelector<HTMLElement>('.apple-music-player')!
   const cover = root.querySelector<HTMLElement>('.am-flying-cover')
   const backdrop = root.querySelector<HTMLElement>('.m-player-backdrop')
-  const background = root.querySelector<HTMLElement>('.am-bg')
   const nav = document.querySelector<HTMLElement>('.mobile-tab-bar')
   const integrated = document.querySelector<HTMLElement>('.mobile-integrated-player')
   const mini = integrated ?? document.querySelector<HTMLElement>('.mobile-mini-player')
@@ -163,20 +162,13 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const visual = surfaceFrame(p, source, viewport, sourceRadius)
     set(nav, 'transition', 'none')
     set(sheet, 'clip-path', visual.clipPath)
-    // Match the dock only near the origin, then use the ambient player's dark
-    // foundation. A growing white page-colored sheet must never flash beneath
-    // the incoming artwork palette (especially in Android's light theme).
-    const dockWeight = 100 * (1 - clampProgress(p / .18))
-    const base = `color-mix(in srgb, var(--bg-surface) ${dockWeight}%, #171719)`
-    const classic = mini && !integratedInNav && !mini.closest('.floating-dock')
-    const alpha = classic ? 84 + p * 16 : returning && !integratedInNav ? visual.backgroundOpacity * 100 : 100
-    set(sheet, 'background-color', `color-mix(in srgb, ${base} ${alpha}%, transparent)`)
+    set(sheet, 'background-color', 'var(--bg)')
+    if (mini?.closest('.floating-dock')) set(sheet, 'opacity', `${clampProgress(p / .3)}`)
     const navTransform = returning
       ? `translateY(${p * returnNavTravel}px)${returnNavRest ? ` ${returnNavRest}` : ''}`
       : integratedInNav ? `translateY(${p * Math.max(0, viewport.height - source.top)}px)` : visual.navTransform
     set(nav, 'transform', navTransform)
     set(backdrop, 'opacity', `${visual.backdropOpacity}`)
-    set(background, 'opacity', `${visual.backgroundOpacity}`)
     if (ghost) ghost.style.opacity = `${visual.miniOpacity}`
     for (const { node, opacity, transform } of content) {
       set(node, 'transition', 'none')

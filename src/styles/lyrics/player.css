@@ -557,7 +557,6 @@ html:not(.mobile-runtime) .pm-solid {
   background: #171719;
   opacity: clamp(0, var(--p) / 0.55, 1);
 }
-html:not(.mobile-runtime) .pm-ambient { position:absolute; inset:0; pointer-events:none; opacity:var(--p); }
 html:not(.mobile-runtime) .pm-container {
   position: absolute; inset: 0;
   z-index: 2;

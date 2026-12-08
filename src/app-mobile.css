@@ -702,9 +702,9 @@ html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: 
 @supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
   html.mobile-runtime .mobile-tab-bar:not(.floating),
   html.mobile-runtime .player-bar-wrap:not(.floating-dock) > .player-bar.mobile-mini-player {
-    background: color-mix(in srgb, var(--bg) 84%, transparent);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
   }
 }
 html.mobile-runtime .mini-player-open { height: 62px; border-radius: 0; }

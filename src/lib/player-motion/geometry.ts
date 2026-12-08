@@ -9,7 +9,6 @@ export function surfaceFrame(progress: number, source: SurfaceRect, viewport: { 
     clipPath: `inset(${Math.max(0, source.top) * (1 - p)}px ${Math.max(0, viewport.width - source.left - source.width) * (1 - p)}px ${Math.max(0, viewport.height - source.top - source.height) * (1 - p)}px ${Math.max(0, source.left) * (1 - p)}px round ${Math.max(0, sourceRadius) * (1 - p) + 48 * p * (1 - p)}px)`,
     navTransform: `translateY(${p * 100}%)`,
     backdropOpacity: p,
-    backgroundOpacity: clampProgress(p / .72),
     miniOpacity: 1 - clampProgress(p / .3),
     contentOpacity: clampProgress((p - .3) / .55),
   }

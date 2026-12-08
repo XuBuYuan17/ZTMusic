@@ -7,6 +7,17 @@ html.mobile-runtime .ly-fullscreen {
 html.mobile-runtime .ly-fullscreen::before, html.mobile-runtime .ly-fullscreen::after { display: none; }
 html.desktop-titlebar.mobile-runtime .ly-fullscreen { --player-titlebar-offset: var(--titlebar-h); }
 html.mobile-runtime .ly-fullscreen .ly-container { position: relative; display: block; width: 100%; height: 100%; padding: 0; margin: 0; max-width: none; transform: none; scale: 1; transition: none; opacity: 1; overflow: hidden; background: var(--bg); }
+html.mobile-runtime .surface-transitioning .player-surface-mini {
+  background: color-mix(in srgb, var(--bg) 92%, transparent) !important;
+  backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+}
+html.mobile-runtime.mobile-floating-dock .surface-transitioning .player-surface-mini {
+  border-radius: 999px; border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent) !important;
+  box-shadow: 0 4px 18px rgb(0 0 0 / .14) !important;
+}
+html.mobile-runtime.mobile-floating-dock .surface-transitioning .player-surface-mini .mini-player-open { height: 48px; }
+html.mobile-runtime[data-theme="light"] .ly-fullscreen :is(.am-track-info, .am-corner-info, .am-bottom-controls, .am-mobile-footer, .am-more-btn, .am-mobile-like, .am-lyrics-area, .m-player-dismiss) { filter: invert(1); }
 html.mobile-runtime .ly-container .apple-music-player {
   --radius-artwork: 8%;
   --player-layout-gap: clamp(10px, 2.85dvh, 24px);

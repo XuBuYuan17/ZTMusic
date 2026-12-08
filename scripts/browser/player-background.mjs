@@ -1,54 +1,50 @@
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-const { chromium }=await import(pathToFileURL(process.env.PR9_PLAYWRIGHT_MODULE).href)
-const browser=await chromium.launch({headless:true})
-const base=process.env.ZT_BROWSER_BASE || 'http://127.0.0.1:5184'
-await mkdir('browser-artifacts',{recursive:true})
+
+const { chromium } = await import(pathToFileURL(process.env.PR9_PLAYWRIGHT_MODULE).href)
+const browser = await chromium.launch({ headless: true })
+const base = process.env.ZT_BROWSER_BASE || 'http://127.0.0.1:5184'
 try {
-  for(const desktop of [true,false]){
-    const page=await browser.newPage({viewport:desktop?{width:1280,height:800}:{width:390,height:844},hasTouch:!desktop})
-    const errors=[];page.on('pageerror',e=>errors.push(e.message))
-    await page.addInitScript(()=>localStorage.setItem('player_background','orb'))
-    await page.goto(base+'/scripts/browser/mobile-render.html'+(desktop?'?pcSurface=1':''))
-    await page.waitForFunction(()=>window.mobileFixture)
-    await page.evaluate(desktop=>desktop?window.mobileFixture.pcMorph.open():window.mobileFixture.openPlayer(),desktop)
-    await page.waitForFunction(desktop=>(desktop?window.mobileFixture.pcMorph:window.mobileFixture.surface).phase==='open',desktop)
-    const bg=page.locator('.ambient-background')
-    await bg.waitFor()
-    assert.equal(await bg.getAttribute('data-ambient-preset'),'aurora')
-    assert.equal(await bg.locator('.ambient-layer').count(),2)
-    assert.equal(await bg.locator('.ambient-layer.active .ambient-field').count(),3)
-    assert.equal(await bg.locator('canvas').count(),0)
-    await page.evaluate(()=>{window.testArtwork=document.querySelector('.ly-cover-wrap,.am-flying-cover');window.testLyrics=document.querySelector('.ly-lyrics-scroll,.am-lyrics-area');window.mobileFixture.setPlayerBackgroundMotion('full')})
-    await page.waitForFunction(()=>!document.querySelector('.ambient-background')?.classList.contains('paused'))
-    const field=bg.locator('.ambient-layer.active .field-b')
-    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ambient-layer.active .field-b')).animationPlayState==='running')
-    const transform=await field.evaluate(n=>getComputedStyle(n).transform)
-    await page.waitForTimeout(1600)
-    assert.notEqual(await field.evaluate(n=>getComputedStyle(n).transform),transform)
-    await page.evaluate(()=>window.mobileFixture.setPlayerBackgroundMotion('off'))
-    await page.waitForFunction(()=>document.querySelector('.ambient-background').classList.contains('paused'))
-    const still=await field.evaluate(n=>getComputedStyle(n).transform)
-    await page.waitForTimeout(250)
-    assert.equal(await field.evaluate(n=>getComputedStyle(n).transform),still)
-    assert.equal(await page.evaluate(()=>window.testArtwork===document.querySelector('.ly-cover-wrap,.am-flying-cover')&&window.testLyrics===document.querySelector('.ly-lyrics-scroll,.am-lyrics-area')),true)
-    const artwork=page.locator(desktop?'.ly-cover':'.am-flying-cover').first()
-    assert.equal(await artwork.evaluate(n=>getComputedStyle(n).boxShadow),'none')
-    await page.evaluate(()=>window.mobileFixture.setPlayerTheme('vinyl'))
-    await page.waitForFunction(()=>document.querySelector('.ly-cover-wrap.vinyl-theme,.apple-music-player.vinyl-theme'))
-    const wrap=page.locator(desktop?'.ly-cover-wrap':'.am-flying-cover').first()
-    assert.equal(await wrap.evaluate(n=>getComputedStyle(n).boxShadow),'none')
-    await page.evaluate(()=>window.mobileFixture.setPlayerBackgroundMotion('full'))
-    await page.emulateMedia({reducedMotion:'reduce'})
-    await page.waitForFunction(()=>document.querySelector('.ambient-background').classList.contains('paused'))
-    await page.evaluate(()=>window.mobileFixture.setSurfaceArtwork('/__missing_ambient_cover__.png'))
-    await page.waitForTimeout(200)
-    assert.equal(await bg.locator('.ambient-layer').count(),2)
-    assert.equal(await bg.getAttribute('data-ambient-preset'),'aurora')
-    await page.screenshot({path:'browser-artifacts/ambient-'+(desktop?'pc':'mobile')+'-default.png'})
-    assert.deepEqual(errors,[])
+  for (const desktop of [true, false]) {
+    const page = await browser.newPage({ viewport: desktop ? { width: 1280, height: 800 } : { width: 390, height: 844 }, hasTouch: !desktop })
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto(base + '/scripts/browser/mobile-render.html' + (desktop ? '?pcSurface=1' : ''))
+    await page.waitForFunction(() => window.mobileFixture)
+    await page.evaluate(isDesktop => isDesktop ? window.mobileFixture.pcMorph.open() : window.mobileFixture.openPlayer(), desktop)
+    await page.waitForFunction(isDesktop => (isDesktop ? window.mobileFixture.pcMorph : window.mobileFixture.surface).phase === 'open', desktop)
+    const player = page.locator(desktop ? '.player-morph' : '.ly-fullscreen')
+    assert.equal(await player.locator('.ambient-background').count(), 0, 'the player does not render an animated background')
+    const artwork = player.locator(desktop ? '.ly-cover' : '.am-flying-cover').first()
+    assert.equal(await artwork.evaluate(node => getComputedStyle(node).boxShadow), 'none')
+    if (!desktop) {
+      await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
+      await player.locator('.am-more-btn').click()
+      const menu = player.locator('.am-more-menu')
+      await menu.waitFor()
+      const bounds = await menu.boundingBox()
+      assert.ok(bounds && bounds.width > 300 && bounds.x >= 0, 'the more menu remains positioned against the viewport')
+      await page.evaluate(() => document.querySelector('.am-more-btn').click())
+      await menu.waitFor({ state: 'hidden' })
+      await page.evaluate(() => window.mobileFixture.closePlayer())
+      await page.waitForFunction(() => window.mobileFixture.surface.phase === 'closed')
+      await page.evaluate(() => {
+        document.documentElement.classList.add('mobile-floating-dock')
+        document.querySelector('.player-bar-wrap').classList.add('floating-dock')
+        window.mobileFixture.surface.beginDrag(700)
+        window.mobileFixture.surface.dragTo(660)
+      })
+      await page.locator('.player-surface-mini').waitFor()
+      for (const selector of ['.mini-player-open', '.mini-player-info', '.mini-player-play', '.mini-player-queue']) {
+        const real = await page.locator(`.player-bar-wrap .mobile-mini-player ${selector}`).boundingBox()
+        const clone = await page.locator(`.player-surface-mini ${selector}`).boundingBox()
+        assert.ok(real && clone && Math.abs(real.y - clone.y) < 1.5 && Math.abs(real.height - clone.height) < 1.5, `${selector} remains aligned during the floating handoff`)
+      }
+    }
+    assert.deepEqual(errors, [])
     await page.close()
   }
-  console.log('ambient background: one preset, moving fields, pause, shared nodes and shadowless artwork passed')
-}finally{await browser.close()}
+  console.log('player background: static surfaces and mobile menu positioning passed')
+} finally {
+  await browser.close()
+}

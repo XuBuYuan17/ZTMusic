@@ -15,7 +15,6 @@
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
   import PlayerCore from './PlayerCore.svelte';
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
-  import BackgroundSettings from '../player-background/BackgroundSettings.svelte';
   import SourceSelectionPanel from './SourceSelectionPanel.svelte';
   import SongContextStrip from './SongContextStrip.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
@@ -219,7 +218,6 @@
                     <Icon name={playerPresentation.theme === option.value ? 'check' : option.icon} size={16} /><span>{option.label}</span>
                   </button>
                 {/each}
-                <BackgroundSettings />
               </div>
               <div hidden={menuView !== 'add' && menuView !== 'remove'}>
                 <SongPlaylistPanel active={menuView === 'add' || menuView === 'remove'} mode={menuView === 'remove' ? 'remove' : 'add'}
