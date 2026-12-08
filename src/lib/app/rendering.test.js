@@ -220,3 +220,7 @@ for (const component of lazyRoutes) {
 }
 
 console.log(`application rendering self-check: ${lazyRoutes.length + 117} assertions passed`)
+
+assert.ok(queuePanel.includes('return afterLayout(') && queuePanel.includes('<SheetHandle'), 'queue scroll uses cancellable layout task and shared handle')
+assert.ok(songListComp.includes('entry.row !== press.row') && songListComp.includes("press.element.closest('[inert]')"), 'stale or hidden row cannot open its menu')
+assert.ok(songListComp.includes("!node.closest('[inert]')"), 'hidden cached pages cannot auto-page')

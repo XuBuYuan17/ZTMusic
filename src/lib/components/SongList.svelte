@@ -68,7 +68,7 @@
   const LONG_PRESS_MS = 500
   const MOVE_TOLERANCE_PX = 10
   const CLICK_BLOCK_MS = 700
-  let pressPointer: { id: number; index: number; element: HTMLElement } | null = null
+  let pressPointer: { id: number; index: number; element: HTMLElement; row: SongRowData } | null = null
   let pressTimer: ReturnType<typeof setTimeout> | undefined
   let pressOrigin = { x: 0, y: 0 }
   let clickBlockedUntil = 0
@@ -97,16 +97,17 @@
     // 行内按钮/链接有自己的点击语义，长按不接管
     if (event.target instanceof Element && event.target.closest('button, a, input, textarea, select')) return
     const hit = rowOf(event.target)
-    if (!hit) return
+    const row = hit && keyed[hit.index]?.row
+    if (!hit || !row || hit.element.closest('[inert]')) return
     cancelPress()
-    pressPointer = { id: event.pointerId, index: hit.index, element: hit.element }
+    pressPointer = { id: event.pointerId, index: hit.index, element: hit.element, row }
     pressOrigin = { x: event.clientX, y: event.clientY }
     pressTimer = setTimeout(() => {
       pressTimer = undefined
       const press = pressPointer
       pressPointer = null
       const entry = press ? keyed[press.index] : undefined
-      if (!press || !entry) return
+      if (!press || !entry || entry.row !== press.row || !press.element.isConnected || press.element.closest('[inert]')) return
       // 与右键/键盘一致：先把焦点放到行上，Escape 关闭后焦点能回到这一行
       press.element.focus({ preventScroll: true })
       blockedPointer = event.pointerId
@@ -129,8 +130,8 @@
     if (pressPointer && event.pointerId === pressPointer.id) cancelPress()
   }
 
-  // 列表滚动时取消待触发/进行中的长按：手指按住不动、内容却被滚走时不该弹菜单
   $effect(() => {
+    if (!onRowMenu && !rowActions) return
     window.addEventListener('scroll', cancelPress, true)
     window.addEventListener('pointerup', handlePointerEnd, true)
     window.addEventListener('pointercancel', handlePointerEnd, true)
@@ -144,7 +145,6 @@
     }
   })
 
-  // 滚动触底自动加载更多：哨兵行进入视口即触发。action 只挂一次，回调里读最新状态
   function loadMoreSentinel(
     node: Element,
     control: { hasMore: () => boolean; loadingMore: () => boolean; error: () => string },
@@ -152,7 +152,7 @@
     if (typeof IntersectionObserver === 'undefined') return { destroy: () => {} }
     const observer = new IntersectionObserver((entries) => {
       const entry = entries[0]
-      if (entry?.isIntersecting && control.hasMore() && !control.loadingMore() && !control.error()) onLoadMore?.()
+      if (entry?.isIntersecting && node.isConnected && !node.closest('[inert]') && control.hasMore() && !control.loadingMore() && !control.error()) onLoadMore?.()
     }, { rootMargin: '240px 0px' })
     observer.observe(node)
     return { destroy: () => observer.disconnect() }

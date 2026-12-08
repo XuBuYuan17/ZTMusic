@@ -18,7 +18,7 @@ html.mobile-runtime body :is(
 ) {
   animation: mobilePanelEnterFallback 320ms cubic-bezier(.2, 0, 0, 1) both !important;
   transform-origin: 50% 100%;
-  will-change: transform, opacity;
+  /* Let the browser release promotion after the fallback animation. */
 }
 
 html.mobile-runtime body :is(

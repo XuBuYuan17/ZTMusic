@@ -1,6 +1,8 @@
 <script lang="ts">
   import { fade } from 'svelte/transition'
-  import { mobileDrag, mobileSheet } from '../app/mobile-interaction.ts';
+  import { mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts';
+  import { afterLayout } from '../app/after-layout.ts'
+  import SheetHandle from './ui/SheetHandle.svelte'
   import { dialogFocus, desktopFeedback, reducedMotion } from '../app/desktop-motion.ts'
   import type { SongId } from '../types/music.ts'
   import type { CompactTrack, CompactArtist } from '../player/queue.ts'
@@ -19,7 +21,6 @@
   } = $props()
   let pendingIndex = $state<number | null>(null)
 
-  // 接缝：下游 ArtistNames 收 SongId，上游 PCPlayer/App 透传的 router 回调收 number|null（在线 id 恒为 number）
   function handleOpenArtist(id: SongId): void {
     onOpenArtist?.(id as number | null)
   }
@@ -75,7 +76,6 @@
 
   function handleDragStart(e: DragEvent, index: number): void {
     dragIndex = index
-    // dataTransfer 为 null 时与原 JS 一样直接抛 TypeError，不做防御
     e.dataTransfer!.effectAllowed = 'move'
   }
 
@@ -142,7 +142,6 @@
   function finishTouchDrag(event?: PointerEvent, cancelled = false): void {
     if (!touchDrag || (event && event.pointerId !== touchDrag.pointer)) return
     const sameQueue = touchDrag.queue === player.queue
-    // Apply the last pointer move before committing a drop between frames.
     if (!cancelled && sameQueue && scrollFrame) {
       cancelAnimationFrame(scrollFrame)
       updateTouchDrag()
@@ -170,7 +169,8 @@
 
   $effect(() => {
     if (show && player.queue.length) {
-      requestAnimationFrame(() => requestAnimationFrame(() => scrollToCurrent(mobileVisible ? 'auto' : 'smooth')))
+      const behavior = mobileVisible || reducedMotion() ? 'auto' : 'smooth'
+      return afterLayout(() => { if (show) scrollToCurrent(behavior) })
     }
   })
 
@@ -178,9 +178,9 @@
 
 {#if show}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div class="queue-panel-backdrop" class:queue-panel-mobile-visible={mobileVisible} transition:fade={{ duration: mobileVisible && !reducedMotion() ? 240 : 0 }} role="button" tabindex="0" aria-label="关闭面板" onclick={onClose} onkeydown={handleBackdropKeyDown}></div>
+  <div class="queue-panel-backdrop" class:queue-panel-mobile-visible={mobileVisible} transition:fade={{ duration: mobileVisible && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="button" tabindex="0" aria-label="关闭面板" onclick={onClose} onkeydown={handleBackdropKeyDown}></div>
   <div class="queue-panel" in:mobileSheet out:mobileSheet use:dialogFocus={() => onClose?.()} use:desktopFeedback role="dialog" aria-modal={mobileVisible ? true : undefined} tabindex="-1" aria-label="播放队列" class:queue-panel-mobile-visible={mobileVisible}>
-    <button class="m-sheet-handle" aria-label="关闭面板" onclick={() => onClose?.()} use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
+    <SheetHandle onClose={() => onClose?.()} />
     <div class="queue-header">
       <div class="queue-heading">
         <div class="queue-title">播放列表</div>
