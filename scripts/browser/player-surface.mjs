@@ -159,12 +159,20 @@ try {
     const layout = await page.evaluate(() => {
       const handle = document.querySelector('.m-player-dismiss')
       const handleRect = handle.getBoundingClientRect()
-      const titlebarRect = document.querySelector('.fixture-titlebar').getBoundingClientRect()
+      const titlebar = document.querySelector('[data-window-chrome]')
+      const titlebarRect = titlebar.getBoundingClientRect()
+      const shell = document.querySelector('.app-shell').getBoundingClientRect()
+      const close = titlebar.querySelector('button[aria-label="关闭"]')
+      const closeRect = close.getBoundingClientRect()
+      const closeHit = document.elementFromPoint(closeRect.left + closeRect.width / 2, closeRect.top + closeRect.height / 2)
       const coverRect = document.querySelector('.ly-container .am-flying-cover').getBoundingClientRect()
       const titleRect = document.querySelector('.am-track-info').getBoundingClientRect()
       const hit = document.elementFromPoint(handleRect.left + handleRect.width / 2, handleRect.top + handleRect.height / 2)
-      return { handle: handleRect.toJSON(), titlebar: titlebarRect.toJSON(), cover: coverRect.toJSON(), title: titleRect.toJSON(), handleHit: !!hit && handle.contains(hit) }
+      return { handle: handleRect.toJSON(), titlebar: titlebarRect.toJSON(), shell: shell.toJSON(), windowHit: !!closeHit && close.contains(closeHit) && !close.closest('[inert]'), cover: coverRect.toJSON(), title: titleRect.toJSON(), handleHit: !!hit && handle.contains(hit) }
     })
+    assert.equal(layout.titlebar.height, 34)
+    assert.ok(layout.shell.top >= layout.titlebar.bottom, 'the app shell starts below the real window chrome')
+    assert.equal(layout.windowHit, true, 'window controls remain clickable during a narrow-layout modal')
     assert.ok(layout.handle.top >= layout.titlebar.bottom, 'the full dismiss handle clears the desktop titlebar')
     assert.equal(layout.handleHit, true, 'the titlebar cannot intercept dismiss input')
     assert.ok(layout.cover.top >= layout.handle.bottom, 'the cover fits below the reserved header and handle')

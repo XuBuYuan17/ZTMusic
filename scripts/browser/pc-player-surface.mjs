@@ -67,6 +67,38 @@ try {
       await phase('closed')
       results.push({ deviceScaleFactor, theme, status: 'passed' })
     }
+    // Use the actual window chrome, not a synthetic header, in the desktop fixture.
+    await page.evaluate(() => window.mobileFixture.setDesktopTitlebar(true))
+    await page.waitForSelector('[data-window-chrome]')
+    await page.evaluate(() => { window.originalChrome = document.querySelector('[data-window-chrome]') })
+    const checkChrome = async () => {
+      const layout = await page.evaluate(() => {
+        const chrome = document.querySelector('[data-window-chrome]')
+        const shell = document.querySelector('.app-shell').getBoundingClientRect()
+        const rect = chrome.getBoundingClientRect()
+        const close = chrome.querySelector('button[aria-label="关闭"]')
+        const button = close.getBoundingClientRect()
+        const hit = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2)
+        const panel = document.querySelector('.pm-container')
+        return { height: rect.height, top: rect.top, bottom: rect.bottom, shellTop: shell.top, shellBottom: shell.bottom, viewport: innerHeight, same: chrome === window.originalChrome, hit: !!hit && close.contains(hit) && !close.closest('[inert]'), panelTop: panel?.getBoundingClientRect().top }
+      })
+      assert.equal(layout.top, 0)
+      assert.equal(layout.height, 34)
+      assert.ok(Math.abs(layout.shellTop - layout.bottom) <= 1)
+      assert.ok(Math.abs(layout.shellBottom - layout.viewport) <= 1)
+      assert.equal(layout.same, true, 'window chrome is never remounted by player state')
+      assert.equal(layout.hit, true, 'window close button remains hit-testable')
+      if (layout.panelTop !== undefined) assert.ok(layout.panelTop >= layout.bottom)
+    }
+    await checkChrome()
+    await page.evaluate(() => window.mobileFixture.pcMorph.open())
+    await phase('open')
+    await checkChrome()
+    assertSquare(await sample(), 'window chrome open')
+    await page.screenshot({ path: 'browser-artifacts/pc-window-chrome-' + deviceScaleFactor + '.png' })
+    await page.evaluate(() => window.mobileFixture.pcMorph.close())
+    await phase('closed')
+    await checkChrome()
     assert.deepEqual(errors, [], 'desktop runtime errors')
     await page.close()
   }
