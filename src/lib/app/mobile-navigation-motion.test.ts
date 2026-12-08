@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { setImmediate } from 'node:timers/promises'
 import { createMobileNavigationMotion, finishPlaylistDismiss, isDetailSheetView, mobileNavigationKind, mobilePageFrames, mobileMotion, outgoingViewportClipTop, playlistDismissProgress, playlistSheetFrames } from './mobile-navigation-motion.ts'
 import { dampedOut, mobileSheetTiming } from './mobile-interaction.ts'
@@ -161,4 +162,7 @@ await setImmediate()
 assert.equal(playlistCompleted, 6)
 
 motion.cancel()
+const mobileApp = await readFile(new URL('../components/MobileApp.svelte', import.meta.url), 'utf8')
+assert.match(mobileApp, /\.mobile-route-page\s*\{[^}]*\bisolation:\s*isolate\b/, 'each route traps descendant card stacking levels')
+assert.match(mobileApp, /\.playlist-sheet-page\.mobile-route-outgoing\s*\{[^}]*\bz-index:\s*3\b/, 'departing sheet stays above the returning route and backdrop')
 console.log('Mobile navigation: reversible playlist surface, swipe dismissal thresholds/recovery, interruption and reduced motion passed')
