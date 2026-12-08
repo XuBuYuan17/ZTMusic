@@ -1,6 +1,7 @@
 //! Bilibili audio proxy for the desktop WebView. Only server-supplied HTTPS CDN
 //! URLs are registered; no cookies or signed URLs are exposed to logs or the UI.
 use std::collections::HashMap;
+use std::error::Error as _;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -26,11 +27,11 @@ struct Entry {
 pub struct AudioProxy {
     entries: Mutex<HashMap<String, Entry>>,
     client: reqwest::Client,
+    tls_backend: &'static str,
 }
 
-impl Default for AudioProxy {
-    fn default() -> Self {
-        let client = reqwest::Client::builder()
+fn media_client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 5 {
                     attempt.error("audio redirect limit")
@@ -42,9 +43,30 @@ impl Default for AudioProxy {
             }))
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
-            .build()
-            .expect("build restricted Bilibili media client");
-        Self { entries: Mutex::new(HashMap::new()), client }
+            .min_tls_version(reqwest::tls::Version::TLS_1_2)
+}
+
+fn media_client() -> (reqwest::Client, &'static str) {
+    // Windows curl/SChannel can negotiate with CDN endpoints that request
+    // TLS 1.2 renegotiation. Rustls intentionally does not implement it.
+    // Restrict this compatibility change to the media transport; keep
+    // certificate/hostname verification and the redirect allowlist intact.
+    #[cfg(target_os = "windows")]
+    {
+        match media_client_builder().use_native_tls().http1_only().build() {
+            Ok(client) => return (client, "schannel-http1"),
+            Err(_) => log::warn!("[bili-audio] native TLS client initialization failed; using rustls"),
+        }
+    }
+    let client = media_client_builder().use_rustls_tls().build()
+        .expect("build restricted Bilibili media client");
+    (client, "rustls")
+}
+
+impl Default for AudioProxy {
+    fn default() -> Self {
+        let (client, tls_backend) = media_client();
+        Self { entries: Mutex::new(HashMap::new()), client, tls_backend }
     }
 }
 
@@ -148,6 +170,57 @@ impl ProxyError {
         Self::new(StatusCode::BAD_GATEWAY, reason, true)
     }
 
+    fn transport(error: reqwest::Error) -> Self {
+        // Never print a reqwest error or its source chain: signed query
+        // parameters can be present even in nested transport errors.
+        let mut cause = error.source();
+        let mut tls = false;
+        let mut cert = false;
+        let mut renegotiation = false;
+        let mut dns = false;
+        let mut io_kind = None;
+        let mut os_code = None;
+        while let Some(source) = cause {
+            let detail = source.to_string().to_ascii_lowercase();
+            cert |= detail.contains("certificate") || detail.contains("cert validation")
+                || detail.contains("unknown issuer");
+            renegotiation |= detail.contains("renegotiat");
+            tls |= detail.contains("tls") || detail.contains("ssl")
+                || detail.contains("schannel") || detail.contains("handshake");
+            dns |= detail.contains("dns") || detail.contains("name resolution")
+                || detail.contains("failed to lookup address");
+            if let Some(io) = source.downcast_ref::<std::io::Error>() {
+                io_kind = Some(io.kind());
+                if let Some(code) = io.raw_os_error() { os_code = Some(code); }
+            }
+            cause = source.source();
+        }
+        let (reason, retryable) = if error.is_redirect() {
+            ("CDN redirect failed or denied", false)
+        } else if error.is_builder() {
+            ("CDN request configuration failed", false)
+        } else if cert {
+            ("CDN TLS certificate error", false)
+        } else if error.is_timeout() {
+            ("CDN network timeout", true)
+        } else if renegotiation {
+            ("CDN TLS renegotiation failed", true)
+        } else if dns {
+            ("CDN DNS lookup failed", true)
+        } else if tls {
+            ("CDN TLS handshake or transport failed", true)
+        } else if error.is_connect() {
+            ("CDN connection failed", true)
+        } else if error.is_body() || error.is_decode() {
+            ("CDN response body failed", true)
+        } else {
+            ("CDN HTTP transport failed", true)
+        };
+        log::warn!("[bili-audio] transport reason={reason} connect={} timeout={} redirect={} io_kind={io_kind:?} os_code={os_code:?}",
+            error.is_connect(), error.is_timeout(), error.is_redirect());
+        Self::new(StatusCode::BAD_GATEWAY, reason, retryable)
+    }
+
     fn response(self) -> Response<Vec<u8>> {
         let body = self.reason.as_bytes().to_vec();
         let mut builder = Response::builder()
@@ -181,7 +254,7 @@ fn media_response(body: Vec<u8>, content_type: &str, range: Option<(u64, u64, u6
 /// a 200 may supply a prefix only when the full object length is known.
 async fn read_bounded(response: &mut reqwest::Response, limit: u64, prefix: bool) -> Result<Vec<u8>, ProxyError> {
     let mut body = Vec::with_capacity(response.content_length().unwrap_or(0).min(limit) as usize);
-    while let Some(chunk) = response.chunk().await.map_err(|_| ProxyError::bad_response("CDN body read failed"))? {
+    while let Some(chunk) = response.chunk().await.map_err(ProxyError::transport)? {
         let left = limit as usize - body.len();
         if chunk.len() > left && !prefix { return Err(ProxyError::bad_response("CDN returned too many bytes")); }
         body.extend_from_slice(&chunk[..chunk.len().min(left)]);
@@ -198,7 +271,7 @@ async fn fetch_audio(
         .header(reqwest::header::REFERER, "https://www.bilibili.com/")
         .header(reqwest::header::RANGE, format!("bytes={}-{}", wanted.start, wanted.end))
         .send().await
-        .map_err(|_| ProxyError::bad_response("CDN audio request failed"))?;
+        .map_err(ProxyError::transport)?;
     let status = StatusCode::from_u16(upstream.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let header_range = upstream.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok());
     if !status.is_success() {
@@ -254,13 +327,13 @@ async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>) 
         match fetch_audio(&proxy.client, url, wanted, range.is_some()).await {
             Ok(response) => {
                 proxy.remember_mirror(token, index);
-                log::info!("[bili-audio] track={track} host={host} mirror={index} range={}-{} status={} bytes={}",
-                    wanted.start, wanted.end, response.status().as_u16(), response.body().len());
+                log::info!("[bili-audio] track={track} host={host} mirror={index} tls={} range={}-{} status={} bytes={}",
+                    proxy.tls_backend, wanted.start, wanted.end, response.status().as_u16(), response.body().len());
                 return Ok(response);
             }
             Err(error) => {
-                log::warn!("[bili-audio] track={track} host={host} mirror={index} range={}-{} status={} reason={}",
-                    wanted.start, wanted.end, error.status.as_u16(), error.reason);
+                log::warn!("[bili-audio] track={track} host={host} mirror={index} tls={} range={}-{} status={} reason={}",
+                    proxy.tls_backend, wanted.start, wanted.end, error.status.as_u16(), error.reason);
                 if !error.retryable { return Err(error); }
                 last_error = error;
             }
@@ -340,9 +413,26 @@ mod tests {
     }
 
     #[test]
+    fn transport_errors_do_not_expose_signed_urls_or_retry_redirect_denials() {
+        tauri::async_runtime::block_on(async {
+            let client = reqwest::Client::builder().use_rustls_tls().no_proxy()
+                .redirect(reqwest::redirect::Policy::custom(|attempt| attempt.error("test redirect denied")))
+                .timeout(Duration::from_secs(5)).build().unwrap();
+            let (url, thread) = mock_response("HTTP/1.1 302 Found\r\nLocation: https://example.invalid/audio?signature=secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", "bytes=2-3");
+            let error = fetch_audio(&client, &url, ByteRange { start: 2, end: 3 }, true).await.unwrap_err();
+            thread.join().unwrap();
+            assert!(!error.retryable);
+            assert_eq!(error.reason, "CDN redirect failed or denied");
+            let response = error.response();
+            assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+            assert!(!String::from_utf8_lossy(response.body()).contains("secret"));
+        });
+    }
+
+    #[test]
     fn upstream_http_regression() {
         tauri::async_runtime::block_on(async {
-            let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+            let client = reqwest::Client::builder().use_rustls_tls().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
             let wanted = ByteRange { start: 2, end: 3 };
             let (url, thread) = mock_response("HTTP/1.1 206 Partial Content\r\nContent-Type: audio/mp4\r\nContent-Range: bytes 2-3/4\r\nContent-Length: 2\r\nConnection: close\r\n\r\ncd", "bytes=2-3");
             let response = fetch_audio(&client, &url, wanted, true).await.unwrap();
