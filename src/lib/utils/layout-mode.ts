@@ -26,8 +26,7 @@ export const DESKTOP_MIN_WIDTH = 580
 
 /**
  * 窗口该用哪套外壳。
- * @param platform `android` = APK 容器：手机永远是手持端，横屏也不切 PC 外壳（横屏是给播放页/歌词页的
- *   两栏布局用的，那套样式只在 html.mobile-runtime 下生效）。桌面端才按窗口尺寸在两种外壳间切。
+ * Android 自动模式保留手持端外壳（包括横屏歌词双栏）；显式 PC 偏好在足够宽的窗口中生效。
  */
 export function shouldUseMobileLayout(
   width: number,
@@ -35,9 +34,6 @@ export function shouldUseMobileLayout(
   mode: string = getLayoutMode(),
   platform: 'android' | 'other' = isAndroidRuntime() ? 'android' : 'other',
 ): boolean {
-  // APK 里没有 PC 外壳这回事：横屏、平板、外接大屏都走手持端
-  if (platform === 'android') return true
-
   // URL 调试参数优先级最高，即使用户设置了 pc 也强制手持端布局
   if (isForcedMobileParam()) return true
 
@@ -46,6 +42,8 @@ export function shouldUseMobileLayout(
   // 窗口窄到 PC 外壳放不下时，固定宽侧栏会把主内容挤成 0 宽（整片黑），
   // 这时即使选了 pc 也退回移动外壳；窗口拉宽后自动恢复
   if (mode === 'pc') return width > 0 && width < DESKTOP_MIN_WIDTH
+
+  if (platform === 'android') return true
 
   // auto 模式：宽 > 高就是 PC 布局，其余（竖屏 / 正方形）走移动外壳。
   // 尺寸还没就绪时按 PC 处理，避免启动闪一下移动外壳。
@@ -98,7 +96,7 @@ function createLayoutModeStore(): LayoutModeStore {
   function update(): void {
     const mode = getLayoutMode()
     const isMobile = shouldUseMobileLayout(window.innerWidth, window.innerHeight, mode)
-    if (isMobile !== current.isMobile ||
+    if (mode !== current.mode || isMobile !== current.isMobile ||
         window.innerWidth !== current.width ||
         window.innerHeight !== current.height) {
       current = { isMobile, width: window.innerWidth, height: window.innerHeight, mode }

@@ -62,7 +62,7 @@
       if (disposed) return
       if (player.id !== currentId || player.queueRevision !== queueRevision || player.queueIndex !== currentIndex || player.mode !== currentMode) { switchingTrack = false; swipeX = 0; return }
       if (direction > 0) player.next()
-      else player.prev()
+      else player.prev(false)
       await tick()
       if (disposed) return
       swipeX = direction > 0 ? 24 : -24
@@ -77,7 +77,8 @@
     if (player.id || initialTrack) onOpenSheet(artwork!)
   }
   function play(): void {
-    if (player.id) player.togglePlay()
+    if (player.id && player.error) player.retryPlayback()
+    else if (player.id) player.togglePlay()
     else if (initialTrack) player.playTrack(initialTrack, 0)
   }
 </script>
@@ -121,15 +122,20 @@
     </span>
   </button>
   {@render beforePlay?.()}
-  <button class="mini-player-play" class:playing={player.playing} type="button" disabled={!player.id && !initialTrack} aria-label={player.playing ? '暂停' : '播放'} onclick={play}>
-    <span class="mini-player-play-icon" aria-hidden="true"><Icon name="play" size={28} fill="currentColor" /></span>
-    <span class="mini-player-pause-icon" aria-hidden="true"><Icon name="pause" size={28} fill="currentColor" /></span>
+  <button class="mini-player-play" class:playing={player.playing} type="button" disabled={!player.id && !initialTrack} aria-label={player.error ? '重试播放' : playbackLoading ? '等待播放' : player.playing ? '暂停' : '播放'} aria-busy={playbackLoading} onclick={play}>
+    {#if player.error}<Icon name="refresh" size={26} />
+    {:else if playbackLoading}<span class="mini-loading-ring" aria-hidden="true"></span>
+    {:else}<span class="mini-player-play-icon" aria-hidden="true"><Icon name="play" size={28} fill="currentColor" /></span>
+    <span class="mini-player-pause-icon" aria-hidden="true"><Icon name="pause" size={28} fill="currentColor" /></span>{/if}
   </button>
   {@render afterPlay?.()}
   <button class="mini-player-queue" class:active={showQueuePanel} type="button" disabled={!player.id} aria-label="播放列表" aria-expanded={showQueuePanel} onclick={onToggleQueue}><Icon name="queue" size={30} aria-hidden="true" /></button>
 </div>
 
 <style>
+  .mini-loading-ring { width: 22px; height: 22px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: mini-loading-spin 800ms linear infinite; }
+  @keyframes mini-loading-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .mini-loading-ring { animation: none; } }
   .mini-player-open { position: relative; overflow: hidden; }
   .mini-player-viewport { position: relative; display: block; width: 100%; min-width: 0; height: 100%; overflow: hidden; }
   .mini-player-current, .mini-player-preview { position: absolute; inset: 0; display: flex; align-items: center; width: 100%; min-width: 0; }

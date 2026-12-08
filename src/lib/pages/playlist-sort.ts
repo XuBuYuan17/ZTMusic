@@ -78,23 +78,32 @@ function compareOptionalNumber(a: number, b: number, direction: number): number 
   return (a - b) * direction
 }
 
-export function filterAndSortPlaylistTracks<T extends SortablePlaylistTrack>(
-  tracks: T[],
-  search: string,
-  sort: PlaylistSortKey,
-  direction: PlaylistSortDir,
-): T[] {
+export function filterPlaylistTracks<T extends SortablePlaylistTrack>(tracks: T[], search: string): T[] {
   const keyword = search.trim().toLocaleLowerCase('zh-CN')
-  const filtered = keyword ? tracks.filter(track => playlistSearchText(track).includes(keyword)) : [...tracks]
+  return keyword ? tracks.filter(track => playlistSearchText(track).includes(keyword)) : tracks
+}
+
+export function sortPlaylistTracks<T extends SortablePlaylistTrack>(
+  tracks: T[], sort: PlaylistSortKey, direction: PlaylistSortDir,
+): T[] {
   const dir = direction === 'asc' ? 1 : -1
-
-  return filtered.sort((a, b) => {
-    let result = 0
-    if (sort === 'title') result = textCollator.compare(text(a.name), text(b.name)) * dir
-    else if (sort === 'artist') result = textCollator.compare(playlistArtistText(a), playlistArtistText(b)) * dir
-    else if (sort === 'duration') result = (playlistDuration(a) - playlistDuration(b)) * dir
-    else result = compareOptionalNumber(playlistAddedTime(a), playlistAddedTime(b), dir)
-
-    return result || (a.playlistIndex ?? 0) - (b.playlistIndex ?? 0)
+  const tie = (a: T, b: T) => (a.playlistIndex ?? 0) - (b.playlistIndex ?? 0)
+  if (sort === 'artist' || sort === 'title') {
+    // Compute expensive text keys once per track, not on every comparator call.
+    return tracks.map(track => ({ track, key: sort === 'artist' ? playlistArtistText(track) : text(track.name) }))
+      .sort((a, b) => textCollator.compare(a.key, b.key) * dir || tie(a.track, b.track))
+      .map(entry => entry.track)
+  }
+  return [...tracks].sort((a, b) => {
+    const result = sort === 'duration'
+      ? (playlistDuration(a) - playlistDuration(b)) * dir
+      : compareOptionalNumber(playlistAddedTime(a), playlistAddedTime(b), dir)
+    return result || tie(a, b)
   })
+}
+
+export function filterAndSortPlaylistTracks<T extends SortablePlaylistTrack>(
+  tracks: T[], search: string, sort: PlaylistSortKey, direction: PlaylistSortDir,
+): T[] {
+  return sortPlaylistTracks(filterPlaylistTracks(tracks, search), sort, direction)
 }

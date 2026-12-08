@@ -1,20 +1,7 @@
-/**
- * 缓存存储（SQLite）
- * 替代 localStorage cache + IndexedDB dbcache
- *
- * 两个缓存表：
- *   - api_cache:  API 响应缓存（带 TTL）
- *   - song_urls:  歌曲 URL 缓存（持久化）
- *
- * 用法：
- *   import { dbCache } from '../db/cache.ts'
- *   await dbCache.apiGet(key)
- *   await dbCache.apiSet(key, value, ttl)
- *   await dbCache.urlGet(songId)
- *   await dbCache.urlSet(songId, urls)
- */
+/** API 响应与歌曲 URL 缓存：SQLite 优先，IndexedDB/localStorage 降级。 */
 
 import { ensureDB, getDB } from './init.ts'
+import { scheduleCacheSweep, trimCacheBudget } from './cache-budget.ts'
 import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
 import { debugLog, describeError } from '../utils/logging.ts'
 import {
@@ -66,6 +53,7 @@ export interface DbCacheStats {
   apiCache: number
   urlCache: number
   available?: boolean
+  bytes?: number
 }
 
 export interface UrlCacheContext {
@@ -140,14 +128,6 @@ function readUrlCacheEntry(value: unknown, namespace: string): SongUrlCacheEntry
   return { namespace, candidates, urls: candidates.map(candidate => candidate.url), expiresAt: record.expiresAt }
 }
 
-// 每个会话只在首次成功写入后清扫一次过期项；写路径本已 ensureDB，不违背懒加载
-let _expiredSwept = false
-function scheduleExpiredSweep(): void {
-  if (_expiredSwept) return
-  _expiredSwept = true
-  void dbCache.apiCleanExpired()
-}
-
 export const dbCache = {
   // ========================
   // API 缓存 (api_cache)
@@ -196,11 +176,12 @@ export const dbCache = {
   /** 写入 API 缓存；ttl 单位毫秒 */
   async apiSet(key: string, value: unknown, ttl: number): Promise<void> {
     if (!key || !ttl || ttl <= 0) return
+    const serialized = JSON.stringify(value)
+    if (serialized === undefined) return
     await ensureDB()
     if (!getDB()) {
       writeCache(key, value, ttl)
-      dbApiWrite(key, value, ttl).catch(() => {})
-      scheduleExpiredSweep()
+      void dbApiWrite(key, value, ttl).then(() => scheduleCacheSweep(serialized, dbCache.trimToBudget)).catch(() => {})
       return
     }
     try {
@@ -208,13 +189,15 @@ export const dbCache = {
       if (!db) return
       await db.sql(
         `INSERT INTO api_cache (key, value, expires_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at, saved_at = excluded.saved_at`,
-        [key, JSON.stringify(value), Date.now() + ttl, Date.now()]
+        [key, serialized, Date.now() + ttl, Date.now()]
       )
-      scheduleExpiredSweep()
+      scheduleCacheSweep(serialized, dbCache.trimToBudget)
     } catch (error) {
       debugLog('db', 'apiSet SQLite failed', { key: key?.slice(0, 32), message: describeError(error) })
     }
   },
+
+  trimToBudget(): Promise<void> { return trimCacheBudget(dbCache.apiCleanExpired) },
 
   /** 删除过期 API 缓存 */
   async apiCleanExpired(): Promise<void> {
@@ -356,6 +339,7 @@ export const dbCache = {
           `INSERT INTO song_urls (song_id, urls, expires_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(song_id) DO UPDATE SET urls = excluded.urls, expires_at = excluded.expires_at, saved_at = excluded.saved_at`,
           [songId, serialized, expiresAt, Date.now()]
         )
+        scheduleCacheSweep(serialized, dbCache.trimToBudget)
         return entry
       } catch (error) {
         debugLog('db', 'urlSet SQLite failed', { songId, message: describeError(error) })
@@ -393,14 +377,17 @@ export const dbCache = {
     await ensureDB()
     const db = getDB()
     if (!db) {
-      return dbGetStats()
+      const stats = await dbGetStats()
+      const fallback = getStorageJson<string[]>(URL_FALLBACK_INDEX, [])
+      return { ...stats, urlCache: stats.urlCache + fallback.length, available: stats.available || fallback.length > 0 }
     }
     try {
-      const apiResult = await db.sql(`SELECT COUNT(*) as cnt FROM api_cache`)
-      const urlResult = await db.sql(`SELECT COUNT(*) as cnt FROM song_urls`)
+      const apiResult = await db.sql(`SELECT COUNT(*) as cnt, COALESCE(SUM(length(CAST(value AS BLOB))), 0) as bytes FROM api_cache`)
+      const urlResult = await db.sql(`SELECT COUNT(*) as cnt, COALESCE(SUM(length(CAST(urls AS BLOB))), 0) as bytes FROM song_urls`)
       return {
         apiCache: (apiResult[0]?.cnt as number | undefined) || 0,
         urlCache: (urlResult[0]?.cnt as number | undefined) || 0,
+        bytes: Number(apiResult[0]?.bytes ?? 0) + Number(urlResult[0]?.bytes ?? 0),
         available: true,
       }
     } catch { return { apiCache: 0, urlCache: 0, available: true } }
@@ -410,6 +397,8 @@ export const dbCache = {
   async clearAll(): Promise<void> {
     await ensureDB()
     clearLegacyApiCache()
+    getStorageJson<string[]>(URL_FALLBACK_INDEX, []).forEach(removeStorage)
+    removeStorage(URL_FALLBACK_INDEX)
     await dbClearAll().catch(() => {})
     const db = getDB()
     if (!db) return

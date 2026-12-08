@@ -31,7 +31,8 @@
 
   function handleLoad(): void {
     if (url) rememberLoadedCover(src, url, size)
-    swap = coverOnLoaded(swap, url)
+    const loaded = coverOnLoaded(swap, url)
+    swap = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? coverOnSettled(loaded) : loaded
   }
 
   function settle(): void {

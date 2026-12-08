@@ -103,7 +103,7 @@
 </script>
 
 {#if show}
-  <div class="ly-fullscreen mounted entered" class:closing={closing && !document.documentElement.classList.contains('mobile-runtime')} bind:this={root} use:enter use:dialogFocus={close} role="dialog" aria-modal="true" aria-label="正在播放" tabindex="-1">
+  <div class="ly-fullscreen mounted entered" data-controlled={controller ? '' : undefined} class:closing={closing && !document.documentElement.classList.contains('mobile-runtime')} bind:this={root} use:enter use:dialogFocus={close} role="dialog" aria-modal="true" aria-label="正在播放" tabindex="-1">
     <div class="m-player-backdrop"></div>
     <div class="ly-container">
       <AppleMusicPlayer surfaceController={controller} {initialLyrics} onClose={close} {onOpenArtist} {onOpenAlbum} {onOpenPlaylist} {onToggleTheme} {showLocalQueue} toggleLocalQueue={() => showLocalQueue = !showLocalQueue} />
@@ -116,6 +116,8 @@
 {/if}
 
 <style>
+  /* The controller owns the first and final visible frame, not DOM mount. */
+  .ly-fullscreen[data-controlled]:not(:global(.surface-ready)) { visibility: hidden; }
   .m-player-backdrop { display: none; }
   :global(html.mobile-runtime) .m-player-backdrop { display: block; position: absolute; inset: 0; background: rgb(0 0 0 / .45); }
 </style>

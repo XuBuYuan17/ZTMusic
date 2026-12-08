@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { dialogFocus } from '../app/desktop-motion.ts'
-  import { mobileDrag, mobileSheet } from '../app/mobile-interaction.ts'
+  import { mobileSheet } from '../app/mobile-interaction.ts'
+  import SheetHandle from './ui/SheetHandle.svelte'
   import Icon from './ui/Icon.svelte'
 
   let { title, onBack, fill = false, children }: {
@@ -15,7 +16,7 @@
 <button class="nested-action-backdrop" type="button" aria-label="返回上一级菜单" tabindex="-1" onclick={onBack}></button>
 <div class="nested-action-sheet" class:fill role="dialog" aria-modal="true" aria-label={title} tabindex="-1"
   use:dialogFocus={onBack} in:mobileSheet out:mobileSheet>
-  <button class="m-sheet-handle" type="button" aria-label="返回上一级" onclick={onBack} use:mobileDrag={{ close: onBack, panel: true }}></button>
+  <SheetHandle label="返回上一级" onClose={onBack} />
   <header>
     <button type="button" aria-label="返回" onclick={onBack}><Icon name="chevron-left" size={20} /></button>
     <h2>{title}</h2>

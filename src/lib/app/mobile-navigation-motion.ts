@@ -1,24 +1,15 @@
 import { takeCoverOrigin } from './desktop-motion.ts'
-import { dampedOut, mobileSheetTiming } from './mobile-interaction.ts'
+import { frameDiagnostics } from './frame-diagnostics.ts'
+import { playlistDismissProgress, outgoingViewportClipTop, finishPlaylistDismiss } from './mobile-dismiss-geometry.ts'
+export { playlistDismissProgress, outgoingViewportClipTop, finishPlaylistDismiss } from './mobile-dismiss-geometry.ts'
+import { dampedOut } from './mobile-interaction.ts'
+import { mobileMotion, mobileSheetTiming } from './motion-tokens.ts'
 
 export type MobileNavigationKind = 'tab' | 'push' | 'pop'
 export function isDetailSheetView(view: string | undefined): boolean {
   return view === 'playlist' || view === 'album' || view === 'recommendation' || view === 'artist' || view === 'dailyHistory'
 }
-export const mobileMotion = {
-  tab: 260,
-  page: 360,
-  expand: 460,
-  dismiss: 400,
-  enter: 'cubic-bezier(.2,0,0,1)',
-  exit: 'cubic-bezier(.32,0,.2,1)',
-  // Gentle acceleration avoids finishing almost the whole flight in its first frames.
-  shared: 'cubic-bezier(.3,0,.2,1)',
-  standard: 'cubic-bezier(.2,0,0,1)',
-  playlistEnter: mobileSheetTiming.enter,
-  playlistExit: mobileSheetTiming.exit,
-  playlistEasing: 'linear',
-} as const
+export { mobileMotion }
 
 interface RectLike {
   left: number
@@ -34,18 +25,6 @@ interface SharedReturnGeometry {
   radius: string
   viewportWidth: number
   viewportHeight: number
-}
-
-export function playlistDismissProgress(distance: number, travel: number): number {
-  return travel > 0 ? Math.max(0, Math.min(1, distance / travel)) : 0
-}
-
-export function outgoingViewportClipTop(viewportTop: number, pageTop: number): number {
-  return Math.max(0, viewportTop - pageTop)
-}
-
-export function finishPlaylistDismiss(progress: number, velocity: number, distance: number, cancelled = false): boolean {
-  return !cancelled && (progress >= .25 || (velocity >= .5 && distance >= 48))
 }
 
 export function mobileNavigationKind(direction: string, primary: boolean): MobileNavigationKind {
@@ -138,10 +117,10 @@ function clearSharedCoverReturn(): void {
   document.querySelector<HTMLElement>('[data-shared-cover-return="true"]')?.removeAttribute('data-shared-cover-return')
 }
 
-function attachPlaylistDismiss(
+export function attachPlaylistDismiss(
   page: HTMLElement,
   geometry: SharedReturnGeometry,
-  commit: () => Promise<void>,
+  commit: (isCurrent: () => boolean) => Promise<void>,
   sheet = false,
 ): (preserve?: boolean) => void {
   const maybeScroller = page.closest<HTMLElement>('.mobile-page-content')
@@ -159,6 +138,7 @@ function attachPlaylistDismiss(
   let travel = 1
   let animation: Animation | null = null
   let committing = false
+  let gestureGeneration = 0
 
   const fullClip = 'inset(0px 0px 0px 0px round 0px)'
   const reset = () => {
@@ -172,7 +152,7 @@ function attachPlaylistDismiss(
     if (pointer !== null || committing || event.button !== 0 || !event.isPrimary || scroller.scrollTop > 1) return
     if (Math.abs(window.innerWidth - geometry.viewportWidth) > 8 || Math.abs(window.innerHeight - geometry.viewportHeight) > 8) return
     if ((event.target as Element).closest('button, a, input, textarea, select, [role="slider"], [contenteditable="true"]')) return
-    animation?.cancel()
+    gestureGeneration++; animation?.cancel()
     reset()
     pointer = event.pointerId
     startX = event.clientX
@@ -193,6 +173,7 @@ function attachPlaylistDismiss(
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return
       if (dy <= 0 || Math.abs(dy) <= Math.abs(dx) * 1.25) { pointer = null; return }
       active = true
+      frameDiagnostics.mark('playlist-drag')
       suppressClick = true
       box = copyRect(page.getBoundingClientRect())
       travel = Math.max(240, Math.min(box.height * .68, window.innerHeight * .62))
@@ -224,6 +205,9 @@ function attachPlaylistDismiss(
     const from = sheet ? page.style.transform || 'translate3d(0,0,0)' : page.style.clipPath || interpolatedClip(box, geometry.rect, geometry.radius, progress)
     const frames = (start: string, end: string): Keyframe[] => sheet ? [{ transform: start }, { transform: end }] : [{ clipPath: start }, { clipPath: end }]
     const full = sheet ? 'translate3d(0,0,0)' : fullClip
+    const version = gestureGeneration
+    const isCurrent = () => version === gestureGeneration
+    const resetCurrent = () => { if (isCurrent()) reset() }
     if (complete) {
       committing = true
       const target = sheet ? `translate3d(0,${Math.max(0, window.innerHeight - box.top)}px,0)` : interpolatedClip(box, geometry.rect, geometry.radius, 1)
@@ -233,18 +217,20 @@ function attachPlaylistDismiss(
         fill: 'forwards',
       })
       animation.finished.then(() => {
+        if (!isCurrent()) return
         if (sheet) page.style.transform = target
         else page.style.clipPath = target
-        void commit().catch(() => {
+        void commit(isCurrent).catch(() => {
+          if (!isCurrent()) return
           committing = false
           page.style.removeProperty('will-change')
           animation = page.animate(frames(target, full), {
             duration: 220,
             easing: 'cubic-bezier(.22,.8,.2,1)',
           })
-          animation.finished.then(reset).catch(reset)
+          animation.finished.then(resetCurrent).catch(resetCurrent)
         })
-      }).catch(() => {})
+      }).catch(() => { if (isCurrent()) { committing = false; reset() } })
       return
     }
 
@@ -252,7 +238,7 @@ function attachPlaylistDismiss(
       duration: 300,
       easing: 'cubic-bezier(.22,.8,.2,1)',
     })
-    animation.finished.then(reset).catch(reset)
+    animation.finished.then(resetCurrent).catch(resetCurrent)
   }
 
   function click(event: MouseEvent): void {
@@ -270,6 +256,7 @@ function attachPlaylistDismiss(
   page.addEventListener('click', click, true)
 
   return (preserve = false) => {
+    gestureGeneration++
     page.removeEventListener('pointerdown', down)
     page.removeEventListener('pointermove', move)
     page.removeEventListener('pointerup', finish)
@@ -309,15 +296,12 @@ export function createMobileNavigationMotion() {
   function armDismiss(page: HTMLElement, rect: RectLike, radius: string, sheet: boolean): void {
     dismissCleanup = attachPlaylistDismiss(page, {
       rect: copyRect(rect), radius, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
-    }, async () => {
+    }, async (isCurrent) => {
+      const { router } = await import('../stores/router.svelte.ts')
+      if (!isCurrent()) return
       skipNextInteractivePop = true
-      try {
-        const { router } = await import('../stores/router.svelte.ts')
-        router.goBack()
-      } catch (error) {
-        skipNextInteractivePop = false
-        throw error
-      }
+      try { router.goBack() }
+      catch (error) { skipNextInteractivePop = false; throw error }
     }, sheet)
   }
 
@@ -349,6 +333,7 @@ export function createMobileNavigationMotion() {
         if (incomingSheet && !reduced) armDismiss(incoming, incoming.getBoundingClientRect(), '22px', true)
         done()
         if (outgoing) queueMicrotask(() => {
+          if (current !== generation) return
           outgoing.style.removeProperty('clip-path')
           outgoing.style.removeProperty('transform')
           outgoing.style.removeProperty('will-change')
@@ -357,14 +342,17 @@ export function createMobileNavigationMotion() {
       }
 
       if (reduced) { if (surface && kind === 'pop') clearSharedCoverReturn(); done(); return }
+      frameDiagnostics.mark(kind === 'push' ? 'navigation-push' : kind === 'pop' ? 'navigation-pop' : 'navigation-tab')
 
-      const source = surface ? sharedCoverSource() : null
-      const sourceRect = kind === 'push' && snapshot?.origin ? snapshot.origin.rect : source?.getBoundingClientRect() ?? null
+      const playlistView = (kind === 'pop' ? outgoing : incoming)?.dataset?.routeKey?.split(':', 1)[0]
+      const playlistTransition = isDetailSheetView(playlistView)
+      // Bottom-sheet transitions never use shared-cover geometry.
+      const sharedSurface = surface && !playlistTransition
+      const source = sharedSurface ? sharedCoverSource() : null
+      const sourceRect = sharedSurface && kind === 'push' && snapshot?.origin ? snapshot.origin.rect : source?.getBoundingClientRect() ?? null
       const sourceRadius = source ? (getComputedStyle(source).borderRadius || getComputedStyle(source.parentElement!).borderRadius || '22px') : '22px'
       const incomingClip = sourceRect ? clipToRect(incoming, sourceRect, sourceRadius) : null
       const outgoingClip = outgoing && sourceRect ? clipToRect(outgoing, sourceRect, sourceRadius) : null
-      const playlistView = (kind === 'pop' ? outgoing : incoming)?.dataset?.routeKey?.split(':', 1)[0]
-      const playlistTransition = isDetailSheetView(playlistView)
       const duration = surface
         ? playlistTransition ? kind === 'pop' ? mobileMotion.playlistExit : mobileMotion.playlistEnter
           : kind === 'pop' ? mobileMotion.dismiss : mobileMotion.expand

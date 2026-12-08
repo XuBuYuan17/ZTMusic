@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { mobileDrag, mobileSheet } from '../app/mobile-interaction.ts'
+  import { mobileDrag, mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts'
   import { fade } from 'svelte/transition'
   import { responsive } from '../utils/responsive.ts'
   import { dialogFocus, desktopFeedback, desktopPanel, reducedMotion } from '../app/desktop-motion.ts'
   import type { SongId } from '../types/music.ts'
+  import { player } from '../stores/player.svelte.ts'
+  import { toast } from '../stores/toast.svelte.ts'
+  import type { CompactTrackInput } from '../player/queue.ts'
   import { auth } from '../stores/auth.svelte.ts'
-  import { ncm } from '../api/client.ts'
   import { coverUrl, normalizeImageUrl } from '../utils/image.ts'
-  import { parseLikeCheck } from '../utils/like-check.ts'
-  import { debugLog } from '../utils/error.ts'
-  import { notifyLikeChange } from '../services/likes.ts'
+  import { useTrackLike } from '../composables/useLike.svelte.ts'
   import { dealBiliVideo } from '../player/bilibili-library.ts'
+  import BiliFavoritePicker from './BiliFavoritePicker.svelte'
   import Icon from './ui/Icon.svelte'
   import SongPlaylistPanel from './SongPlaylistPanel.svelte'
   import NestedActionSheet from './NestedActionSheet.svelte'
@@ -32,7 +33,6 @@
   /** B 站收藏夹里的曲目：菜单换成收藏夹操作，不再谈喜欢/歌单 */
   interface BiliMenu {
     folder: number
-    folders: { id: number; title: string }[]
     onChanged?: () => void
   }
 
@@ -59,13 +59,10 @@
   } = $props()
 
   let playlistMode = $state<PlaylistMode>('menu')
-  let biliPicking = $state(false)
+  let biliTarget = $state<{ bvid: string; title: string; fromFolder?: number; onChanged?: () => void } | null>(null)
   let biliBusy = $state(false)
-  let liked = $state(false)
-  let likeLoading = $state(false)
   let toastText = $state('')
   let lastTrackId = $state<SongId | null>(null)
-  let likeCheckRequestId = 0
 
   function rec(v: unknown): Record<string, unknown> | null {
     return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null
@@ -77,7 +74,11 @@
 
   const mt = $derived(asMenuTrack(track))
   // B 站封面是绝对地址，别再拼网易云的 ?param
-  const headerCover = $derived(bili ? normalizeImageUrl(albumOf(mt)?.picUrl || mt?.picUrl) : coverUrl(albumOf(mt)?.picUrl || mt?.picUrl, 96))
+  const isBili = $derived(!!bili || /^BV[0-9A-Za-z]{10}$/.test(String(mt?.id)))
+  const sharedLike = useTrackLike(() => mt?.id, () => show && !isBili, showToast)
+  const liked = $derived(sharedLike.liked)
+  const likeLoading = $derived(sharedLike.busy)
+  const headerCover = $derived(isBili ? normalizeImageUrl(albumOf(mt)?.picUrl || mt?.picUrl) : coverUrl(albumOf(mt)?.picUrl || mt?.picUrl, 96))
 
   function activeUid(): SongId | null {
     const uid: unknown = auth.user?.userId || auth.user?.id
@@ -97,7 +98,7 @@
 
   const MENU_WIDTH = 278
   const MENU_MARGIN = 12
-  const MENU_HEIGHT = $derived(playlistMode === 'menu' ? 320 : 448)
+  const MENU_HEIGHT = $derived(playlistMode === 'menu' ? 408 : 448)
 
   let menuLeft = $derived(Math.max(MENU_MARGIN, Math.min(x || MENU_MARGIN, (typeof window !== 'undefined' ? window.innerWidth : 1200) - MENU_WIDTH - MENU_MARGIN)))
   // 桌面自定义标题栏时菜单不得进入顶部 38px 区域（标题栏 z-index 更高会盖住）
@@ -116,20 +117,14 @@
   $effect(() => {
     if (!show || !mt?.id) return
     playlistMode = 'menu'
-    biliPicking = false
     toastText = ''
     if (lastTrackId !== mt.id) {
       lastTrackId = mt.id
-      liked = false
-      likeLoading = false
-      if (!bili) checkLiked()
     }
   })
 
   $effect(() => {
     if (!auth.isLoggedIn) {
-      liked = false
-      likeLoading = false
       playlistMode = 'menu'
     }
   })
@@ -160,60 +155,29 @@
     return artistsOf(t).find(artist => artist?.id)
   }
 
-  async function checkLiked(): Promise<void> {
-    const t = mt
-    if (!auth.isLoggedIn || !t?.id) return
-    const requestId = ++likeCheckRequestId
-    const trackId = t.id
-    try {
-      const res = await ncm.songLikeCheck(trackId)
-      if (requestId === likeCheckRequestId && mt?.id === trackId) liked = parseLikeCheck(res, trackId)
-    } catch (err) {
-      debugLog('SongContextMenu', 'like-check-fallback', { error: (err as { message?: unknown } | null | undefined)?.message || String(err) })
-      const uid = activeUid()
-      if (!uid) return
-      try {
-        const res = await ncm.likelist(uid)
-        const r = rec(res)
-        const rawIds = r?.ids || r?.data || []
-        const ids: unknown[] = Array.isArray(rawIds) ? rawIds : []
-        if (requestId === likeCheckRequestId && mt?.id === trackId) liked = ids.map(Number).includes(Number(trackId))
-      } catch (err2) { debugLog('SongContextMenu', 'likelist-error', { error: (err2 as { message?: unknown } | null | undefined)?.message || String(err2) }) }
-    }
-  }
-
   function showToast(text: string): void {
     toastText = text
     onToast?.(text)
     safeTimeout(() => { if (toastText === text) toastText = '' }, 1600)
   }
 
-  async function toggleLike(): Promise<void> {
-    const t = mt
-    if (!auth.isLoggedIn || !t?.id || likeLoading) {
-      if (!auth.isLoggedIn) showToast('请先登录')
-      return
+  const toggleLike = sharedLike.toggle
+
+  function queueSong(next: boolean): void {
+    if (!mt?.id) return
+    const item = { ...(track as CompactTrackInput), ...(isBili ? { source: 'bilibili' as const } : {}) }
+    if (next && !player.queue.length) {
+      player.playQueue([item], 0)
+      toast.info('开始播放')
+    } else if (next) {
+      player.playNext(item)
+      toast.success(player.mode === 'list' ? '已设为下一首播放' : '已插入当前歌曲之后，播放模式不变')
+    } else {
+      const count = player.appendQueue([item])
+      if (count) toast.success('已加入播放队列')
+      else toast.info('播放队列已满')
     }
-    const uid = activeUid()
-    if (!uid) {
-      showToast('登录状态异常')
-      return
-    }
-    likeLoading = true
-    const nextLiked = !liked
-    const trackId = t.id
-    try {
-      await ncm.like(trackId, nextLiked, uid)
-      if (mt?.id !== trackId) return
-      liked = nextLiked
-      // 让喜欢页等列表据此刷新；请求失败时不会走到这里，行也不会丢
-      notifyLikeChange(trackId as SongId)
-      showToast(nextLiked ? '已添加到我喜欢' : '已取消喜欢')
-    } catch {
-      showToast('操作失败')
-    } finally {
-      if (mt?.id === trackId) likeLoading = false
-    }
+    dismissMenu()
   }
 
   function openPlaylistPanel(mode: PlaylistMode): void {
@@ -277,9 +241,10 @@
     return true
   }
 
-  async function biliMove(to: number): Promise<void> {
-    if (!bili) return
-    if (await biliDeal([to], [bili.folder])) { showToast('已移动'); onClose?.() }
+  function openBiliPicker(move = false): void {
+    if (!mt?.id) return
+    biliTarget = { bvid: String(mt.id), title: String(mt.name || ''), fromFolder: move ? bili?.folder : undefined, onChanged: bili?.onChanged }
+    onClose?.()
   }
 
   async function biliRemove(): Promise<void> {
@@ -304,7 +269,7 @@
 
 {#if show && mt}
   <div class="song-menu-portal" use:portal>
-    <button class="song-menu-scrim" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? 240 : 0 }} type="button" aria-label="关闭歌曲菜单" onclick={dismissMenu} oncontextmenu={handleContextmenu}></button>
+    <button class="song-menu-scrim" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} type="button" aria-label="关闭歌曲菜单" onclick={dismissMenu} oncontextmenu={handleContextmenu}></button>
     <div
       class="song-menu"
       in:menuTransition out:menuTransition
@@ -332,41 +297,37 @@
       </div>
     </header>
     <div class="song-menu__body">
-    {#if bili}
-      {#if biliPicking}
-        <div class="song-menu__group compact">
-          <button class="song-menu__item" onclick={() => biliPicking = false}>
-            <span class="song-menu__icon"><Icon name="chevron-left" size={16} /></span>
-            <span>移动到收藏夹</span>
-          </button>
-        </div>
-        <div class="song-menu__group song-menu__folders">
-          {#each bili.folders as folder (folder.id)}
-            <button class="song-menu__item" disabled={biliBusy || folder.id === bili.folder} onclick={() => void biliMove(folder.id)}>
-              <span class="song-menu__icon"><Icon name="folder" size={16} /></span>
-              <span>{folder.title}</span>
-              {#if folder.id === bili.folder}<em>当前</em>{/if}
-            </button>
-          {/each}
-        </div>
-      {:else}
-        <div class="song-menu__group">
-          <button class="song-menu__item" disabled={biliBusy || bili.folders.length < 2} onclick={() => biliPicking = true}>
-            <span class="song-menu__icon"><Icon name="folder" size={16} /></span>
-            <span>移动到收藏夹</span>
-          </button>
-          <button class="song-menu__item" onclick={biliCopyLink}>
-            <span class="song-menu__icon"><Icon name="link" size={16} /></span>
-            <span>复制链接</span>
-          </button>
-        </div>
-        <div class="song-menu__group compact">
-          <button class="song-menu__item song-menu__item--danger" disabled={biliBusy} onclick={() => void biliRemove()}>
-            <span class="song-menu__icon"><Icon name="trash" size={16} /></span>
-            <span>取消收藏</span>
-          </button>
-        </div>
-      {/if}
+    {#if playlistMode === 'menu'}
+      <div class="song-menu__group">
+        <button class="song-menu__item" type="button" onclick={() => queueSong(true)}>
+          <span class="song-menu__icon"><Icon name="queue" size={16} /></span><span>下一首播放</span>
+        </button>
+        <button class="song-menu__item" type="button" onclick={() => queueSong(false)}>
+          <span class="song-menu__icon"><Icon name="add" size={16} /></span><span>加入播放队列</span>
+        </button>
+      </div>
+    {/if}
+    {#if isBili}
+      <div class="song-menu__group">
+        <button class="song-menu__item" onclick={() => openBiliPicker()}>
+          <span class="song-menu__icon"><Icon name="add" size={16} /></span>
+          <span>管理 B 站收藏</span>
+        </button>
+        {#if bili}<button class="song-menu__item" disabled={biliBusy} onclick={() => openBiliPicker(true)}>
+          <span class="song-menu__icon"><Icon name="folder" size={16} /></span>
+          <span>移动到收藏夹</span>
+        </button>{/if}
+        <button class="song-menu__item" onclick={biliCopyLink}>
+          <span class="song-menu__icon"><Icon name="link" size={16} /></span>
+          <span>复制链接</span>
+        </button>
+      </div>
+      {#if bili}<div class="song-menu__group compact">
+        <button class="song-menu__item song-menu__item--danger" disabled={biliBusy} onclick={() => void biliRemove()}>
+          <span class="song-menu__icon"><Icon name="trash" size={16} /></span>
+          <span>从当前收藏夹移除</span>
+        </button>
+      </div>{/if}
     {:else if $responsive.isMobile || playlistMode === 'menu'}
       <div class="song-menu__group">
         <button class="song-menu__item" class:primary={liked} onclick={toggleLike} disabled={likeLoading}>
@@ -430,6 +391,8 @@
     {/if}
   </div>
 {/if}
+
+{#if biliTarget}<BiliFavoritePicker {...biliTarget} onClose={() => biliTarget = null} />{/if}
 
 <style>
   .song-menu-portal {
@@ -538,20 +501,14 @@
     padding-bottom: 0;
   }
 
-  /* 收藏夹可能很多，列表自己滚，别把整个菜单撑出屏幕 */
-  .song-menu__folders {
-    max-height: 236px;
-    overflow-y: auto;
-  }
-
   .song-menu__item {
     display: grid;
     grid-template-columns: 26px minmax(0, 1fr) auto;
     align-items: center;
     gap: 9px;
     width: 100%;
-    min-height: 36px;
-    padding: 0 8px;
+    min-height: var(--control-menu-desktop);
+    padding: 0 var(--space-2);
     border: none;
     border-radius: var(--radius-xs);
     background: transparent;
@@ -561,7 +518,7 @@
     font-weight: 500;
     text-align: left;
     cursor: pointer;
-    transition: background 0.12s, color 0.12s;
+    transition: background var(--motion-feedback), color var(--motion-feedback);
   }
 
   .song-menu__item:hover:not(:disabled) {

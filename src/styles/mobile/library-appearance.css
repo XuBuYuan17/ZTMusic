@@ -8,10 +8,10 @@ html.mobile-runtime body .library-page .user-profile-hero__avatar {
   box-shadow: none;
 }
 html.mobile-runtime body .library-page .user-profile-hero h1,
-html.mobile-runtime body .library-page .user-profile-hero__stats strong {
+html.mobile-runtime body .library-page .user-profile-hero__stats dd {
   color: var(--text);
 }
-html.mobile-runtime body .library-page .user-profile-hero__stats span,
+html.mobile-runtime body .library-page .user-profile-hero__stats dt,
 html.mobile-runtime body .library-page .user-profile-hero p {
   color: var(--text-secondary);
 }

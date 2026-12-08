@@ -5,6 +5,7 @@ import { androidPosition, androidStateReconcileInterval, parseAndroidState, type
 import { apiSession } from '../api/session.ts'
 import { getStorage, setStorage } from '../utils/storage.ts'
 import { nativeLyricKey, nativeLyricPayload } from './native-lyrics.ts'
+import { createNativeQueueGate } from './native-queue-gate.ts'
 
 export const androidCommand = <T = unknown>(action: string, data: unknown = {}): Promise<T> => invoke<T>('plugin:zt-player|execute', { payload: { action, data } })
 
@@ -23,7 +24,7 @@ export class AndroidEngine implements PlayerEngine {
   private lyricKey = ''
   private lyricPending = false
   private lyricRetryAt = 0
-  private generation = 0
+  private queueGate = createNativeQueueGate()
   private sourceSequence = 0
   private lastStateReconcileAt = 0
   private stateReconcilePending = false
@@ -46,7 +47,7 @@ export class AndroidEngine implements PlayerEngine {
       this.lastStateReconcileAt = Date.now()
       this.progressTimer = setInterval(() => {
         if (document.hidden) return
-        this.handlers.time?.(this.currentTime)
+        if (this.snapshot.playing) this.handlers.time?.(this.currentTime)
         const now = Date.now()
         const interval = androidStateReconcileInterval(this.snapshot, now, this.reconcileUntil)
         if (now - this.lastStateReconcileAt >= interval) void this.reconcileNativeState(now)
@@ -81,7 +82,7 @@ export class AndroidEngine implements PlayerEngine {
     this.stateReconcilePending = true
     this.lastStateReconcileAt = now
     try {
-      await this.command('state')
+      await this.command('state', {}, false).catch(() => {})
     } finally {
       this.stateReconcilePending = false
     }
@@ -94,7 +95,9 @@ export class AndroidEngine implements PlayerEngine {
     this.snapshot = state
     this.syncLyrics()
     if (state.playing && !state.loading) this.reconcileUntil = 0
-    for (const track of state.tracks) if (track.nativeUri) this.sources.set(String(track.id), track.nativeUri)
+    if (state.queueRevision === undefined || state.queueRevision !== previous.queueRevision) {
+      for (const track of state.tracks) if (track.nativeUri) this.sources.set(String(track.id), track.nativeUri)
+    }
     this.handlers.state?.(state)
     const engineState = this.getState()
     this.handlers.time?.(this.currentTime)
@@ -157,46 +160,61 @@ export class AndroidEngine implements PlayerEngine {
     this.handlers.error?.({ ...this.getState(), event: new Event('error'), code: 4, message: error instanceof Error ? error.message : 'Native playback failed', codecSupport: { mp3: 'native', aac: 'native', mp4: 'native', flac: 'native' } })
   }
 
-  command(action: string, data: unknown = {}, reportFailure = true): Promise<void> {
+  command(action: string, data: unknown = {}, reportFailure = true, guard?: { current: () => boolean; prepare: () => void }): Promise<void> {
     if (action === 'switchSource' || action === 'start' || action === 'play' || action === 'next' || action === 'previous' || action === 'seek') {
       this.markStateUnsettled()
     }
+    const current = () => !this.destroyed && (!guard || guard.current())
     const result = this.pending.then(async () => {
+      if (!current()) return
       await this.connect()
-      if (this.destroyed) return
-      this.accept(await androidCommand(action, data))
+      if (!current()) return
+      guard?.prepare()
+      const response = await androidCommand(action, data)
+      if (!this.destroyed) this.accept(response)
     })
-    this.pending = result.catch(error => { if (reportFailure) this.reportError(error) })
+    this.pending = result.catch(error => { if (reportFailure && current()) this.reportError(error) })
     return result
   }
 
   async setQueue(tracks: readonly CompactTrack[], index: number, play: boolean, options: { mode: PlayMode; quality: QualityLevel; position?: number }): Promise<void> {
-    const version = ++this.generation
-    const nativeTracks = tracks.map(track => ({ ...track, nativeUri: track.source === 'local' || track.source === 'webdav' ? '' : track.source === 'bilibili' ? `ztmusic://bili/${track.id}` : `ztmusic://song/${track.id}` }))
-    for (const track of nativeTracks) {
-      if (track.nativeUri) continue
-      const key = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(track.id))))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-      track.nativeUri = `ztmusic://local/${key}`
-      if (!this.sources.has(String(track.id))) {
-        const status = await androidCommand<{ exists: boolean }>('cacheStatus', { key })
-        if (!status.exists) {
-          const url = track.source === 'webdav'
-            ? await (await import('../local-music/webdav.ts')).getWebDavPlayableUrl(track)
-            : await (await import('../local-music/storage.ts')).getLocalPlayableUrl(track.localId || track.id)
-          const blob = await (await fetch(url)).blob()
-          for (let offset = 0; offset < blob.size; offset += 1024 * 1024) {
-            if (version !== this.generation || this.destroyed) return
-            const bytes = new Uint8Array(await blob.slice(offset, offset + 1024 * 1024).arrayBuffer())
-            const chunks: string[] = []
-            for (let start = 0; start < bytes.length; start += 8192) chunks.push(String.fromCharCode(...bytes.subarray(start, start + 8192)))
-            await androidCommand('cacheChunk', { key, offset, bytes: btoa(chunks.join('')), last: offset + bytes.length >= blob.size })
+    const version = this.queueGate.begin(play)
+    const current = () => !this.destroyed && this.queueGate.isCurrent(version)
+    try {
+      const nativeTracks = tracks.map(track => ({ ...track, nativeUri: track.source === 'local' || track.source === 'webdav' ? '' : track.source === 'bilibili' ? `ztmusic://bili/${track.id}` : `ztmusic://song/${track.id}` }))
+      for (const track of nativeTracks) {
+        if (track.nativeUri) continue
+        const key = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(track.id))))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+        if (!current()) return
+        track.nativeUri = `ztmusic://local/${key}`
+        if (!this.sources.has(String(track.id))) {
+          const status = await androidCommand<{ exists: boolean }>('cacheStatus', { key })
+          if (!current()) return
+          if (!status.exists) {
+            const url = track.source === 'webdav'
+              ? await (await import('../local-music/webdav.ts')).getWebDavPlayableUrl(track)
+              : await (await import('../local-music/storage.ts')).getLocalPlayableUrl(track.localId || track.id)
+            if (!current()) return
+            const blob = await (await fetch(url)).blob()
+            if (!current()) return
+            for (let offset = 0; offset < blob.size; offset += 1024 * 1024) {
+              if (!current()) return
+              const bytes = new Uint8Array(await blob.slice(offset, offset + 1024 * 1024).arrayBuffer())
+              if (!current()) return
+              const chunks: string[] = []
+              for (let start = 0; start < bytes.length; start += 8192) chunks.push(String.fromCharCode(...bytes.subarray(start, start + 8192)))
+              await androidCommand('cacheChunk', { key, offset, bytes: btoa(chunks.join('')), last: offset + bytes.length >= blob.size })
+            }
           }
+          if (!current()) return
+          this.sources.set(String(track.id), track.nativeUri)
         }
-        this.sources.set(String(track.id), track.nativeUri)
       }
-    }
-    if (version !== this.generation || this.destroyed) return
-    await this.command(play ? 'start' : 'queue', { tracks: nativeTracks, index: Math.max(0, index), base: apiSession.getBase(), cookie: apiSession.getCookie(), quality: options.quality, mode: options.mode, position: (options.position ?? 0) * 1000 })
+      if (!current()) return
+      const data = { tracks: nativeTracks, index: Math.max(0, index), base: apiSession.getBase(), cookie: apiSession.getCookie(), quality: options.quality, mode: options.mode, position: (options.position ?? 0) * 1000, playWhenReady: play }
+      await this.command(play ? 'start' : 'queue', data, true, { current, prepare: () => { if (play) data.playWhenReady = this.queueGate.dispatch(version) ?? false } })
+    } catch (error) { if (current()) throw error }
+    finally { this.queueGate.finish(version) }
   }
 
   async switchSource(request: AudioSourceSwitch): Promise<void> {
@@ -244,9 +262,12 @@ export class AndroidEngine implements PlayerEngine {
   get src(): string { return this.snapshot.tracks[this.snapshot.index]?.nativeUri || '' }
   get preloadedSrc(): string { return '' }
   load(): void { throw new Error('Native sources must be loaded through the service queue') }
-  play(): Promise<void> { return this.command('play') }
-  pause(): void { void this.command('pause').catch(() => {}) }
-  toggle(): Promise<void> { return this.command(this.paused ? 'play' : 'pause') }
+  play(): Promise<void> { return this.queueGate.setIntent(true) ? Promise.resolve() : this.command('play') }
+  pause(): void { this.queueGate.setIntent(false); void this.command('pause').catch(() => {}) }
+  toggle(): Promise<void> {
+    if (!(this.snapshot.playWhenReady ?? this.snapshot.playing)) return this.play()
+    this.pause(); return Promise.resolve()
+  }
   seek(position: number): void { if (Number.isFinite(position)) void this.command('seek', { position: Math.max(0, position) * 1000 }).catch(() => {}) }
   setVolume(volume: number): void { if (Number.isFinite(volume)) void this.command('volume', { volume }).catch(() => {}) }
   setLoudnessEnabled(enabled: boolean): Promise<void> { return this.command('loudness', { enabled }) }
@@ -266,7 +287,7 @@ export class AndroidEngine implements PlayerEngine {
   onListening(_listener: (signal: ListeningSignal, state: PlayerEngineState) => void): void {}
 
   destroy(): void {
-    this.destroyed = true; this.generation++; this.lyricGeneration++
+    this.destroyed = true; this.queueGate.invalidate(); this.lyricGeneration++
     window.removeEventListener('ztmusic:lyrics-changed', this.lyricsChanged)
     clearInterval(this.progressTimer); clearInterval(this.journalTimer)
     document.removeEventListener('visibilitychange', this.visibility)

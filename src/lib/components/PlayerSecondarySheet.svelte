@@ -8,6 +8,7 @@
   import Icon from './ui/Icon.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
   import SourceSelectionPanel from './SourceSelectionPanel.svelte';
+  import BackgroundSettings from '../player-background/BackgroundSettings.svelte';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
 
   export type Panel = 'quality' | 'comments' | 'playlists' | 'songs' | 'theme' | 'lyrics';
@@ -60,7 +61,7 @@
 </script>
 
 {#if panel && nested}
-  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics' || panel === 'quality'}>
+  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'theme' || panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics' || panel === 'quality'}>
     {@render content()}
   </NestedActionSheet>
 {:else if panel}
@@ -88,6 +89,7 @@
             <span>{option.label}</span>
           </button>
         {/each}
+        <BackgroundSettings />
         <button class="am-secondary-row" type="button" onclick={() => onToggleTheme?.()}>
           <Icon name="sun" size={18} strokeWidth={1.8} />
           <span>切换明暗色</span>

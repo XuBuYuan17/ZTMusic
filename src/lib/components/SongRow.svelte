@@ -15,6 +15,7 @@
     row,
     index = 0,
     current = false,
+    playing = false,
     rowActions = null,
     /** 长按刚触发过菜单时，列表会在短时间内屏蔽这一行的点击（避免松手又播放） */
     clickBlocked,
@@ -28,6 +29,7 @@
     index?: number
     /** 与播放器当前曲目一致（沿用玩家状态，不另存播放态） */
     current?: boolean
+    playing?: boolean
     rowActions?: RowBinder | null
     clickBlocked?: () => boolean
     showSource?: boolean
@@ -110,7 +112,7 @@
       {/if}
     </span>
   </td>
-  <td class="col-title">{row.name}</td>
+  <td class="col-title">{#if current}<span class="playing-bars" class:is-playing={playing} aria-label={playing ? '正在播放' : '当前歌曲，已暂停'}><i></i><i></i><i></i></span>{/if}{row.name}</td>
   <td class="col-artist"><div class="artist-links">
     {#if row.artists.length}
       {#each row.artists as artist, artistIndex ((artist.id ?? artist.name) + ':' + artistIndex)}
@@ -139,6 +141,14 @@
 </tr>
 
 <style>
+  .playing-bars { display: inline-flex; align-items: center; gap: 2px; width: 13px; height: 13px; margin-right: 6px; vertical-align: -1px; color: var(--accent); }
+  .playing-bars i { width: 3px; height: 9px; border-radius: 2px; background: currentColor; transform-origin: center; }
+  .playing-bars i:nth-child(2) { height: 13px; animation-delay: -220ms; }
+  .playing-bars i:nth-child(3) { height: 6px; animation-delay: -440ms; }
+  .playing-bars.is-playing i { animation-name: playing-bar; animation-duration: 700ms; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate; }
+  @keyframes playing-bar { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: reduce) { .playing-bars.is-playing i { animation: none; } }
+
   /* 来源标记贴在封面右下角，多音源混排时一眼分平台 */
   .track-cover { position: relative; display: inline-block; line-height: 0; }
   /* 内缩 1px：贴在封面右下角，但不出封面边界 —— td 的 overflow:hidden 会裁掉溢出的部分 */

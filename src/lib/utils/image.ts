@@ -71,6 +71,8 @@ export function preloadCover(source: unknown, size: number): Promise<string | nu
   if (!target || typeof Image === 'undefined') return Promise.resolve(null)
   const existing = pendingCovers.get(target)
   if (existing) return existing
+  const cached = cachedCover(source)
+  if (cached && cached.size >= size) return Promise.resolve(cached.url)
   const pending = new Promise<string | null>((resolve) => {
     const image = new Image()
     image.referrerPolicy = 'no-referrer'

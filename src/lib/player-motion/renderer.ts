@@ -1,6 +1,6 @@
 import { cancelFrame, frame } from 'motion'
 import type { PlayerSurfaceController } from './controller.ts'
-import { clampProgress, coverFrame, surfaceFrame, type SurfaceRect } from './geometry.ts'
+import { clampProgress, coverFrame, squareCoverRect, surfaceFrame, type SurfaceRect } from './geometry.ts'
 
 export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurfaceController) {
   const sheet = root.querySelector<HTMLElement>('.ly-container')!
@@ -42,11 +42,16 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     node.style.setProperty(property, value, 'important')
   }
 
+  function restoreProperty(node: HTMLElement | null | undefined, property: string) {
+    if (!node) return
+    const original = saved.get(node)?.get(property)
+    if (!original) return
+    if (original.value) node.style.setProperty(property, original.value, original.priority)
+    else node.style.removeProperty(property)
+  }
+
   function restore() {
-    saved.forEach((properties, node) => properties.forEach(({ value, priority }, property) => {
-      if (value) node.style.setProperty(property, value, priority)
-      else node.style.removeProperty(property)
-    }))
+    saved.forEach((properties, node) => properties.forEach((_original, property) => restoreProperty(node, property)))
     saved.clear()
   }
 
@@ -83,8 +88,8 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     source = (integratedInNav ? nav?.getBoundingClientRect() : miniSource) ?? { left: 0, top: viewport.height, width: viewport.width, height: 0 }
     const from = miniCover?.getBoundingClientRect()
     const to = cover?.getBoundingClientRect()
-    coverSource = from?.width && from.height ? from : undefined
-    coverTarget = to?.width && to.height ? to : undefined
+    coverSource = from?.width && from.height ? squareCoverRect(from) : undefined
+    coverTarget = to?.width && to.height ? squareCoverRect(to) : undefined
     const radius = (node: HTMLElement | null | undefined, width: number): number => {
       if (!node) return 0
       const value = getComputedStyle(node).borderTopLeftRadius
@@ -158,11 +163,14 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const visual = surfaceFrame(p, source, viewport, sourceRadius)
     set(nav, 'transition', 'none')
     set(sheet, 'clip-path', visual.clipPath)
-    if (mini && !integratedInNav && !mini.closest('.floating-dock')) {
-      set(sheet, 'background-color', `color-mix(in srgb, var(--bg) ${84 + p * 16}%, transparent)`)
-    } else if (returning && !integratedInNav) {
-      set(sheet, 'background-color', `color-mix(in srgb, var(--bg) ${visual.backgroundOpacity * 100}%, transparent)`)
-    }
+    // Match the dock only near the origin, then use the ambient player's dark
+    // foundation. A growing white page-colored sheet must never flash beneath
+    // the incoming artwork palette (especially in Android's light theme).
+    const dockWeight = 100 * (1 - clampProgress(p / .18))
+    const base = `color-mix(in srgb, var(--bg-surface) ${dockWeight}%, #171719)`
+    const classic = mini && !integratedInNav && !mini.closest('.floating-dock')
+    const alpha = classic ? 84 + p * 16 : returning && !integratedInNav ? visual.backgroundOpacity * 100 : 100
+    set(sheet, 'background-color', `color-mix(in srgb, ${base} ${alpha}%, transparent)`)
     const navTransform = returning
       ? `translateY(${p * returnNavTravel}px)${returnNavRest ? ` ${returnNavRest}` : ''}`
       : integratedInNav ? `translateY(${p * Math.max(0, viewport.height - source.top)}px)` : visual.navTransform
@@ -180,13 +188,22 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       shared.style.transform = `translate(${next.left}px, ${next.top}px) scale(${next.scale})`
       shared.style.borderRadius = `${next.radius}px`
     }
+    // Publish visibility only after clip, scrim, content and artwork agree.
+    root.classList.add('surface-ready')
   }
 
   const unsubscribeProgress = controller.sheetProgress.on('change', () => frame.render(render))
   const unsubscribeState = controller.subscribe(({ phase }) => {
-    if (phase === 'open') { release(); wasOpen = true; return }
+    if (phase === 'open') {
+      release(); wasOpen = true
+      document.documentElement.classList.add('mobile-player-expanded')
+      root.classList.add('surface-ready')
+      return
+    }
     if (phase === 'closed') {
       if (returning) render()
+      // Hide the outgoing surface before removing its last clipping frame.
+      root.classList.remove('surface-ready')
       document.documentElement.classList.remove('mobile-player-expanded')
       release()
       return
@@ -197,8 +214,13 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
   function remeasure() {
     if (!destroyed && captured) {
-      // Restore our overrides while measuring the frozen mode's current layout.
-      restore()
+      // Only restore the properties required for measurement. Clearing the
+      // sheet clip, scrim or cover visibility here exposes an uncomposed frame.
+      restoreProperty(nav, 'transform')
+      for (const { node } of content) {
+        restoreProperty(node, 'opacity')
+        restoreProperty(node, 'transform')
+      }
       if (integratedInNav && !returning) {
         set(nav, 'transition', 'none')
         set(nav, 'transform', 'none')

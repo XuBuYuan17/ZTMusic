@@ -25,15 +25,17 @@ const { MotionGlobalConfig, processFrame } = await import('motion')
 MotionGlobalConfig.useManualTiming = true
 class Styles {
   values = new Map()
+  removed = []
   getPropertyValue(name) { return this.values.get(name)?.value || '' }
   getPropertyPriority(name) { return this.values.get(name)?.priority || '' }
   setProperty(name, value, priority = '') { this.values.set(name, { value, priority }) }
-  removeProperty(name) { this.values.delete(name) }
+  removeProperty(name) { this.removed.push(name); this.values.delete(name) }
 }
 class Node extends EventTarget {
   style = new Styles()
   className = ''
-  classList = { add() {}, remove() {} }
+  classes = new Set()
+  classList = { add: name => this.classes.add(name), remove: name => this.classes.delete(name) }
   children = []
   nodes = new Map()
   constructor(rect = { left: 24, top: 120, width: 320, height: 320 }) { super(); this.rect = rect }
@@ -70,6 +72,11 @@ player.addEventListener('mobile-player-suspend', () => suspended++)
 const renderer = renderPlayerSurface(root, surface)
 surface.open()
 assert.equal(suspended, 1)
+assert.ok(root.classes.has('surface-ready'), 'first visible frame has already been composed')
+await new Promise(resolve => setImmediate(resolve))
+assert.ok(!container.style.removed.includes('clip-path'), 'remeasure never exposes the unclipped fullscreen sheet')
+assert.ok(!backdrop.style.removed.includes('opacity'), 'remeasure never resets the scrim')
+assert.ok(!artwork.style.removed.includes('visibility'), 'remeasure does not reveal duplicate artwork')
 assert.equal(artwork.style.getPropertyValue('visibility'), 'hidden')
 assert.equal(root.children.length, 2, 'shared artwork and mini text have independent visual layers')
 assert.equal(nav.style.getPropertyValue('transform'), 'translateY(0%)')
@@ -77,6 +84,7 @@ surface.sheetProgress.set(.5)
 processFrame(16)
 assert.equal(nav.style.getPropertyValue('transform'), 'translateY(50%)')
 assert.equal(backdrop.style.getPropertyValue('opacity'), '0.5')
+assert.match(container.style.getPropertyValue('background-color'), /var\(--bg-surface\) 0%, #171719/, 'expanded area already has a dark foundation, not a bright page background')
 assert.ok(Math.abs(Number(content.style.getPropertyValue('opacity')) - .8 * (.2 / .55)) < .0001)
 assert.equal(container.style.getPropertyValue('clip-path'), 'inset(350px 8px 40px 8px round 12px)')
 const shared = root.children[1]
@@ -106,6 +114,7 @@ assert.equal(miniNode.nodes.get('.mini-player-artwork').style.getPropertyValue('
 assert.match(container.style.getPropertyValue('background-color'), /transparent\)/, 'the departing surface fades away instead of concealing the mini player')
 runs.at(-1).complete()
 assert.ok(!classes.has('mobile-player-expanded'))
+assert.ok(!root.classes.has('surface-ready'), 'closed surface is hidden before clip overrides are restored')
 assert.equal(nav.style.getPropertyValue('transform'), '')
 assert.equal(miniNode.style.getPropertyValue('opacity'), '')
 assert.equal(miniNode.nodes.get('.mini-player-artwork').style.getPropertyValue('visibility'), '')

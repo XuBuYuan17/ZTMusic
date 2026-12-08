@@ -3,10 +3,19 @@ import argparse
 import io
 import struct
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (16, 24, 32, 48, 64, 128, 256)
+
+
+def resize_icon(image, size):
+    """Lanczos color detail without nonzero alpha outside geometric coverage."""
+    result = image.resize((size, size), Image.Resampling.LANCZOS)
+    coverage = image.getchannel("A").resize((size, size), Image.Resampling.BOX)
+    support = coverage.point(lambda value: 255 if value else 0)
+    result.putalpha(ImageChops.multiply(result.getchannel("A"), support))
+    return result
 
 
 def dib_frame(image):
@@ -33,7 +42,7 @@ def write_icon(source, output):
     entries, payloads, expected = [], [], {}
     offset = 6 + 16 * len(SIZES)
     for size in SIZES:
-        im = original.resize((size, size), Image.Resampling.LANCZOS)
+        im = resize_icon(original, size)
         expected[size] = im
         if size == 256:
             stream = io.BytesIO()
@@ -60,7 +69,7 @@ def write_icon(source, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--source", type=Path, default=ROOT / "public/icon.png")
+    parser.add_argument("--source", type=Path, default=ROOT / "src-tauri/icons/icon.png")
     parser.add_argument("--output", type=Path, default=ROOT / "src-tauri/icons/icon.ico")
     args = parser.parse_args()
     write_icon(args.source, args.output)

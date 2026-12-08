@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 26% on each edge leaves 48% of the adaptive layer (51.84dp of 108dp).
-     Fractional bounds avoid density-dependent cropping. Preserve the original portrait. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:inset="26%">
+<!-- Generated transparent Logo already fits the 66dp safe circle of the 108dp layer. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="0%">
     <bitmap android:src="@drawable/zt_portrait" android:gravity="fill" />
 </inset>

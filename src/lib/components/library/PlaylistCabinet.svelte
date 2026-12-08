@@ -20,7 +20,7 @@
     mode = $bindable<CabinetMode>('stack'),
     focus = $bindable(0),
     returnId = '',
-    title = '私人歌单',
+    title = '私人歌单', createLabel = '新建歌单',
     createOptions = [],
     onOpen,
     onManage,
@@ -33,7 +33,7 @@
     /** 从详情返回时，对应卡片封面挂上共享元素标记，供返回飞行定位 */
     returnId?: string
     /** 卡片柜标题：登录后是「私人歌单」，登录前放 B 站收藏夹时用「B 站收藏」 */
-    title?: string
+    title?: string; createLabel?: string
     /** 多个新建入口时「+」先弹菜单，否则直接走 onCreate */
     createOptions?: Array<{ label: string; onSelect: () => void }>
     onOpen?: (card: CabinetCard, element: HTMLElement | null) => void
@@ -289,7 +289,7 @@
       </div>
       {/if}
       {#if onCreate}
-        <button type="button" class="cab-create" title={createOptions.length > 1 ? '新建' : '新建歌单'} aria-label={createOptions.length > 1 ? '新建' : '新建歌单'} aria-expanded={createOptions.length > 1 ? createOpen : undefined} onclick={pickCreate}><Icon name="add" size={17} /></button>
+        <button type="button" class="cab-create" title={createOptions.length > 1 ? '新建' : createLabel} aria-label={createOptions.length > 1 ? '新建' : createLabel} aria-expanded={createOptions.length > 1 ? createOpen : undefined} onclick={pickCreate}><Icon name="add" size={17} /></button>
       {/if}
       {#if createOpen && createOptions.length > 1}
         <div class="cab-create-menu" role="menu">
@@ -333,7 +333,7 @@
     {:else}
       <div class="cab-empty">
         <p>还没有歌单</p>
-        {#if onCreate}<button type="button" class="cab-empty__create" onclick={() => onCreate?.()}>新建歌单</button>{/if}
+        {#if onCreate}<button type="button" class="cab-empty__create" onclick={() => onCreate?.()}>{createLabel}</button>{/if}
       </div>
     {/each}
   </div>

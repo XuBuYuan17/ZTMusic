@@ -31,6 +31,7 @@ assert.ok(releasePublish.includes('types: [closed]'), 'tagging must wait for a c
 assert.ok(releasePublish.includes('github.event.pull_request.merged == true'), 'unmerged PRs must not publish')
 assert.ok(releasePublish.includes('github.event.pull_request.head.repo.full_name == github.repository'), 'tagging must reject foreign release branches')
 assert.ok(/branches: \[main, dev(, DEV)?\]/.test(workflow), 'checks should support both long-lived branches')
+assert.match(workflow, /push:\s*\n\s*branches: \[main, dev, DEV, UI\]/, 'UI pushes must run source checks')
 assert.ok(workflow.indexOf('Generate native transparent Windows icon') < workflow.indexOf('Build Windows development installer'))
 assert.match(workflow, /--windows-app/)
 assert.doesNotMatch(workflow, /id: windows_icon_audit\s+continue-on-error: true/)
@@ -57,6 +58,9 @@ assert.deepEqual(context('push', 'refs/heads/dev'), {
 })
 // 仓库开发分支叫 DEV（大写），推送时不能因为大小写被判成非法分支
 assert.deepEqual(context('push', 'refs/heads/DEV'), {
+  channel: 'dev', 'short-sha': 'aaaaaaaa', 'build-windows': 'false', 'build-linux': 'false', publish: 'false',
+})
+assert.deepEqual(context('push', 'refs/heads/UI'), {
   channel: 'dev', 'short-sha': 'aaaaaaaa', 'build-windows': 'false', 'build-linux': 'false', publish: 'false',
 })
 assert.deepEqual(context('push', 'refs/heads/main'), {

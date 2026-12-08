@@ -548,7 +548,9 @@ await check('page observer pauses on failure and resumes after the error is clea
     },
   })
   const sentinel = runInContext(stripTypeScriptTypes(action) + '\nloadMoreSentinel', context)
-  const mounted = sentinel({}, { hasMore: () => true, loadingMore: () => loading, error: () => error })
+  let inert = false
+  const node = { isConnected: true, closest: (selector: string) => selector === '[inert]' && inert ? {} : null }
+  const mounted = sentinel(node, { hasMore: () => true, loadingMore: () => loading, error: () => error })
   callback([{ isIntersecting: true }]); assert.equal(calls, 1)
   error = 'offline'
   callback([{ isIntersecting: true }]); assert.equal(calls, 1)
@@ -556,6 +558,12 @@ await check('page observer pauses on failure and resumes after the error is clea
   callback([{ isIntersecting: true }]); assert.equal(calls, 1)
   loading = false
   callback([{ isIntersecting: true }]); assert.equal(calls, 2)
+  inert = true
+  callback([{ isIntersecting: true }]); assert.equal(calls, 2, 'cached hidden page cannot paginate')
+  inert = false; node.isConnected = false
+  callback([{ isIntersecting: true }]); assert.equal(calls, 2, 'detached sentinel cannot paginate')
+  node.isConnected = true
+  callback([{ isIntersecting: true }]); assert.equal(calls, 3, 'visible page resumes pagination')
   mounted.destroy(); assert.equal(disconnected, true)
 })
 

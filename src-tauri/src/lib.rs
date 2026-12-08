@@ -6,6 +6,7 @@ mod linux_mpris;
 mod media_metadata;
 mod media_playback;
 mod pending_action;
+mod playback_capture;
 mod webdav;
 #[cfg(target_os = "windows")]
 mod windows_smtc;
@@ -162,6 +163,7 @@ pub fn run() {
     }
 
     let client = reqwest::Client::builder()
+        .use_rustls_tls()
         .timeout(std::time::Duration::from_secs(API_TIMEOUT_SECS))
         // 禁用自动重定向：防止白名单 host 302 到内网/攻击者地址绕过 SSRF 校验
         .redirect(reqwest::redirect::Policy::none())
@@ -229,6 +231,9 @@ pub fn run() {
             bilibili::bili_fav_create,
             bilibili::bili_fav_delete,
             bilibili::bili_fav_deal,
+            bilibili::bili_fav_membership,
+            bilibili::bili_fav_info,
+            bilibili::bili_fav_edit,
             bilibili::bili_resolve,
     bilibili::bili_view_detail,
     bilibili::bili_subtitles,
@@ -237,6 +242,7 @@ pub fn run() {
             pending_action::pollPendingAction,
             webdav::webdav_list_audio,
             webdav::webdav_cache_audio,
+            playback_capture::playback_capture,
             dev_report_client_error,
             dev_open_devtools,
             open_external_url

@@ -14,7 +14,8 @@
   import { formatDuration } from '../../format.ts'
   import { coverUrl } from '../../utils/image.ts'
   import { normalizeSong } from '../../utils/normalize.ts'
-  import Spinner from '../../components/Spinner.svelte'
+  import PageState from '../../components/ui/PageState.svelte'
+  import ErrorBlock from '../../components/ui/ErrorBlock.svelte'
   import SongListActions from '../../components/SongListActions.svelte'
   import SongList from '../../components/SongList.svelte'
   import { toSongRows } from '../../components/song-row.ts'
@@ -40,6 +41,8 @@
   let loading = $state(!initial)
   let error = $state('')
   let songActions = $state<{ bindRow: RowBinder } | null>(null)
+  let request = 0
+  let owner = auth.user?.userId
 
   function rec(v: unknown): Record<string, unknown> | null {
     return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null
@@ -48,6 +51,8 @@
   async function loadLiked(): Promise<void> {
     const uid = auth.user?.userId
     if (!auth.isLoggedIn || !uid) return
+    const rid = ++request
+    const current = () => rid === request && auth.isLoggedIn && auth.user?.userId === uid
     loading = true
     error = ''
     try {
@@ -55,13 +60,15 @@
       const r = rec(res)
       const rawIds = r?.ids || rec(r?.data)?.ids || []
       const ids: unknown[] = Array.isArray(rawIds) ? rawIds : []
-      songs = ids.length ? (await musicService.getTracks(ids as SongId[])).map(normalizeSong).filter((s): s is NormalizedSong => s !== null) : []
+      if (!current()) return
+      const next = ids.length ? (await musicService.getTracks(ids as SongId[])).map(normalizeSong).filter((s): s is NormalizedSong => s !== null) : []
+      if (!current()) return
+      songs = next
       likedSnapshot = { userId: uid, songs: [...songs] }
     } catch (e) {
-      error = '加载失败'
-      console.error(e)
+      if (current()) { error = '加载失败'; console.error(e) }
     } finally {
-      loading = false
+      if (current()) loading = false
     }
   }
 
@@ -83,8 +90,14 @@
   const rows = $derived(toSongRows(songs))
 
   $effect(() => {
-    if (auth.isLoggedIn) untrack(loadLiked)
-    else loading = false
+    const uid = auth.user?.userId
+    const loggedIn = auth.isLoggedIn
+    untrack(() => {
+      if (uid !== owner || !loggedIn) { owner = uid; songs = []; error = '' }
+      if (loggedIn) void loadLiked()
+      else loading = false
+    })
+    return () => { request++ }
   })
 
   // 菜单里取消喜欢后刷新列表与计数；请求失败不会触发事件，行保持原样
@@ -111,35 +124,18 @@
     {/if}
   </div>
 
-  {#if loading && !songs.length}
-    <div class="liked-skeleton">
-      {#each Array(10) as _, i}
-        <div class="liked-skeleton-row">
-          <span class="skeleton-line" style="width:32px;height:32px;border-radius:var(--radius-sm)"></span>
-          <span class="skeleton-line" style="width:48px;height:48px;border-radius:var(--radius-md)"></span>
-          <span style="flex:1;display:grid;gap:4px">
-            <span class="skeleton-line" style="width:60%"></span>
-            <span class="skeleton-line" style="width:40%"></span>
-          </span>
-          <span class="skeleton-line" style="width:80px"></span>
-        </div>
-      {/each}
-    </div>
+  {#if !auth.isLoggedIn}
+    <PageState icon="heart" message="登录网易云后即可查看喜欢的歌曲" />
+  {:else if loading && !songs.length}
+    <SongList skeleton rows={[]} skeletonLabel="加载喜欢的歌曲" />
   {:else if error && !songs.length}
-    <div class="liked-empty">
-      <Icon name="empty" size={48} />
-      <p>{error}</p><button onclick={loadLiked}>重试</button>
-    </div>
+    <ErrorBlock message={error} onRetry={loadLiked} />
   {:else if songs.length === 0}
-    <div class="liked-empty">
-      <Icon name="heart" size={48} />
-      <p>还没有喜欢的歌曲</p>
-      <p style="font-size:13px;color:var(--text-tertiary)">在播放时点击 ♥ 按钮添加</p>
-    </div>
+    <PageState icon="heart" message="还没有喜欢的歌曲" detail="在播放时点击喜欢按钮添加" />
   {:else}
     <SongList
       {rows}
-      currentId={player.id}
+      currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
       rowActions={songActions?.bindRow ?? null}
       emptyText="还没有喜欢的歌曲"
       onPlay={(row) => playTrack(row.source as NormalizedSong)}
@@ -147,6 +143,7 @@
       {onOpenAlbum}
     />
   {/if}
+  {#if error && songs.length > 0}<ErrorBlock compact message={error} onRetry={loadLiked} retrying={loading} />{/if}
 </div>
 
 <style>
@@ -240,31 +237,6 @@
 
   .liked-hero-play:hover {
     background: var(--accent-hover);
-  }
-
-  .liked-skeleton {
-    display: grid;
-    gap: 2px;
-  }
-
-  .liked-skeleton-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 9px 8px;
-    border-radius: var(--radius-sm);
-  }
-
-  .liked-empty {
-    display: grid;
-    place-items: center;
-    gap: 12px;
-    padding: 80px 20px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-    color: var(--text-secondary);
-    text-align: center;
   }
 
   @media (max-width: 860px) {

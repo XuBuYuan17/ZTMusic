@@ -16,6 +16,7 @@ const STORE_URL = 'song_urls'
 const DB_TIMEOUT = 3000 // 3s timeout for IndexedDB operations
 const URL_CACHE_TTL = 12 * 60 * 60 * 1000  // 歌曲 URL 过期时间：12 小时
 let _idbFailed = false // fast-failure flag
+let connection: Promise<IDBDatabase> | null = null
 
 interface ApiCacheRecord {
   key: string
@@ -39,8 +40,10 @@ export interface DbCacheCounts {
 
 function openDB(): Promise<IDBDatabase> {
   if (_idbFailed) return Promise.reject(new Error('indexedDB previously failed'))
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('indexedDB timeout')), DB_TIMEOUT)
+  if (connection) return connection
+  connection = new Promise<IDBDatabase>((resolve, reject) => {
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; reject(new Error('indexedDB timeout')) }, DB_TIMEOUT)
     try {
       const req = indexedDB.open(DB_NAME, DB_VERSION)
       req.onupgradeneeded = (e) => {
@@ -64,13 +67,18 @@ function openDB(): Promise<IDBDatabase> {
           s.createIndex('savedAt', 'savedAt', { unique: false })
         }
       }
-      req.onsuccess = (e) => {
+      req.onsuccess = () => {
         clearTimeout(timer)
-        resolve((e.target as IDBOpenDBRequest).result)
+        const db = req.result
+        if (timedOut) { db.close(); return }
+        const current = connection
+        db.onversionchange = () => { db.close(); if (connection === current) connection = null }
+        db.onclose = () => { if (connection === current) connection = null }
+        resolve(db)
       }
       req.onerror = () => {
         clearTimeout(timer)
-        _idbFailed = true
+        if (!timedOut) _idbFailed = true
         reject(req.error ?? new Error('indexedDB open failed'))
       }
     } catch (err) {
@@ -78,7 +86,8 @@ function openDB(): Promise<IDBDatabase> {
       _idbFailed = true
       reject(err instanceof Error ? err : new Error('indexedDB not available'))
     }
-  })
+  }).catch(error => { connection = null; throw error })
+  return connection
 }
 
 // ===== API 缓存 =====
@@ -175,16 +184,13 @@ export async function dbGetStats(): Promise<DbCacheCounts> {
   let db: IDBDatabase
   try { db = await openDB() } catch { return { apiCache: 0, urlCache: 0, available: false } }
   try {
-    const apiCount = await new Promise<number>((r) => {
-      const c = db.transaction(STORE_API).objectStore(STORE_API).count()
-      c.onsuccess = () => r(c.result as number)
-      c.onerror = () => r(0)
+    const tx = db.transaction([STORE_API, STORE_URL], 'readonly')
+    const count = (name: string) => new Promise<number>(resolve => {
+      const request = tx.objectStore(name).count()
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => resolve(0)
     })
-    const urlCount = await new Promise<number>((r) => {
-      const c = db.transaction(STORE_URL).objectStore(STORE_URL).count()
-      c.onsuccess = () => r(c.result as number)
-      c.onerror = () => r(0)
-    })
+    const [apiCount, urlCount] = await Promise.all([count(STORE_API), count(STORE_URL)])
     return { apiCache: apiCount, urlCache: urlCount, available: true }
   } catch { return { apiCache: 0, urlCache: 0, available: false } }
 }
@@ -193,10 +199,12 @@ export async function dbClearAll(): Promise<void> {
   let db: IDBDatabase
   try { db = await openDB() } catch { return }
   try {
-    await Promise.all([
-      new Promise<void>((r) => { const t = db.transaction(STORE_API, 'readwrite'); t.objectStore(STORE_API).clear(); t.oncomplete = () => r(); t.onerror = () => r() }),
-      new Promise<void>((r) => { const t = db.transaction(STORE_URL, 'readwrite'); t.objectStore(STORE_URL).clear(); t.oncomplete = () => r(); t.onerror = () => r() }),
-    ])
+    await new Promise<void>(resolve => {
+      const tx = db.transaction([STORE_API, STORE_URL], 'readwrite')
+      tx.objectStore(STORE_API).clear()
+      tx.objectStore(STORE_URL).clear()
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve()
+    })
   } catch {}
 }
 
@@ -204,11 +212,43 @@ export async function dbCleanExpired(): Promise<void> {
   let db: IDBDatabase
   try { db = await openDB() } catch { return }
   try {
-    const tx = db.transaction(STORE_API, 'readwrite')
-    const idx = tx.objectStore(STORE_API).index('expiresAt')
-    idx.openCursor(IDBKeyRange.upperBound(Date.now())).onsuccess = (e) => {
-      const cursor = (e.target as IDBRequest<IDBCursorWithValue | null>).result
-      if (cursor) { cursor.delete(); cursor.continue() }
-    }
+    await new Promise<void>(resolve => {
+      const tx = db.transaction(STORE_API, 'readwrite')
+      const idx = tx.objectStore(STORE_API).index('expiresAt')
+      idx.openCursor(IDBKeyRange.upperBound(Date.now())).onsuccess = (e) => {
+        const cursor = (e.target as IDBRequest<IDBCursorWithValue | null>).result
+        if (cursor) { cursor.delete(); cursor.continue() }
+      }
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve()
+    })
   } catch {}
+}
+
+/** The browser fallback is trimmed on the same batched write path as SQLite. */
+export async function dbTrimApiCache(budget: number): Promise<void> {
+  let db: IDBDatabase
+  try { db = await openDB() } catch { return }
+  return new Promise(resolve => {
+    const tx = db.transaction(STORE_API, 'readwrite')
+    const store = tx.objectStore(STORE_API)
+    const entries: Array<{ key: string; savedAt: number; size: number }> = []
+    const request = store.openCursor()
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (cursor) {
+        const entry = cursor.value as ApiCacheRecord
+        entries.push({ key: entry.key, savedAt: entry.savedAt, size: new Blob([JSON.stringify(entry.value)]).size })
+        cursor.continue()
+        return
+      }
+      entries.sort((a, b) => b.savedAt - a.savedAt)
+      let bytes = 0
+      for (const entry of entries) {
+        if (entry.size > budget) { store.delete(entry.key); continue }
+        bytes += entry.size
+        if (bytes > budget) store.delete(entry.key)
+      }
+    }
+    tx.oncomplete = tx.onerror = tx.onabort = () => resolve()
+  })
 }

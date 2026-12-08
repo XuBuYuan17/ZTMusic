@@ -58,3 +58,11 @@ export function buildDockItems(config: MobileDockConfig): DockItem[] {
     return { id, label: tab.label, icon: config.icons[id] || tab.icons[0].value }
   })
 }
+
+/** The expanded navigation keeps pinned order and each user's icon choices,
+ * followed by unpinned destinations. It never mutates the compact dock. */
+export function buildExpandedDockItems(config: MobileDockConfig): DockItem[] {
+  const pinned = buildDockItems(config)
+  return [...pinned, ...DOCK_TABS.filter(tab => !config.tabs.includes(tab.id))
+    .map(tab => ({ id: tab.id, label: tab.label, icon: config.icons[tab.id] || tab.icons[0].value }))]
+}

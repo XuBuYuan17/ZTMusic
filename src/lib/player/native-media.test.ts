@@ -32,4 +32,9 @@ assert.match(
   'WebView2 hardware media handling must stay disabled',
 )
 
-console.log('native media backend self-check: 13 assertions passed')
+const nativeMedia = await readFile(new URL('src/lib/player/native-media.ts', root), 'utf8')
+const sync = nativeMedia.slice(nativeMedia.indexOf('export function syncNativeMedia()'), nativeMedia.indexOf('function _doSyncNative()'))
+assert.ok(sync.indexOf('if (!_tauriInvoke || !shouldUseNativeBridge()) return') >= 0)
+assert.ok(sync.indexOf('if (!_tauriInvoke || !shouldUseNativeBridge()) return') < sync.indexOf('_getMetadata()'), 'non-native backends skip metadata allocation')
+assert.ok(nativeMedia.indexOf("if (!shouldUseNativeBridge() || typeof window === 'undefined') return") < nativeMedia.indexOf("await import('@tauri-apps/api/core')"), 'only the desktop native backend initializes the bridge')
+console.log('native media backend self-check passed')

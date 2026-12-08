@@ -90,6 +90,8 @@ export interface PlayerEngine {
   onCanPlay(listener: EngineStateListener): void
   onError(listener: EngineErrorListener): void
   onPlay(listener: EngineStateListener): void
+  /** Actual HTMLMediaElement playing event, distinct from the play request. */
+  onPlaying?(listener: EngineStateListener): void
   onPause(listener: EngineStateListener): void
   onListening(listener: (signal: ListeningSignal, state: PlayerEngineState) => void): void
 

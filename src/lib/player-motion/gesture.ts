@@ -85,6 +85,13 @@ export function playerSurfaceGesture(node: HTMLElement, initial: GestureOptions)
     detach()
   }
 
+  function lostCapture(event: PointerEvent) {
+    // Android may release implicit touch capture when the mini player becomes
+    // hidden/inert during the handoff. Window listeners still own that pointer.
+    if (start?.id === event.pointerId && options.opening && axis === 'vertical' && options.controller?.phase === 'dragging') return
+    finish(event)
+  }
+
   function click(event: MouseEvent) {
     if (suppressClick && event.detail !== 0) {
       event.preventDefault()
@@ -94,14 +101,14 @@ export function playerSurfaceGesture(node: HTMLElement, initial: GestureOptions)
   }
 
   node.addEventListener('pointerdown', down)
-  node.addEventListener('lostpointercapture', finish)
+  node.addEventListener('lostpointercapture', lostCapture)
   node.addEventListener('click', click, true)
   return {
     update(next: GestureOptions) { options = next },
     destroy() {
       cancel()
       node.removeEventListener('pointerdown', down)
-      node.removeEventListener('lostpointercapture', finish)
+      node.removeEventListener('lostpointercapture', lostCapture)
       node.removeEventListener('click', click, true)
     },
   }

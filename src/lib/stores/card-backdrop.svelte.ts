@@ -2,7 +2,7 @@ import { getSetting, setSetting } from '../utils/settings.ts'
 import { formatWallpaperSize, loadWallpaperAsset, removeWallpaperAsset, saveWallpaperAsset } from '../services/wallpaper-storage.ts'
 
 /** 资料库账号卡右上角的背景：网易云默认图 / 自定义图片 / 自定义 HTML */
-export type CardBackdropMode = 'netease' | 'image' | 'html'
+export type CardBackdropMode = 'netease' | 'spectrum' | 'ambient' | 'image' | 'html'
 
 const MODE_KEY = 'account_backdrop_mode'
 const HTML_KEY = 'account_backdrop_html'
@@ -11,7 +11,7 @@ const ASSET_KEY = 'account-card'
 const HTML_LIMIT = 200_000
 
 function parseMode(value: string): CardBackdropMode {
-  return value === 'image' || value === 'html' ? value : 'netease'
+  return value === 'image' || value === 'html' || value === 'spectrum' || value === 'ambient' ? value : 'netease'
 }
 
 function message(error: unknown, fallback: string): string {
@@ -36,6 +36,8 @@ class CardBackdropState {
   get imageUrl() { return this.mode === 'image' ? this.url : '' }
   get htmlSource() { return this.mode === 'html' ? this.html : '' }
   get text() {
+    if (this.mode === 'spectrum') return '模拟频谱 · 播放时动态显示'
+    if (this.mode === 'ambient') return '流动色彩 · 跟随歌曲封面'
     if (this.mode === 'image') return this.hasImage ? `图片 · ${this.name} · ${formatWallpaperSize(this.size)}` : '未选择图片'
     if (this.mode === 'html') return this.html ? `HTML · ${this.html.length} 字符` : '未填写 HTML'
     return '使用网易云背景图'

@@ -39,3 +39,13 @@ assert.match(playerMenu, /<div class="am-more-body">[\s\S]*?\{@render nested\?\.
 assert.ok(player.includes('showItems={$responsive.isMobile || !playlistTrack}') && songMenu.includes('{:else if $responsive.isMobile || playlistMode === \'menu\'}'), 'mobile parent action lists stay mounted while a child is open')
 
 console.log('mobile action panels: floating position, safe viewport, compact density and menu coverage passed')
+
+const handle = await readFile(new URL('../../lib/components/ui/SheetHandle.svelte', import.meta.url), 'utf8')
+const mobileSheet = await readFile(new URL('../../lib/components/ui/MobileSheet.svelte', import.meta.url), 'utf8')
+const actionRow = await readFile(new URL('../../lib/components/ui/ActionRow.svelte', import.meta.url), 'utf8')
+const playlistSheet = await readFile(new URL('../../lib/components/PlaylistActionSheet.svelte', import.meta.url), 'utf8')
+for (const consumer of [mobileSheet,nestedSheet,playerMenu]) assert.ok(consumer.includes('<SheetHandle'))
+assert.ok(handle.includes('use:mobileDrag={{ close, panel: true }}') && handle.includes('type="button"'))
+assert.ok(playerMenu.includes('<ActionRow') && playlistSheet.includes('<ActionRow'))
+assert.ok(actionRow.includes('menuitemcheckbox') && actionRow.includes('aria-pressed') && actionRow.includes('focus-visible'))
+assert.ok(mobileSheet.includes('use:dialogFocus={() => (onDismiss ?? onClose)()}'))

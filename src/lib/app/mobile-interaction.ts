@@ -4,8 +4,8 @@ import { hapticTap } from '../utils/haptics.ts'
 
 export type SwipeDirection = 'horizontal' | 'vertical' | null
 
-const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-export const mobileSheetTiming = { enter: 420, exit: 300, backdrop: 240 } as const
+import { reducedMotion as reduced, mobileSheetTiming, gestureReturnTiming } from './motion-tokens.ts'
+export { mobileSheetTiming }
 
 export function dampedOut(t: number): number {
   const c = 0.55
@@ -47,6 +47,7 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
   let animation: Animation | undefined
   let clickTimer: ReturnType<typeof setTimeout> | undefined
   let dismissing = false
+  let generation = 0
   function reset() {
     if (target) { target.style.removeProperty('translate'); target.style.removeProperty('transition') }
   }
@@ -55,7 +56,7 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
     const control = (event.target as Element).closest('button, a, input, textarea, select, [role="slider"], [contenteditable="true"]')
     if (control && control !== node) return
     clearTimeout(clickTimer)
-    animation?.cancel(); reset()
+    generation++; animation?.cancel(); reset()
     pointer = event.pointerId; moved = false
     target = null
     swipe.start(event.clientX, event.clientY)
@@ -82,7 +83,15 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
       dismissing = true
       if (options.panel && target && !reduced()) {
         animation = target.animate([{ translate: from }, { translate: `0px ${target.getBoundingClientRect().height}px` }], { duration: mobileSheetTiming.exit, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
-        animation.finished.then(() => { if (target) target.dataset.sheetDismissed = 'true'; options.close() }).catch(() => {})
+        const version = generation, panel = target
+        animation.finished.then(() => {
+          if (version !== generation) return
+          panel.dataset.sheetDismissed = 'true'
+          options.close()
+        }).catch(() => {
+          if (version !== generation) return
+          dismissing = false; reset()
+        })
       } else options.close()
       return
     }
@@ -90,7 +99,7 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
     if (result === 'next') options.next?.()
     if (result === 'previous') options.previous?.()
     if (target && moved && !reduced()) {
-      animation = target.animate([{ translate: from }, { translate: '0px 0px' }], { duration: 360, easing: 'cubic-bezier(.22,.8,.2,1)' })
+      animation = target.animate([{ translate: from }, { translate: '0px 0px' }], gestureReturnTiming)
     }
   }
   function click(event: MouseEvent) { if (moved) { event.preventDefault(); event.stopImmediatePropagation(); moved = false } }
@@ -101,7 +110,7 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
   node.addEventListener('lostpointercapture', finish)
   node.addEventListener('click', click, true)
   return { destroy() {
-    clearTimeout(clickTimer)
+    generation++; clearTimeout(clickTimer)
     animation?.cancel(); swipe.cancel(); reset()
     if (pointer !== null && node.hasPointerCapture(pointer)) node.releasePointerCapture(pointer)
     node.removeEventListener('pointerdown', down); node.removeEventListener('pointermove', move)

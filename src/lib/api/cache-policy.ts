@@ -64,8 +64,12 @@ export function writeApiCache(cacheKey: string, value: unknown, ttl: number): Pr
   return dbCache.apiSet(cacheKey, value, ttl)
 }
 
-export function clearApiCache() {
+export function clearMemoryApiCache(): void {
   memoryApiCache.clear()
+}
+
+export function clearApiCache() {
+  clearMemoryApiCache()
   return dbCache.apiClear()
 }
 

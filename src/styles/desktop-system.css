@@ -67,7 +67,7 @@ html:not(.mobile-runtime) .song-menu { border-radius: var(--radius-lg); box-shad
    z-index 保持原来的 80 不动：它只要高过播放条（40）就够，且必须低于底栏上那些按钮
    能拉起来的面板——队列面板 --z-overlay(200)、歌词页 300——否则底栏可点了，
    点队列却弹出到弹窗后面看不见。 */
-html:not(.mobile-runtime) .chat-modal-backdrop { inset: 0 0 80px 0; }
+html:not(.mobile-runtime) .chat-modal-backdrop { inset: var(--titlebar-h) 0 80px 0; }
 /* 高度用容器百分比而不是 100vh：定位基准已经是视口，但遮罩自身还让掉了 80px。
    min-height 也要跟着收，否则窗口极矮时会把弹窗顶进底栏区 */
 html:not(.mobile-runtime) .chat-dialog { height: min(720px, 100%); min-height: min(420px, 100%); }

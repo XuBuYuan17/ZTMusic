@@ -15,26 +15,19 @@
   import { t } from '../i18n/index.svelte.ts'
   import Icon from './ui/Icon.svelte'
   import BackButton from './ui/BackButton.svelte'
+  import MobilePageBar from './layout/MobilePageBar.svelte'
   import { playerSurfaceGesture } from '../player-motion/gesture.ts'
   import { mobileNavSheet } from '../app/mobile-nav-sheet.svelte.ts'
 
   import ExplorePage from '../pages/pc/Explore.svelte'
   import LibraryPage from '../pages/pc/Library.svelte'
-  import HomePage from '../pages/pc/Home.svelte'
+  import { lazyModule } from '../app/lazy-module.ts'
   import { settingsCategory, settingsView, SETTINGS_CATEGORIES } from '../pages/settings-navigation.ts'
-  import SettingsPage from '../pages/Settings.svelte'
-  import LikedPage from '../pages/pc/Liked.svelte'
-  import RecentPage from '../pages/pc/Recent.svelte'
   import DailyHistoryPage from '../pages/pc/DailyHistory.svelte'
-  import MessagesPage from '../pages/pc/Messages.svelte'
-  import ListeningReportPage from '../pages/pc/ListeningReport.svelte'
   import PlaylistPage from '../pages/PlaylistPage.svelte'
   import SearchPage from '../pages/SearchPage.svelte'
   import ArtistPage from '../pages/ArtistPage.svelte'
-  import LocalMusicPage from '../pages/LocalMusicPage.svelte'
-  import CloudDiskPage from '../pages/pc/CloudDisk.svelte'
   import UserProfilePage from '../pages/UserProfilePage.svelte'
-  import AboutPage from '../pages/AboutPage.svelte'
 
   let {
     activeView = 'explore', theme = 'dark', onNavigate, onOpenPlaylist, onOpenAlbum,
@@ -61,7 +54,14 @@
     onUnreadChange?: (count: unknown) => void
   } = $props()
 
-
+  const loadSettingsPage = lazyModule(() => import('../pages/Settings.svelte'))
+  const loadLikedPage = lazyModule(() => import('../pages/pc/Liked.svelte'))
+  const loadRecentPage = lazyModule(() => import('../pages/pc/Recent.svelte'))
+  const loadMessagesPage = lazyModule(() => import('../pages/pc/Messages.svelte'))
+  const loadListeningReportPage = lazyModule(() => import('../pages/pc/ListeningReport.svelte'))
+  const loadLocalMusicPage = lazyModule(() => import('../pages/LocalMusicPage.svelte'))
+  const loadCloudDiskPage = lazyModule(() => import('../pages/pc/CloudDisk.svelte'))
+  const loadAboutPage = lazyModule(() => import('../pages/AboutPage.svelte'))
   const primaryViews = ['explore', 'search', 'library', 'settings']
   // 只有「还能返回」的页面才启用边缘返回：主视图没有上一页
   const canEdgeBack = $derived(!primaryViews.includes(activeView) || router.routeStack.length > 0)
@@ -279,6 +279,7 @@
   }
 </script>
 
+{#snippet pageLoading()}<p role="status" class="loading-text">正在加载页面…</p>{/snippet}
 {#snippet dockTab(item: DockItem)}
   <button class="mobile-tab" class:active={selectedTab === item.id} type="button" data-view={item.id} aria-label={item.label} aria-current={selectedTab === item.id ? 'page' : undefined} onclick={() => handleNav(item.id)}>
     <span class="mobile-tab__icon"><Icon name={item.icon} size={24} strokeWidth={1.8} /></span><span class="mobile-tab__label">{item.label}</span>
@@ -287,15 +288,9 @@
 
 <div class="mobile-app" use:mobileEdgeBack={{ enabled: () => canEdgeBack && settingsCategory(activeView) === null, onBack: () => { requestBack() } }} class:settings-view={activeView === 'settings' || settingsCategory(activeView) !== null} class:secondary={!isPrimaryView} bind:this={rootEl} use:mobileViewport>
   {#if !isPrimaryView && !coverHeaderless && !settingsCategory(activeView)}
-  <header class="mobile-page-bar" class:collapsed={scrollTop > 64}>
-    <h1 class:mobile-playlist-label={activeView === 'playlist' || activeView === 'album' || activeView === 'recommendation'}>{activeChrome?.title || titles[activeView] || '哲听'}</h1>
-    <div class="mobile-detail-actions">
-      <BackButton onclick={() => (activeChrome?.back ?? onBack)?.()} />
-      {#each pageBarActions as action (action.id)}
-        <button type="button" aria-label={action.label} disabled={action.disabled} onclick={action.run}><Icon name={action.icon} size={24} /></button>
-      {/each}
-    </div>
-  </header>
+  <MobilePageBar title={activeChrome?.title || titles[activeView] || '哲听'} collapsed={scrollTop > 64}
+    hiddenTitle={activeView === 'playlist' || activeView === 'album' || activeView === 'recommendation'}
+    actions={pageBarActions} onBack={() => (activeChrome?.back ?? onBack)?.()} />
   {/if}
 
   <main class="mobile-page-content" id="main-content" bind:this={contentEl} onscroll={handleContentScroll} use:settingsBackGesture={{ enabled: () => settingsCategory(activeView) !== null, back: router.goSettingsHome }}>
@@ -331,7 +326,7 @@
       {#if activeView === 'settings'}
         <div class="mobile-shared-page mobile-route-page" data-route-key="settings" class:mobile-route-outgoing={leavingKey === 'settings'} class:playlist-source-outgoing={playlistSourceKey === 'settings'} style:display={activeView === 'settings' ? 'block' : 'none'} inert={activeView !== 'settings'} aria-hidden={activeView !== 'settings'}>
           <div class="settings-title-row"><h1 class="mobile-large-title">{titles.settings}</h1></div>
-          <SettingsPage {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} onNavigate={handleNav} />
+          {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} onNavigate={handleNav} />{/await}
         </div>
       {/if}
 
@@ -344,23 +339,23 @@
         </div>
       {/if}
       {#if settingsCategory(page.view) && viewKey === page.key}
-        <SettingsPage {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(page.view)} onNavigate={handleNav} onBack={router.goSettingsHome} />
+        {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(page.view)} onNavigate={handleNav} onBack={router.goSettingsHome} />{/await}
       {:else if page.view === 'about'}
-        <AboutPage />
+        {#await loadAboutPage()}{@render pageLoading()}{:then module}<module.default />{/await}
       {:else if page.view === 'liked'}
-        <LikedPage {onOpenArtist} {onOpenAlbum} {onOpenLogin} />
+        {#await loadLikedPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} {onOpenLogin} />{/await}
       {:else if page.view === 'recent'}
-        <RecentPage {onOpenArtist} {onOpenAlbum} />
+        {#await loadRecentPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} />{/await}
       {:else if page.view === 'cloud'}
-        <CloudDiskPage {onOpenArtist} {onOpenAlbum} />
+        {#await loadCloudDiskPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} />{/await}
       {:else if page.view === 'localMusic'}
-        <LocalMusicPage mobile active={viewKey === page.key} />
+        {#await loadLocalMusicPage()}{@render pageLoading()}{:then module}<module.default mobile active={viewKey === page.key} />{/await}
       {:else if page.view === 'listeningStats'}
-        <ListeningReportPage />
+        {#await loadListeningReportPage()}{@render pageLoading()}{:then module}<module.default />{/await}
       {:else if page.view === 'dailyHistory'}
         <DailyHistoryPage mobile {onOpenArtist} {onOpenAlbum} />
       {:else if page.view === 'messages'}
-        <MessagesPage onNavigate={handleNav} {targetUser} onUnreadChange={(count: unknown) => onUnreadChange?.(count)} />
+        {#await loadMessagesPage()}{@render pageLoading()}{:then module}<module.default onNavigate={handleNav} {targetUser} onUnreadChange={(count: unknown) => onUnreadChange?.(count)} />{/await}
       {:else if page.view === 'playlist' || page.view === 'album' || page.view === 'recommendation'}
         <PlaylistPage recommendation={page.view === 'recommendation'} playlistDetail={page.playlist} loading={page.loading} loadingMore={page.loadingMore}
           hasMore={page.hasMore} error={page.error} selectedId={page.id} heroColor={page.color}
@@ -407,7 +402,8 @@
   .cover-page-controls :global(.back-button) { pointer-events: auto; }
   .settings-view :global(.mobile-page-content) { background: var(--settings-page); }
 
-  .mobile-route-page { min-height: 100%; }
+  /* Keep card and menu z-indices local to their route, below an outgoing detail sheet. */
+  .mobile-route-page { min-height: 100%; isolation: isolate; }
   .playlist-sheet-page { position: relative; z-index: 2; isolation: isolate; min-height: calc(var(--mobile-viewport-height, 100dvh) - var(--mobile-page-bar-height, 64px)); box-sizing: border-box; width: calc(100% + max(var(--mobile-content-gutter), env(safe-area-inset-left)) + max(var(--mobile-content-gutter), env(safe-area-inset-right))); margin: -16px calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-right))) 0 calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-left))); padding: 16px max(var(--mobile-content-gutter), env(safe-area-inset-right)) 0 max(var(--mobile-content-gutter), env(safe-area-inset-left)); border-radius: var(--radius-xl) var(--radius-xl) 0 0; overflow: clip; background: var(--bg); }
   .playlist-sheet-page.mobile-route-outgoing { z-index: 3; margin: 0; }
   .mobile-route-outgoing { display: block !important; position: fixed; top: var(--route-outgoing-top, 0px); left: var(--route-outgoing-left, 0px); width: var(--route-outgoing-width, 100%); right: auto; z-index: 1; pointer-events: none; }

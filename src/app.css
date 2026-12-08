@@ -65,6 +65,21 @@ html.desktop-titlebar .skip-link:focus {
   --mobile-tabs-h: 64px;
   --mobile-avatar-size: 40px;
 
+  /* Shared control semantics; responsive layout can override size, not feedback. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --control-touch: 44px;
+  --control-back: 40px;
+  --control-menu-desktop: 36px;
+  --icon-action-size: 20px;
+  --motion-press: 120ms;
+  --motion-press-scale: .90;
+  --motion-feedback: 150ms;
+
   /* 圆角只使用这五档；胶囊和圆形控件分别使用 999px / 50%。 */
   --radius-xs: 6px;
   --radius-sm: 8px;
@@ -126,6 +141,7 @@ html.desktop-titlebar .skip-link:focus {
   --z-overlay: 200;
   --z-dialog: 400;
   --z-toast: 600;
+  --z-window-chrome: 10000;
 }
 
 [data-theme="dark"] {
