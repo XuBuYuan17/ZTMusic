@@ -4,8 +4,8 @@ import { hapticTap } from '../utils/haptics.ts'
 
 export type SwipeDirection = 'horizontal' | 'vertical' | null
 
-const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-export const mobileSheetTiming = { enter: 420, exit: 300, backdrop: 240 } as const
+import { reducedMotion as reduced, mobileSheetTiming, gestureReturnTiming } from './motion-tokens.ts'
+export { mobileSheetTiming }
 
 export function dampedOut(t: number): number {
   const c = 0.55
@@ -90,7 +90,7 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
     if (result === 'next') options.next?.()
     if (result === 'previous') options.previous?.()
     if (target && moved && !reduced()) {
-      animation = target.animate([{ translate: from }, { translate: '0px 0px' }], { duration: 360, easing: 'cubic-bezier(.22,.8,.2,1)' })
+      animation = target.animate([{ translate: from }, { translate: '0px 0px' }], gestureReturnTiming)
     }
   }
   function click(event: MouseEvent) { if (moved) { event.preventDefault(); event.stopImmediatePropagation(); moved = false } }

@@ -1,11 +1,8 @@
 import { mobileSheet } from './mobile-interaction.ts'
 import { preloadCover } from '../utils/image.ts'
 
-export const motion = { press: 90, release: 280, menu: 220, panel: 320, page: 300, lyrics: 480 } as const
-
-export function reducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+import { desktopMotionTiming as motion, reducedMotion } from './motion-tokens.ts'
+export { motion, reducedMotion }
 
 export function desktopPanel(node: Element, options: { duration?: number } = {}, context: { direction?: 'in' | 'out' | 'both' } = {}) {
   if (document.documentElement.classList.contains('mobile-runtime') && node.matches('.am-more-menu, .am-secondary-sheet, .login-card[data-bottom-panel]')) return mobileSheet(node as HTMLElement, options, context)
@@ -44,7 +41,7 @@ export function pageMotion(node: HTMLElement, value: { identity: string; directi
   function update(next: typeof value) {
     if (next.identity === identity) return
     identity = next.identity
-    if (document.documentElement.classList.contains('mobile-runtime')) return
+    if (document.documentElement.classList.contains('mobile-runtime')) { animation.cancel(); return }
     // 有待飞入的封面时不横移，否则目标 rect 会被 16px 带偏
     const x = freshOrigin() ? 0 : next.direction === 'back' ? -16 : next.direction === 'forward' ? 16 : 0
     animation.run(node, [{ opacity: .3, transform: `translate(${reducedMotion() ? 0 : x}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: reducedMotion() ? 100 : motion.page, easing: 'cubic-bezier(.2,.8,.2,1)' })

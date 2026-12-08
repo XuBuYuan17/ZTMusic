@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import SheetHandle from './ui/SheetHandle.svelte';
+  import { mobileSheetTiming } from '../app/motion-tokens.ts';
   import ActionRow from './ui/ActionRow.svelte';
   import { dialogFocus, desktopPanel, reducedMotion } from '../app/desktop-motion.ts';
   import { lyricMenu } from '../app/lyric-menu.ts';
@@ -89,7 +90,7 @@
   {/if}
   {#if open}
     {#if !desktopAnchor}
-    <div class="am-more-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? 240 : 0 }} role="presentation" onclick={() => onClose?.()}></div>
+    <div class="am-more-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="presentation" onclick={() => onClose?.()}></div>
     {/if}
     <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu" class:desktop-lyrics={!!desktopAnchor} class:source-detail={!!desktopAnchor && sourceDetail} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
     {#if !desktopAnchor}
@@ -173,7 +174,6 @@
     max-height: min(82dvh, 620px);
     overflow-x: hidden;
     overflow-y: auto;
-    animation: queue-slide-up 0.32s var(--ease-out);
   }
 
   .am-more-track {
@@ -207,8 +207,4 @@
     font-weight: 700;
   }
 
-  @keyframes queue-slide-up {
-    from { opacity: 0; transform: translateY(24px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
 </style>

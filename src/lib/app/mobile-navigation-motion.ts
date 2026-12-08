@@ -2,26 +2,14 @@ import { takeCoverOrigin } from './desktop-motion.ts'
 import { frameDiagnostics } from './frame-diagnostics.ts'
 import { playlistDismissProgress, outgoingViewportClipTop, finishPlaylistDismiss } from './mobile-dismiss-geometry.ts'
 export { playlistDismissProgress, outgoingViewportClipTop, finishPlaylistDismiss } from './mobile-dismiss-geometry.ts'
-import { dampedOut, mobileSheetTiming } from './mobile-interaction.ts'
+import { dampedOut } from './mobile-interaction.ts'
+import { mobileMotion, mobileSheetTiming } from './motion-tokens.ts'
 
 export type MobileNavigationKind = 'tab' | 'push' | 'pop'
 export function isDetailSheetView(view: string | undefined): boolean {
   return view === 'playlist' || view === 'album' || view === 'recommendation' || view === 'artist' || view === 'dailyHistory'
 }
-export const mobileMotion = {
-  tab: 260,
-  page: 360,
-  expand: 460,
-  dismiss: 400,
-  enter: 'cubic-bezier(.2,0,0,1)',
-  exit: 'cubic-bezier(.32,0,.2,1)',
-  // Gentle acceleration avoids finishing almost the whole flight in its first frames.
-  shared: 'cubic-bezier(.3,0,.2,1)',
-  standard: 'cubic-bezier(.2,0,0,1)',
-  playlistEnter: mobileSheetTiming.enter,
-  playlistExit: mobileSheetTiming.exit,
-  playlistEasing: 'linear',
-} as const
+export { mobileMotion }
 
 interface RectLike {
   left: number

@@ -14,7 +14,6 @@
 html.mobile-runtime body :is(
   .queue-panel.queue-panel-mobile-visible,
   .playlist-action-sheet.mobile-choice-sheet,
-  .am-more-menu[data-bottom-panel],
   .am-secondary-sheet[data-bottom-panel]
 ) {
   animation: mobilePanelEnterFallback 320ms cubic-bezier(.2, 0, 0, 1) both !important;
@@ -25,7 +24,6 @@ html.mobile-runtime body :is(
 html.mobile-runtime body :is(
   .queue-panel-backdrop.queue-panel-mobile-visible,
   .mobile-choice-backdrop,
-  .am-more-backdrop,
   .am-secondary-backdrop
 ) {
   animation: mobilePanelBackdropEnterFallback 220ms ease-out both;

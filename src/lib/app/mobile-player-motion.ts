@@ -2,18 +2,8 @@ import { tick } from 'svelte'
 import { frameDiagnostics } from './frame-diagnostics.ts'
 import { reducedMotion, replaceAnimation } from './desktop-motion.ts'
 
-export const mobilePlayerTiming = {
-  duration: 520,
-  enterDuration: 520,
-  exitDuration: 540,
-  chromeDuration: 300,
-  contentDuration: 420,
-  contentDelay: 45,
-  // Subtle overshoot gives the artwork/title a damped finish without a JS
-  // spring loop: the compositor can interpolate transform keyframes itself.
-  easing: 'cubic-bezier(.22,.82,.28,1.04)',
-  contentEasing: 'cubic-bezier(.22,.82,.28,1)',
-} as const
+import { mobilePlayerTiming } from './motion-tokens.ts'
+export { mobilePlayerTiming }
 
 /**
  * Match the original lyric reveal beneath the moving artwork without animating

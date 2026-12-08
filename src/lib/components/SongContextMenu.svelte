@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { mobileDrag, mobileSheet } from '../app/mobile-interaction.ts'
+  import { mobileDrag, mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts'
   import { fade } from 'svelte/transition'
   import { responsive } from '../utils/responsive.ts'
   import { dialogFocus, desktopFeedback, desktopPanel, reducedMotion } from '../app/desktop-motion.ts'
@@ -305,7 +305,7 @@
 
 {#if show && mt}
   <div class="song-menu-portal" use:portal>
-    <button class="song-menu-scrim" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? 240 : 0 }} type="button" aria-label="关闭歌曲菜单" onclick={dismissMenu} oncontextmenu={handleContextmenu}></button>
+    <button class="song-menu-scrim" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} type="button" aria-label="关闭歌曲菜单" onclick={dismissMenu} oncontextmenu={handleContextmenu}></button>
     <div
       class="song-menu"
       in:menuTransition out:menuTransition
