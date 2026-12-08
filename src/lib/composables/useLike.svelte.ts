@@ -87,7 +87,7 @@ export function useLike(onMessage?: (text: string) => void) {
     get liked() { return liked },
     get busy() { return busy },
     get bili() { return bili },
-    get label() { return bili ? '添加到 B 站收藏夹' : liked ? '取消收藏' : '收藏' },
+    get label() { return bili ? '管理 B 站收藏' : liked ? '取消收藏' : '收藏' },
     get biliTarget() { return biliTarget },
     closeBili() { biliTarget = null },
     toggle,

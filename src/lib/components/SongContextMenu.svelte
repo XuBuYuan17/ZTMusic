@@ -337,7 +337,7 @@
       <div class="song-menu__group">
         <button class="song-menu__item" onclick={() => openBiliPicker()}>
           <span class="song-menu__icon"><Icon name="add" size={16} /></span>
-          <span>添加到 B 站收藏夹</span>
+          <span>管理 B 站收藏</span>
         </button>
         {#if bili}<button class="song-menu__item" disabled={biliBusy} onclick={() => openBiliPicker(true)}>
           <span class="song-menu__icon"><Icon name="folder" size={16} /></span>

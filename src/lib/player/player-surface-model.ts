@@ -48,7 +48,7 @@ export function buildSurfaceMenu(o: MenuOptions): SurfaceMenuItem[] {
     ({ label, icon, action: o.actions[key], ...extra })
   const context = { disabled: !o.hasTrack, keepOpen: mobile && o.nested }
   const entries: Record<MenuAction, SurfaceMenuItem> = {
-    like: item('like', o.biliFavorite ? '添加到 B 站收藏夹' : o.liked ? '取消收藏' : '收藏', o.liked ? 'heart-filled' : 'heart', { disabled: !o.hasTrack || o.likeBusy, group: mobile ? '播放与收藏' : undefined }),
+    like: item('like', o.biliFavorite ? '管理 B 站收藏' : o.liked ? '取消收藏' : '收藏', o.biliFavorite ? 'folder' : o.liked ? 'heart-filled' : 'heart', { disabled: !o.hasTrack || o.likeBusy, group: mobile ? '播放与收藏' : undefined }),
     queue: item('queue', '播放队列', mobile ? 'queue-music' : 'list', { disabled: !o.hasTrack }),
     share: item('share', '分享', 'share', { disabled: !o.hasTrack || o.shareBusy, keepOpen: !mobile }),
     add: item('add', '添加到歌单', 'add', { disabled: !o.canEditPlaylist, keepOpen: true }),

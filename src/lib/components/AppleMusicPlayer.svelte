@@ -341,7 +341,7 @@
 
   {#if $responsive.isMobile}
     <button class="am-mobile-like" aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>
-      <Icon name={like.liked ? 'heart-filled' : 'heart'} size={22} fill={like.liked ? 'currentColor' : 'none'} />
+      <Icon name={like.bili ? 'folder' : like.liked ? 'heart-filled' : 'heart'} size={22} fill={like.liked ? 'currentColor' : 'none'} />
     </button>
     <div class="am-mobile-footer" inert={lyricsMode} aria-hidden={lyricsMode}>
         <button class="am-lyrics-entry" aria-label="显示歌词，长按打开歌词设置" aria-haspopup="menu"

@@ -5,7 +5,8 @@ const browser = await chromium.launch({ headless: true })
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const writes = []
-  let folders = [{ id: 100, title: '测试收藏夹', count: 0 }]
+  let folders = [{ id: 100, title: '测试收藏夹', count: 1 }, { id: 101, title: '第二收藏夹', count: 0 }]
+  const membership = new Set([100])
   await page.route('**/__bili_preview/**', async route => {
     const action = new URL(route.request().url()).pathname.split('/').at(-1)
     const body = route.request().postDataJSON()
@@ -17,6 +18,7 @@ try {
         writes.push({ action, ...body })
         folders = [...folders, { id: 200, title: body.title, count: 0 }]
         break
+      case 'fav-membership': json = folders.map(folder => ({ ...folder, selected: membership.has(folder.id) })); break
       case 'fav-info': {
         const folder = folders.find(folder => folder.id === body.folder)
         json = { ...folder, intro: '原有简介', privacy: true, cover: '' }
@@ -28,10 +30,13 @@ try {
         break
       case 'fav-deal':
         writes.push({ action, ...body })
-        folders = folders.map(folder => body.add.includes(folder.id) ? { ...folder, count: folder.count + 1 } : folder)
+        for (const id of body.add) membership.add(id)
+        for (const id of body.del) membership.delete(id)
+        folders = folders.map(folder => ({ ...folder, count: membership.has(folder.id) ? 1 : 0 }))
         break
       case 'fav-delete':
         writes.push({ action, ...body })
+        membership.delete(body.folder)
         folders = folders.filter(folder => folder.id !== body.folder)
         break
       default: return route.fulfill({ status: 400, json: { error: 'unexpected test action ' + action } })
@@ -72,11 +77,28 @@ try {
   const del = page.getByRole('dialog', { name: '删除 B 站收藏夹', exact: true })
   await del.getByRole('button', { name: '删除', exact: true }).click()
   await renamed.waitFor({ state: 'detached' })
+  await page.evaluate(() => { window.mobileFixture.setBiliTrack(); window.mobileFixture.openPlayer() })
+  await page.getByRole('button', { name: '管理 B 站收藏', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '管理 B 站收藏', exact: true })
+  const first = picker.getByRole('button', { name: /测试收藏夹/ })
+  const second = picker.getByRole('button', { name: /第二收藏夹/ })
+  await first.waitFor()
+  assert.equal(await first.getAttribute('aria-pressed'), 'true')
+  assert.equal(await second.getAttribute('aria-pressed'), 'false')
+  assert.equal(await picker.getByRole('button', { name: '保存收藏' }).isDisabled(), true)
+  const before = writes.length
+  await first.click()
+  await second.click()
+  assert.equal(writes.length, before, 'selection alone never changes the account')
+  await picker.getByRole('button', { name: '保存收藏' }).click()
+  await picker.waitFor({ state: 'detached' })
+  assert.deepEqual([...membership], [101])
   assert.deepEqual(writes, [
     { action: 'fav-create', title: '新收藏夹', privacy: false },
     { action: 'fav-deal', bvid: 'BV1234567890', add: [200], del: [] },
     { action: 'fav-edit', folder: 200, title: '改名收藏夹', intro: '原有简介', privacy: true },
     { action: 'fav-delete', folder: 200 },
+    { action: 'fav-deal', bvid: 'BV1234567890', add: [101], del: [100] },
   ])
-  console.log('Bili collection UI: independent login, create, add, refresh, delete passed')
+  console.log('Bili collection UI: independent login, create, add, rename, delete, differential membership save passed')
 } finally { await browser.close() }

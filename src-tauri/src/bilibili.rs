@@ -213,7 +213,7 @@ pub async fn bili_favorite_items(app: AppHandle, state: State<'_, AppState>, bil
     if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
     if data["code"].as_i64() != Some(0) { return Err(format!("获取收藏夹内容失败：{}", data["code"].as_i64().unwrap_or(-1))); }
     let items = data["data"]["medias"].as_array().map(|items| items.iter().take(40).map(|item| serde_json::json!({ "bvid": item["bvid"], "title": item["title"], "uploader": item["upper"]["name"], "duration": item["duration"], "cover": item["cover"] })).collect::<Vec<_>>()).unwrap_or_default();
-    Ok(serde_json::json!({ "items": items, "hasMore": data["data"]["has_more"].as_bool().unwrap_or(false), "count": data["data"]["info"]["media_count"].as_u64() }))
+    Ok(serde_json::json!({ "items": items, "hasMore": data["data"]["has_more"].as_bool().unwrap_or(false), "count": data["data"]["info"]["media_count"].as_u64(), "title": data["data"]["info"]["title"].as_str(), "intro": data["data"]["info"]["intro"].as_str() }))
 }
 
 #[tauri::command]

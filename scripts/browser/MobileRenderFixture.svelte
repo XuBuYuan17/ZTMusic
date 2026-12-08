@@ -72,6 +72,11 @@
       snapshot: () => ({ view: router.activeView, routeStack: router.routeStack.map(route => route.view), selectedId: router.selectedId, queue: player.queue.map(t => t.id), index: player.queueIndex, id: player.id, mode: player.mode, kind: discoveryPlayback.kind, busy: discoveryPlayback.busy, error: discoveryPlayback.error }),
       advance: () => { const index = player.queueIndex + 1; if (player.queue[index]) { player.queueIndex = index; player.id = player.queue[index].id } },
       normalPlayback: () => player.playQueue([{ id: 555, name: '普通歌曲' }]),
+      setBiliTrack: () => {
+        player.replaceQueue([{ id: 'BV1234567890', name: 'B 站收藏测试', source: 'bilibili' }], 0)
+        player.currentTrack = player.queue[0] ?? null
+        player.id = 'BV1234567890'; player.title = 'B 站收藏测试'
+      },
       prepareMiniSwipe: () => {
         player.replaceQueue([
           { id: 701, name: '上一首测试', ar: [{ name: '歌手甲' }] },

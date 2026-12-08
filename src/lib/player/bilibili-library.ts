@@ -17,8 +17,8 @@ export async function loadBiliFolders(): Promise<BiliLoad<BiliFolder[]>> {
   } catch (error) { return { status: 'error', message: error instanceof Error ? error.message : '加载收藏夹失败' } }
 }
 
-export async function loadBiliFolderItems(folder: number, page: number): Promise<BiliLoad<{ items: BiliItem[]; hasMore: boolean; count?: number | null }>> {
-  try { return { status: 'ok', value: await biliCall<{ items: BiliItem[]; hasMore: boolean; count?: number | null }>('bili_favorite_items', { folder, page }) } }
+export async function loadBiliFolderItems(folder: number, page: number): Promise<BiliLoad<{ items: BiliItem[]; hasMore: boolean; count?: number | null; title?: string | null; intro?: string | null }>> {
+  try { return { status: 'ok', value: await biliCall<{ items: BiliItem[]; hasMore: boolean; count?: number | null; title?: string | null; intro?: string | null }>('bili_favorite_items', { folder, page }) } }
   catch (error) { return { status: 'error', message: error instanceof Error ? error.message : '加载收藏内容失败' } }
 }
 
