@@ -60,3 +60,11 @@ assert.equal(row.errorDetails.length,2)
 assert.equal(row.errorDetails[0]?.reason,'获取播放地址失败：-404')
 assert.equal(row.errorDetails[1]?.code,3)
 assert.ok(!diagnostics.report().includes('secret.example'))
+
+// The optional API error-code suffix uses an ASCII non-capturing group and a fullwidth colon.
+diagnostics.begin(42,'bilibili',false,'BV12jSUBzE6D')
+for (const reason of ['获取视频信息失败','获取视频信息失败：-404','获取播放地址失败','获取播放地址失败：-10403']) {
+  diagnostics.recordFailure(42,'ResolvePlayableUrlsFailed',reason)
+}
+diagnostics.recordFailure(42,'ResolvePlayableUrlsFailed','获取播放地址失败：https://secret.example/audio')
+assert.deepEqual(diagnostics.snapshot().attempts[0]?.errorDetails.map(x=>x.reason),['获取视频信息失败','获取视频信息失败：-404','获取播放地址失败','获取播放地址失败：-10403',undefined])
