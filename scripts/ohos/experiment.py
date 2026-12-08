@@ -33,6 +33,14 @@ def prepare():
                         'cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))')
     text = replace_once(text, 'cfg(target_os = "linux")',
                         'cfg(all(target_os = "linux", not(target_env = "ohos")))')
+    # tauri-plugin-log 2.8.0 has non-exhaustive Stdout/Stderr match arms
+    # on OHOS (E0004). The plugin is only installed for debug/dev-channel;
+    # keep it on supported platforms, omit it from the experimental HAP.
+    text = replace_once(text, 'tauri-plugin-log = "2"\n', '')
+    text = replace_once(text, '[profile.release]', '''[target.'cfg(not(target_env = "ohos"))'.dependencies]
+tauri-plugin-log = "2"
+
+[profile.release]''')
     # Exact constraints prevent a newer registry Wry/Tao from bypassing the patch.
     text = replace_once(text, '[profile.release]', '''[target.'cfg(target_env = "ohos")'.dependencies]
 napi-ohos = "1.2"
@@ -67,7 +75,11 @@ tao = { version = "=0.36.0", default-features = false }
                           'cfg(not(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "windows")))')
         new = new.replace('cfg(not(any(target_os = "windows", target_os = "linux")))',
                           'cfg(not(any(target_os = "windows", all(target_os = "linux", not(target_env = "ohos")))))')
-        if path.name == "lib.rs":
+        if path == NATIVE / "src" / "lib.rs":
+            # cfg! is a runtime constant; #[cfg] removes the incompatible
+            # plugin reference before name resolution on the OHOS target.
+            new = replace_once(new, '            if cfg!(any(debug_assertions, feature = "dev-channel")) {',
+                               '            #[cfg(not(target_env = "ohos"))]\n            if cfg!(any(debug_assertions, feature = "dev-channel")) {')
             # ArkWeb requires custom schemes to be registered by the Ability macro
             # before the WebView exists (upstream mobile_entry_point has a fixed list).
             new = replace_once(new, '#[cfg_attr(mobile, tauri::mobile_entry_point)]',
