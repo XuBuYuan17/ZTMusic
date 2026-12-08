@@ -1,32 +1,73 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { invoke } from '@tauri-apps/api/core'
+  import { isTauriRuntime } from '../utils/runtime.ts'
   import { playbackDiagnostics } from '../player/playback-diagnostics.ts'
   let snapshot = $state(playbackDiagnostics.snapshot())
   let report = $state('')
   let copyStatus = $state('')
+  let busy = $state(false)
+  let backendAvailable = $state(false)
+  let backendStatus = $state('')
+  const nativeBackend = isTauriRuntime()
   let latest = $derived(snapshot.attempts[0])
   onMount(() => playbackDiagnostics.subscribe(value => { snapshot = value }))
-  function toggle(): void {
-    playbackDiagnostics.setEnabled(!snapshot.enabled)
-    report = ''; copyStatus = ''
+  async function capture(action: 'start' | 'stop' | 'snapshot' | 'clear'): Promise<unknown> {
+    if (!nativeBackend) return null
+    try { return await invoke('playback_capture',{action}) }
+    catch { backendStatus='后端抓取不可用，报告仅包含前端观测'; return null }
   }
-  function clear(): void {
+  async function toggle(): Promise<void> {
+    if(busy)return
+    busy=true
+    copyStatus=''
+    try {
+      if(snapshot.enabled) {
+        const frontend=playbackDiagnostics.snapshot()
+        playbackDiagnostics.setEnabled(false)
+        const backend=backendAvailable?await capture('stop'):null
+        report=JSON.stringify({schemaVersion:2,frontend,backend},null,2)
+      } else {
+        report=''; backendStatus=''
+        backendAvailable=!!(await capture('start'))
+        if(!nativeBackend)backendStatus='浏览器模式：仅记录前端'
+        playbackDiagnostics.setEnabled(true)
+      }
+    } finally {busy=false}
+  }
+  async function clear(): Promise<void> {
+    if(busy)return
+    busy=true
     playbackDiagnostics.clear()
-    report = ''; copyStatus = ''
+    report=''; copyStatus=''
+    try {
+      if(backendAvailable) {
+        const result=await capture(snapshot.enabled?'start':'clear')
+        backendAvailable=!!result
+      }
+    } finally {busy=false}
   }
   async function copy(): Promise<void> {
-    const content = playbackDiagnostics.report()
-    report = content
-    try { await navigator.clipboard.writeText(content); copyStatus = '已复制' }
-    catch { copyStatus = '剪贴板不可用，请手动复制下方报告' }
+    if(busy)return
+    busy=true
+    try {
+      if(snapshot.enabled) {
+        const frontend=playbackDiagnostics.snapshot()
+        const backend=backendAvailable?await capture('snapshot'):null
+        report=JSON.stringify({schemaVersion:2,frontend,backend},null,2)
+      }
+      if(!report)return
+      try { await navigator.clipboard.writeText(report); copyStatus = '已复制' }
+      catch { copyStatus = '剪贴板不可用，请手动复制下方报告' }
+    } finally {busy=false}
   }
   function ms(value: number | null): string { return value === null ? '—' : value + ' ms' }
 </script>
 
 <section class="diagnostics" aria-label="播放诊断">
   <div class="heading">
-    <div><strong>播放诊断</strong><p>仅在当前会话记录；关闭即清除。不记录歌曲名、账号、Cookie、地址或原始错误。</p></div>
-    <button type="button" class="action" aria-pressed={snapshot.enabled} onclick={toggle}>{snapshot.enabled ? '关闭' : '开启'}</button>
+    <div><strong>播放诊断</strong><p>手动开始，复现故障后停止并复制。记录前端状态与 Rust B 站解析、CDN 诊断；包含公开 BV 号，不含账号、Cookie、完整音源地址或原始响应。</p></div>
+    <button type="button" class="action" disabled={busy} aria-pressed={snapshot.enabled} onclick={toggle}>{snapshot.enabled ? '停止抓取' : '开始抓取'}</button>
   </div>
   {#if snapshot.enabled}
     {#if latest}
@@ -41,16 +82,20 @@
       <details><summary>最近 {latest.events.length} 条事件</summary>
         <ol>{#each latest.events as event}<li><span>{event.event}</span><span>{event.elapsedMs} ms</span></li>{/each}</ol>
       </details>
-      <div class="actions">
-        <button type="button" class="action" onclick={copy}>复制诊断报告</button>
-        <button type="button" class="action" onclick={clear}>清空记录</button>
-      </div>
-      {#if copyStatus}<p role="status">{copyStatus}</p>{/if}
-      {#if report}<textarea readonly aria-label="脱敏诊断报告" rows="6" value={report}></textarea>{/if}
+
     {:else}
       <p>请点播一首歌曲以开始记录。保留最近 24 次点播，不记录启用前的播放。</p>
     {/if}
   {/if}
+  {#if backendStatus}<p role="status">{backendStatus}</p>{/if}
+  {#if snapshot.enabled || report}
+    <div class="actions">
+      <button type="button" class="action" disabled={busy} onclick={copy}>复制完整诊断报告</button>
+      <button type="button" class="action" disabled={busy} onclick={clear}>清空记录</button>
+    </div>
+  {/if}
+  {#if copyStatus}<p role="status">{copyStatus}</p>{/if}
+  {#if report}<textarea readonly aria-label="脱敏诊断报告" rows="6" value={report}></textarea>{/if}
 </section>
 
 <style>

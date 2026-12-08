@@ -13,7 +13,10 @@ export function biliPreviewAvailable(): boolean {
 }
 
 export async function biliCall<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
-  if (isTauriRuntime()) return invoke<T>(command, args)
+  if (isTauriRuntime()) {
+    try { return await invoke<T>(command, args) }
+    catch (error) { throw typeof error === 'string' ? new Error(error) : error }
+  }
   if (!biliPreviewAvailable() || !routes[command]) throw new Error('此环境不支持 B 站账号功能')
   const response = await fetch(`/__bili_preview/${routes[command]}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) })
   // 本地辅助服务未启动时是 502 空响应，直接 json() 会抛出浏览器内部错误文案

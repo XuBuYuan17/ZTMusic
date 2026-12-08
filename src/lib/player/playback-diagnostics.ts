@@ -4,6 +4,9 @@ type Source = 'netease' | 'bilibili' | 'local' | 'webdav' | 'other'
 type Route = Source | 'lx' | 'cross-source' | 'plugin'
 export interface PlaybackObservation {
   attempt: number
+  startedAtMs: number
+  bvid?: string
+  errorDetails: Array<{ context: string; kind: string; code: number | null; readyState: number | null; networkState: number | null; reason?: string }>
   engine: 'web-audio' | 'android-native'
   source: Source
   route: Route | null
@@ -41,7 +44,7 @@ export function createPlaybackDiagnostics(now = () => performance.now()) {
   let active: { request: number; started: number; row: PlaybackObservation } | null = null
   const listeners = new Set<(value: DiagnosticSnapshot) => void>()
   function snapshot(): DiagnosticSnapshot {
-    return { enabled, attempts: attempts.map(row => ({ ...row, events: row.events.map(event => ({ ...event })) })) }
+    return { enabled, attempts: attempts.map(row => ({ ...row, events: row.events.map(event => ({ ...event })), errorDetails: row.errorDetails.map(detail => ({ ...detail })) })) }
   }
   function publish(): void {
     for (const listener of listeners) {
@@ -84,11 +87,12 @@ export function createPlaybackDiagnostics(now = () => performance.now()) {
       publish()
     },
     clear(): void { active = null; attempts = []; serial = 0; publish() },
-    begin(request: number, source: unknown, native: boolean): void {
+    begin(request: number, source: unknown, native: boolean, id?: unknown): void {
       if (!enabled) return
       if (active) mark(active.request, 'superseded')
       const row: PlaybackObservation = {
-        attempt: ++serial, engine: native ? 'android-native' : 'web-audio',
+        attempt: ++serial, startedAtMs: Date.now(), errorDetails: [],
+        ...(source === 'bilibili' && typeof id === 'string' && /^BV[0-9A-Za-z]{10}$/.test(id) ? { bvid: id } : {}), engine: native ? 'android-native' : 'web-audio',
         source: sourceKind(source), route: null, resolveMs: null, readyMs: null, playingMs: null,
         failures: 0, fallbacks: 0, events: [{ event: 'start', elapsedMs: 0 }],
       }
@@ -98,6 +102,20 @@ export function createPlaybackDiagnostics(now = () => performance.now()) {
       publish()
     },
     mark,
+    recordFailure(request: number, context: string, err: unknown, kind: unknown = 'unknown'): void {
+      if (!enabled || !active || active.request !== request) return
+      const obj = err && typeof err === 'object' ? err as Record<string,unknown> : {}
+      const message = typeof err === 'string' ? err : typeof obj.message === 'string' ? obj.message : ''
+      // Only local Bilibili resolver messages and numeric API codes are allowed.
+      const safeReason = /^(?:视频标识无效|B 站会话不可用|B 站账号已更改|获取视频信息失败(?：-?\d{1,10})?|获取播放地址失败(?：-?\d{1,10})?|视频信息不完整|当前视频没有可用音频|B 站请求失败: HTTP \d{3}(?: [A-Za-z ]{1,40})?|B 站响应过大|读取 B 站响应失败|B 站响应格式错误|B 站播放地址无效|播放加载超时)$/.test(message) ? message : undefined
+      const number = (value: unknown, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max ? value : null
+      const rows = active.row.errorDetails
+      rows.push({context:/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(context)?context:'unknown',
+        kind:typeof kind === 'string' && ['unknown','no_url','network','timeout','auth','trial','media_not_supported','media_aborted','playback'].includes(kind)?kind:'unknown',
+        code:number(obj.code,4),readyState:number(obj.readyState,4),networkState:number(obj.networkState,3),reason:safeReason})
+      if(rows.length>12)rows.shift()
+      publish()
+    },
     finish(): void { if (active) mark(active.request, 'superseded') },
     report(): string {
       return JSON.stringify({ schemaVersion: 1, ...snapshot() }, null, 2)

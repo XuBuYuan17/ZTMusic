@@ -6,6 +6,7 @@ mod linux_mpris;
 mod media_metadata;
 mod media_playback;
 mod pending_action;
+mod playback_capture;
 mod webdav;
 #[cfg(target_os = "windows")]
 mod windows_smtc;
@@ -241,6 +242,7 @@ pub fn run() {
             pending_action::pollPendingAction,
             webdav::webdav_list_audio,
             webdav::webdav_cache_audio,
+            playback_capture::playback_capture,
             dev_report_client_error,
             dev_open_devtools,
             open_external_url

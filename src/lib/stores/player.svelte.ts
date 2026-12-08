@@ -505,6 +505,7 @@ class PlayerState {
     // silent = 后台失败（补链等），歌还在正常放，只留日志不上屏。
     // 以前只挡 toast 却照样写 this.error，而 PlayerBar 把它当艺术家名渲染 → 整首歌挂着「播放失败」
     if (extra?.silent) return
+    playbackDiagnostics.recordFailure(this._playRequestId, context, err, snapshot.kind)
     if (!engine.native || context === 'NativePlayback' || this._diagnosticNativeTarget?.accepted) playbackDiagnostics.mark(this._playRequestId, 'failed')
     this.error = userMessage || ERROR_MESSAGES.PLAY_FAILED
     toast.error(this.error)
@@ -576,6 +577,7 @@ class PlayerState {
       try { if (new URL(error.src).href !== new URL(url).href) return } catch { return }
     }
     if (!url || !this._fallback.getUrls().includes(url)) return
+    playbackDiagnostics.recordFailure(this._playRequestId, context, error)
     playbackDiagnostics.mark(this._playRequestId, 'source-failed')
     if (error && typeof error === 'object' && 'name' in error && error.name === 'NotAllowedError') {
       this._shouldAutoPlay = false
@@ -669,7 +671,7 @@ class PlayerState {
     const prefetchedUrls = !playableTrack.source || playableTrack.source === 'online' ? this._prefetchCache.get(playableTrack.id) : undefined
     if (!prefetchedUrls?.includes(engine.preloadedSrc)) engine.cancelPreload()
 
-    playbackDiagnostics.begin(requestId, playableTrack.source, engine.native === true)
+    playbackDiagnostics.begin(requestId, playableTrack.source, engine.native === true, playableTrack.id)
     this._diagnosticNativeTarget = null
     if (!engine.native) {
       observeListening('suspend', engine.getState(), this.currentTrack)

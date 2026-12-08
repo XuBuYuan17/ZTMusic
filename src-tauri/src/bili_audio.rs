@@ -308,11 +308,13 @@ async fn fetch_audio(
     media_response(body, &content_type, range)
 }
 
-async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>) -> Result<Response<Vec<u8>>, ProxyError> {
+async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>, trace: crate::playback_capture::Trace) -> Result<Response<Vec<u8>>, ProxyError> {
     if request.method() != tauri::http::Method::GET {
         return Err(ProxyError::new(StatusCode::METHOD_NOT_ALLOWED, "unsupported audio request method", false));
     }
     let token = request.uri().path().strip_prefix("/audio/").unwrap_or_default();
+    let safe_bvid = crate::playback_capture::valid_bvid(token.split('-').next().unwrap_or_default());
+    trace.event("bili.proxy.request", || serde_json::json!({"bvid":safe_bvid,"hasRange":request.headers().contains_key("range")}));
     let proxy = app.state::<AudioProxy>();
     let entry = proxy.lookup(token).ok_or_else(|| ProxyError::new(StatusCode::GONE, "audio address expired; replay the track", false))?;
     let track = token.split('-').take(2).collect::<Vec<_>>().join("-");
@@ -324,14 +326,17 @@ async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>) 
         let index = (entry.preferred + offset) % entry.urls.len();
         let url = &entry.urls[index];
         let host = url.host_str().unwrap_or("unknown");
+        let started = Instant::now();
         match fetch_audio(&proxy.client, url, wanted, range.is_some()).await {
             Ok(response) => {
+                trace.event("bili.cdn.response", || serde_json::json!({"bvid":safe_bvid,"host":host,"mirror":index,"tls":proxy.tls_backend,"start":wanted.start,"end":wanted.end,"status":response.status().as_u16(),"bytes":response.body().len(),"contentRange":response.headers().get("content-range").and_then(|v|v.to_str().ok()),"durationMs":started.elapsed().as_millis() as u64}));
                 proxy.remember_mirror(token, index);
                 log::info!("[bili-audio] track={track} host={host} mirror={index} tls={} range={}-{} status={} bytes={}",
                     proxy.tls_backend, wanted.start, wanted.end, response.status().as_u16(), response.body().len());
                 return Ok(response);
             }
             Err(error) => {
+                trace.event("bili.cdn.failure", || serde_json::json!({"bvid":safe_bvid,"host":host,"mirror":index,"tls":proxy.tls_backend,"start":wanted.start,"end":wanted.end,"status":error.status.as_u16(),"reason":error.reason,"retryable":error.retryable,"durationMs":started.elapsed().as_millis() as u64}));
                 log::warn!("[bili-audio] track={track} host={host} mirror={index} tls={} range={}-{} status={} reason={}",
                     proxy.tls_backend, wanted.start, wanted.end, error.status.as_u16(), error.reason);
                 if !error.retryable { return Err(error); }
@@ -344,10 +349,14 @@ async fn serve(app: &tauri::AppHandle<impl Runtime>, request: Request<Vec<u8>>) 
 
 pub fn respond(app: &tauri::AppHandle<impl Runtime + 'static>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let app = app.clone();
+    let trace = crate::playback_capture::Trace::begin();
     tauri::async_runtime::spawn(async move {
-        let response = match serve(&app, request).await {
+        let response = match serve(&app, request, trace).await {
             Ok(response) => response,
-            Err(error) => error.response(),
+            Err(error) => {
+                trace.event("bili.proxy.failure", || serde_json::json!({"status":error.status.as_u16(),"reason":error.reason}));
+                error.response()
+            },
         };
         responder.respond(response);
     });

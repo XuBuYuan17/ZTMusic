@@ -385,8 +385,11 @@ pub async fn bili_resolve(
     proxy: State<'_, crate::bili_audio::AudioProxy>,
     bvid: String,
 ) -> Result<Value, String> {
-    let bytes = bvid.as_bytes();
-    if bytes.len() != 12 || !bvid.starts_with("BV") || !bytes[2..].iter().all(u8::is_ascii_alphanumeric) { return Err("视频标识无效".into()); }
+    let trace = crate::playback_capture::Trace::begin();
+    let safe_bvid = crate::playback_capture::valid_bvid(&bvid);
+    trace.event("bili.resolve.start", || serde_json::json!({"bvid":safe_bvid}));
+    let result: Result<Value,String> = async {
+    if safe_bvid.is_none() { return Err("视频标识无效".into()); }
     restore(&app, &bili)?;
     let (cookie, generation) = {
         let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
@@ -394,7 +397,13 @@ pub async fn bili_resolve(
     };
     let mut view_request = request(&state.client, "https://api.bilibili.com/x/web-interface/view").query(&[("bvid", bvid.as_str())]);
     if let Some(cookie) = cookie.as_deref() { view_request = view_request.header(COOKIE, cookie); }
-    let view = json(view_request.send().await.map_err(|_| "获取视频信息失败")?).await?;
+    let response = view_request.send().await.map_err(|e| {
+        trace.event("bili.view.transport", || serde_json::json!({"bvid":safe_bvid,"timeout":e.is_timeout(),"connect":e.is_connect()}));
+        "获取视频信息失败"
+    })?;
+    trace.event("bili.view.http", || serde_json::json!({"bvid":safe_bvid,"status":response.status().as_u16()}));
+    let view = json(response).await?;
+    trace.event("bili.view.result", || serde_json::json!({"bvid":safe_bvid,"code":view["code"].as_i64(),"cid":view["data"]["cid"].as_u64()}));
     if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
     if view["code"].as_i64() != Some(0) { return Err(format!("获取视频信息失败：{}", view["code"].as_i64().unwrap_or(-1))); }
     let cid = view["data"]["cid"].as_u64().filter(|cid| *cid > 0).ok_or("视频信息不完整")?;
@@ -402,7 +411,18 @@ pub async fn bili_resolve(
     let mut play_request = request(&state.client, "https://api.bilibili.com/x/player/playurl")
         .query(&[("bvid", bvid.as_str()), ("cid", cid_text.as_str()), ("fnval", "16"), ("fourk", "1")]);
     if let Some(cookie) = cookie.as_deref() { play_request = play_request.header(COOKIE, cookie); }
-    let data = json(play_request.send().await.map_err(|_| "获取播放地址失败")?).await?;
+    let response = play_request.send().await.map_err(|e| {
+        trace.event("bili.playurl.transport", || serde_json::json!({"bvid":safe_bvid,"cid":cid,"timeout":e.is_timeout(),"connect":e.is_connect()}));
+        "获取播放地址失败"
+    })?;
+    trace.event("bili.playurl.http", || serde_json::json!({"bvid":safe_bvid,"cid":cid,"status":response.status().as_u16()}));
+    let data = json(response).await?;
+    trace.event("bili.playurl.result", || serde_json::json!({
+        "bvid":safe_bvid,"cid":cid,"code":data["code"].as_i64(),
+        "dashAudio":data["data"]["dash"]["audio"].as_array().map(|a|a.len()),
+        "progressive":data["data"]["durl"].as_array().map(|a|a.len()),
+        "dashVideo":data["data"]["dash"]["video"].as_array().map(|a|a.len())
+    }));
     if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
     if data["code"].as_i64() != Some(0) { return Err(format!("获取播放地址失败：{}", data["code"].as_i64().unwrap_or(-1))); }
     let audio: Vec<Value> = data["data"]["dash"]["audio"].as_array().cloned().unwrap_or_default();
@@ -426,6 +446,10 @@ pub async fn bili_resolve(
             if !urls.contains(&url) { urls.push(url); }
             if urls.len() == 4 { break; }
         }
+        trace.event("bili.rendition", || serde_json::json!({
+            "bvid":safe_bvid,"cid":cid,"id":item["id"].as_i64(),"bandwidth":item["bandwidth"].as_i64(),
+            "hasBase":base.is_some(),"backups":backups.map(|a|a.len()).unwrap_or(0),"acceptedMirrors":urls.len()
+        }));
         if !urls.is_empty() {
             let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|value| value.as_nanos()).unwrap_or_default();
             let token = format!("{bvid}-{cid}-{nanos:x}");
@@ -436,6 +460,10 @@ pub async fn bili_resolve(
         }
     }
     Err("当前视频没有可用音频".into())
+    }.await;
+    // Every failure above is a local constant or a formatted numeric HTTP/API code.
+    trace.event("bili.resolve.end", || serde_json::json!({"bvid":safe_bvid,"ok":result.is_ok(),"reason":result.as_ref().err()}));
+    result
 }
 
 
