@@ -673,11 +673,14 @@ class PlayerState {
 
     playbackDiagnostics.begin(requestId, playableTrack.source, engine.native === true, playableTrack.id)
     this._diagnosticNativeTarget = null
+    // Old audio must not remain audible once the UI has selected a different track.
+    // Clear its URL ownership first so delayed pause/ended events cannot mutate the new session.
+    this._fallback.updateUrls([])
     if (!engine.native) {
       observeListening('suspend', engine.getState(), this.currentTrack)
+      engine.pause()
       beginListening(playableTrack)
     }
-    this._fallback.updateUrls([])
     this._waitingForFill = false
     this._restoreSeeking = false
     this.currentTime = 0

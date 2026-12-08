@@ -198,7 +198,9 @@ impl ProxyError {
             cause = source.source();
         }
         let (reason, retryable) = if error.is_redirect() {
-            ("CDN redirect failed or denied", false)
+            // The redirect itself was blocked. Try only the independently supplied,
+            // already allowlisted mirrors for this same rendition; never follow the denied URL.
+            ("CDN redirect failed or denied", true)
         } else if error.is_builder() {
             ("CDN request configuration failed", false)
         } else if cert {
@@ -424,7 +426,7 @@ mod tests {
     }
 
     #[test]
-    fn transport_errors_do_not_expose_signed_urls_or_retry_redirect_denials() {
+    fn blocked_redirect_remains_blocked_but_can_try_an_independent_mirror() {
         tauri::async_runtime::block_on(async {
             let client = reqwest::Client::builder().use_rustls_tls().no_proxy()
                 .redirect(reqwest::redirect::Policy::custom(|attempt| attempt.error("test redirect denied")))
@@ -432,7 +434,7 @@ mod tests {
             let (url, thread) = mock_response("HTTP/1.1 302 Found\r\nLocation: https://example.invalid/audio?signature=secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", "bytes=2-3");
             let error = fetch_audio(&client, &url, ByteRange { start: 2, end: 3 }, true).await.unwrap_err();
             thread.join().unwrap();
-            assert!(!error.retryable);
+            assert!(error.retryable);
             assert_eq!(error.reason, "CDN redirect failed or denied");
             let response = error.response();
             assert_eq!(response.status(), StatusCode::BAD_GATEWAY);

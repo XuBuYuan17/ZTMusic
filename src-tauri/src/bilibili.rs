@@ -79,12 +79,21 @@ fn restore(app: &AppHandle, bili: &BiliState) -> Result<(), String> {
     Ok(())
 }
 
-async fn json(mut response: reqwest::Response) -> Result<Value, String> {
+const JSON_LIMIT: usize = 1024 * 1024;
+// Video metadata may contain many pages, descriptions and auxiliary fields.
+// Keep the larger cap scoped to read-only video metadata endpoints.
+const VIDEO_JSON_LIMIT: usize = 16 * 1024 * 1024;
+
+async fn json(response: reqwest::Response) -> Result<Value, String> {
+    json_bounded(response, JSON_LIMIT).await
+}
+
+async fn json_bounded(mut response: reqwest::Response, limit: usize) -> Result<Value, String> {
     if !response.status().is_success() { return Err(format!("B 站请求失败: HTTP {}", response.status())); }
-    if response.content_length().unwrap_or(0) > 1024 * 1024 { return Err("B 站响应过大".into()); }
+    if response.content_length().unwrap_or(0) > limit as u64 { return Err("B 站响应过大".into()); }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| "读取 B 站响应失败")? {
-        if bytes.len() + chunk.len() > 1024 * 1024 { return Err("B 站响应过大".into()); }
+        if chunk.len() > limit.saturating_sub(bytes.len()) { return Err("B 站响应过大".into()); }
         bytes.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&bytes).map_err(|_| "B 站响应格式错误".into())
@@ -277,7 +286,7 @@ pub async fn bili_view_detail(
     };
     let mut view_request = request(&state.client, "https://api.bilibili.com/x/web-interface/view/detail").query(&[("bvid", bvid)]);
     if let Some(cookie) = cookie.as_deref() { view_request = view_request.header(COOKIE, cookie); }
-    let detail = json(view_request.send().await.map_err(|_| "获取视频信息失败")?).await?;
+    let detail = json_bounded(view_request.send().await.map_err(|_| "获取视频信息失败")?, VIDEO_JSON_LIMIT).await?;
     if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
     if detail["code"].as_i64() != Some(0) { return Err(format!("获取视频信息失败：{}", detail["code"].as_i64().unwrap_or(-1))); }
     let view = &detail["data"]["View"];
@@ -401,8 +410,8 @@ pub async fn bili_resolve(
         trace.event("bili.view.transport", || serde_json::json!({"bvid":safe_bvid,"timeout":e.is_timeout(),"connect":e.is_connect()}));
         "获取视频信息失败"
     })?;
-    trace.event("bili.view.http", || serde_json::json!({"bvid":safe_bvid,"status":response.status().as_u16()}));
-    let view = json(response).await?;
+    trace.event("bili.view.http", || serde_json::json!({"bvid":safe_bvid,"status":response.status().as_u16(),"contentLength":response.content_length(),"limitBytes":VIDEO_JSON_LIMIT}));
+    let view = json_bounded(response, VIDEO_JSON_LIMIT).await?;
     trace.event("bili.view.result", || serde_json::json!({"bvid":safe_bvid,"code":view["code"].as_i64(),"cid":view["data"]["cid"].as_u64()}));
     if bili.0.lock().map_err(|_| "B 站会话不可用")?.generation != generation { return Err("B 站账号已更改".into()); }
     if view["code"].as_i64() != Some(0) { return Err(format!("获取视频信息失败：{}", view["code"].as_i64().unwrap_or(-1))); }
@@ -569,7 +578,7 @@ pub async fn bili_fav_membership(app: AppHandle, state: State<'_, AppState>, bil
         let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
         (session.cookie.clone().ok_or("请先登录 B 站")?, session.mid.ok_or("B 站账号信息不完整")?, session.generation)
     };
-    let view = json(request(&state.client, "https://api.bilibili.com/x/web-interface/view").header(COOKIE, &cookie).query(&[("bvid", bvid.as_str())]).send().await.map_err(|_| "获取视频信息失败")?).await?;
+    let view = json_bounded(request(&state.client, "https://api.bilibili.com/x/web-interface/view").header(COOKIE, &cookie).query(&[("bvid", bvid.as_str())]).send().await.map_err(|_| "获取视频信息失败")?, VIDEO_JSON_LIMIT).await?;
     same_session(&bili, generation)?;
     if view["code"].as_i64() != Some(0) { return Err("获取视频信息失败".into()); }
     let aid = view["data"]["aid"].as_u64().filter(|aid| *aid > 0).ok_or("视频信息不完整")?;
@@ -595,7 +604,7 @@ pub async fn bili_fav_deal(app: AppHandle, state: State<'_, AppState>, bili: Sta
     let add_ids = add.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
     let del_ids = del.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
     let (cookie, csrf, generation) = active_session(&app, &bili)?;
-    let view = json(request(&state.client, "https://api.bilibili.com/x/web-interface/view").header(COOKIE, &cookie).query(&[("bvid", bvid.as_str())]).send().await.map_err(|_| "获取视频信息失败")?).await?;
+    let view = json_bounded(request(&state.client, "https://api.bilibili.com/x/web-interface/view").header(COOKIE, &cookie).query(&[("bvid", bvid.as_str())]).send().await.map_err(|_| "获取视频信息失败")?, VIDEO_JSON_LIMIT).await?;
     same_session(&bili, generation)?;
     if view["code"].as_i64() != Some(0) { return Err(format!("获取视频信息失败：{}", view["code"].as_i64().unwrap_or(-1))); }
     let aid = view["data"]["aid"].as_u64().filter(|aid| *aid > 0).ok_or("视频信息不完整")?.to_string();
@@ -604,4 +613,58 @@ pub async fn bili_fav_deal(app: AppHandle, state: State<'_, AppState>, bili: Sta
     same_session(&bili, generation)?;
     if data["code"].as_i64() != Some(0) { return Err(format!("收藏操作失败：{}", data["code"].as_i64().unwrap_or(-1))); }
     Ok(())
+}
+
+#[cfg(test)]
+mod response_limit_tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::time::Duration;
+
+    // Local HTTP only: exercise the actual bounded reader with and without a declared length.
+    fn serve_json(body: Vec<u8>, chunked: bool) -> (String, std::thread::JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let thread = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            stream.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                assert!(head.len() < 16384);
+                assert_eq!(stream.read(&mut byte).unwrap(), 1);
+                head.push(byte[0]);
+            }
+            if chunked {
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n", body.len());
+                let _ = stream.write_all(&body);
+                let _ = stream.write_all(b"\r\n0\r\n\r\n");
+            } else {
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = stream.write_all(&body);
+            }
+        });
+        (format!("http://{addr}/view"), thread)
+    }
+
+    #[test]
+    fn video_metadata_over_one_mib_is_accepted_without_removing_caps() {
+        tauri::async_runtime::block_on(async {
+            let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+            let mut body = br#"{"code":0,"data":{"cid":123,"description":""#.to_vec();
+            body.extend(std::iter::repeat_n(b'x', JSON_LIMIT + 1));
+            body.extend_from_slice(br#""}}"#);
+            for chunked in [false, true] {
+                let (url, thread) = serve_json(body.clone(), chunked);
+                let result = json(client.get(url).send().await.unwrap()).await;
+                thread.join().unwrap();
+                assert_eq!(result.unwrap_err(), "B 站响应过大");
+                let (url, thread) = serve_json(body.clone(), chunked);
+                let value = json_bounded(client.get(url).send().await.unwrap(), VIDEO_JSON_LIMIT).await.unwrap();
+                thread.join().unwrap();
+                assert_eq!(value["data"]["cid"].as_u64(), Some(123));
+            }
+        });
+    }
 }

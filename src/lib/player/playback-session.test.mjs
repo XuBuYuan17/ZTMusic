@@ -192,6 +192,24 @@ await test('LX identity mismatch tries only the same-ID official fallback', asyn
   assert.deepEqual(notices, ['音源未能解析，已切换至网易云'])
 })
 
+await test('a failed new track resolution cannot leave the previous track audible', async () => {
+  const { player, engine, resolveWith, errors } = harness()
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(engine.paused, false)
+  const pending = deferred()
+  resolveWith(() => pending.promise)
+  player.playTrack(player.queue[1], 1)
+  assert.equal(engine.paused, true, 'old source is paused immediately')
+  assert.equal(player.id, 2)
+  pending.reject(new Error('B 站响应过大'))
+  await settle()
+  assert.equal(engine.paused, true)
+  assert.equal(player.playing, false)
+  assert.equal(player.loading, false)
+  assert.deepEqual(errors, ['ResolvePlayableUrlsFailed'])
+})
+
 await test('missing LX and official original reports the limitation', async () => {
   const { player, engine, errorMessages, useLx, useOriginal } = harness()
   useLx(async () => { throw new Error('音源重新搜索的结果不包含当前歌曲，已阻止播放其他歌曲') })
