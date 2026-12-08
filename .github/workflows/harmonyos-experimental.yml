@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  VITE_ZT_OHOS: '1'
   CARGO_NET_RETRY: 5
   CARGO_HTTP_TIMEOUT: 120
   CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
@@ -48,6 +49,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm verify
+          python3 -m py_compile scripts/ohos/experiment.py
           test -f dist/index.html
       - name: Install build host dependencies
         run: |
@@ -112,6 +114,8 @@ jobs:
         working-directory: src-tauri
         run: |
           cargo tauri ohos init --ci --skip-targets-install --config "$GITHUB_WORKSPACE/src-tauri/tauri.ohos-experiment.json"
+      - name: Configure network permission
+        run: python3 scripts/ohos/experiment.py configure-project
       - name: Build ARM64 HAP
         working-directory: src-tauri
         shell: bash
@@ -135,5 +139,6 @@ jobs:
           path: |
             ohos-build.log
             src-tauri/Cargo.lock
+            src-tauri/gen/ohos/entry/src/main/module.json5
           if-no-files-found: ignore
           retention-days: 7
