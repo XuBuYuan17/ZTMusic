@@ -324,26 +324,3 @@ html.mobile-runtime .hero-cover {
   user-select: none;
   -webkit-user-select: none;
 }
-
-/* One more-button primitive. Low specificity lets existing layout roles keep
-   their sizes and anchors without recreating icon/interaction behavior. */
-:where(.zt-more-button) {
-  position: relative; flex: none; display: inline-grid; place-items: center;
-  width: var(--control-touch); height: var(--control-touch); padding: 0;
-  border: 0; border-radius: var(--radius-md); background: transparent;
-  color: var(--text-secondary); cursor: pointer;
-}
-:where(.zt-more-button) .zt-more-glyph { display: grid; place-items: center; rotate: 90deg; }
-:where(.zt-more-button) .zt-more-glyph svg { width: var(--icon-action-size); height: var(--icon-action-size); }
-:where(.zt-more-button--overlay) { color: rgb(255 255 255 / .92); background: rgb(255 255 255 / .12); border-radius: 50%; }
-:where(.zt-more-button--overlay)[aria-expanded="true"] { color: white; background: rgb(255 255 255 / .20); }
-@media (hover: hover) and (pointer: fine) {
-  :where(.zt-more-button):hover { color: var(--text); }
-  :where(.zt-more-button--overlay):hover { color: white; }
-}
-:where(.zt-more-button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-:where(.zt-more-button--overlay):focus-visible { outline-color: rgb(255 255 255 / .78); }
-@media (prefers-reduced-motion: no-preference) {
-  :where(.zt-more-button) .zt-more-glyph { transition: scale var(--motion-press) var(--ease-out); }
-  :where(.zt-more-button):active .zt-more-glyph { scale: var(--motion-press-scale); }
-}

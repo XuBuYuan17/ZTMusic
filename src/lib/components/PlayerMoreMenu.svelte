@@ -85,7 +85,7 @@
 
 <div class="am-more-shell" class:desktop-lyrics={!!desktopAnchor}>
   {#if !desktopAnchor}
-  <MoreButton class="am-more-btn" overlay {open} onOpen={() => onToggle?.()} />
+  <MoreButton class="am-more-btn" overlay {open} popup={$responsive.isMobile ? 'dialog' : 'menu'} onOpen={() => onToggle?.()} />
   {/if}
   {#if open}
     {#if !desktopAnchor}

@@ -55,4 +55,4 @@ assert.ok(moreButton.includes('name="more"') && moreButton.includes('bind:this={
 for(const consumer of [songMore,playerMore,pcPlayer]) assert.ok(consumer.includes('<MoreButton'), 'same more button on list and player')
 assert.ok(pcPlayer.includes('<BackButton variant="capsule"') && sharedBack.includes('class="ly-back-capsule"'))
 assert.ok(appCss.includes('--control-touch: 44px') && appCss.includes('--motion-press: 120ms'))
-assert.ok(appCss.includes('prefers-reduced-motion: no-preference') && appCss.includes('.zt-more-glyph'))
+assert.ok(moreButton.includes('prefers-reduced-motion: no-preference') && moreButton.includes('.zt-more-glyph'))
