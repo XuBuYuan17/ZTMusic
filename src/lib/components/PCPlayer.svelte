@@ -9,6 +9,7 @@
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
   import { useSurfaceMenuMessage } from '../composables/useSurfaceMenuMessage.svelte.ts';
+  import { useSurfacePanelState, type SurfaceContextPanel } from '../composables/useSurfacePanelState.svelte.ts';
   import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { PLAYER_THEME_OPTIONS, playerPresentation } from '../stores/player-presentation.svelte.ts';
@@ -25,7 +26,6 @@
   import BackButton from './ui/BackButton.svelte';
   import { playerMorph } from '../stores/player-morph.svelte.ts';
 
-  type ContextPanel = 'songs' | 'playlists' | 'comments';
   type MenuView = 'main' | 'add' | 'remove' | 'quality' | 'theme' | 'lyrics';
 
   let { onClose, onOpenArtist, onOpenAlbum, onOpenPlaylist, showLocalQueue = false, toggleLocalQueue }: {
@@ -43,7 +43,7 @@
   let trackInfo = $derived(surfaceTrackInfo(player.currentTrack));
   let album = $derived(trackInfo.album);
   let firstArtist = $derived(trackInfo.firstArtist);
-  let contextPanelRequest = $state<ContextPanel | null>(null);
+  const panelState = useSurfacePanelState();
   let showLyricsVolume = $state(false);
   let showLyricTools = $state(false);
   let menuView = $state<MenuView>('main');
@@ -93,8 +93,8 @@
     menuView = view;
   }
 
-  function openContextPanel(type: ContextPanel): void {
-    contextPanelRequest = type;
+  function openContextPanel(type: SurfaceContextPanel): void {
+    panelState.open(type);
     closeLyricTools();
   }
 
@@ -215,7 +215,7 @@
     {/snippet}
     {#snippet contextActions()}
       <div class="morph-in" style="--s:0.2;--d:0.55">
-        <SongContextStrip variant="desktop" activePanel={contextPanelRequest} showCards={false} onActivePanelChange={(value) => { contextPanelRequest = value }} onOpenArtist={handleOpenArtist} {onClose} />
+        <SongContextStrip variant="desktop" activePanel={panelState.context} showCards={false} onActivePanelChange={panelState.setContext} onOpenArtist={handleOpenArtist} {onClose} />
       </div>
     {/snippet}
   </PlayerCore>
