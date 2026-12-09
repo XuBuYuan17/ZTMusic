@@ -14,6 +14,7 @@
   import { engine } from '../player/engine.ts'
   import pkg from '../../../package.json'
   import Icon from '../components/ui/Icon.svelte'
+  import ToggleSwitch from '../components/ui/ToggleSwitch.svelte'
   import SettingSelect from '../components/SettingSelect.svelte'
   import AndroidPlayerSettings from '../components/AndroidPlayerSettings.svelte'
   import SourcePluginSettings from '../components/SourcePluginSettings.svelte'
@@ -168,7 +169,8 @@
                   {#if field.descriptionKey}<span>{t(field.descriptionKey)}</span>{/if}
                 </div>
                 {#if field.kind === 'boolean'}
-                  <button class="m-switch" type="button" class:on={fieldValue(field) === true} aria-label={t(field.labelKey)} aria-pressed={fieldValue(field) === true} onclick={() => changeField(field, !fieldValue(field))}><span>{t(fieldValue(field) ? 'common.on' : 'common.off')}</span></button>
+                  <ToggleSwitch label={t(field.labelKey)} checked={fieldValue(field) === true} onText={t('common.on')} offText={t('common.off')}
+                    onToggle={() => changeField(field, !fieldValue(field))} />
                 {:else}
                   <SettingSelect label={t(field.labelKey)} value={selectedValue(field)} options={fieldOptions(field)} onChange={value => changeField(field, value)} />
                 {/if}
@@ -178,7 +180,7 @@
           {#if category === 'playback'}
             <div class="m-settings-row">
               <div class="m-settings-copy"><strong>音量均衡（实验）</strong><span>根据歌曲响度信息降低音量，不支持的音源保持原音量</span>{#if loudnessError}<span role="alert">{loudnessError}</span>{/if}</div>
-              <button class="m-switch" type="button" class:on={loudnessNormalization} aria-label="音量均衡" aria-pressed={loudnessNormalization} disabled={loudnessBusy} onclick={() => setLoudness(!loudnessNormalization)}><span>{loudnessNormalization ? '开' : '关'}</span></button>
+              <ToggleSwitch label="音量均衡" checked={loudnessNormalization} disabled={loudnessBusy} onToggle={() => setLoudness(!loudnessNormalization)} />
             </div>
           {/if}
           {#if category === 'appearance'}
@@ -231,7 +233,7 @@
             <strong>播放动态壁纸</strong>
             <span>后台时自动暂停</span>
           </div>
-          <button class="m-switch" type="button" class:on={wallpaper.videoPlaying} aria-label="播放动态壁纸" aria-pressed={wallpaper.videoPlaying} onclick={() => wallpaper.setVideoPlaying(!wallpaper.videoPlaying)}><span>{wallpaper.videoPlaying ? '开' : '关'}</span></button>
+          <ToggleSwitch label="播放动态壁纸" checked={wallpaper.videoPlaying} onToggle={() => wallpaper.setVideoPlaying(!wallpaper.videoPlaying)} />
         </div>
       {/if}
 
@@ -379,12 +381,6 @@
   .m-file-input { display: none; }
   .m-text-action.muted { background: transparent; color: var(--danger); }
   .m-text-action:disabled { opacity: .48; }
-  .m-switch { position: relative; flex: 0 0 52px; width: 52px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; }
-  .m-switch::before { content: ''; position: absolute; inset: 6px 0; border-radius: 999px; background: color-mix(in srgb, var(--text-secondary) 28%, transparent); transition: background 160ms; }
-  .m-switch::after { content: ''; position: absolute; left: 3px; top: 9px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .18); transition: transform 160ms; }
-  .m-switch.on::before { background: var(--md-primary); }
-  .m-switch.on::after { transform: translateX(20px); }
-  .m-switch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :global(.m-settings .mobile-setting-select) { min-width: 0; min-height: 44px; max-width: 48%; gap: 4px; padding: 4px 0 4px 8px; border: 0; color: var(--text-secondary); background: transparent; font-size: .9375rem; box-shadow: none; }
   :global(.m-settings .mobile-setting-select span) { white-space: normal; overflow-wrap: anywhere; }
   .m-settings-row--select { padding: 0; }
@@ -395,5 +391,4 @@
   .m-backdrop-html { min-height: 120px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: .8125rem; line-height: 1.5; resize: vertical; }
   .m-api-hint { color: var(--text-secondary); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
   .m-logout { min-height: 52px; padding: 12px 16px; border: 0; border-radius: var(--radius-md); display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--danger); background: var(--bg); font: inherit; font-size: 1.0625rem; }
-  @media (prefers-reduced-motion: reduce) { .m-switch::before, .m-switch::after { transition: none; } }
 </style>
