@@ -17,6 +17,7 @@
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
   import PlayerCore from './PlayerCore.svelte';
+  import PlayerLikeButton from './PlayerLikeButton.svelte';
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
@@ -341,9 +342,8 @@
   {/snippet}
 
   {#if $responsive.isMobile}
-    <button class="am-mobile-like" class:like-pop={like.mutating && like.liked} aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>
-      <Icon name={like.bili ? 'folder' : like.liked ? 'heart-filled' : 'heart'} size={22} fill={like.liked ? 'currentColor' : 'none'} />
-    </button>
+    <PlayerLikeButton mobile liked={like.liked} busy={like.busy} mutating={like.mutating}
+      bili={like.bili} label={like.label} disabled={!player.id} onToggle={like.toggle} />
     <div class="am-mobile-footer" inert={lyricsMode} aria-hidden={lyricsMode}>
         <button class="am-lyrics-entry" aria-label="显示歌词，长按打开歌词设置" aria-haspopup="menu"
           onpointerdown={lyricsPressStart} onpointerup={lyricsPressEnd} onpointercancel={lyricsPressCancel}
@@ -363,10 +363,6 @@
 {#if like.biliTarget}<BiliFavoritePicker {...like.biliTarget} onClose={like.closeBili} />{/if}
 
 <style>
-  .like-pop :global(svg) { animation: like-pop 260ms cubic-bezier(.2,.85,.35,1); }
-  @keyframes like-pop { 0% { scale: .85; } 48% { scale: 1.18; } 100% { scale: 1; } }
-  @media (prefers-reduced-motion: reduce) { .like-pop :global(svg) { animation: none; } }
-
   .apple-music-player {
     --am-cover-size: 296px;
     --am-cover-half: 148px;
