@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { focusVisibleMenuItem } from '../app/menu-focus.ts';
   import type { SongId } from '../types/music.ts';
   import { player } from '../stores/player.svelte.ts';
   import { discoveryPlayback } from '../stores/discovery-playback.svelte.ts';
@@ -27,6 +28,9 @@
   import { playerMorph } from '../stores/player-morph.svelte.ts';
 
   type MenuView = 'main' | 'add' | 'remove' | 'quality' | 'theme' | 'lyrics';
+  const menuOriginLabel: Partial<Record<MenuView, string>> = {
+    add: '添加到歌单', remove: '从歌单移除', quality: '音源与词源', theme: '播放器主题',
+  };
 
   let { onClose, onOpenArtist, onOpenAlbum, onOpenPlaylist, showLocalQueue = false, toggleLocalQueue }: {
     onClose?: () => void
@@ -47,6 +51,7 @@
   let showLyricsVolume = $state(false);
   let showLyricTools = $state(false);
   let menuView = $state<MenuView>('main');
+  let menuReturnLabel = $state<string | null>(null);
   let menuWidth = $derived(menuView === 'main' ? 240 : (menuView === 'quality' || menuView === 'lyrics' ? 560 : 300));
   const menuFeedback = useSurfaceMenuMessage();
   const showMenuMessage = menuFeedback.show;
@@ -60,23 +65,22 @@
     closeLyricTools();
   });
 
-  // 切视图会卸载刚点的那颗按钮，焦点掉到 <body>，lyricMenu 的方向键就找不到落点了。
-  // 切完送回菜单里第一个「看得见」的可点项，不用先按 Tab 也能继续用方向键。
-  // 必须按可见性过滤：两个子面板是 hidden 常驻的，不过滤会命中隐藏面板里的按钮
-  // ponytail: 回主菜单时落点是第一项而不是刚才那颗按钮 —— {#if} 会重建按钮节点，
-  // 存旧引用没意义。真要精确还原得给按钮加 data-menu 标记再按名查找
+  // The menu subtree changes across views. Wait for the commit, then restore focus
+  // to the action that opened the subview (or the first visible enabled control).
+  // A stale tick must never steal focus after closing or switching views again.
   $effect(() => {
-    void menuView;
+    const view = menuView;
     if (!showLyricTools) return;
-    tick().then(() => {
-      const items = [...(menuEl?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-      items.find(el => el.getClientRects().length > 0)?.focus({ preventScroll: true });
+    void tick().then(() => {
+      if (!showLyricTools || menuView !== view) return;
+      focusVisibleMenuItem(menuEl, view === 'main' ? menuReturnLabel : null);
     });
   });
 
   function closeLyricTools(): void {
     showLyricTools = false;
     menuView = 'main';
+    menuReturnLabel = null;
   }
 
   // 只有 Escape 走这条：子面板打开时先退回主菜单，再按一次才关掉整个菜单
@@ -90,6 +94,7 @@
     // 「没有可用歌单」，两句互相打架
     if ((view === 'add' || view === 'remove') && !auth.isLoggedIn) { showMenuMessage('请先登录'); return }
     if ((view === 'add' || view === 'remove') && !canEditOnlinePlaylist(player.currentTrack, player.id)) return;
+    menuReturnLabel = menuOriginLabel[view] ?? null;
     menuView = view;
   }
 
@@ -101,6 +106,7 @@
   function toggleLyricTools(): void {
     menuAnchor?.focus({ preventScroll: true });
     menuFeedback.clear();
+    menuReturnLabel = null;
     menuView = 'main';
     showLyricTools = !showLyricTools;
   }
@@ -109,6 +115,7 @@
   function openLyricSettings(): void {
     menuAnchor?.focus({ preventScroll: true });
     menuFeedback.clear();
+    menuReturnLabel = null;
     menuView = 'lyrics';
     showLyricTools = true;
   }
