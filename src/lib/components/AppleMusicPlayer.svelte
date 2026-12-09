@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
+  import { focusVisibleMenuItem } from '../app/menu-focus.ts';
   import { createMobilePlayerMotion } from '../app/mobile-player-motion.ts';
   import { responsive } from '../utils/responsive.ts';
   import type { PlayerSurfaceController } from '../player-motion/controller.ts';
@@ -168,6 +169,7 @@
 
   function closeMoreMenu(): void {
     showMoreMenu = false;
+    playlistTrack = null;
     closeSecondaryPanel();
   }
 
@@ -184,13 +186,19 @@
     playlistTrack = { id, title: displayTitle, cover: displayCover, artist: player.artist || '', mode };
     if ($responsive.isMobile) return;
     await tick();
+    // This is a re-used shell. Do not focus a stale picker after it was dismissed.
+    if (!showMoreMenu || playlistTrack?.id !== id || playlistTrack.mode !== mode) return;
     moreMenuElement?.querySelector<HTMLElement>('.song-menu__panel-head button')?.focus({ preventScroll: true });
   }
 
   function closePlaylistPicker(): void {
     const label = playlistTrack?.mode === 'remove' ? '从歌单移除' : '添加到歌单';
     playlistTrack = null;
-    if (!$responsive.isMobile) void tick().then(() => moreMenuElement?.querySelector<HTMLElement>('.am-more-item[aria-label="' + label + '"]')?.focus({ preventScroll: true }));
+    // Android's nested dialogFocus restores the trigger after the sheet exits.
+    // The non-mobile popover uses the same visible-action helper as PCPlayer.
+    if (!$responsive.isMobile) void tick().then(() => {
+      if (showMoreMenu && !playlistTrack) focusVisibleMenuItem(moreMenuElement, label);
+    });
   }
 
   function openSecondaryPanel(panel: Panel): void {
