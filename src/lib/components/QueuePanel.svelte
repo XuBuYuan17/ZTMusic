@@ -12,6 +12,7 @@
   import { extractCover } from '../utils/normalize.ts'
   import ArtistNames from './ArtistNames.svelte'
   import Icon from './ui/Icon.svelte'
+  import IconActionButton from './ui/IconActionButton.svelte'
   import QueueEditFeedback from './QueueEditFeedback.svelte'
   import { queueEdits } from '../stores/queue-edits.svelte.ts'
 
@@ -188,13 +189,11 @@
         {/if}
       </div>
       <div class="queue-header-actions">
-        <button class="queue-close-btn" type="button" aria-label="定位当前歌曲" title="定位当前歌曲" disabled={player.queueIndex < 0} onclick={() => scrollToCurrent(reducedMotion() ? 'auto' : 'smooth')}><Icon name="music" size={18} /></button>
+        <IconActionButton class="queue-close-btn" icon="music" size={18} label="定位当前歌曲" disabled={player.queueIndex < 0} onclick={() => scrollToCurrent(reducedMotion() ? 'auto' : 'smooth')} />
         <button class="queue-clear-btn" onclick={queueEdits.askClear} disabled={player.queue.length === 0}>
           清除
         </button>
-        <button class="queue-close-btn" onclick={onClose} aria-label="关闭">
-          <Icon name="close" size={18} />
-        </button>
+        <IconActionButton class="queue-close-btn" icon="close" size={18} label="关闭" onclick={() => onClose?.()} />
       </div>
     </div>
     <QueueEditFeedback />
@@ -338,7 +337,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .queue-close-btn {
+  .queue-panel :global(.queue-close-btn) {
     width: 32px;
     height: 32px;
     display: flex;
@@ -352,7 +351,8 @@
     transition: all var(--dur-fast);
   }
 
-  .queue-close-btn:active {
+  .queue-panel :global(.queue-close-btn:active) {
+    scale: 1;
     background: var(--bg-active);
     color: var(--text);
   }
