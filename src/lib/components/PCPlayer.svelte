@@ -14,6 +14,7 @@
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
   import PlayerCore from './PlayerCore.svelte';
+  import PlayerLikeButton from './PlayerLikeButton.svelte';
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
   import SourceSelectionPanel from './SourceSelectionPanel.svelte';
   import SongContextStrip from './SongContextStrip.svelte';
@@ -196,14 +197,8 @@
   <PlayerCore desktop {lyricState} onOpenArtist={handleOpenArtist} onQueue={toggleLocalQueue} showQueue={showLocalQueue}>
     {#snippet trackActions()}
           <div class="ly-track-actions">
-            <button class="ly-star-btn" class:active={like.liked} class:like-pop={like.mutating && like.liked} onclick={like.toggle} disabled={like.busy} aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked}>
-              {#if like.bili}<Icon name="folder" size={16} />
-              {:else if like.liked}
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-              {:else}
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>
-              {/if}
-            </button>
+            <PlayerLikeButton liked={like.liked} busy={like.busy} mutating={like.mutating}
+              bili={like.bili} label={like.label} onToggle={like.toggle} />
             <MoreButton class="ly-star-btn" overlay bind:element={menuAnchor} onOpen={toggleLyricTools} label="更多" popup="menu" controls={showLyricTools ? 'pc-lyric-menu' : undefined} open={showLyricTools} />
             <PlayerMoreMenu open={showLyricTools} desktopAnchor={menuAnchor} {menuWidth} bind:menuElement={menuEl}
               onClose={closeLyricTools} onDismiss={dismissMenu} sourceDetail={menuView === 'quality' || menuView === 'lyrics'} items={moreMenuItems} showItems={menuView === 'main'} message={menuMessage}
@@ -244,10 +239,6 @@
 {#if like.biliTarget}<BiliFavoritePicker {...like.biliTarget} onClose={like.closeBili} />{/if}
 
 <style>
-  .like-pop :global(svg) { animation: like-pop 260ms cubic-bezier(.2,.85,.35,1); }
-  @keyframes like-pop { 0% { scale: .85; } 48% { scale: 1.18; } 100% { scale: 1; } }
-  @media (prefers-reduced-motion: reduce) { .like-pop :global(svg) { animation: none; } }
-
   .pc-more-quality:not([hidden]) { display: flex; flex-direction: column; }
   .pc-more-quality button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 20px; color: inherit; text-align: left; background: transparent; }
   .pc-more-quality button:hover, .pc-more-quality button:focus-visible { background: var(--bg-hover); }
