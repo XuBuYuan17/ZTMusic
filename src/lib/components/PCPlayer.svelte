@@ -8,6 +8,7 @@
   import { coverUrl } from '../utils/image.ts';
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
+  import { useSurfaceMenuMessage } from '../composables/useSurfaceMenuMessage.svelte.ts';
   import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { PLAYER_THEME_OPTIONS, playerPresentation } from '../stores/player-presentation.svelte.ts';
@@ -47,18 +48,17 @@
   let showLyricTools = $state(false);
   let menuView = $state<MenuView>('main');
   let menuWidth = $derived(menuView === 'main' ? 240 : (menuView === 'quality' || menuView === 'lyrics' ? 560 : 300));
-  let menuMessage = $state('');
+  const menuFeedback = useSurfaceMenuMessage();
+  const showMenuMessage = menuFeedback.show;
   const sharing = useSurfaceShare(showMenuMessage);
   let menuAnchor = $state<HTMLButtonElement | null>(null);
   let menuEl = $state<HTMLDivElement | null>(null);
-  let messageTimer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => {
     void player.id;
     void playerMorph.phase;
     closeLyricTools();
   });
-  $effect(() => () => clearTimeout(messageTimer));
 
   // 切视图会卸载刚点的那颗按钮，焦点掉到 <body>，lyricMenu 的方向键就找不到落点了。
   // 切完送回菜单里第一个「看得见」的可点项，不用先按 Tab 也能继续用方向键。
@@ -100,7 +100,7 @@
 
   function toggleLyricTools(): void {
     menuAnchor?.focus({ preventScroll: true });
-    menuMessage = '';
+    menuFeedback.clear();
     menuView = 'main';
     showLyricTools = !showLyricTools;
   }
@@ -108,17 +108,9 @@
   /** 「词」胶囊：直接打开歌词设置（匹配 / 来源 / 时间轴校准 / 导入） */
   function openLyricSettings(): void {
     menuAnchor?.focus({ preventScroll: true });
-    menuMessage = '';
+    menuFeedback.clear();
     menuView = 'lyrics';
     showLyricTools = true;
-  }
-
-  function showMenuMessage(text: string): void {
-    menuMessage = text;
-    clearTimeout(messageTimer);
-    messageTimer = setTimeout(() => {
-      if (menuMessage === text) menuMessage = '';
-    }, 1600);
   }
 
   function shareTrack(): void { void sharing.share(false); }
@@ -201,7 +193,7 @@
               bili={like.bili} label={like.label} onToggle={like.toggle} />
             <MoreButton class="ly-star-btn" overlay bind:element={menuAnchor} onOpen={toggleLyricTools} label="更多" popup="menu" controls={showLyricTools ? 'pc-lyric-menu' : undefined} open={showLyricTools} />
             <PlayerMoreMenu open={showLyricTools} desktopAnchor={menuAnchor} {menuWidth} bind:menuElement={menuEl}
-              onClose={closeLyricTools} onDismiss={dismissMenu} sourceDetail={menuView === 'quality' || menuView === 'lyrics'} items={moreMenuItems} showItems={menuView === 'main'} message={menuMessage}
+              onClose={closeLyricTools} onDismiss={dismissMenu} sourceDetail={menuView === 'quality' || menuView === 'lyrics'} items={moreMenuItems} showItems={menuView === 'main'} message={menuFeedback.value}
               cover={player.cover ? coverUrl(player.cover, 96) : ''} title={player.title || ''} artist={player.artist || ''}>
               {#if menuView === 'quality' || menuView === 'lyrics'}
                 <SourceSelectionPanel {lyricState} initialTab={menuView === 'lyrics' ? 'lyrics' : 'audio'} onToast={showMenuMessage} onBack={() => menuView = 'main'} />
