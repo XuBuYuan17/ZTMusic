@@ -2,17 +2,18 @@
   import type { Snippet } from 'svelte'
   import Icon from './Icon.svelte'
   let { label, icon, onclick, disabled = false, danger = false, checked,
-    menu = false, class: className = '', iconSize = 18, strokeWidth = 1.8, leading }: {
+    menu = false, class: className = '', iconSize = 18, strokeWidth = 1.8, leading, children, iconWrapperClass = '', dataPlaylistAction }: {
     label: string; icon: string; onclick: () => void; disabled?: boolean; danger?: boolean;
-    checked?: boolean; menu?: boolean; class?: string; iconSize?: number; strokeWidth?: number; leading?: Snippet
+    checked?: boolean; menu?: boolean; class?: string; iconSize?: number; strokeWidth?: number; leading?: Snippet; children?: Snippet; iconWrapperClass?: string; dataPlaylistAction?: 'add' | 'remove'
   } = $props()
 </script>
 
 <button class={`zt-action-row ${className}`} class:danger type="button" {disabled} {onclick}
   role={menu ? (checked === undefined ? 'menuitem' : 'menuitemcheckbox') : undefined}
-  aria-label={label} aria-checked={menu ? checked : undefined} aria-pressed={!menu ? checked : undefined}>
-  {#if leading}{@render leading()}{:else}<Icon name={icon} size={iconSize} {strokeWidth} />{/if}
+  aria-label={label} aria-checked={menu ? checked : undefined} aria-pressed={!menu ? checked : undefined} data-playlist-action={dataPlaylistAction}>
+  {#if leading}{@render leading()}{:else if iconWrapperClass}<span class={iconWrapperClass}><Icon name={icon} size={iconSize} {strokeWidth} /></span>{:else}<Icon name={icon} size={iconSize} {strokeWidth} />{/if}
   <span>{label}</span>
+  {@render children?.()}
   {#if checked}<Icon name="check" size={16} class="am-more-check" aria-hidden="true" />{/if}
 </button>
 
