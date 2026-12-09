@@ -12,6 +12,7 @@
   import { useLike } from '../composables/useLike.svelte.ts';
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
+  import { useSurfaceMenuMessage } from '../composables/useSurfaceMenuMessage.svelte.ts';
   import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { playerPresentation, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
   import QueuePanel from './QueuePanel.svelte';
@@ -71,7 +72,8 @@
   let showMoreMenu = $state(false);
   let moreMenuElement = $state<HTMLDivElement | null>(null);
   let playlistTrack = $state<{ id: SongId; title: string; cover: string; artist: string; mode: 'add' | 'remove' } | null>(null);
-  let menuMessage = $state('');
+  const menuFeedback = useSurfaceMenuMessage();
+  const showMenuMessage = menuFeedback.show;
   const sharing = useSurfaceShare(showMenuMessage);
   let contextPanelRequest = $state<StripPanel | null>(null);
   let secondaryPanel = $state<Panel | null>(null);
@@ -241,13 +243,6 @@
     onOpenArtist?.(id as number | null);
   }
 
-  function showMenuMessage(text: string): void {
-    menuMessage = text;
-    safeTimeout(() => {
-      if (menuMessage === text) menuMessage = '';
-    }, 1600);
-  }
-
   function shareTrack(): void { void sharing.share(true, () => { showMoreMenu = false }); }
 
   type NavigateFn = (id: number, push?: boolean, preview?: unknown) => void;
@@ -292,7 +287,7 @@
     bind:menuElement={moreMenuElement}
     items={moreMenuItems}
     showItems={$responsive.isMobile || !playlistTrack}
-    message={menuMessage}
+    message={menuFeedback.value}
     cover={coverUrl(playlistTrack?.cover ?? displayCover, 96)}
     title={playlistTrack?.title ?? displayTitle}
     artist={playlistTrack?.artist ?? (player.artist || '')}
@@ -335,7 +330,7 @@
     onSetQuality={setQuality}
     contextPanel={contextPanelRequest}
     lyricState={lyricState}
-    onToast={(value) => { menuMessage = value }}
+    onToast={menuFeedback.setPersistent}
     onContextPanelChange={(value) => { contextPanelRequest = value }}
     onOpenArtist={handleOpenArtist}
   />
