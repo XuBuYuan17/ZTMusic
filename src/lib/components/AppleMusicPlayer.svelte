@@ -13,6 +13,7 @@
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
   import { useSurfaceMenuMessage } from '../composables/useSurfaceMenuMessage.svelte.ts';
+  import { useSurfacePanelState } from '../composables/useSurfacePanelState.svelte.ts';
   import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { playerPresentation, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
   import QueuePanel from './QueuePanel.svelte';
@@ -22,7 +23,7 @@
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
-  import PlayerSecondarySheet, { type Panel, type StripPanel } from './PlayerSecondarySheet.svelte';
+  import PlayerSecondarySheet, { type Panel } from './PlayerSecondarySheet.svelte';
   import { getStartupTrack } from '../app/startup-track.ts';
 
   type SafeTimer = ReturnType<typeof setTimeout>;
@@ -75,8 +76,7 @@
   const menuFeedback = useSurfaceMenuMessage();
   const showMenuMessage = menuFeedback.show;
   const sharing = useSurfaceShare(showMenuMessage);
-  let contextPanelRequest = $state<StripPanel | null>(null);
-  let secondaryPanel = $state<Panel | null>(null);
+  const panelState = useSurfacePanelState();
   const lyricState = useSurfaceLyrics();
   let entered = $state(false);
   let swipeStartX = 0;
@@ -131,7 +131,7 @@
   }
 
   function handlePlayerPointerDown(event: PointerEvent): void {
-    if ($responsive.isMobile || secondaryPanel || showMoreMenu || showLocalQueue) return;
+    if ($responsive.isMobile || panelState.panel || showMoreMenu || showLocalQueue) return;
     swipeStartX = event.clientX;
     swipeStartY = event.clientY;
     swipeActive = true;
@@ -173,7 +173,7 @@
 
   function dismissMoreMenu(): void {
     if (playlistTrack) closePlaylistPicker();
-    else if (secondaryPanel) closeSecondaryPanel();
+    else if (panelState.panel) closeSecondaryPanel();
     else closeMoreMenu();
   }
 
@@ -195,13 +195,11 @@
 
   function openSecondaryPanel(panel: Panel): void {
     if (!$responsive.isMobile) showMoreMenu = false;
-    secondaryPanel = panel;
-    if (panel === 'comments' || panel === 'playlists' || panel === 'songs') contextPanelRequest = panel;
+    panelState.open(panel);
   }
 
   function closeSecondaryPanel(): void {
-    secondaryPanel = null;
-    contextPanelRequest = null;
+    panelState.close();
   }
 
   // 「词」按钮：轻点切歌词页，长按开歌词设置（和 PC 那颗「词」胶囊同一个面板）
@@ -314,24 +312,24 @@
     coverGesture={$responsive.isMobile ? { controller: surfaceController,
       changeTrack: (direction) => { playerRoot.style.removeProperty('--cover-drag-x'); if (player.id) { if (direction > 0) player.next(); else player.prev(false); } },
       horizontal: (x) => { playerRoot.style.setProperty('--cover-drag-x', `${Math.max(-48, Math.min(48, x * .4))}px`); },
-      blocked: () => !!(secondaryPanel || showMoreMenu || showLocalQueue) } : undefined}
+      blocked: () => !!(panelState.panel || showMoreMenu || showLocalQueue) } : undefined}
     onOpenArtist={handleOpenArtist} onQueue={handleToggleLocalQueue} showQueue={showLocalQueue} />
 
   {#if !$responsive.isMobile}{@render playerSecondary(false)}{/if}
 
   {#snippet playerSecondary(nested: boolean)}
   <PlayerSecondarySheet
-    panel={secondaryPanel}
+    panel={panelState.panel}
     {nested}
     onClose={closeSecondaryPanel}
     playerTheme={playerPresentation.theme}
     onSetPlayerTheme={setPlayerTheme}
     onToggleTheme={toggleTheme}
     onSetQuality={setQuality}
-    contextPanel={contextPanelRequest}
+    contextPanel={panelState.context}
     lyricState={lyricState}
     onToast={menuFeedback.setPersistent}
-    onContextPanelChange={(value) => { contextPanelRequest = value }}
+    onContextPanelChange={panelState.setContext}
     onOpenArtist={handleOpenArtist}
   />
   {/snippet}
