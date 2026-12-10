@@ -4,6 +4,7 @@ mod bilibili;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 mod media_metadata;
+mod nagi_bridge;
 mod media_playback;
 mod pending_action;
 mod playback_capture;
@@ -240,6 +241,8 @@ pub fn run() {
             media_metadata::updateMetadata,
             media_playback::updatePlaybackState,
             pending_action::pollPendingAction,
+            nagi_bridge::nagi_bridge_enabled,
+            nagi_bridge::nagi_bridge_publish,
             webdav::webdav_list_audio,
             webdav::webdav_cache_audio,
             playback_capture::playback_capture,
