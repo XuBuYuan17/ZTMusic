@@ -2,18 +2,14 @@ import { isTauriRuntime, runtimePlatform } from '../utils/runtime.ts'
 import { player } from '../stores/player.svelte.ts'
 import { resolveLyrics, getLyricOffset } from '../services/lyrics/resolver.ts'
 import type { DisplayLyricLine, LyricTrack } from '../services/lyrics/lyrics-types.ts'
+import { knownUpcomingIndices } from './nagi-upcoming.ts'
 
 // Read only known playback order. Never mutate shuffle state or predict an ungenerated shuffle round.
 function upcoming(): string[] {
   const queue = player.queue
   const index = player.queueIndex
   if (index < 0 || index >= queue.length || String(queue[index]?.id) !== String(player.id)) return []
-  let indices: number[]
-  if (player.mode === 'repeat') indices = [index]
-  else if (player.mode === 'shuffle') {
-    const { order, position } = player.shuffleState
-    indices = order.length === queue.length && order[position] === index ? order.slice(position + 1, position + 4) : []
-  } else indices = Array.from({ length: Math.min(3, queue.length - 1) }, (_, i) => (index + i + 1) % queue.length)
+  const indices = knownUpcomingIndices(queue.length, index, player.mode, player.shuffleState)
   return indices.flatMap(i => {
     const track = queue[i]
     return track ? [[track.name, track.ar.map(a => a.name).filter(Boolean).join(' / ')].filter(Boolean).join(' · ')] : []
