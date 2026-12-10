@@ -9,6 +9,7 @@
  *   s.changeField('lyrics_blur_effect', false)
  */
 import { ncm, DEFAULT_API_BASE } from '../api/client.ts'
+import { clearMemoryApiCache } from '../api/cache-policy.ts'
 import { player, clearHistory } from '../stores/player.svelte.ts'
 import { auth } from '../stores/auth.svelte.ts'
 import { i18n, setLocale } from '../i18n/index.svelte.ts'
@@ -16,7 +17,6 @@ import { getSetting, setSetting, type SettingValue } from '../utils/settings.ts'
 import { setLayoutMode } from '../utils/layout-mode.ts'
 import { SETTING_DEFINITIONS, type SettingFieldKey } from '../settings/definitions.ts'
 import { dbCache } from '../db/cache.ts'
-import { engine } from '../player/engine.ts'
 
 export { QUALITY_LABELS } from '../player/quality.ts'
 
@@ -84,7 +84,7 @@ export function useSettings() {
     try {
       const stats = await dbCache.getStats()
       idbCacheText = stats.available
-        ? `API ${stats.apiCache} 项 · 歌曲 ${stats.urlCache} 首`
+        ? `${stats.bytes === undefined ? '' : formatBytes(stats.bytes) + ' · '}API ${stats.apiCache} 项 · 歌曲 ${stats.urlCache} 首`
         : '不可用'
     } catch { idbCacheText = '不可用' }
   }
@@ -124,6 +124,7 @@ export function useSettings() {
     if (key === 'locale') { setLocale(String(value)); return }
     if (key === 'preferred_quality') { player.setPreferredLevel(String(value)); return }
     values[key] = key === 'layout_mode' ? setLayoutMode(String(value)) : setSetting(key, value)
+    if (key === 'cache_limit_mb') void dbCache.trimToBudget().then(() => Promise.all([refreshCacheSize(), refreshIdbCache()]))
     const definition = SETTING_DEFINITIONS[key]
     if ('changeEvent' in definition) window.dispatchEvent(new CustomEvent(definition.changeEvent, { detail: fieldValue(key) }))
   }
@@ -143,8 +144,9 @@ export function useSettings() {
   }
 
   async function handleClearIdbCache(): Promise<void> {
+    clearMemoryApiCache()
     await dbCache.clearAll()
-    await refreshIdbCache()
+    await Promise.all([refreshCacheSize(), refreshIdbCache()])
     idbCleared = '已清除'
     safeTimeout(() => idbCleared = '', 2000)
   }

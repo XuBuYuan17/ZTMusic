@@ -9,6 +9,7 @@ const read = (file: string) => readFile(new URL(file, import.meta.url), 'utf8')
 const liked = await read('./pc/Liked.svelte')
 const menu = await read('../components/SongContextMenu.svelte')
 const likes = await read('../services/likes.ts')
+const sharedLike = await read('../composables/useLike.svelte.ts')
 
 // ── 1) 复用共享列表与菜单 ──
 assert.ok(liked.includes("import SongList from '../../components/SongList.svelte'"), 'uses the shared list')
@@ -26,8 +27,8 @@ assert.ok(liked.includes('function playTrack('), 'still owns its play-by-index b
 assert.ok(!liked.includes('ncm.like('), 'unliking stays in the menu, not in the page')
 
 // ── 3) 取消喜欢成功后列表与计数更新 ──
-assert.ok(menu.includes('notifyLikeChange(trackId as SongId)'), 'the menu announces a like change after success')
-assert.ok(menu.includes('showToast(nextLiked ?'), 'success toast is unchanged')
+assert.ok(menu.includes('useTrackLike(') && sharedLike.includes('notifyLikeChange(id)'), 'the shared state announces a successful like change')
+assert.ok(sharedLike.includes('onMessage?.(nextLiked ?'), 'success toast is retained')
 assert.ok(likes.includes("export const LIKE_CHANGE = 'local-like-change'"), 'a single event name')
 assert.ok(liked.includes('window.addEventListener(LIKE_CHANGE, refresh)'), 'the page refreshes on that event')
 assert.ok(liked.includes('void loadLiked()'), 'refresh reloads from the source of truth')
@@ -38,7 +39,7 @@ const catchBlock = liked.slice(liked.indexOf('} catch (e) {'), liked.indexOf('} 
 assert.ok(!/songs = \[\]/.test(catchBlock), 'a failed load must not clear the rows')
 assert.ok(catchBlock.includes("error = '加载失败'"), 'a failed load reports instead')
 assert.ok(liked.includes('{:else if error && !songs.length}'), 'the error state only takes over when there is nothing to show')
-assert.ok(menu.lastIndexOf('notifyLikeChange') > menu.indexOf('await ncm.like'), 'the event only fires after the request succeeds')
+assert.ok(sharedLike.lastIndexOf('notifyLikeChange') > sharedLike.indexOf('await ncm.like'), 'the event only fires after the request succeeds')
 
 // ── 5) 两端播放与菜单一致 ──
 assert.ok(liked.includes('currentId={player.id}'), 'the shared list highlights the playing row')

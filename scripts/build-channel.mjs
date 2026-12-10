@@ -11,8 +11,8 @@ export function selectBuildContext({ event, ref, sha, buildWindows, buildLinux }
   const publish = event !== 'pull_request' && /^refs\/tags\/v\d+\.\d+\.\d+$/.test(ref)
   const manual = event === 'workflow_dispatch'
   const manualBranch = manual && /^refs\/heads\/.+$/.test(ref)
-  // 仓库里的开发分支叫 DEV（大写），这里是唯一的分支名判定入口，统一按不区分大小写处理。
-  const devBranch = /^refs\/heads\/dev$/i.test(ref)
+  // DEV 和 UI 的推送只执行源码检查；打包仍需显式选择，正式发布仍只认版本标签。
+  const devBranch = /^refs\/heads\/(dev|ui)$/i.test(ref)
   const channel = event === 'pull_request' || devBranch || (manualBranch && ref !== 'refs/heads/main') ? 'dev' : 'stable'
 
   if (event !== 'pull_request' && !publish && !manualBranch && ref !== 'refs/heads/main' && !devBranch) {

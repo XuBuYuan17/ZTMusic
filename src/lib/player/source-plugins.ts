@@ -1,4 +1,5 @@
 import type { SongId } from '../types/music.ts'
+import { sourceHealth, type createSourceHealth, type SourceOutcome } from './source-health.ts'
 
 export const SOURCE_PLUGIN_STORAGE_KEY = 'playback_source_plugins_v1'
 export const SOURCE_PLUGIN_PROTOCOL_VERSION = 1
@@ -36,6 +37,7 @@ export interface ResolveSourcePluginOptions {
   fetchImpl?: typeof fetch
   stopAfterFirst?: boolean
   pluginId?: string
+  health?: ReturnType<typeof createSourceHealth>
 }
 
 const DEFAULT_TIMEOUT_MS = 2500
@@ -205,8 +207,8 @@ async function resolveOne(
   request: SourcePluginResolveRequest,
   fetchImpl: typeof fetch,
   parentSignal?: AbortSignal,
-): Promise<SourcePluginCandidate[]> {
-  if (parentSignal?.aborted) return []
+): Promise<{ candidates: SourcePluginCandidate[]; outcome: SourceOutcome }> {
+  if (parentSignal?.aborted) return { candidates: [], outcome: 'cancelled' }
   const controller = new AbortController()
   const onAbort = () => controller.abort(parentSignal?.reason)
   parentSignal?.addEventListener('abort', onAbort, { once: true })
@@ -227,18 +229,19 @@ async function resolveOne(
       }),
       signal: controller.signal,
     })
-    if (controller.signal.aborted || !response.ok) return []
+    if (controller.signal.aborted) return { candidates: [], outcome: parentSignal?.aborted ? 'cancelled' : 'failure' }
+    if (!response.ok) return { candidates: [], outcome: response.status === 429 || response.status >= 500 ? 'failure' : 'reachable' }
     const result = asUrlList(await response.json())
-    if (controller.signal.aborted) return []
-    return result.urls.map(url => ({
+    if (controller.signal.aborted) return { candidates: [], outcome: parentSignal?.aborted ? 'cancelled' : 'failure' }
+    return { outcome: 'reachable', candidates: result.urls.map(url => ({
       url,
       pluginId: plugin.id,
       pluginName: plugin.name,
       level: result.level,
       cacheable: false as const,
-    }))
+    })) }
   } catch {
-    return []
+    return { candidates: [], outcome: parentSignal?.aborted ? 'cancelled' : 'failure' }
   } finally {
     clearTimeout(timer)
     parentSignal?.removeEventListener('abort', onAbort)
@@ -253,14 +256,18 @@ async function resolveOne(
  */
 export async function resolveWithSourcePlugins(
   request: SourcePluginResolveRequest,
-  { signal, isStale = () => false, fetchImpl = fetch, stopAfterFirst = true, pluginId }: ResolveSourcePluginOptions = {},
+  { signal, isStale = () => false, fetchImpl = fetch, stopAfterFirst = true, pluginId, health = sourceHealth }: ResolveSourcePluginOptions = {},
 ): Promise<SourcePluginCandidate[]> {
   const plugins = listSourcePlugins().filter(plugin => plugin.enabled && (!pluginId || plugin.id === pluginId))
   const candidates: SourcePluginCandidate[] = []
   for (const plugin of plugins) {
     if (signal?.aborted || isStale()) return []
-    const resolved = await resolveOne(plugin, request, fetchImpl, signal)
-    if (signal?.aborted || isStale()) return []
+    const finish = health.begin(JSON.stringify([plugin.id, plugin.endpoint]), !!pluginId)
+    if (!finish) continue
+    const { candidates: resolved, outcome } = await resolveOne(plugin, request, fetchImpl, signal)
+    const stale = signal?.aborted || isStale()
+    finish(stale ? 'cancelled' : outcome)
+    if (stale) return []
     for (const candidate of resolved) {
       if (!candidates.some(item => item.url === candidate.url)) candidates.push(candidate)
     }

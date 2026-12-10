@@ -1,9 +1,15 @@
+import { validatedBiliUrls } from './bilibili-playback-urls.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
-import { compactTrack, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
+import { compactTrack, compactQueue, appendQueueState, createShuffleState, getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection } from './queue.ts'
 import { createFallbackController } from './fallback.ts'
+import { createPlaybackDiagnostics } from './playback-diagnostics.ts'
+import { createPlaybackSession } from './playback-session.ts'
+import { projectNativePlayback } from './android-state.ts'
+import { sourceRecoveryPolicy } from './source-recovery-policy.ts'
+import { trackIdentity, sameTrack, findRestoredTrack } from './track-identity.ts'
 import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS, QUALITY_ORDER } from '../utils/constants.ts'
 
 class FakeAudio extends EventTarget {
@@ -26,11 +32,12 @@ const { AudioEngine } = await import('./engine.ts')
 const source = await readFile(new URL('../stores/player.svelte.ts', import.meta.url), 'utf8')
 // 持久化层被抽到独立模块；把它一起塞进 VM，测试仍然跑真实的读写逻辑
 const persistedSource = await readFile(new URL('./persisted-state.ts', import.meta.url), 'utf8')
+const resolverSource = await readFile(new URL('./track-playback-resolver.ts', import.meta.url), 'utf8')
 const stripModule = text => text
   .replace(/^import(?: type)?[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
   .replace(/^export \{.*\}\r?\n/gm, '')
   .replace(/^export /gm, '')
-const script = stripTypeScriptTypes(stripModule(persistedSource) + '\n' + source.slice(source.indexOf('function errorMessage'), source.indexOf('/** 全局单例 */')))
+const script = stripTypeScriptTypes(stripModule(persistedSource) + '\n' + stripModule(resolverSource) + '\n' + source.slice(source.indexOf('class PlayerState'), source.indexOf('/** 全局单例 */')))
 const track = id => compactTrack({ id, name: `Song ${id}`, ar: [], al: {}, dt: 180000 })
 
 function deferred() {
@@ -55,6 +62,7 @@ function harness() {
   let lxEnabled = true
   let lxReadError = false
   let lxReads = 0
+  let identityReads = 0
   let originalResolver = async () => null
   const lxSource = { id: 'lx-source', enabled: true, script: 'source', url: 'https://source.example.com/', allowedHosts: [] }
   let resolveUrls = async (id, _quality, cache) => {
@@ -63,7 +71,7 @@ function harness() {
     return { urls, firstUrlLevel: 'standard', isTrial: false }
   }
   const context = {
-    engine, URL, AbortController, DOMException, createFallbackController, compactTrack, createShuffleState, appendQueueState,
+    engine, validatedBiliUrls, projectNativePlayback, sourceRecoveryPolicy, trackIdentity: value => { identityReads++; return trackIdentity(value) }, sameTrack, findRestoredTrack, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
@@ -100,11 +108,14 @@ function harness() {
     restoreShuffleState: () => createShuffleState(),
   }
   runInNewContext(script + '\nglobalThis.PlayerState = PlayerState', context)
+  const session = createPlaybackSession()
+  session.begin()
   const player = Object.assign(Object.create(context.PlayerState.prototype), {
+    _session: session,
     id: 1, currentTrack: track(1), currentTime: 0, duration: 180,
     queue: [track(1), track(2), track(3)], queueIndex: 0, queueRevision: 0, mode: 'list', preferredLevel: 'standard',
     playing: false, loading: false, _shouldAutoPlay: true, _restoreSeeking: false,
-    _playRequestId: 1, _abortController: new AbortController(), _advanceLock: false,
+    _advanceLock: false,
     _fallback: createFallbackController([]), _prefetchCache: new Map(), _firstUrlLevel: '', shuffleState: createShuffleState(),
     _authProvider: { isLoggedIn: () => false, checkLoginStatus: async () => true },
     _persistState() {}, _syncTimedMedia() {}, _startLoadingTimeout() {}, _clearLoadingTimer() {},
@@ -112,7 +123,7 @@ function harness() {
     _setNoUrlError: () => { errors.push('NoUrl'); player.error = 'NoUrl' },
     _prefetchNextTrack() {}, _fillFallbackInBackground() {},
   })
-  return { player, engine, errors, errorMessages, notices, warnings, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, setLxEnabled: enabled => { lxEnabled = enabled }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads }
+  return { player, engine, errors, errorMessages, notices, warnings, storage, invalidated, timers, resolveWith: fn => { resolveUrls = fn }, fillWith: fn => { fillUrls = fn }, useLx: fn => { context.window = {}; lxSelected = true; lxResolver = fn }, useOriginal: fn => { originalResolver = fn }, disableLx: () => { lxSelected = false }, setLxEnabled: enabled => { lxEnabled = enabled }, breakLxStorage: () => { context.window = {}; lxReadError = true }, lxReads: () => lxReads, identityReads: () => identityReads }
 }
 
 let passed = 0
@@ -180,6 +191,48 @@ await test('LX identity mismatch tries only the same-ID official fallback', asyn
   assert.equal(player._firstUrlLevel, 'lx-original:standard')
   assert.equal(backgroundCalls, 0)
   assert.deepEqual(notices, ['音源未能解析，已切换至网易云'])
+})
+
+await test('Bilibili recovery uses another rendition without touching online cache', async () => {
+  const { player, engine, invalidated } = harness()
+  const first = 'http://biliaudio.localhost/audio/first'
+  const second = 'http://biliaudio.localhost/audio/second'
+  player._firstUrlLevel = 'bilibili'
+  player._fallback.updateUrls([first,second])
+  player._fallback.next()
+  engine.load(first)
+  player._shouldAutoPlay = true
+  player._sourceFailed('EngineErrorNoFallback',{src:first,code:4})
+  assert.equal(engine.src,second)
+  assert.deepEqual(invalidated,[])
+  player._sourceFailed('EngineErrorNoFallback',{src:first,code:4})
+  assert.equal(engine.src,second,'late error from prior rendition is ignored')
+})
+
+await test('Bilibili proxy candidates are validated and bounded', () => {
+  const a='http://biliaudio.localhost/audio/a'
+  const b='http://biliaudio.localhost/audio/b'
+  assert.deepEqual(validatedBiliUrls({url:a,urls:[a,'https://evil.example/audio/x',b]},'http://localhost:1420'),[a,b])
+  assert.deepEqual(validatedBiliUrls({url:a},'http://localhost:1420'),[a])
+  assert.throws(()=>validatedBiliUrls({url:'https://evil.example/audio/x'},'http://localhost:1420'))
+})
+
+await test('a failed new track resolution cannot leave the previous track audible', async () => {
+  const { player, engine, resolveWith, errors } = harness()
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.equal(engine.paused, false)
+  const pending = deferred()
+  resolveWith(() => pending.promise)
+  player.playTrack(player.queue[1], 1)
+  assert.equal(engine.paused, true, 'old source is paused immediately')
+  assert.equal(player.id, 2)
+  pending.reject(new Error('B 站响应过大'))
+  await settle()
+  assert.equal(engine.paused, true)
+  assert.equal(player.playing, false)
+  assert.equal(player.loading, false)
+  assert.deepEqual(errors, ['ResolvePlayableUrlsFailed'])
 })
 
 await test('missing LX and official original reports the limitation', async () => {
@@ -329,6 +382,8 @@ await test('late LX resolution cannot replace a newer song', async () => {
     return { url: 'https://audio.test/lx-new', quality: '128k', sourceName: 'LX' }
   })
   player.playTrack(player.queue[0], 0)
+  await settle()
+  assert.ok(oldSignal, 'the first LX request must actually be in flight')
   player.playTrack(player.queue[1], 1)
   await settle()
   old.resolve({ url: 'https://audio.test/lx-old', quality: '128k', sourceName: 'LX' })
@@ -354,7 +409,7 @@ await test('late fallback rejection cannot advance a new track', async () => {
   engine.audio.playResult = oldPlay.promise
   player._fallback.updateUrls(['https://audio.test/old'])
   player._fallbackNext()
-  player._playRequestId++
+  player._session.begin()
   player._fallback.updateUrls(['https://audio.test/new', 'https://audio.test/new-backup'])
   player._fallback.next()
   engine.load('https://audio.test/new')
@@ -412,7 +467,7 @@ await test('late resume rejection cannot mutate the new track', async () => {
   const oldPlay = deferred()
   engine.audio.playResult = oldPlay.promise
   player.togglePlay()
-  player._playRequestId++
+  player._session.begin()
   player._fallback.updateUrls(['https://audio.test/new', 'https://audio.test/new-backup'])
   player._fallback.next()
   engine.load('https://audio.test/new')
@@ -631,7 +686,7 @@ await test('late native queue rejection cannot clear the new loading state', asy
   const oldQueue = deferred()
   engine.setQueue = () => oldQueue.promise
   player.playTrack(player.queue[0], 0)
-  player._playRequestId++
+  player._session.begin()
   player.loading = true
   oldQueue.reject(new Error('old queue failed'))
   await settle()
@@ -647,7 +702,7 @@ await test('late restore completion leaves a newer loading session intact', asyn
   const oldResolve = deferred()
   resolveWith(() => oldResolve.promise)
   player.restore()
-  player._playRequestId++
+  player._session.begin()
   player.loading = true
   oldResolve.resolve({ urls: ['https://audio.test/old'], firstUrlLevel: 'standard', isTrial: false })
   await settle()
@@ -912,3 +967,152 @@ await test('aborted source probe never swaps active audio', async () => {
 })
 
 console.log(`Playback sessions: ${passed} behavior checks passed`)
+
+
+await test('pause then resume of the same URL ignores the earlier play rejection', async () => {
+  const { player, engine, errors, invalidated } = harness()
+  const old = deferred()
+  engine.audio.playResult = old.promise
+  player.playTrack(player.queue[0], 0)
+  await settle()
+  player.pause()
+  engine.audio.playResult = Promise.resolve()
+  player.play()
+  await settle()
+  old.reject(new Error('old play interrupted'))
+  await settle()
+  assert.equal(player.playing, true)
+  assert.equal(engine.src, 'https://audio.test/1')
+  assert.deepEqual(errors, [])
+  assert.deepEqual(invalidated, [])
+})
+
+await test('pausing invalidates a scheduled automatic next track', async () => {
+  const { player, engine, timers } = harness()
+  player._handleEnded(engine.getState())
+  const stale = timers[0]
+  player.pause()
+  stale()
+  assert.equal(player.id, 1)
+  assert.equal(player.playing, false)
+})
+
+await test('a removed current track cannot resume when its URL finally resolves', async () => {
+  const { player, engine, resolveWith } = harness()
+  const urls = deferred()
+  resolveWith(() => urls.promise)
+  player.playTrack(player.queue[0], 0)
+  player._clearCurrentTrack()
+  urls.resolve({ urls: ['https://audio.test/late'], firstUrlLevel: 'standard', isTrial: false })
+  await settle()
+  assert.equal(player.id, 0)
+  assert.equal(engine.src, '')
+  assert.equal(player.loading, false)
+  assert.equal(engine.paused, true)
+})
+
+await test('native buffering retains play intent and compatibility events cannot overwrite snapshot', async () => {
+  const { player, engine } = harness()
+  engine.native = true
+  let accept
+  engine.onNativeState = listener => { accept = listener }
+  player._setupEngineListeners()
+  player._commitProgress = time => { player.currentTime = time }
+  const state = { tracks: player.queue, index: 0, duration: 180000, volume: .8, mode: 'list', error: '', playing: false, loading: true, ended: false, playWhenReady: true }
+  accept(state)
+  assert.equal(player._shouldAutoPlay, true)
+  assert.equal(player.loading, true)
+  engine._onPlay(engine.getState())
+  engine._onCanPlay(engine.getState())
+  assert.equal(player.playing, false)
+  assert.equal(player.loading, true)
+  let pauses = 0
+  engine.pause = () => { pauses++ }
+  player.play()
+  assert.equal(pauses, 0)
+  player.togglePlay()
+  assert.equal(pauses, 1)
+  assert.equal(player._shouldAutoPlay, false)
+  accept({ ...state, loading: false, playWhenReady: false })
+  assert.equal(player.loading, false)
+  assert.equal(player.playing, false)
+  accept({ ...state, loading: false, playing: true })
+  engine._onPause(engine.getState())
+  assert.equal(player.playing, true)
+})
+
+await test('local and WebDAV media failures never invalidate the online song cache', async () => {
+  for (const source of ['local', 'webdav']) {
+    const { player, engine, errors, invalidated } = harness()
+    const selected = compactTrack({ ...track(1), source })
+    player.playTrack(selected, 0)
+    await settle()
+    assert.equal(player._firstUrlLevel, source)
+    player._sourceFailed('FileMediaError', new Error('file unavailable'))
+    assert.deepEqual(invalidated, [])
+    assert.deepEqual(errors, ['FileMediaError'])
+    assert.equal(engine.paused, true)
+    assert.equal(player.loading, false)
+  }
+})
+
+await test('restoring a cleared online queue still resolves the saved online song', async () => {
+  const { player, engine, storage } = harness()
+  storage.set(STORAGE_KEYS.PLAYER_ID, '1')
+  storage.set(STORAGE_KEYS.PLAYER_IDENTITY, trackIdentity({ id: 1 }))
+  storage.set(STORAGE_KEYS.PLAYER_QUEUE, [])
+  player.restore()
+  await settle()
+  assert.equal(engine.src, 'https://audio.test/1')
+  assert.equal(engine.paused, true)
+})
+
+await test('restoring a file identity never substitutes an online song with the same ID', async () => {
+  const { player, engine, storage, resolveWith } = harness()
+  const local = compactTrack({ ...track(1), source: 'local' })
+  storage.set(STORAGE_KEYS.PLAYER_ID, '1')
+  storage.set(STORAGE_KEYS.PLAYER_IDENTITY, trackIdentity(local))
+  storage.set(STORAGE_KEYS.PLAYER_QUEUE, [track(1)])
+  storage.set(STORAGE_KEYS.PLAYER_QI, '0')
+  let calls = 0
+  resolveWith(async () => { calls++; return { urls: ['https://audio.test/wrong'], firstUrlLevel: 'standard', isTrial: false } })
+  player.restore()
+  await settle()
+  assert.equal(calls, 0)
+  assert.equal(engine.src, '')
+  assert.equal(player.loading, false)
+  assert.equal(player.currentTrack, null)
+})
+
+await test('unchanged native queue snapshots retain queue reference and skip metadata persistence', async () => {
+  const { player, engine, identityReads } = harness()
+  engine.native = true
+  let accept
+  engine.onNativeState = listener => { accept = listener }
+  player._setupEngineListeners()
+  player._commitProgress = time => { player.currentTime = time }
+  let writes = 0
+  player._persistState = () => { writes++ }
+  const state = { tracks: player.queue, queueRevision: 1, index: 0, duration: 180000, volume: .8, mode: 'list', error: '', playing: true, loading: false, ended: false, playWhenReady: true }
+  accept(state)
+  const queue = player.queue
+  const first = player.currentTrack
+  const reads = identityReads()
+  accept({ ...state, tracks: structuredClone(state.tracks), anchorPosition: 5000 })
+  assert.equal(identityReads(), reads, 'unchanged native track skips identity serialization')
+  assert.equal(player.queue, queue)
+  assert.equal(player.currentTrack, first)
+  assert.equal(writes, 1)
+  accept({ ...state, index: 1 })
+  assert.equal(player.queue, queue)
+  assert.equal(player.id, 2)
+  assert.equal(writes, 2)
+  accept({ ...state, queueRevision: 2, tracks: [track(3)] })
+  assert.notEqual(player.queue, queue)
+  assert.equal(player.id, 3)
+  assert.equal(writes, 3)
+  player.queue = [track(2)]
+  player.queueRevision++
+  accept({ ...state, queueRevision: 2, tracks: [track(3)] })
+  assert.equal(player.queue[0].id, 3, 'native state remains authoritative after local queue edit')
+})

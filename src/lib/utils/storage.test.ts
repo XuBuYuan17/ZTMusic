@@ -82,5 +82,20 @@ assertEqual(budgetStats.entries < 12, true, 'oldest entries are evicted to stay 
 assertEqual(readCache('bulk:11', { allowExpired: true }) !== null, true, 'newest entry survives eviction')
 assertEqual(readCache('bulk:0', { allowExpired: true }), null, 'oldest entry is gone')
 
+// Accounting must match actual indexed payloads on the first write and after
+// the entry-count LRU removes records, even when the byte limit is not reached.
+store.clear()
+const actualCacheChars = () => [...store].filter(([key]) => key.startsWith('ncm_cache:')).reduce((sum, [, value]) => sum + value.length, 0)
+writeCache('first', 'abc', 60_000)
+assertEqual(Number(store.get('ncm_cache_total')), actualCacheChars(), 'first write is counted once')
+for (let index = 0; index < 160; index++) writeCache(`small:${index}`, 'x'.repeat(300), 60_000)
+assertEqual(getCacheStats().entries, 120, 'entry limit retains the newest 120 items')
+assertEqual(Number(store.get('ncm_cache_total')), actualCacheChars(), 'count-limit eviction subtracts removed payloads')
+writeCache('small:159', 'shorter', 60_000)
+assertEqual(Number(store.get('ncm_cache_total')), actualCacheChars(), 'replacing an entry adjusts its size')
+store.delete('ncm_cache_total')
+writeCache('legacy', 'abc', 60_000)
+assertEqual(Number(store.get('ncm_cache_total')), actualCacheChars(), 'legacy accounting is rebuilt without double-counting')
+
 console.log(`\nstorage: ${passed} passed, ${failed} failed`)
 process.exitCode = failed ? 1 : 0

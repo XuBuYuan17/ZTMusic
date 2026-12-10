@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 const settings = await readFile(new URL('../Settings.svelte', import.meta.url), 'utf8')
 const mobileApp = await readFile(new URL('../../components/MobileApp.svelte', import.meta.url), 'utf8')
 
-assert.match(mobileApp, /import SettingsPage from ['"]\.\.\/pages\/Settings\.svelte['"]/, 'mobile shell uses the shared categorized settings page')
+assert.ok(mobileApp.includes("lazyModule(() => import('../pages/Settings.svelte'))"), 'mobile shell loads the shared categorized settings page on demand')
 
 assert.match(settings, /settingsFields\(category\)/, 'ordinary settings are rendered from their shared definitions')
 assert.doesNotMatch(settings, /m-settings-intro|<details/, 'secondary pages have no slogans or nested developer card')

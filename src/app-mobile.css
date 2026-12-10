@@ -666,7 +666,7 @@ html.mobile-runtime .queue-item :is(.queue-item-cover, .queue-item-title) { poin
 html.mobile-runtime .queue-item :is(.artist-names, .artist-link, .artist-name, .queue-item-remove) { position: relative; z-index: 1; }
 
 html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop, .follow-dialog-backdrop, .chat-modal-backdrop) { overscroll-behavior: contain; backdrop-filter: none; -webkit-backdrop-filter: none; }
-html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop) { top: var(--mobile-viewport-top, 0px); bottom: auto; height: var(--mobile-viewport-height, 100dvh); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
+html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop) { top: max(var(--titlebar-h), var(--mobile-viewport-top, 0px)); bottom: auto; height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--titlebar-h) - var(--mobile-viewport-top, 0px)))); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
 html.mobile-runtime :is(.login-card, .library-modal, .confirm-card) { width: min(100%, 420px); max-width: 100%; max-height: 100%; overflow-y: auto; border-radius: var(--radius-xl); overscroll-behavior: contain; }
 html.mobile-runtime :is(.login-card .close-btn, .follow-dialog-close, .chat-send-btn, .dialog-close, .modal-close, .song-menu__panel-back) { min-width: 48px; min-height: 48px; }
 html.mobile-runtime :is(.login-card input, .library-modal input, .chat-input) { min-height: 48px; border-radius: var(--radius-sm); background: var(--md-surface); color: var(--text); }
@@ -702,9 +702,9 @@ html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: 
 @supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
   html.mobile-runtime .mobile-tab-bar:not(.floating),
   html.mobile-runtime .player-bar-wrap:not(.floating-dock) > .player-bar.mobile-mini-player {
-    background: color-mix(in srgb, var(--bg) 84%, transparent);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
   }
 }
 html.mobile-runtime .mini-player-open { height: 62px; border-radius: 0; }
@@ -816,7 +816,6 @@ html.mobile-runtime .mobile-detail-actions { grid-column: 2 / 4; grid-row: 1; di
 /* 返回统一在右端：DOM 里放在最前（tab 顺序），视觉上用 order 排到操作后面 */
 html.mobile-runtime .mobile-detail-actions > .back-button { order: 1; }
 html.mobile-runtime .mobile-detail-actions button:not(.back-button) { width: 48px; height: 48px; display: grid; place-items: center; background: transparent; color: var(--text); }
-html.mobile-runtime .mobile-detail-actions button:last-child:not(.back-button) svg { rotate: 90deg; }
 html.mobile-runtime .mobile-page-bar h1.mobile-playlist-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr { grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 20px 16px; min-height: 58px; padding: 8px 44px 8px 8px; gap: 1px 10px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: 400; line-height: 20px; }

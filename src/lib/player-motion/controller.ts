@@ -1,4 +1,5 @@
 import { animate, motionValue, type MotionValue } from 'motion'
+import { reducedMotion, playerSurfaceSpring } from '../app/motion-tokens.ts'
 import { decideSnap, panToProgress, sampleVelocity, travelRange, type Sample } from '../app/morph-geometry.ts'
 
 export type SurfacePhase = 'closed' | 'dragging' | 'animating' | 'open'
@@ -15,12 +16,13 @@ interface ControllerOptions {
   reducedMotion?: () => boolean
   viewportHeight?: () => number
   now?: () => number
+  spring?: { stiffness: number; damping: number; mass: number }
   animate?: (value: MotionValue<number>, target: number, options: SpringOptions) => { stop: () => void }
 }
 
 export function createPlayerSurfaceController(options: ControllerOptions = {}) {
   const sheetProgress = motionValue(0)
-  const reduced = options.reducedMotion ?? (() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const reduced = options.reducedMotion ?? reducedMotion
   const height = options.viewportHeight ?? (() => window.innerHeight)
   const now = options.now ?? (() => performance.now())
   const spring = options.animate ?? ((value, target, settings) => animate(value, target, settings))
@@ -64,7 +66,7 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
     }
     publish('animating')
     animation = spring(sheetProgress, next, {
-      type: 'spring', stiffness: 180, damping: 25, mass: 1,
+      type: 'spring', ...(options.spring ?? playerSurfaceSpring),
       velocity: Math.max(-10, Math.min(10, velocity)),
       onComplete: () => {
         if (disposed || version !== generation) return
@@ -86,6 +88,13 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
     },
     open() { settle(1) },
     close() { settle(0) },
+    reset() {
+      if (disposed || phase === 'closed') return
+      stop()
+      target = 0
+      sheetProgress.jump(0)
+      publish('closed')
+    },
     beginDrag(y: number, time = now()) {
       if (disposed) return
       dragTarget = target

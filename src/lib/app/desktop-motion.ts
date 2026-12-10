@@ -1,11 +1,8 @@
 import { mobileSheet } from './mobile-interaction.ts'
 import { preloadCover } from '../utils/image.ts'
 
-export const motion = { press: 90, release: 280, menu: 220, panel: 320, page: 300, lyrics: 480 } as const
-
-export function reducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+import { desktopMotionTiming as motion, reducedMotion } from './motion-tokens.ts'
+export { motion, reducedMotion }
 
 export function desktopPanel(node: Element, options: { duration?: number } = {}, context: { direction?: 'in' | 'out' | 'both' } = {}) {
   if (document.documentElement.classList.contains('mobile-runtime') && node.matches('.am-more-menu, .am-secondary-sheet, .login-card[data-bottom-panel]')) return mobileSheet(node as HTMLElement, options, context)
@@ -44,7 +41,7 @@ export function pageMotion(node: HTMLElement, value: { identity: string; directi
   function update(next: typeof value) {
     if (next.identity === identity) return
     identity = next.identity
-    if (document.documentElement.classList.contains('mobile-runtime')) return
+    if (document.documentElement.classList.contains('mobile-runtime')) { animation.cancel(); return }
     // 有待飞入的封面时不横移，否则目标 rect 会被 16px 带偏
     const x = freshOrigin() ? 0 : next.direction === 'back' ? -16 : next.direction === 'forward' ? 16 : 0
     animation.run(node, [{ opacity: .3, transform: `translate(${reducedMotion() ? 0 : x}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: reducedMotion() ? 100 : motion.page, easing: 'cubic-bezier(.2,.8,.2,1)' })
@@ -56,29 +53,34 @@ export function pageMotion(node: HTMLElement, value: { identity: string; directi
 const handledPresses = new WeakSet<Event>()
 export function desktopFeedback(node: HTMLElement) {
   let active: HTMLElement | null = null
+  let pointer: number | null = null
   const animation = replaceAnimation()
   const targetSelector = 'button:not([disabled]):not(.artist-link):not(.artist-name), [data-motion="card"]'
   function down(event: PointerEvent) {
     if (handledPresses.has(event)) return
-    if (event.button !== 0 || reducedMotion() || document.documentElement.classList.contains('mobile-runtime')) return
+    if (pointer !== null || !event.isPrimary || event.button !== 0 || reducedMotion() || document.documentElement.classList.contains('mobile-runtime')) return
     const target = (event.target as Element).closest<HTMLElement>(targetSelector)
     if (!target || target.closest('[role="slider"], input, .track-table tbody, .queue-item, .profile-home__track-list, .user-page__tracks') || target.getAttribute('aria-disabled') === 'true') return
     if (active && active !== target) animation.cancel()
     handledPresses.add(event)
     active = target
+    pointer = event.pointerId
     animation.run(target, [{ scale: getComputedStyle(target).scale }, { scale: target.dataset.motion === 'card' ? '.98' : '.96' }], { duration: motion.press, fill: 'forwards', easing: 'ease-out' })
   }
   function up(event: PointerEvent) {
+    if (pointer !== event.pointerId) return
     const target = active
-    active = null
-    if (!target) return
+    active = null; pointer = null
+    if (!target || !target.isConnected || reducedMotion()) { animation.cancel(); return }
     animation.run(target, [{ scale: getComputedStyle(target).scale }, { scale: event.type === 'pointercancel' ? '1' : '1.015', offset: .55 }, { scale: '1' }], { duration: motion.release, easing: 'ease-out' })
   }
+  function reset() { active = null; pointer = null; animation.cancel() }
   node.addEventListener('pointerdown', down)
   node.addEventListener('click', rememberCardOrigin, true)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
-  return { destroy() { animation.cancel(); node.removeEventListener('pointerdown', down); node.removeEventListener('click', rememberCardOrigin, true); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) } }
+  window.addEventListener('blur', reset)
+  return { destroy() { reset(); window.removeEventListener('blur', reset); node.removeEventListener('pointerdown', down); node.removeEventListener('click', rememberCardOrigin, true); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) } }
 }
 
 // 卡片 → 详情页封面的共享元素飞入：点击时（捕获阶段，源页面卸载前）记下卡片封面的位置，
@@ -266,7 +268,7 @@ export function dialogFocus(node: HTMLElement, close: () => void) {
       let branch: HTMLElement = node
       while (branch.parentElement && branch !== document.body) {
         for (const sibling of branch.parentElement.children) {
-          if (!(sibling instanceof HTMLElement) || sibling === branch || (sibling.inert && !mobileIsolation.has(sibling)) || sibling.matches('script, style, [class*="backdrop"], [class*="scrim"]')) continue
+          if (!(sibling instanceof HTMLElement) || sibling === branch || (sibling.inert && !mobileIsolation.has(sibling)) || sibling.matches('script, style, [data-window-chrome], [class*="backdrop"], [class*="scrim"]')) continue
           mobileIsolation.set(sibling, (mobileIsolation.get(sibling) || 0) + 1)
           sibling.inert = true
           isolated.push(sibling)

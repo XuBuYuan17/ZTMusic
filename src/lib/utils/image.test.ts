@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cachedCover, coverUrl, normalizeImageUrl, rememberLoadedCover } from './image.ts'
+import { cachedCover, coverUrl, normalizeImageUrl, rememberLoadedCover, preloadCover } from './image.ts'
 
 const source = 'http://p1.music.126.net/example.jpg?token=1'
 const normalized = normalizeImageUrl(source)
@@ -18,3 +18,20 @@ rememberLoadedCover(source, large, 640)
 assert.deepEqual(cachedCover(source), { url: large, size: 640 }, 'a decoded larger cover upgrades the reusable source')
 
 console.log('progressive cover cache: normalized identity, reuse and upgrades passed')
+
+let requests = 0
+const pending: Array<() => void> = []
+globalThis.Image = class {
+  onload: (() => void) | null = null
+  set src(_url: string) { requests++; pending.push(() => this.onload?.()) }
+} as unknown as typeof Image
+assert.equal(await preloadCover(source, 400), large, 'already loaded larger cover is reused')
+assert.equal(requests, 0)
+const upgraded = preloadCover(source, 800)
+assert.equal(preloadCover(source, 800), upgraded, 'same target shares in-flight request')
+assert.equal(requests, 1)
+pending.shift()!()
+assert.equal(await upgraded, coverUrl(source, 800))
+assert.equal(await preloadCover(source, 800), coverUrl(source, 800))
+assert.equal(requests, 1, 'settled preload is not repeated')
+console.log('cover preloading: warm cache, upgrades and in-flight deduplication passed')

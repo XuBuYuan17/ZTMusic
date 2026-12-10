@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { mobileDrag } from '../app/mobile-interaction.ts';
+  import SheetHandle from './ui/SheetHandle.svelte';
+  import { mobileSheetTiming } from '../app/motion-tokens.ts';
+  import ActionRow from './ui/ActionRow.svelte';
   import { dialogFocus, desktopPanel, reducedMotion } from '../app/desktop-motion.ts';
   import { lyricMenu } from '../app/lyric-menu.ts';
-  import Icon from './ui/Icon.svelte';
+  import MoreButton from './ui/MoreButton.svelte';
   import { fade } from 'svelte/transition';
   import { responsive } from '../utils/responsive.ts';
 
@@ -84,17 +86,15 @@
 
 <div class="am-more-shell" class:desktop-lyrics={!!desktopAnchor}>
   {#if !desktopAnchor}
-  <button class="am-more-btn" class:active={open} type="button" aria-label="更多操作" aria-expanded={open} onclick={() => onToggle?.()}>
-    <span class="am-more-dots" aria-hidden="true"><Icon name="more" size={24} /></span>
-  </button>
+  <MoreButton class="am-more-btn" overlay {open} popup={$responsive.isMobile ? 'dialog' : 'menu'} onOpen={() => onToggle?.()} />
   {/if}
   {#if open}
     {#if !desktopAnchor}
-    <div class="am-more-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? 240 : 0 }} role="presentation" onclick={() => onClose?.()}></div>
+    <div class="am-more-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="presentation" onclick={() => onClose?.()}></div>
     {/if}
     <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu" class:desktop-lyrics={!!desktopAnchor} class:source-detail={!!desktopAnchor && sourceDetail} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
     {#if !desktopAnchor}
-    <button class="m-sheet-handle" aria-label="关闭面板" onclick={() => onClose?.()} use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
+    <SheetHandle onClose={() => onClose?.()} />
     {/if}
       <header class="am-more-track">
         {#if cover}<img src={cover} alt="" referrerpolicy="no-referrer" />{/if}
@@ -104,11 +104,8 @@
       {#if showItems}{#each groups as group}
         <div class="am-more-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
         {#each group.items as item}
-        <button class="am-more-item" type="button" role={$responsive.isMobile ? undefined : item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-label={item.label} aria-checked={$responsive.isMobile ? undefined : item.checked} aria-pressed={$responsive.isMobile ? item.checked : undefined} onclick={() => handleItem(item)} disabled={item.disabled}>
-          <Icon name={item.icon} size={18} strokeWidth={1.8} />
-          <span>{item.label}</span>
-          {#if item.checked}<Icon name="check" size={16} class="am-more-check" aria-hidden="true" />{/if}
-        </button>
+        <ActionRow class="am-more-item" label={item.label} icon={item.icon} checked={item.checked}
+          menu={!$responsive.isMobile} onclick={() => handleItem(item)} disabled={item.disabled} />
         {/each}
         </div>
       {/each}{/if}
@@ -123,7 +120,6 @@
 </div>
 
 <style>
-  .am-more-item :global(.am-more-check) { margin-inline-start: auto; }
   .am-more-body { display: contents; }
   .am-more-shell {
     position: absolute;
@@ -149,46 +145,7 @@
   }
   .source-detail .am-more-track img { width: 52px; height: 52px; }
 
-  .am-more-btn {
-    position: relative;
-    z-index: 42;
-    width: 38px;
-    height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-sm);
-    opacity: 0.9;
-    color: rgba(255,255,255,0.92);
-    background: rgba(20,20,20,0.28);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    transition: transform 0.16s var(--ease-out), background 0.16s var(--ease-out), color 0.16s var(--ease-out), opacity 0.16s var(--ease-out);
-  }
-
-  .am-more-btn:hover,
-  .am-more-btn:focus-visible {
-    opacity: 0.88;
-    background: rgba(255,255,255,0.1);
-  }
-
-  .am-more-btn:active {
-    transform: scale(0.94);
-  }
-
-  .am-more-btn.active {
-    opacity: 1;
-    color: #fff;
-    background: rgba(255,255,255,0.16);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 24px rgba(0,0,0,0.18);
-  }
-
-  .am-more-dots {
-    display: grid;
-    place-items: center;
-  }
-  :global(html.mobile-runtime) .am-more-dots { rotate: 90deg; }
+  .am-more-shell :global(.am-more-btn) { position: relative; z-index: 42; }
 
   .am-more-backdrop {
     position: fixed;
@@ -217,7 +174,6 @@
     max-height: min(82dvh, 620px);
     overflow-x: hidden;
     overflow-y: auto;
-    animation: queue-slide-up 0.32s var(--ease-out);
   }
 
   .am-more-track {
@@ -240,44 +196,8 @@
 
   .am-more-group { display: contents; }
 
-  .am-more-item {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 20px;
-    color: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    text-align: left;
-    background: transparent;
-    transition: background 0.1s;
-  }
-
-  .am-more-item :global(svg) {
-    flex: 0 0 20px;
-    color: var(--text-secondary);
-  }
-
-  .am-more-item span {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .am-more-item:hover {
-    background: var(--bg-hover);
-  }
-
-  .am-more-item:active {
-    background: var(--accent-bg);
-  }
-
-  .am-more-item:disabled {
-    opacity: 0.38;
-    transform: none;
-  }
+  .am-more-menu :global(.am-more-item) { color: inherit; }
+  .am-more-menu :global(.am-more-item svg) { flex: 0 0 20px; }
 
   .am-more-message {
     min-height: 24px;
@@ -287,8 +207,4 @@
     font-weight: 700;
   }
 
-  @keyframes queue-slide-up {
-    from { opacity: 0; transform: translateY(24px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
 </style>

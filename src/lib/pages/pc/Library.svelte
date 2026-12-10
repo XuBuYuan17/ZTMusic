@@ -24,14 +24,16 @@
   import { getScrollViewport } from '../../app/scroll-viewport.ts'
   import { isTouchDevice, responsive } from '../../utils/responsive.ts'
   import Icon from '../../components/ui/Icon.svelte'
+  import PageHeading from '../../components/ui/PageHeading.svelte'
+  import IconActionButton from '../../components/ui/IconActionButton.svelte'
   import PlaylistActionSheet, { queuePlaylist, sharePlaylist, playlistPortal, type PlaylistAction } from '../../components/PlaylistActionSheet.svelte'
   import LikedCoverFalls from '../../components/LikedCoverFalls.svelte'
   import LibraryAccountCard from '../../components/LibraryAccountCard.svelte'
   import { cardBackdrop } from '../../stores/card-backdrop.svelte.ts'
   import RecentTracksModule from '../../components/RecentTracksModule.svelte'
-  import { biliCover, createBiliFolder, deleteBiliFolder, loadBiliFolders, visibleBiliFolders, type BiliFolder } from '../../player/bilibili-library.ts'
-  import BiliPromptModal from '../../components/BiliPromptModal.svelte'
-  import { biliCall, biliPreviewAvailable } from '../../player/bilibili-transport.ts'
+  import { BILI_LIBRARY_CHANGE, biliCover, loadBiliFolders, visibleBiliFolders, type BiliFolder } from '../../player/bilibili-library.ts'
+  import BiliFolderActions from '../../components/BiliFolderActions.svelte'
+  import { biliPreviewAvailable } from '../../player/bilibili-transport.ts'
   import { BILI_FOLDERS_CHANGE, hiddenBiliFolders } from '../../player/bilibili-folders.ts'
   import { libraryPlaylistActions, runLibraryPlaylistAction } from '../../components/library-playlist-actions.ts'
   import { coverUrl, normalizeImageUrl } from '../../utils/image.ts'
@@ -121,42 +123,30 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   // 资料库内搜索：只过滤已收藏的歌单/收藏夹名称，不发请求
   let libSearchOpen = $state(false)
   let libQuery = $state('')
-  /** 未登录网易云时只要知道 B 站连没连，不去拉整个收藏夹 */
-  async function probeBili(): Promise<void> {
-    try {
-      const session = await biliCall<{ status: string }>('bili_session')
-      biliState = session.status === 'success' ? 'ready' : 'loggedOut'
-    } catch {
-      biliState = 'error'
-    }
-  }
-
+  let biliRequestId = 0
   async function loadBili(): Promise<void> {
-    if (!biliPreviewAvailable()) return
+    if (!biliAvailable) return
+    const request = ++biliRequestId
     biliState = 'loading'
     const result = await loadBiliFolders()
+    if (request !== biliRequestId) return
     if (result.status === 'ok') { biliFolders = result.value; biliState = 'ready' }
-    else biliState = result.status === 'loggedOut' ? 'loggedOut' : 'error'
+    else { biliFolders = []; biliState = result.status === 'loggedOut' ? 'loggedOut' : 'error' }
   }
 
-  // ── B 站收藏夹管理：建、删（视频的加入/移出/移动在收藏夹详情页的曲目菜单里） ──
   let showBiliCreate = $state(false)
-  let biliDeleteTarget = $state<BiliFolder | null>(null)
-  async function submitBiliCreate(title: string, privacy: boolean): Promise<void> {
-    const result = await createBiliFolder(title, privacy)
-    if (!result.ok) throw new Error(result.message)
-    await loadBili()
-    showNotice('已新建收藏夹')
-  }
-  async function confirmBiliDelete(): Promise<void> {
-    const folder = biliDeleteTarget
-    if (!folder) return
-    const result = await deleteBiliFolder(folder.id)
-    biliDeleteTarget = null
-    if (!result.ok) { showNotice(result.message); return }
-    showNotice('已删除收藏夹')
-    await loadBili()
-  }
+  let biliManageTarget = $state<BiliFolder | null>(null)
+  onMount(() => {
+    void loadBili()
+    const syncVisibility = () => { biliHidden = hiddenBiliFolders() }
+    window.addEventListener(BILI_FOLDERS_CHANGE, syncVisibility)
+    window.addEventListener(BILI_LIBRARY_CHANGE, loadBili)
+    return () => {
+      biliRequestId++
+      window.removeEventListener(BILI_FOLDERS_CHANGE, syncVisibility)
+      window.removeEventListener(BILI_LIBRARY_CHANGE, loadBili)
+    }
+  })
   function openGroupPlaylist(pl: NormalizedPlaylist): void {
     libraryReturn = { userId: auth.user?.userId, group: cabinetMode, playlistId: String(pl.id), scrollTop: scrollViewport?.element()?.scrollTop ?? 0, cabinetFocus }
     onOpenPlaylist?.(pl.id as SongId, true, pl)
@@ -259,7 +249,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     return true
   }))
   const showBiliCards = $derived(groupFilter === 'all' || groupFilter === 'bili')
-  const matchedBiliFolders = $derived(showBiliCards ? biliVisible.filter(folder => !libFilter || folder.title.toLowerCase().includes(libFilter)) : [])
+  const matchedBiliFolders = $derived(!auth.isLoggedIn || showBiliCards ? biliVisible.filter(folder => !auth.isLoggedIn || !libFilter || folder.title.toLowerCase().includes(libFilter)) : [])
   // 唱片柜卡片：自己创建 / 收藏 / B 站收藏夹共用一个牌堆
   const cabinetCards = $derived<CabinetCard[]>([
     ...matchedPlaylists.map(item => ({
@@ -269,13 +259,13 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       count: Number(item.pl.trackCount ?? 0),
       kind: item.kind,
     })),
-    ...(showBiliCards ? matchedBiliFolders.map(folder => ({
+    ...matchedBiliFolders.map(folder => ({
       id: `bili:${folder.id}`,
       name: folder.title,
       cover: biliCover(folder.cover) ?? '',
       count: folder.count,
       kind: 'bili' as const,
-    })) : []),
+    })),
   ])
 
   // ── 历史日推 / 听歌统计 / 最近播放：全部读真实数据，拿不到就显示占位 ──
@@ -342,7 +332,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   function manageCabinetCard(card: CabinetCard, event: MouseEvent | KeyboardEvent): void {
     if (card.kind === 'bili') {
       const folder = biliVisible.find(entry => `bili:${entry.id}` === card.id)
-      if (folder) biliDeleteTarget = folder
+      if (folder) biliManageTarget = folder
       return
     }
     const item = allGroupPlaylists.find(entry => String(entry.pl.id) === card.id)
@@ -574,38 +564,41 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       libraryReturn = null
       closeOptions(); showCreateModal = false; editTarget = null; groupTarget = null; deleteTarget = null; unsubscribeTarget = null
     }
-    if (auth.isLoggedIn && uid) { void load(); void loadBili() }
-    else if (biliAvailable) { void probeBili() }
+    if (auth.isLoggedIn && uid) void load()
     void loadInsights()
     // 歌单在别处被改名 / 删除 / 取消收藏时跟着刷新。不监听的话这份列表会一直拿着旧名字
     const reload = () => { void load() }
-    const syncBili = () => { biliHidden = hiddenBiliFolders(); if (auth.isLoggedIn) void loadBili() }
     window.addEventListener(PLAYLIST_CHANGE, reload)
-    window.addEventListener(BILI_FOLDERS_CHANGE, syncBili)
     return () => {
       _requestId++
       window.removeEventListener(PLAYLIST_CHANGE, reload)
-      window.removeEventListener(BILI_FOLDERS_CHANGE, syncBili)
       timers.forEach(id => clearTimeout(id))
     }
   })
 </script>
 
+{#snippet libraryHeading()}
+  <PageHeading class="library-topline" title="资料库" actionsClass="library-topline__tools">
+    {#snippet actions()}
+      {#if auth.isLoggedIn}
+        <IconActionButton icon="search" label="搜索资料库" pressed={libSearchOpen}
+          onclick={() => { libSearchOpen = !libSearchOpen; if (!libSearchOpen) libQuery = '' }} />
+      {/if}
+      <IconActionButton icon="settings" label="音乐服务" onclick={() => onNavigate?.('settings-sources')} />
+    {/snippet}
+  </PageHeading>
+{/snippet}
+
 <div class="library-page fade-in">
   {#if !auth.isLoggedIn}
     <div class="library-unified">
-      <header class="library-topline">
-        <h1>资料库</h1>
-        <div class="library-topline__tools">
-          <button type="button" aria-label="音乐服务" title="音乐服务" onclick={() => onNavigate?.('settings-sources')}><Icon name="settings" size={18} /></button>
-        </div>
-      </header>
+      {@render libraryHeading()}
 
       <div class="library-guest-login">
         <div><h2>登录后同步你的歌单</h2><p>网易云歌单和「我喜欢的音乐」，登录一次就都在这里</p></div>
         <div class="library-guest-actions">
           <button class="library-login-btn" type="button" onclick={onOpenLogin}>登录网易云</button>
-          {#if biliAvailable}<button class="library-guest-ghost" type="button" onclick={onOpenLogin}>{biliState === 'ready' ? 'B 站已连接' : '连接 B 站'}</button>{/if}
+          {#if biliAvailable}<button class="library-guest-ghost" type="button" onclick={() => onNavigate?.('settings-sources')}>{biliState === 'ready' ? '管理 B 站账号' : '连接 B 站'}</button>{/if}
         </div>
       </div>
 
@@ -624,25 +617,26 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       </div>
 
       <section class="library-playlists" aria-label="我的歌单">
+        {#if biliState === 'ready'}
+          <PlaylistCabinet cards={cabinetCards.filter(card => card.kind === 'bili')} title="B 站收藏夹" createLabel="新建收藏夹" bind:mode={cabinetMode} bind:focus={cabinetFocus}
+            onOpen={openCabinetCard} onManage={manageCabinetCard} onCreate={() => showBiliCreate = true} />
+        {:else if biliState === 'loading'}<p class="library-section-empty">正在读取 B 站收藏夹…</p>
+        {:else if biliState === 'error'}<ErrorBlock message="B 站收藏夹加载失败" onRetry={loadBili} />
+        {:else}
         <div class="library-guest-shelf">
           {#each [0, 1, 2] as slot (slot)}
             <span class="library-guest-shelf__slot" aria-hidden="true"><Icon name="disc" size={28} /></span>
           {/each}
-          <p class="library-guest-shelf__note">登录网易云后，你创建和收藏的歌单会显示在这里</p>
+          <p class="library-guest-shelf__note">登录音乐服务后，你的歌单和收藏夹会显示在这里</p>
         </div>
+        {/if}
       </section>
     </div>
   {:else}
     {#if notice}<div class="library-notice" role="status">{notice}</div>{/if}
 
     <div class="library-unified">
-      <header class="library-topline">
-        <h1>资料库</h1>
-        <div class="library-topline__tools">
-          <button type="button" aria-label="搜索资料库" title="搜索资料库" aria-pressed={libSearchOpen} class:active={libSearchOpen} onclick={() => { libSearchOpen = !libSearchOpen; if (!libSearchOpen) libQuery = '' }}><Icon name="search" size={18} /></button>
-          <button type="button" aria-label="音乐服务" title="音乐服务" onclick={() => onNavigate?.('settings-sources')}><Icon name="settings" size={18} /></button>
-        </div>
-      </header>
+      {@render libraryHeading()}
       {#if libSearchOpen}
         <input class="library-filter" type="search" placeholder="搜索已收藏的歌单与收藏夹" aria-label="搜索资料库" bind:value={libQuery} />
       {/if}
@@ -650,6 +644,10 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
         compact
         backdropUrl={cardBackdrop.imageUrl}
         backdropHtml={cardBackdrop.htmlSource}
+        visualMode={cardBackdrop.mode}
+        active={router.activeView === 'library'}
+        playing={player.playing && !player.loading}
+        trackCover={player.cover}
         profile={{ ...data.profile, nickname: data.profile.nickname || auth.user?.nickname || '我的资料库',
           avatarUrl: data.profile.avatarUrl || auth.user?.avatarUrl || '' }}
         connections={[
@@ -736,7 +734,9 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
               bind:mode={cabinetMode}
               bind:focus={cabinetFocus}
               returnId={returning?.playlistId ?? ''}
-              createOptions={showBiliCards && biliState === 'ready'
+              title={groupFilter === 'bili' ? 'B 站收藏夹' : '私人歌单'}
+              createLabel={groupFilter === 'bili' ? '新建收藏夹' : '新建歌单'}
+              createOptions={groupFilter === 'all' && biliState === 'ready'
                 ? [
                   { label: '新建歌单', onSelect: () => (showCreateModal = true) },
                   { label: '新建 B 站收藏夹', onSelect: () => (showBiliCreate = true) },
@@ -744,7 +744,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
                 : []}
               onOpen={openCabinetCard}
               onManage={manageCabinetCard}
-              onCreate={() => (showCreateModal = true)}
+              onCreate={groupFilter === 'bili' ? (biliState === 'ready' ? () => showBiliCreate = true : undefined) : () => showCreateModal = true}
             />
           </div>
           {#if biliState === 'loggedOut' || biliState === 'error'}
@@ -758,7 +758,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       <section class="library-recents" aria-label="最近播放">
         <header class="library-recents__head"><h2>最近播放</h2><button type="button" onclick={() => onNavigate?.('recent')}>查看全部<Icon name="chevron-right" size={13} /></button></header>
         <div class="playlist-track-surface">
-          <SongList variant="rows" rows={recentRows} currentId={player.id} rowActions={songActions?.bindRow ?? null} emptyText="还没有播放记录"
+          <SongList variant="rows" rows={recentRows} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} emptyText="还没有播放记录"
             onPlay={(row) => player.playTrack(row.source as never, 0)} />
         </div>
       </section>
@@ -777,27 +777,9 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     />
   {/if}
 
-  <!-- B 站收藏夹：新建 / 删除 -->
-  {#if showBiliCreate}
-    <BiliPromptModal
-      title="新建 B 站收藏夹"
-      placeholder="收藏夹名称"
-      maxlength={20}
-      privacyLabel="设为私密收藏夹"
-      confirmText="创建"
-      onClose={() => showBiliCreate = false}
-      onSubmit={submitBiliCreate}
-    />
+  {#if showBiliCreate || biliManageTarget}
+    <BiliFolderActions folder={biliManageTarget} onClose={() => { showBiliCreate = false; biliManageTarget = null }} />
   {/if}
-  <ConfirmDialog
-    show={!!biliDeleteTarget}
-    title="删除 B 站收藏夹"
-    message="确定要删除「{biliDeleteTarget?.title}」吗？收藏夹里的视频会一并移除。"
-    confirmText="删除"
-    danger={true}
-    onConfirm={() => void confirmBiliDelete()}
-    onCancel={() => biliDeleteTarget = null}
-  />
 
   <!-- 编辑歌单（改名 / 改简介） -->
   {#if editTarget && !$responsive.isMobile}
@@ -872,11 +854,6 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
 <style>
   .library-unified { display: grid; gap: 28px; }
-  .library-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-  .library-topline h1 { margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -.02em; }
-  .library-topline__tools { display: flex; gap: 6px; }
-  .library-topline__tools button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
-  .library-topline__tools button:hover, .library-topline__tools button.active { background: var(--bg-hover); color: var(--text); }
   .library-filter { width: 100%; min-height: 42px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text); font-size: 14px; }
   .library-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   /* 我喜欢的音乐：固定正方形，封面铺满整卡，标题压在底部渐变上 */
@@ -929,7 +906,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
   /* 手机端：顶部大标题由外层提供，页面内的 topline 收起来；主视觉压成横幅，入口两列排 */
   :global(html.mobile-runtime) .library-page { max-width: 560px; }
-  :global(html.mobile-runtime) .library-topline { display: none; }
+  :global(html.mobile-runtime) .library-page :global(.library-topline) { display: none; }
   :global(html.mobile-runtime) .library-unified { gap: 18px; }
   /* 手机上四张卡排成 2×2 的正方形：把入口组摊平，和「我喜欢的音乐」同处一个网格 */
   :global(html.mobile-runtime) .library-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

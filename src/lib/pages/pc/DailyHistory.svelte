@@ -176,7 +176,7 @@
     <div class="daily-track-surface" class:playlist-track-surface={mobile}>
       <SongList
         {rows}
-        currentId={player.id}
+        currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
         rowActions={songActions?.bindRow ?? null}
         onPlay={(row) => playTrack(row.source as NormalizedSong)}
         {onOpenArtist}

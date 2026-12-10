@@ -1,6 +1,8 @@
 <script lang="ts">
   import { fade } from 'svelte/transition'
-  import { mobileDrag, mobileSheet } from '../app/mobile-interaction.ts';
+  import { mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts';
+  import { afterLayout } from '../app/after-layout.ts'
+  import SheetHandle from './ui/SheetHandle.svelte'
   import { dialogFocus, desktopFeedback, reducedMotion } from '../app/desktop-motion.ts'
   import type { SongId } from '../types/music.ts'
   import type { CompactTrack, CompactArtist } from '../player/queue.ts'
@@ -10,6 +12,8 @@
   import { extractCover } from '../utils/normalize.ts'
   import ArtistNames from './ArtistNames.svelte'
   import Icon from './ui/Icon.svelte'
+  import QueueEditFeedback from './QueueEditFeedback.svelte'
+  import { queueEdits } from '../stores/queue-edits.svelte.ts'
 
   let { show = false, onClose, onOpenArtist, mobileVisible = false }: {
     show?: boolean
@@ -18,24 +22,16 @@
     mobileVisible?: boolean
   } = $props()
   let pendingIndex = $state<number | null>(null)
-
-  // 接缝：下游 ArtistNames 收 SongId，上游 PCPlayer/App 透传的 router 回调收 number|null（在线 id 恒为 number）
   function handleOpenArtist(id: SongId): void {
     onOpenArtist?.(id as number | null)
   }
-
   function handlePlayTrack(track: CompactTrack, index: number): void {
     pendingIndex = index
     player.playTrack(track, index)
   }
-
-  function handleClear(): void {
-    player.clearQueue()
-  }
-
   function handleRemove(e: MouseEvent, index: number): void {
     e.stopPropagation()
-    player.removeQueueItem(index)
+    const removal = queueEdits.capture(index); if (player.removeQueueItem(index)) queueEdits.remember(removal)
   }
 
   function handleItemKeyDown(e: KeyboardEvent, track: CompactTrack, index: number): void {
@@ -79,7 +75,6 @@
 
   function handleDragStart(e: DragEvent, index: number): void {
     dragIndex = index
-    // dataTransfer 为 null 时与原 JS 一样直接抛 TypeError，不做防御
     e.dataTransfer!.effectAllowed = 'move'
   }
 
@@ -140,15 +135,18 @@
   function moveTouchDrag(event: PointerEvent): void {
     if (!touchDrag || event.pointerId !== touchDrag.pointer) return
     touchDrag.y = event.clientY
-    if (scrollFrame) cancelAnimationFrame(scrollFrame)
-    updateTouchDrag()
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateTouchDrag)
   }
 
   function finishTouchDrag(event?: PointerEvent, cancelled = false): void {
     if (!touchDrag || (event && event.pointerId !== touchDrag.pointer)) return
+    const sameQueue = touchDrag.queue === player.queue
+    if (!cancelled && sameQueue && scrollFrame) {
+      cancelAnimationFrame(scrollFrame)
+      updateTouchDrag()
+    }
     const from = dragIndex
     const to = dragOverIndex
-    const sameQueue = touchDrag.queue === player.queue
     touchDrag = null
     if (scrollFrame) cancelAnimationFrame(scrollFrame)
     scrollFrame = 0
@@ -166,24 +164,22 @@
     }
   }
 
-  $effect(() => { if (show && mobileVisible) return () => finishTouchDrag(undefined, true) })
+  $effect(() => { if (show) return () => { queueEdits.cancelClear(); if (mobileVisible) finishTouchDrag(undefined, true) } })
 
   $effect(() => {
     if (show && player.queue.length) {
-      requestAnimationFrame(() => requestAnimationFrame(() => scrollToCurrent(mobileVisible ? 'auto' : 'smooth')))
+      const behavior = mobileVisible || reducedMotion() ? 'auto' : 'smooth'
+      return afterLayout(() => { if (show) scrollToCurrent(behavior) })
     }
   })
 
-  function coverOf(track: CompactTrack): string {
-    return extractCover(track)
-  }
 </script>
 
 {#if show}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div class="queue-panel-backdrop" class:queue-panel-mobile-visible={mobileVisible} transition:fade={{ duration: mobileVisible && !reducedMotion() ? 240 : 0 }} role="button" tabindex="0" aria-label="关闭面板" onclick={onClose} onkeydown={handleBackdropKeyDown}></div>
+  <div class="queue-panel-backdrop" class:queue-panel-mobile-visible={mobileVisible} transition:fade={{ duration: mobileVisible && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="button" tabindex="0" aria-label="关闭面板" onclick={onClose} onkeydown={handleBackdropKeyDown}></div>
   <div class="queue-panel" in:mobileSheet out:mobileSheet use:dialogFocus={() => onClose?.()} use:desktopFeedback role="dialog" aria-modal={mobileVisible ? true : undefined} tabindex="-1" aria-label="播放队列" class:queue-panel-mobile-visible={mobileVisible}>
-    <button class="m-sheet-handle" aria-label="关闭面板" onclick={() => onClose?.()} use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
+    <SheetHandle onClose={() => onClose?.()} />
     <div class="queue-header">
       <div class="queue-heading">
         <div class="queue-title">播放列表</div>
@@ -192,7 +188,8 @@
         {/if}
       </div>
       <div class="queue-header-actions">
-        <button class="queue-clear-btn" onclick={handleClear} disabled={player.queue.length === 0}>
+        <button class="queue-close-btn" type="button" aria-label="定位当前歌曲" title="定位当前歌曲" disabled={player.queueIndex < 0} onclick={() => scrollToCurrent(reducedMotion() ? 'auto' : 'smooth')}><Icon name="music" size={18} /></button>
+        <button class="queue-clear-btn" onclick={queueEdits.askClear} disabled={player.queue.length === 0}>
           清除
         </button>
         <button class="queue-close-btn" onclick={onClose} aria-label="关闭">
@@ -200,6 +197,7 @@
         </button>
       </div>
     </div>
+    <QueueEditFeedback />
     <div class="queue-list" bind:this={queueListEl}>
       {#if player.queue.length === 0}
         <div class="queue-empty">
@@ -210,6 +208,7 @@
         </div>
       {:else}
         {#each player.queue as track, i}
+          {@const cover = extractCover(track)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (mobile rows group independent controls; desktop rows remain keyboard buttons) -->
           <div
             class="queue-item"
@@ -232,9 +231,9 @@
           >
             {#if mobileVisible}<button class="queue-item-open" type="button" aria-label={`播放 ${track.name}`} aria-busy={pendingIndex === i && player.loading} onclick={(e) => { e.stopPropagation(); handlePlayTrack(track, i) }}></button>{/if}
             <div class="queue-item-cover">
-              {#if coverOf(track)}
+              {#if cover}
                 <img
-                  src={coverUrl(coverOf(track), 100)}
+                  src={coverUrl(cover, 100)}
                   alt={track.name}
                   loading="lazy"
                   referrerpolicy="no-referrer"

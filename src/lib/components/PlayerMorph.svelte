@@ -3,7 +3,7 @@
   import { dialogFocus } from '../app/desktop-motion.ts'
   import { lerp } from '../app/morph-geometry.ts'
   import { coverFrame } from '../player-motion/geometry.ts'
-  import { coverUrl } from '../utils/image.ts'
+  import { cachedCover, coverUrl, preloadCover } from '../utils/image.ts'
   import { player } from '../stores/player.svelte.ts'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import PCPlayer from './PCPlayer.svelte'
@@ -79,10 +79,11 @@
   let titleFont = $derived(lerp(playerMorph.sourceFont, playerMorph.targetFont, playerMorph.p))
   let titleLineHeight = $derived(lerp(playerMorph.sourceLineHeight, playerMorph.targetLineHeight, playerMorph.p))
   let titleWeight = $derived(lerp(playerMorph.sourceWeight, playerMorph.targetWeight, playerMorph.p))
+  const titleTarget = 255
   let titleColor = $derived([
-    Math.round(lerp(sourceColor[0]!, 255, playerMorph.p)),
-    Math.round(lerp(sourceColor[1]!, 255, playerMorph.p)),
-    Math.round(lerp(sourceColor[2]!, 255, playerMorph.p)),
+    Math.round(lerp(sourceColor[0]!, titleTarget, playerMorph.p)),
+    Math.round(lerp(sourceColor[1]!, titleTarget, playerMorph.p)),
+    Math.round(lerp(sourceColor[2]!, titleTarget, playerMorph.p)),
   ])
 
   // 浮层封面：先沿用条上 88px（已显示），600px 预载完成再换，免白闪
@@ -90,11 +91,12 @@
   $effect(() => {
     const c = player.cover
     if (!c || !playerMorph.active) { fcoverSrc = ''; return }
-    fcoverSrc = coverUrl(c, 88)
-    const img = new Image()
-    img.onload = () => { fcoverSrc = coverUrl(c, 600) }
-    img.src = coverUrl(c, 600)
-    return () => { img.onload = null }
+    const cached = cachedCover(c)
+    fcoverSrc = cached?.url ?? coverUrl(c, 88)
+    if (cached && cached.size >= 600) return
+    let current = true
+    void preloadCover(c, 600).then(url => { if (current && url) fcoverSrc = url })
+    return () => { current = false }
   })
 </script>
 
@@ -105,7 +107,7 @@
     {@const insets = [r.top, r.right, r.bottom, r.left].map(value => value + 'px').join(' ')}
     {@const sourceCover = playerMorph.sourceCover}
     {@const targetCover = playerMorph.targetCover ?? sourceCover}
-    {@const c = sourceCover && targetCover ? coverFrame(playerMorph.p, sourceCover, targetCover, sourceCover.radius, targetCover.radius) : null}
+    {@const c = sourceCover && targetCover ? coverFrame(playerMorph.p, sourceCover, targetCover, sourceCover.radius, targetCover.radius, playerMorph.horizontalProgress) : null}
     {@const t = playerMorph.titleRect}
     <div class="pm-focus" role="dialog" aria-modal="true" aria-label="正在播放" tabindex="-1" use:dialogFocus={() => playerMorph.close()}>
       <button class="pm-close" type="button" use:closeDrag={true} onclick={() => playerMorph.close()} aria-label="收起歌词页" title="点击或向下拖动收起">
@@ -115,8 +117,6 @@
       <div class="pm-surface" style="clip-path: inset({insets} round {r.radius}px)">
         <div class="pm-glass"></div>
         <div class="pm-solid"></div>
-        {#if player.cover}<div class="pm-art"><img src={coverUrl(player.cover, 600)} alt="" referrerpolicy="no-referrer"></div>{/if}
-        <div class="pm-veil"></div>
         {#if playerMorph.sourceBar}
           {@const bar = playerMorph.sourceBar}
           {#key bar}<div class="pm-bar-snapshot" aria-hidden="true" inert class:has-title={!!t} style="left:{bar.left}px;top:{bar.top}px;width:{bar.width}px;height:{bar.height}px" use:barSnapshot></div>{/key}
@@ -129,7 +129,7 @@
           />
         </div>
         {#if c && sourceCover && targetCover}
-          <div class="pm-fcover" class:vinyl-theme={playerPresentation.theme === 'vinyl'} style="left:0;top:0;width:{targetCover.width}px;height:{targetCover.height}px;transform:translate({lerp(sourceCover.left, targetCover.left, playerMorph.horizontalProgress)}px, {c.top}px) scale({c.scale});border-radius:{c.radius}px">
+          <div class="pm-fcover" class:vinyl-theme={playerPresentation.theme === 'vinyl'} style="left:0;top:0;width:{c.baseSide}px;height:{c.baseSide}px;transform:translate({c.left}px, {c.top}px) scale({c.scale});border-radius:{c.radius}px">
             {#if fcoverSrc}<img src={fcoverSrc} alt="" referrerpolicy="no-referrer">{/if}
           </div>
         {/if}

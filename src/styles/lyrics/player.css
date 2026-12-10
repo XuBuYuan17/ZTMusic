@@ -164,7 +164,7 @@ html:not(.mobile-runtime) .ly-pc-player .pb-time {
   min-height: 0;
 }
 .ly-pc-player .ly-left {
-  --pc-player-column-width: min(100%, clamp(260px, 28vw, 480px), max(120px, calc(100dvh - 310px)));
+  --pc-player-column-width: min(100%, clamp(260px, 28vw, 480px), max(120px, calc(100dvh - var(--titlebar-h, 0px) - 310px)));
   padding-top: clamp(32px, 6vh, 72px);
 }
 .ly-pc-player .ly-left-cover {
@@ -188,18 +188,20 @@ html:not(.mobile-runtime) .ly-pc-player .ly-play-row { justify-content: space-be
   flex: none;
 }
 .ly-cover-wrap {
+  position: relative; min-width: 0; min-height: 0;
   width: min(100%, clamp(320px, 28vw, 480px));
   aspect-ratio: 1;
-  flex-shrink: 0;
-  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1), transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease, box-shadow 0.42s ease;
+  flex: none;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease;
 }
 .ly-cover {
+  position: absolute; inset: 0; display: block;
   width: 100%;
   height: 100%;
   border-radius: var(--radius-md);
   object-fit: cover;
-  box-shadow: 0 26px 70px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.12);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.42s ease, filter 0.42s ease;
+  box-shadow: none;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease;
 }
 
 .ly-track-wrap {
@@ -555,22 +557,6 @@ html:not(.mobile-runtime) .pm-solid {
   background: #171719;
   opacity: clamp(0, var(--p) / 0.55, 1);
 }
-html:not(.mobile-runtime) .pm-art {
-  position: absolute; inset: -100px;
-  overflow: hidden;
-  opacity: var(--p);
-}
-html:not(.mobile-runtime) .pm-art img {
-  width: 100%; height: 100%; object-fit: cover;
-  filter: blur(80px) saturate(0.65) brightness(0.7);
-  transform: scale(1.15);
-}
-html:not(.mobile-runtime) .pm-veil {
-  position: absolute; inset: 0;
-  pointer-events: none;
-  background: linear-gradient(90deg, rgb(0 0 0 / 25%), rgb(0 0 0 / 38%));
-  opacity: var(--p);
-}
 html:not(.mobile-runtime) .pm-container {
   position: absolute; inset: 0;
   z-index: 2;
@@ -609,10 +595,10 @@ html:not(.mobile-runtime) :is(.ly-cover-wrap, .pm-fcover).vinyl-theme {
 html:not(.mobile-runtime) .ly-cover-wrap.vinyl-theme {
   overflow: hidden;
   border-radius: 50%;
-  box-shadow: 0 26px 70px rgba(0,0,0,.24);
+  box-shadow: none;
 }
 html:not(.mobile-runtime) .ly-cover-wrap.vinyl-theme .ly-cover {
-  width: 44%;
+  inset: 28%; width: 44%;
   height: 44%;
   border-radius: 50%;
   box-shadow: none;

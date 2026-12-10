@@ -32,6 +32,8 @@ export const en = {
   'settings.summary.loggedIn': 'Signed in',
   'settings.summary.loggedOut': 'Signed out',
   'settings.summary.advanced': 'API and cache',
+  'settings.cacheLimit': 'Persistent data cache size',
+  'settings.cacheLimitDesc': 'Target size for API responses and playback URLs; older data is evicted in batches. Excludes downloads and image caches.',
   'settings.playbackNote': 'Quality depends on the available source. Session restore keeps your position; lyric blur controls the cover background and inactive lines.',
   'quality.lossless': 'Lossless',
   'quality.exhigh': 'Very high',

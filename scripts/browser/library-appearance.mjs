@@ -44,17 +44,17 @@ export async function reviewLibraryAppearance(page, capture, metrics) {
   metrics.libraryLayoutChecks = []
   await page.evaluate(() => { window.mobileFixture.login(); window.mobileFixture.navigate('library') })
   await page.locator(library + ' .library-card').first().waitFor()
-  await page.locator(library + ' .user-profile-hero__stats').waitFor()
+  await page.locator(library + ' .account-card__stats').waitFor()
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(650)
   for (const theme of ['dark','light']) {
     await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
     for (const width of [360,390,412]) {
       await page.setViewportSize({ width, height:844 })
-      await unchanged(library + ' :is(.user-profile-hero, .user-profile-hero__avatar, .user-profile-hero__stats, .profile-home__quick, .profile-home__quick > button, .library-mobile-tools, .library-mobile-section, .library-card, .library-card-cover)', 'library ' + theme + ' ' + width)
+      await unchanged(library + ' :is(.account-card, .account-card__avatar, .account-card__stats, .profile-home__quick, .profile-home__quick > button, .library-mobile-tools, .library-mobile-section, .library-card, .library-card-cover)', 'library ' + theme + ' ' + width)
       await noOverflow(library)
-      await colorIsToken(library + ' .user-profile-hero__stats span', '--text-secondary')
-      await colorIsToken(library + ' .user-profile-hero__level', '--md-primary')
+      await colorIsToken(library + ' .account-card__stats dt', '--text-secondary')
+      await colorIsToken(library + ' .account-card__level', '--accent')
     }
     await page.setViewportSize({ width:390, height:844 })
     await capture('library_' + theme)

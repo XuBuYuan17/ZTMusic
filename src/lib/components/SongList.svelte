@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { SongId } from '../types/music.ts'
+  import { sameTrack, type TrackIdentity } from '../player/track-identity.ts'
   import SongRow from './SongRow.svelte'
   import { withRowKeys, type SongRowData } from './song-row.ts'
 
@@ -12,7 +13,7 @@
     skeleton = false,
     waiting = false,
     loading = false,
-    currentId = null,
+    currentId = null, currentTrack = null, playing = false,
     rowActions = null,
     showSource = false,
     emptyText = '没有匹配的歌曲',
@@ -40,7 +41,7 @@
     waiting?: boolean
     loading?: boolean
     /** 与播放器当前曲目一致的行（沿用播放器状态来源） */
-    currentId?: SongId | number | null
+    currentId?: SongId | number | null; currentTrack?: TrackIdentity | null; playing?: boolean
     rowActions?: ((track: unknown) => { oncontextmenu: (event: MouseEvent) => void }) | null
     /** 多音源混合列表：每行标注来源平台（单音源页面保持只有 B 站标注） */
     showSource?: boolean
@@ -68,7 +69,7 @@
   const LONG_PRESS_MS = 500
   const MOVE_TOLERANCE_PX = 10
   const CLICK_BLOCK_MS = 700
-  let pressPointer: { id: number; index: number; element: HTMLElement } | null = null
+  let pressPointer: { id: number; index: number; element: HTMLElement; row: SongRowData } | null = null
   let pressTimer: ReturnType<typeof setTimeout> | undefined
   let pressOrigin = { x: 0, y: 0 }
   let clickBlockedUntil = 0
@@ -97,16 +98,17 @@
     // 行内按钮/链接有自己的点击语义，长按不接管
     if (event.target instanceof Element && event.target.closest('button, a, input, textarea, select')) return
     const hit = rowOf(event.target)
-    if (!hit) return
+    const row = hit && keyed[hit.index]?.row
+    if (!hit || !row || hit.element.closest('[inert]')) return
     cancelPress()
-    pressPointer = { id: event.pointerId, index: hit.index, element: hit.element }
+    pressPointer = { id: event.pointerId, index: hit.index, element: hit.element, row }
     pressOrigin = { x: event.clientX, y: event.clientY }
     pressTimer = setTimeout(() => {
       pressTimer = undefined
       const press = pressPointer
       pressPointer = null
       const entry = press ? keyed[press.index] : undefined
-      if (!press || !entry) return
+      if (!press || !entry || entry.row !== press.row || !press.element.isConnected || press.element.closest('[inert]')) return
       // 与右键/键盘一致：先把焦点放到行上，Escape 关闭后焦点能回到这一行
       press.element.focus({ preventScroll: true })
       blockedPointer = event.pointerId
@@ -129,8 +131,8 @@
     if (pressPointer && event.pointerId === pressPointer.id) cancelPress()
   }
 
-  // 列表滚动时取消待触发/进行中的长按：手指按住不动、内容却被滚走时不该弹菜单
   $effect(() => {
+    if (!onRowMenu && !rowActions) return
     window.addEventListener('scroll', cancelPress, true)
     window.addEventListener('pointerup', handlePointerEnd, true)
     window.addEventListener('pointercancel', handlePointerEnd, true)
@@ -144,7 +146,6 @@
     }
   })
 
-  // 滚动触底自动加载更多：哨兵行进入视口即触发。action 只挂一次，回调里读最新状态
   function loadMoreSentinel(
     node: Element,
     control: { hasMore: () => boolean; loadingMore: () => boolean; error: () => string },
@@ -152,14 +153,14 @@
     if (typeof IntersectionObserver === 'undefined') return { destroy: () => {} }
     const observer = new IntersectionObserver((entries) => {
       const entry = entries[0]
-      if (entry?.isIntersecting && control.hasMore() && !control.loadingMore() && !control.error()) onLoadMore?.()
+      if (entry?.isIntersecting && node.isConnected && !node.closest('[inert]') && control.hasMore() && !control.loadingMore() && !control.error()) onLoadMore?.()
     }, { rootMargin: '240px 0px' })
     observer.observe(node)
     return { destroy: () => observer.disconnect() }
   }
 </script>
 
-<table class="track-table" class:playlist-track-table={!skeleton} class:song-list--rows={variant === 'rows'} aria-label={skeleton ? skeletonLabel : undefined} aria-busy={skeleton ? 'true' : undefined}>
+<table class="track-table" class:playlist-track-table={!skeleton} class:song-list--rows={variant === 'rows'} class:large-list={rows.length >= 100} aria-label={skeleton ? skeletonLabel : undefined} aria-busy={skeleton ? 'true' : undefined}>
   <thead>{@render header?.()}</thead>
   <tbody
     onpointerdown={handlePointerDown}
@@ -187,7 +188,7 @@
         </tr>
       {/if}
       {#each keyed as { key, row }, i (key)}
-        <SongRow {row} index={i} current={currentId === row.id} {rowActions} {showSource} clickBlocked={isClickBlocked}
+        <SongRow {row} index={i} current={currentId != null && String(currentId) === String(row.id) && (!currentTrack || sameTrack(row.source as TrackIdentity, currentTrack))} {playing} {rowActions} {showSource} clickBlocked={isClickBlocked}
           onPlay={() => onPlay?.(row)} {onOpenArtist} {onOpenAlbum} />
       {/each}
       {#if showFooter}
@@ -401,6 +402,9 @@
     justify-content: center;
     padding: 22px 0 !important;
   }
+
+  /* 歌单移动行已有 58px 最小高度和 16px 垂直内边距，屏外仅保留占位。 */
+  :global(html.mobile-runtime .playlist-detail-page) .large-list :global(tr[data-row-index]) { content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
 
   /* 列显隐同时作用于表头 th 与 SongRow 的 td；加入时间对 B 站收藏夹恒为「—」，窄窗口先让位给歌曲名 */
   @media (max-width: 1240px) {

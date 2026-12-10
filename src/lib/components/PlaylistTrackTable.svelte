@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TrackIdentity } from '../player/track-identity.ts'
   import type { SongId } from '../types/music.ts'
   import SongList from './SongList.svelte'
   import { toSongRows } from './song-row.ts'
@@ -34,7 +35,7 @@
     hasMore = false,
     loadingMore = false,
     error = '',
-    currentId = null,
+    currentId = null, currentTrack = null, playing = false,
     showFooter = false,
     showHeader = true,
     skeletonLabel = '加载详情歌曲',
@@ -57,7 +58,7 @@
     hasMore?: boolean
     loadingMore?: boolean
     error?: string
-    currentId?: SongId | number | null
+    currentId?: SongId | number | null; currentTrack?: TrackIdentity | null; playing?: boolean
     /** 是否渲染底部「加载更多/追加失败」行（由页面的分页状态决定） */
     showFooter?: boolean
     showHeader?: boolean
@@ -83,7 +84,7 @@
   {skeleton}
   {waiting}
   {loading}
-  {currentId}
+  {currentId} {currentTrack} {playing}
   {rowActions}
   {skeletonLabel}
   {emptyText}

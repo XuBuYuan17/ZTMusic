@@ -5,7 +5,9 @@
   import { isTauriRuntime } from '../utils/runtime.ts'
   import { guestPlayerUrl } from '../player/bilibili-guest.ts'
   import { hiddenBiliFolders, setBiliFolderVisible } from '../player/bilibili-folders.ts'
-  import { biliCover, loadBiliFolders, type BiliFolder } from '../player/bilibili-library.ts'
+  import { BILI_LIBRARY_CHANGE, biliCover, loadBiliFolders, notifyBiliLibraryChange, type BiliFolder } from '../player/bilibili-library.ts'
+  import BiliFolderActions from './BiliFolderActions.svelte'
+  import { router } from '../stores/router.svelte.ts'
   import Icon from './ui/Icon.svelte'
 
   type Status = { status: string; name: string | null }
@@ -21,6 +23,8 @@
   let foldersError = $state('')
   let hiddenFolders = $state(hiddenBiliFolders())
   let expanded = $state(false)
+  let managingFolder = $state<BiliFolder | null>(null)
+  let creatingFolder = $state(false)
   const FOLDER_PREVIEW = 6
   let listedFolders = $derived(expanded ? folders : folders.slice(0, FOLDER_PREVIEW))
   let generation: number | null = null
@@ -50,7 +54,7 @@
         generation = null
         busy = false
         message = '登录成功'
-        void loadFolders()
+        notifyBiliLibraryChange()
       } else if (result.status === 'expired') {
         qr = ''
         busy = false
@@ -101,6 +105,7 @@
     foldersError = ''
     message = '已退出 B 站账号'
     busy = false
+    notifyBiliLibraryChange()
   }
 
   function openGuest(): void {
@@ -136,6 +141,9 @@
       account = result.name || ''
       if (result.status === 'success') void loadFolders()
     }).catch(() => { if (alive) message = '无法读取 B 站账号状态' })
+    const refresh = () => { if (account) void loadFolders() }
+    window.addEventListener(BILI_LIBRARY_CHANGE, refresh)
+    return () => window.removeEventListener(BILI_LIBRARY_CHANGE, refresh)
   })
   onDestroy(() => { alive = false; void cancel().catch(() => {}) })
 </script>
@@ -169,7 +177,7 @@
         <span class="bili-settings__avatar" aria-hidden="true">{#if account}{account.slice(0, 1)}{:else}<Icon name="music" size={18} />{/if}</span>
         <span class="bili-settings__row-copy">
           <strong>{account || '尚未登录 B 站'}</strong>
-          <small>{isTauriRuntime() ? '登录仅在应用运行期间有效' : '登录信息保存在本机 .local 目录，重启预览服务后仍有效'}</small>
+          <small>{isTauriRuntime() ? '登录信息保存在本机应用数据目录' : '登录信息保存在本机 .local 目录，重启预览服务后仍有效'}</small>
         </span>
         {#if account}<button type="button" class="bili-settings__ghost" onclick={() => void logout()}>退出</button>{/if}
       </div>
@@ -188,13 +196,17 @@
       <div class="bili-settings__card">
         <div class="bili-settings__row">
           <span class="bili-settings__row-copy">
-            <strong>资料库显示的收藏夹</strong>
-            <small>未勾选的收藏夹只在本机隐藏，不会改动 B 站收藏</small>
+            <strong>收藏夹管理</strong>
+            <small>B 站账号中的真实收藏夹 · 隐藏开关仅影响本机</small>
           </span>
           {#if folders.length}
             <span class="bili-settings__count">{shownCount}/{folders.length}</span>
             <button type="button" class="bili-settings__link" onclick={() => setAllFoldersVisible(shownCount < folders.length)}>{shownCount < folders.length ? '全部显示' : '全部隐藏'}</button>
           {/if}
+        </div>
+        <div class="bili-settings__actions">
+          <button class="bili-settings__primary" type="button" onclick={() => creatingFolder = true}><Icon name="add" size={16} /> 新建收藏夹</button>
+          <button class="bili-settings__ghost" type="button" disabled={foldersLoading} onclick={() => void loadFolders()}>刷新</button>
         </div>
         {#if foldersError}
           <p class="bili-settings__error" role="alert">{foldersError}<button type="button" onclick={() => void loadFolders()}>重试</button></p>
@@ -210,7 +222,8 @@
                 <span class="bili-settings__folder-cover">
                   {#if biliCover(folder.cover)}<img src={biliCover(folder.cover)} alt="" referrerpolicy="no-referrer" loading="lazy" />{:else}<Icon name="music" size={16} />{/if}
                 </span>
-                <span class="bili-settings__row-copy"><strong>{folder.title}</strong><small>{folder.count} 项</small></span>
+                <button class="bili-settings__folder-open bili-settings__row-copy" type="button" onclick={() => void router.goBiliFolder(folder)}><strong>{folder.title}</strong><small>{folder.count} 项 · {visible ? '资料库可见' : '本机隐藏'}</small></button>
+                <button class="bili-settings__folder-more" type="button" aria-label={`管理收藏夹 ${folder.title}`} onclick={() => managingFolder = folder}><Icon name="more" size={19} /></button>
                 <button type="button" class="bili-settings__switch" role="switch" aria-checked={visible} aria-label={`在资料库显示 ${folder.title}`} onclick={() => toggleFolder(folder.id, !visible)}><span></span></button>
               </li>
             {/each}
@@ -226,6 +239,9 @@
     {/if}
   {/if}
 </section>
+{#if creatingFolder || managingFolder}
+  <BiliFolderActions folder={managingFolder} onClose={() => { creatingFolder = false; managingFolder = null }} />
+{/if}
 
 <style>
   .bili-settings { display: grid; gap: 12px; padding: 16px; color: var(--text); }
@@ -265,6 +281,9 @@
   .bili-settings__folders li:hover { background: var(--bg-hover); }
   .bili-settings__folder-cover { display: grid; place-items: center; flex: none; width: 38px; height: 38px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-tertiary); }
   .bili-settings__folder-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .bili-settings__folder-open { text-align: left; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+  .bili-settings__folder-more { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; }
+  .bili-settings__folder-more:hover { background: var(--bg-hover); }
   .bili-settings__switch { position: relative; flex: none; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 999px; background: var(--border); transition: background-color 160ms ease; }
   .bili-settings__switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 160ms ease; }
   .bili-settings__switch[aria-checked="true"] { background: var(--accent); }

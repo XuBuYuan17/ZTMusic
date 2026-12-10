@@ -88,6 +88,7 @@
     more: [{type:'circle',cx:4,cy:12,r:2.4,fill:'currentColor',stroke:'none',strokeWidth:0},{type:'circle',cx:12,cy:12,r:2.4,fill:'currentColor',stroke:'none',strokeWidth:0},{type:'circle',cx:20,cy:12,r:2.4,fill:'currentColor',stroke:'none',strokeWidth:0}],
     menu: [{type:'line',x1:4,y1:5,x2:20,y2:5},{type:'line',x1:4,y1:12,x2:20,y2:12},{type:'line',x1:4,y1:19,x2:20,y2:19}],
     // heart
+  'heart-off': [{type:'path',d:'M3 3l18 18M10.5 6.5L12 8l1.5-1.5a5 5 0 0 1 7 7l-2 2M6.2 6.2a5 5 0 0 0-2.7 7.3L12 22l4-4'}],
     heart: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
     'heart-filled': [{type:'path',d:'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'}],
     lyrics: [{type:'line',x1:4,y1:5,x2:20,y2:5},{type:'line',x1:4,y1:12,x2:14,y2:12},{type:'line',x1:4,y1:19,x2:20,y2:19}],

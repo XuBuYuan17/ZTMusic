@@ -317,7 +317,7 @@ export function createBilibiliPreview() {
         if (!Number.isSafeInteger(args.folder) || args.folder <= 0 || !Number.isInteger(args.page) || args.page < 1 || args.page > 1000) throw new Error('收藏夹参数无效')
         const result = (await upstream('https://api.bilibili.com/x/v3/fav/resource/list', { media_id: args.folder, pn: args.page, ps: 40 }, account.cookie)).data
         if (result.code !== 0) throw new Error(`获取收藏夹内容失败：${result.code}`)
-        data = { items: (result.data?.medias || []).slice(0, 40).map(item => ({ bvid: item.bvid, title: item.title, uploader: item.upper?.name, duration: item.duration, cover: item.cover })), hasMore: !!result.data?.has_more }
+        data = { items: (result.data?.medias || []).slice(0, 40).map(item => ({ bvid: item.bvid, title: item.title, uploader: item.upper?.name, duration: item.duration, cover: item.cover })), hasMore: !!result.data?.has_more, count: result.data?.info?.media_count ?? null, title: result.data?.info?.title ?? null, intro: result.data?.info?.intro ?? null }
       } else if (action === 'fav-create') {
         const title = typeof args.title === 'string' ? args.title.trim() : ''
         if (!title || title.length > 20 || /[\u0000-\u001f]/.test(title)) throw new Error('收藏夹名称需为 1~20 个字')
@@ -334,6 +334,38 @@ export function createBilibiliPreview() {
         const result = (await upstream('https://api.bilibili.com/x/v3/fav/folder/del', {}, account.cookie, { media_ids: String(folder), csrf })).data
         if (result.code !== 0) throw new Error(`删除收藏夹失败：${result.code}`)
         data = {}
+      } else if (action === 'fav-info' || action === 'fav-edit') {
+        const [folder] = folderIds(args.folder)
+        if (!folder) throw new Error('收藏夹参数无效')
+        const result = (await upstream('https://api.bilibili.com/x/v3/fav/folder/info', { media_id: folder }, account.cookie)).data
+        if (current !== generation) throw new Error('B 站账号已更改')
+        if (result.code !== 0) throw new Error(`读取收藏夹资料失败：${result.code}`)
+        const info = result.data
+        if (info?.mid !== account.mid || info?.id !== folder) throw new Error('只能编辑自己的收藏夹')
+        if (typeof info.title !== 'string' || typeof info.intro !== 'string' || !Number.isInteger(info.attr) || typeof info.cover !== 'string') throw new Error('收藏夹资料不完整，请重试')
+        if (action === 'fav-info') data = { id: folder, title: info.title, intro: info.intro, privacy: (info.attr & 1) === 1, cover: info.cover }
+        else {
+          const title = typeof args.title === 'string' ? args.title.trim() : ''
+          const intro = args.intro
+          if (!title || [...title].length > 20 || /[\u0000-\u001f]/.test(title)) throw new Error('收藏夹名称需为 1~20 个字')
+          if (typeof intro !== 'string' || [...intro].length > 200 || typeof args.privacy !== 'boolean') throw new Error('收藏夹资料无效')
+          const csrf = csrfOf(account.cookie)
+          if (!csrf) throw new Error('登录信息缺少操作凭证，请重新登录 B 站')
+          const edited = (await upstream('https://api.bilibili.com/x/v3/fav/folder/edit', {}, account.cookie, { media_id: folder, title, intro, privacy: args.privacy ? 1 : 0, cover: info.cover, csrf })).data
+          if (edited.code !== 0) throw new Error(`编辑收藏夹失败：${edited.code}`)
+          data = {}
+        }
+      } else if (action === 'fav-membership') {
+        if (typeof args.bvid !== 'string' || !/^BV[0-9A-Za-z]{10}$/.test(args.bvid)) throw new Error('视频标识无效')
+        const view = (await upstream('https://api.bilibili.com/x/web-interface/view', { bvid: args.bvid }, account.cookie)).data
+        if (current !== generation) throw new Error('B 站账号已更改')
+        const aid = view.data?.aid
+        if (view.code !== 0 || !Number.isSafeInteger(aid) || aid <= 0) throw new Error('获取视频信息失败')
+        const result = (await upstream('https://api.bilibili.com/x/v3/fav/folder/created/list-all', { up_mid: account.mid, rid: aid, type: 2 }, account.cookie)).data
+        if (result.code !== 0) throw new Error(`读取视频收藏状态失败：${result.code}`)
+        const list = result.data?.list ?? (result.data?.count === 0 ? [] : null)
+        if (!Array.isArray(list) || list.some(item => ![0, 1].includes(item.fav_state))) throw new Error('收藏状态不完整，请重试')
+        data = list.map(item => ({ id: item.id, title: item.title, count: item.media_count, selected: item.fav_state === 1 }))
       } else if (action === 'fav-deal') {
         if (typeof args.bvid !== 'string' || !/^BV[0-9A-Za-z]{10}$/.test(args.bvid)) throw new Error('视频标识无效')
         const add = folderIds(args.add), del = folderIds(args.del)

@@ -62,6 +62,9 @@
   .spinner-arc {
     transform-origin: 12px 12px;
   }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner-icon { animation: none; }
+  }
 
   .spinner-label {
     margin: 0;

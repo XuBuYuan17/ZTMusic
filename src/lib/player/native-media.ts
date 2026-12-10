@@ -84,7 +84,7 @@ export async function initNativeMedia(options: InitNativeMediaOptions = {}): Pro
   _onMediaButton = options.onMediaButton || _onMediaButton
 
   debugLog('native-media', 'init', { runtime: isTauriRuntime(), linux: isTauriLinux(), windows: isTauriWindows() })
-  if (!isTauriRuntime() || typeof window === 'undefined') return
+  if (!shouldUseNativeBridge() || typeof window === 'undefined') return
 
   try {
     const mod = await import('@tauri-apps/api/core') as { invoke: InvokeFn }
@@ -94,7 +94,7 @@ export async function initNativeMedia(options: InitNativeMediaOptions = {}): Pro
   }
 
   // Linux 和 Windows 都由原生桥接收系统媒体键，避免 WebView2 重复注册媒体会话。
-  if (shouldUseNativeBridge() && _tauriInvoke && !_nativeMediaPollTimer) {
+  if (_tauriInvoke && !_nativeMediaPollTimer) {
     const interval = PLAYBACK.NATIVE_POLL_INTERVAL
     _nativeMediaPollTimer = setInterval(() => {
       pollNativeAction()
@@ -124,7 +124,7 @@ let _pendingSyncTimer: ReturnType<typeof setTimeout> | null = null
 let _pendingSyncPayload: PendingSyncPayload | null = null
 
 export function syncNativeMedia(): void {
-  if (!isTauriRuntime()) return
+  if (!_tauriInvoke || !shouldUseNativeBridge()) return
 
   const meta = _getMetadata()
   const state = _getPlaybackState()
@@ -132,8 +132,6 @@ export function syncNativeMedia(): void {
   const pos = state.position || 0
   const playing = !!state.playing
   const metaKey = `${meta.title}|${meta.artist}|${meta.cover}|${dur}`
-
-  if (!shouldUseNativeBridge() || !_tauriInvoke) return
 
   const metaChanged = metaKey !== _lastNativeMeta
   const stateChanged = playing !== _lastNativePlaying ||

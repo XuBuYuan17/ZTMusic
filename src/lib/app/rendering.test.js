@@ -56,6 +56,11 @@ assert.ok(lazyModule.includes('return () => module ?? (promise ??= loader().then
 assert.ok(mobileApp.includes("mountedViews.includes('explore')"), 'mobile primary pages should mount on first visit')
 assert.ok(mobileApp.includes("{:else if page.view === 'messages'}"), 'mobile secondary cache must cover messages')
 assert.ok(mobileApp.includes('slice(-6)'), 'mobile secondary cache must remain bounded')
+for (const name of ["SettingsPage","LikedPage","RecentPage","MessagesPage","ListeningReportPage","LocalMusicPage","CloudDiskPage","AboutPage"]) {
+  assert.ok(mobileApp.includes(`const load${name} = lazyModule(() => import(`), `${name} should not load with the mobile startup shell`)
+  assert.ok(mobileApp.includes(`{#await load${name}()`), `${name} must still render when visited`)
+  assert.ok(!mobileApp.includes(`import ${name} from`), `${name} must not have an eager import`)
+}
 assert.ok(mobileApp.includes('inert={viewKey !== page.key}'), 'inactive cached pages must reject interaction')
 assert.ok(mobileApp.includes('scrollPositions'), 'mobile routes should preserve independent scroll positions')
 assert.match(loginOverlay, /import\s*\{[^}]*\btick\b[^}]*\}\s*from\s*['"]svelte['"]/, 'login mode focus should import tick')
@@ -63,15 +68,17 @@ assert.ok(authStore.includes("finish(rejectPromise, new DOMException('Aborted', 
 assert.ok(!loginOverlay.includes("if (m === 'qr') startQr()"), 'QR mode changes should rely on one reactive start')
 assert.ok(mobileApp.includes('onNavigate?.(view, extra, !primaryViews.includes(view))'), 'mobile secondary navigation should preserve its source route')
 assert.ok(app.includes('const hasCustomTitlebar = isTauriDesktop()'), 'custom titlebar must be gated to Tauri desktop')
-assert.ok(app.includes('{#if showDesktopWindowControls && (hasCustomTitlebar || previewCustomTitlebar)}'), 'custom titlebar must not render outside eligible desktop views')
+assert.ok(app.includes('{#if hasCustomTitlebar || previewCustomTitlebar}'), 'window chrome belongs to the desktop runtime, not the page or layout')
 assert.ok(app.includes("has('titlebar-preview')"), 'development browser preview should expose the same integrated titlebar')
-assert.ok(app.includes('$derived(!isMobile && !showSheet && !playerMorph.active && !router.isSecondaryView)'), 'window controls should render only on desktop top-level views outside the lyrics surface')
-assert.ok(app.includes('data-tauri-drag-region'), 'desktop shell should expose a Tauri drag region')
+assert.ok(!app.includes('showDesktopWindowControls'), 'window chrome must stay mounted through navigation and player transitions')
+assert.ok(app.indexOf('<WindowTitleBar ') < app.indexOf('<main class="app-shell"'), 'window chrome must sit outside the business shell')
+assert.ok(windowTitleBar.includes('data-tauri-drag-region'), 'only the window chrome owns its dedicated drag region')
 assert.ok(windowTitleBar.includes('appWindow.minimize()'), 'desktop titlebar should minimize the window')
 assert.ok(windowTitleBar.includes('appWindow.toggleMaximize()'), 'desktop titlebar should maximize or restore the window')
 assert.ok(windowTitleBar.includes('appWindow.close()'), 'desktop titlebar should close the window')
 assert.ok(app.includes("document.documentElement.classList.add('desktop-titlebar')"), 'titlebar flag must be set synchronously on <html> so overlays offset on first frame')
-assert.ok(shellCss.includes('--titlebar-h: 0px'), 'overlay window controls must not reserve layout space')
+assert.ok(shellCss.includes('--titlebar-h: 0px'), 'web and native mobile must not reserve window chrome space')
+assert.ok(shellCss.includes('--titlebar-h: 34px') && shellCss.includes('height: calc(100dvh - var(--app-top-inset))') && shellCss.includes('margin-top: var(--app-top-inset)'), 'desktop window chrome must reserve a full row without stretching the shell')
 assert.ok(shellCss.includes('html.desktop-titlebar .app-shell'), 'app shell must offset only with the desktop titlebar')
 // 内容区顶部/底部安全空间必须只有一个来源：外壳负责，页面条与页面不再自己补
 assert.ok(shellCss.includes('--app-top-inset: calc(var(--titlebar-h) + env(safe-area-inset-top'), '顶部安全空间必须由标题栏与安全区合成一个变量')
@@ -120,6 +127,8 @@ assert.ok(playlistPage.includes('toolbar?.open()'), '页面只转发展开请求
 assert.ok(!playlistPage.includes('show-mobile-tools'), '展开标记不再由页面打在外壳节点上')
 // C04：共享歌曲行
 assert.ok(songListComp.includes('withRowKeys('), '重复曲目必须用「id + 第几次出现」做渲染键')
+assert.ok(songListComp.includes('class:large-list={rows.length >= 100}'), 'small lists keep their normal rendering path')
+assert.match(songListComp, /:global\(html\.mobile-runtime \.playlist-detail-page\) \.large-list :global\(tr\[data-row-index\]\)\s*\{ content-visibility: auto; contain-intrinsic-block-size: auto 42px;/, 'only real mobile playlist rows skip offscreen rendering; footer and skeleton remain measurable')
 assert.ok(!songListComp.includes('{#each tracks as track, i (track.id)}'), '不能只用歌曲 ID 作为渲染键')
 assert.ok((songRowComp.match(/stopPropagation\(\)/g) || []).length >= 3, '歌手/专辑/更多点击不得冒泡成播放')
 assert.ok(songRowComp.includes('未知歌手') && songRowComp.includes('track-cover-placeholder'), '缺歌手与缺封面必须有兜底呈现')
@@ -160,7 +169,10 @@ assert.ok(!librarySource.includes('Home.svelte'), '资料库不得再渲染整�
 assert.ok(!homePage.includes('profileOnly'), '主页不再提供裁切式的 profileOnly 模式')
 assert.ok(librarySource.includes('LikedCoverFalls'), '资料库的喜欢入口复用封面瀑布流')
 assert.ok(librarySource.includes('<LibraryAccountCard') && libraryAccountCard.includes('profile.nickname'), '资料库通过共用卡片展示个人身份信息')
-assert.match(libraryAccountCard, /<dl[^>]+aria-label="账号数据"/, '账号统计应使用语义化的标签和值')
+const statGrid = await readFile(new URL('../components/ui/StatGrid.svelte', import.meta.url), 'utf8')
+assert.match(libraryAccountCard, /<StatGrid[^>]+label="账号数据"/, '资料卡必须使用公共统计组件并提供名称')
+assert.match(statGrid, /<dl[^>]+aria-label=\{label\}/, '账号统计应使用语义化的标签和值')
+assert.ok(statGrid.includes('<dt>') && statGrid.includes('<dd>'), '统计标签与数值仍必须成对')
 assert.ok(!homePage.includes('likedPlaylist?.trackCount ?? 0} 首'), '入口文案不得在页面里各自硬编码')
 // D03：最近播放模块
 assert.ok(homePage.includes('RecentTracksModule') && librarySource.includes('RecentTracksModule'), '两端复用同一个最近播放模块')
@@ -208,3 +220,7 @@ for (const component of lazyRoutes) {
 }
 
 console.log(`application rendering self-check: ${lazyRoutes.length + 117} assertions passed`)
+
+assert.ok(queuePanel.includes('return afterLayout(') && queuePanel.includes('<SheetHandle'), 'queue scroll uses cancellable layout task and shared handle')
+assert.ok(songListComp.includes('entry.row !== press.row') && songListComp.includes("press.element.closest('[inert]')"), 'stale or hidden row cannot open its menu')
+assert.ok(songListComp.includes("!node.closest('[inert]')"), 'hidden cached pages cannot auto-page')

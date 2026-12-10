@@ -60,7 +60,7 @@
 </script>
 
 {#if panel && nested}
-  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics' || panel === 'quality'}>
+  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'theme' || panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics' || panel === 'quality'}>
     {@render content()}
   </NestedActionSheet>
 {:else if panel}

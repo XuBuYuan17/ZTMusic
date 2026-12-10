@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { setImmediate } from 'node:timers/promises'
 import { createMobileNavigationMotion, finishPlaylistDismiss, isDetailSheetView, mobileNavigationKind, mobilePageFrames, mobileMotion, outgoingViewportClipTop, playlistDismissProgress, playlistSheetFrames } from './mobile-navigation-motion.ts'
 import { dampedOut, mobileSheetTiming } from './mobile-interaction.ts'
@@ -109,10 +110,12 @@ assert.equal(markerRemoved, true, 'return marker is cleared only after the detai
 assert.equal(pending.length, 6, 'other detail pages retain their existing animations')
 
 const playlistNode = { ...node, dataset: { routeKey: 'playlist:42:1' }, querySelector(selector: string) { return selector === '.playlist-detail-page' ? {} : null } } as unknown as HTMLElement
-Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => null } })
+let sheetSourceQueries = 0
+Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => { sheetSourceQueries++; return null } } })
 let playlistCompleted = 0
 motion.play(playlistNode, node, 'push', false, true, false, () => { playlistCompleted++ })
 assert.equal(pending.length, 7, 'bottom entrance animates the detail but not the stationary source')
+assert.equal(sheetSourceQueries, 0, 'bottom entrance does not query shared artwork geometry')
 assert.equal(pending[6]!.duration, mobileMotion.playlistEnter)
 assert.equal(pending[6]!.easing, mobileMotion.playlistEasing)
 assert.equal(pending[6]!.fill, 'both', 'the playlist entrance keeps its first and last frame until cleanup')
@@ -159,4 +162,7 @@ await setImmediate()
 assert.equal(playlistCompleted, 6)
 
 motion.cancel()
+const mobileApp = await readFile(new URL('../components/MobileApp.svelte', import.meta.url), 'utf8')
+assert.match(mobileApp, /\.mobile-route-page\s*\{[^}]*\bisolation:\s*isolate\b/, 'each route traps descendant card stacking levels')
+assert.match(mobileApp, /\.playlist-sheet-page\.mobile-route-outgoing\s*\{[^}]*\bz-index:\s*3\b/, 'departing sheet stays above the returning route and backdrop')
 console.log('Mobile navigation: reversible playlist surface, swipe dismissal thresholds/recovery, interruption and reduced motion passed')

@@ -61,6 +61,7 @@ assert.match(pageFrames[1]![0]!, /translate\(-16px/, 'back enters from -16px')
 mobileClass = true
 page.update({ identity: 'c', direction: 'forward' })
 assert.equal(pageFrames.length, 2, 'mobile runtime skips page motion')
+assert.equal(pending.at(-1)!.cancelled, true, 'switching to mobile cancels the earlier desktop animation')
 page.destroy()
 
 console.log('desktop motion: interruption, completion, hold, cleanup and page direction passed')

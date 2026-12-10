@@ -15,22 +15,21 @@
   html:not(.mobile-runtime) .app-shell > .main-area { border-radius: 0; }
 }
 
-/* 内容区顶部安全空间：唯一真相源。
-   原生标题栏（Tauri 桌面 38px）+ 顶部安全区（刘海/状态栏）在这里合成一个值，
-   PC 与移动外壳都只消费 --app-top-inset，页面和页面条不再各自补 38px。 */
+/* 顶部安全空间唯一来源：桌面窗口控制栏 + 系统安全区。
+   普通 Web / 原生移动端没有窗口栏，桌面窄窗口切换布局仍保留它。
+   固定层与动画继续使用视口坐标，应用外壳按同一变量预留整条高度。 */
 :root {
   --titlebar-h: 0px;
   --app-top-inset: calc(var(--titlebar-h) + env(safe-area-inset-top, 0px));
 }
 
-/* 窗口按钮覆盖在内容容器右上角，不参与页面排版，也不要求现有浮层避让。 */
 html.desktop-titlebar {
-  --titlebar-h: 0px;
+  --titlebar-h: 34px;
 }
 
 html.desktop-titlebar .app-shell {
-  height: 100vh;
-  margin-top: 0;
+  height: calc(100dvh - var(--app-top-inset));
+  margin-top: var(--app-top-inset);
 }
 
 .sidebar {
@@ -371,3 +370,8 @@ html.desktop-titlebar .app-shell {
   from { opacity: 0; transform: translateX(8px); }
 }
 
+
+/* 固定弹窗仍在视口坐标系；只收缩整个遮罩的工作区域，不改页面内布局。 */
+html.desktop-titlebar:not(.mobile-runtime) :is(.login-overlay, .confirm-overlay, .library-modal-backdrop) {
+  top: var(--titlebar-h);
+}

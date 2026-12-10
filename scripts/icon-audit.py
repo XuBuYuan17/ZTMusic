@@ -120,6 +120,28 @@ def contact_sheet(items, output):
     sheet.save(output / "comparison.png")
 
 
+def native_size_sheet(expected, output):
+    sizes = (16, 32, 48, 256)
+    sheet = Image.new("RGB", (620, 380), "#e8e8e8")
+    draw = ImageDraw.Draw(sheet)
+    for row, bg in enumerate(("#ffffff", "#242424")):
+        y = row * 62
+        draw.rectangle((0, y, 619, y+61), fill=bg)
+        for col, size in enumerate(sizes[:3]):
+            x = 35 + col*145
+            im = Image.frombytes("RGBA", (size,size), expected[(size,size)])
+            canvas = Image.new("RGBA", (size,size), bg)
+            canvas.alpha_composite(im)
+            sheet.paste(canvas.convert("RGB"), (x, y+(62-size)//2))
+            draw.text((x+56,y+24), f"{size}px", fill="#888888")
+    for col, bg in enumerate(("#ffffff", "#242424")):
+        im = Image.frombytes("RGBA", (256,256), expected[(256,256)])
+        canvas = Image.new("RGBA", (256,256), bg)
+        canvas.alpha_composite(im)
+        sheet.paste(canvas.convert("RGB"), (col*310+27,124))
+    sheet.save(output / "windows-native-sizes.png")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, type=Path)
@@ -132,10 +154,12 @@ def main():
     out = args.output
     out.mkdir(parents=True, exist_ok=True)
     original = ORIGINAL.read_bytes()
-    paths = [ROOT / "public/favicon.png", ROOT / "src-tauri/icons/icon.png"]
-    if any(p.read_bytes() != original for p in paths):
-        raise SystemExit("Canonical icon mirrors differ from public/icon.png")
-    items = [("README / canonical", frames(ORIGINAL)[0][1])]
+    master = ROOT / "public/app-icon.png"
+    if master.read_bytes() != (ROOT / "src-tauri/icons/icon.png").read_bytes():
+        raise SystemExit("Application master differs from Tauri source")
+    if master.read_bytes() == original:
+        raise SystemExit("Application master must be separate from README Logo")
+    items = [("Application master", frames(master)[0][1])]
     for path in [ROOT / "src-tauri/icons" / name for name in ("32x32.png", "128x128.png", "128x128@2x.png", "icon.ico", "icon.icns")]:
         items.extend((f"{path.name} {size}", im) for size, im in frames(path))
     canonical_metrics = metrics(items[0][1])
@@ -161,10 +185,10 @@ def main():
     foreground = ET.parse(ROOT / "src-tauri/android/res/drawable/zt_launcher_foreground.xml").getroot()
     inset = foreground.attrib["{http://schemas.android.com/apk/res/android}inset"]
     scale = 108 * (1 - 2 * float(inset.rstrip("%")) / 100)
-    alpha = items[0][1].getchannel("A")
+    alpha = frames(ROOT / "src-tauri/icons/android-foreground.png")[0][1].getchannel("A")
     w, h = alpha.size
     radius = max((math.hypot((x + 0.5 - w / 2) / w, (y + 0.5 - h / 2) / h) * scale
-                  for y in range(h) for x in range(w) if alpha.getpixel((x, y)) >= 128), default=0)
+                  for y in range(h) for x in range(w) if alpha.getpixel((x, y)) > 0), default=0)
     if radius > 33:
         errors.append(f"Android logo exceeds 66dp circular safe zone: radius {radius:.2f}dp")
     for app in args.macos_app:
@@ -188,7 +212,8 @@ def main():
         im.save(out / filename)
         report["icons"].append(dict(name=name, file=filename, **metrics(im)))
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    contact_sheet(items, out)
+    contact_sheet([("README / unchanged", frames(ORIGINAL)[0][1]), *items], out)
+    native_size_sheet(expected, out)
     print(json.dumps(report, indent=2))
     if errors:
         raise SystemExit("; ".join(errors))

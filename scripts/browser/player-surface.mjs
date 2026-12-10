@@ -15,14 +15,20 @@ const surface = () => page.evaluate(() => {
   const controller = window.mobileFixture.surface
   const shared = document.querySelector('.player-surface-cover')
   const cover = document.querySelector('.ly-container .am-flying-cover')
+  const radiusPx = node => {
+    const value = getComputedStyle(node).borderTopLeftRadius
+    const width = node.getBoundingClientRect().width
+    const number = parseFloat(value)
+    return Math.max(0, Math.min(width / 2, value.includes('%') ? width * number / 100 : number))
+  }
   return { phase: controller.phase, p: controller.sheetProgress.get(),
     shared: shared?.getBoundingClientRect().toJSON(), cover: cover?.getBoundingClientRect().toJSON(),
     sharedOpacity: shared && getComputedStyle(shared).opacity,
     sharedVisibility: shared && getComputedStyle(shared).visibility,
     sharedImageLoaded: !!shared?.querySelector('img')?.naturalWidth,
     sharedRadius: shared ? parseFloat(getComputedStyle(shared).borderTopLeftRadius) * shared.getBoundingClientRect().width / shared.offsetWidth : null,
-    miniRadius: parseFloat(getComputedStyle(document.querySelector('.mini-player-artwork')).borderTopLeftRadius),
-    coverRadius: cover ? parseFloat(getComputedStyle(cover).borderTopLeftRadius) : null,
+    miniRadius: radiusPx(document.querySelector('.mini-player-artwork')),
+    coverRadius: cover ? radiusPx(cover) : null,
     nav: document.querySelector('.mobile-tab-bar').style.transform,
     modal: !!document.querySelector('.ly-fullscreen'), sharedCount: document.querySelectorAll('.player-surface-cover').length }
 })
@@ -53,6 +59,22 @@ try {
       assert.equal(state.sharedCount, 0)
       assert.ok(state.cover.width > 0)
       assert.ok(Math.abs(state.cover.width - state.cover.height) < 1)
+      const playbackButtons = await page.locator('.am-play-row button').evaluateAll(buttons => buttons.map(button => ({
+        label: button.getAttribute('aria-label'),
+        text: button.textContent.trim(),
+        svg: !!button.querySelector('svg'),
+      })))
+      assert.equal(playbackButtons.length, 5)
+      for (const button of playbackButtons) {
+        assert.equal(button.text, '', `unexpected source text in ${button.label} button`)
+        assert.equal(button.svg, true, `missing icon in ${button.label} button`)
+      }
+      for (const label of ['上一首', '下一首']) {
+        const icon = page.locator(`.am-play-row button[aria-label="${label}"] svg`)
+        assert.equal(await icon.isVisible(), true, `${label} icon is visible`)
+        const rect = await icon.boundingBox()
+        assert.ok(rect && rect.width > 0 && rect.height > 0, `${label} icon has nonzero geometry`)
+      }
       await page.screenshot({ path: `browser-artifacts/player-surface-${viewport.width}x${viewport.height}-${theme}.png` })
       await page.keyboard.press('Escape')
       await phase('closed')
@@ -72,7 +94,7 @@ try {
       assert.equal(state.sharedVisibility, 'visible')
       assert.equal(state.sharedImageLoaded, true, 'the visible shared layer contains the loaded artwork')
       assert.ok(Math.abs(state.shared.width - state.shared.height) < 1)
-      assert.ok(Math.abs(state.sharedRadius - (state.miniRadius + (state.coverRadius - state.miniRadius) * state.p)) < 1, 'visible cover corners interpolate without shrinking at the mini player')
+      assert.ok(Math.abs(state.sharedRadius - (state.miniRadius + (state.coverRadius - state.miniRadius) * state.p)) < 1, 'visible cover corners interpolate without shrinking at the mini player: ' + JSON.stringify({ p: state.p, shared: state.sharedRadius, mini: state.miniRadius, target: state.coverRadius }))
       await pointer('pointermove', x, y - travel * .5)
       await frames()
       state = await surface()
@@ -137,19 +159,28 @@ try {
     const layout = await page.evaluate(() => {
       const handle = document.querySelector('.m-player-dismiss')
       const handleRect = handle.getBoundingClientRect()
-      const titlebarRect = document.querySelector('.fixture-titlebar').getBoundingClientRect()
+      const titlebar = document.querySelector('[data-window-chrome]')
+      const titlebarRect = titlebar.getBoundingClientRect()
+      const shell = document.querySelector('.app-shell').getBoundingClientRect()
+      const close = titlebar.querySelector('button[aria-label="关闭"]')
+      const closeRect = close.getBoundingClientRect()
+      const closeHit = document.elementFromPoint(closeRect.left + closeRect.width / 2, closeRect.top + closeRect.height / 2)
       const coverRect = document.querySelector('.ly-container .am-flying-cover').getBoundingClientRect()
       const titleRect = document.querySelector('.am-track-info').getBoundingClientRect()
       const hit = document.elementFromPoint(handleRect.left + handleRect.width / 2, handleRect.top + handleRect.height / 2)
-      return { handle: handleRect.toJSON(), titlebar: titlebarRect.toJSON(), cover: coverRect.toJSON(), title: titleRect.toJSON(), handleHit: !!hit && handle.contains(hit) }
+      return { handle: handleRect.toJSON(), titlebar: titlebarRect.toJSON(), shell: shell.toJSON(), windowHit: !!closeHit && close.contains(closeHit) && !close.closest('[inert]'), cover: coverRect.toJSON(), title: titleRect.toJSON(), handleHit: !!hit && handle.contains(hit) }
     })
+    assert.equal(layout.titlebar.height, 34)
+    assert.ok(layout.shell.top >= layout.titlebar.bottom, 'the app shell starts below the real window chrome')
+    assert.equal(layout.windowHit, true, 'window controls remain clickable during a narrow-layout modal')
     assert.ok(layout.handle.top >= layout.titlebar.bottom, 'the full dismiss handle clears the desktop titlebar')
     assert.equal(layout.handleHit, true, 'the titlebar cannot intercept dismiss input')
     assert.ok(layout.cover.top >= layout.handle.bottom, 'the cover fits below the reserved header and handle')
     assert.ok(layout.cover.bottom <= layout.title.top, 'cover geometry fits its grid row without overlapping the title')
     assert.ok(Math.abs(layout.cover.width - layout.cover.height) < 1)
     await page.screenshot({ path: `browser-artifacts/player-surface-desktop-${viewport.width}x${viewport.height}.png` })
-    await page.locator('.m-player-dismiss').click()
+    await page.locator('.m-player-dismiss').focus()
+    await page.keyboard.press('Enter')
     await phase('closed')
 
     const mini = await page.locator('.mini-player-artwork').boundingBox()
@@ -243,6 +274,15 @@ try {
     await page.evaluate(() => window.mobileFixture.closePlayer())
     await phase('closed')
   }
+  // Exercise the real shared control callbacks using the silent test queue.
+  await page.evaluate(() => { window.mobileFixture.prepareMiniSwipe(); window.mobileFixture.openPlayer() })
+  await phase('open')
+  await page.locator('.am-play-row button[aria-label="下一首"]').click()
+  await page.waitForFunction(() => window.mobileFixture.snapshot().id === 703)
+  await page.locator('.am-play-row button[aria-label="上一首"]').click()
+  await page.waitForFunction(() => window.mobileFixture.snapshot().id === 702)
+  await page.evaluate(() => window.mobileFixture.closePlayer())
+  await phase('closed')
   assert.deepEqual(errors, [], 'browser runtime errors')
   await writeFile('browser-artifacts/player-surface-results.json', JSON.stringify({ results, desktopResults, errors }, null, 2))
   console.log(JSON.stringify({ results, desktopResults, reducedMotion: 'passed', resize: 'passed', errors }))

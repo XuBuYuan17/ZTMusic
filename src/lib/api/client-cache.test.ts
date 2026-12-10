@@ -68,5 +68,14 @@ fetches = []
 await ncm.userDetail(43)
 assert.equal(fetches.length, 1, 'different uid must not reuse the cached response')
 
+// Persistent-cache clearing in Settings also invalidates the session's hot cache.
+const { clearMemoryApiCache } = await import('./cache-policy.ts')
+const { dbCache } = await import('../db/cache.ts')
+clearMemoryApiCache()
+await dbCache.clearAll()
+fetches = []
+await ncm.userDetail(43)
+assert.equal(fetches.length, 1, 'clearing persistent and hot cache causes a fresh network request')
+
 globalThis.fetch = originalFetch
 console.log('api cache dedupe: same-account dedupe and account isolation passed')

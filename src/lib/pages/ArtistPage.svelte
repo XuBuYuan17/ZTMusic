@@ -125,7 +125,7 @@
 {#snippet hotTracks(skeleton = false)}
   <div class="playlist-track-surface">
     <PlaylistTrackTable {skeleton} showHeader={false} skeletonLabel="加载热门歌曲"
-      tracks={visibleSongs} currentId={player.id} rowActions={songActions?.bindRow ?? null}
+      tracks={visibleSongs} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null}
       onPlay={playHotTrack} {onOpenArtist} {onOpenAlbum} />
   </div>
 {/snippet}

@@ -21,7 +21,7 @@ html.mobile-runtime :is(.error-state, .empty-state) { padding: 32px 16px; border
 html.mobile-runtime :is(input:not([type="range"]):not([type="checkbox"]), textarea, select) { font-size: 16px; max-width: 100%; scroll-margin-block: 24px; }
 html.mobile-runtime :is(.login-overlay, .library-modal-overlay, .library-modal-backdrop, .confirm-overlay, .follow-dialog-overlay) { padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); align-items: center; }
 html.mobile-runtime :is(.login-card, .library-modal, .confirm-card, .follow-dialog, .chat-dialog) { width: min(100%, 560px); max-height: calc(var(--mobile-viewport-height, 100dvh) - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom))); overflow-y: auto; border-radius: var(--radius-xl); }
-html.mobile-runtime.mobile-keyboard-open :is(.login-overlay, .library-modal-overlay, .library-modal-backdrop, .confirm-overlay, .follow-dialog-overlay, .m-library-sheet-overlay) { top: var(--mobile-viewport-top, 0px); bottom: auto; height: var(--mobile-viewport-height, 100dvh); }
+html.mobile-runtime.mobile-keyboard-open :is(.login-overlay, .library-modal-overlay, .library-modal-backdrop, .confirm-overlay, .follow-dialog-overlay, .m-library-sheet-overlay) { top: max(var(--titlebar-h), var(--mobile-viewport-top, 0px)); bottom: auto; height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--titlebar-h) - var(--mobile-viewport-top, 0px)))); }
 html.mobile-runtime :is(.m-library-sheet, .am-more-menu, .am-secondary-sheet, .queue-panel.queue-panel-mobile-visible, .song-context-menu) { border-radius: var(--radius-lg) var(--radius-lg) 0 0; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-xl); }
 html.mobile-runtime .m-sheet-handle { display: grid; place-items: center; width: 100%; height: 36px; min-height: 36px; flex: none; background: none; color: var(--text-secondary); touch-action: none; }
 html.mobile-runtime .m-sheet-handle::before { content: ''; width: 36px; height: 4px; border-radius: 999px; background: currentColor; opacity: .55; }
@@ -57,7 +57,6 @@ html.mobile-runtime .song-menu { display: flex; flex-direction: column; max-heig
 html.mobile-runtime .song-menu.panel { width: 100%; max-width: 760px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 html.mobile-runtime .song-menu__header { flex: none; }
 html.mobile-runtime .song-menu__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-html.mobile-runtime .m-sheet-handle { min-height: 36px; }
 html.mobile-runtime .queue-panel.queue-panel-mobile-visible { height: min(calc(var(--mobile-viewport-height, 100dvh) * .75), 640px); max-height: calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))); }
 html.mobile-runtime .queue-panel.queue-panel-mobile-visible .queue-list { overscroll-behavior: contain; }
 html.mobile-runtime.mobile-keyboard-open :is(.song-menu, .sort-sheet, .queue-panel.queue-panel-mobile-visible) { bottom: calc(100dvh - var(--mobile-viewport-height) - var(--mobile-viewport-top)); }
@@ -174,8 +173,8 @@ html.mobile-runtime .messages-page :is(.icon-btn, .plain-btn) { min-height: 48px
 html.mobile-runtime :is(.local-btn, .local-clear, .user-profile-hero__actions button) { min-height: 44px; }
 html.mobile-runtime .listening-poster-page { padding: 0; }
 html.mobile-runtime .listening-poster { padding: 24px 20px; border-radius: var(--radius-xl); }
-html.mobile-runtime :is(.liked-empty, .daily-empty, .artist-empty, .user-page__error, .search-error) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 240px; padding: 32px 16px; color: var(--text-secondary); text-align: center; }
-html.mobile-runtime :is(.liked-empty, .daily-empty, .artist-empty, .user-page__error) button { min-height: 44px; padding: 10px 20px; border-radius: var(--radius-md); background: var(--accent); color: white; }
+html.mobile-runtime :is(.daily-empty, .artist-empty, .user-page__error, .search-error) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 240px; padding: 32px 16px; color: var(--text-secondary); text-align: center; }
+html.mobile-runtime :is(.daily-empty, .artist-empty, .user-page__error) button { min-height: 44px; padding: 10px 20px; border-radius: var(--radius-md); background: var(--accent); color: white; }
 
 html.mobile-runtime .mobile-page-content__inner { padding-top: 12px; }
 html.mobile-runtime .mobile-page-content :is(.music-section-head h2, .profile-home__panel h2, .profile-home__section h2, .library-section-header h2) { font-size: 18px; line-height: 1.3; }
@@ -266,10 +265,10 @@ html.mobile-runtime .song-menu:not(.panel) .song-menu__body { padding: 8px 12px 
 html.mobile-runtime .song-menu:not(.panel) .song-menu__group { padding: 0 0 4px; }
 html.mobile-runtime .chat-modal-backdrop {
   position: fixed;
-  inset: 0;
+  inset: var(--titlebar-h) 0 0;
   z-index: 360;
   width: 100%;
-  height: var(--mobile-viewport-height, 100dvh);
+  height: calc(var(--mobile-viewport-height, 100dvh) - var(--titlebar-h));
   padding: 0;
   align-items: stretch;
   justify-content: stretch;
@@ -318,9 +317,9 @@ html.mobile-runtime .chat-composer {
 html.mobile-runtime .chat-input { min-height: 48px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--md-container); }
 html.mobile-runtime .chat-send-btn { width: 48px; height: 48px; }
 html.mobile-runtime.mobile-keyboard-open .chat-modal-backdrop {
-  top: var(--mobile-viewport-top, 0px);
+  top: max(var(--titlebar-h), var(--mobile-viewport-top, 0px));
   bottom: auto;
-  height: var(--mobile-viewport-height, 100dvh);
+  height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--titlebar-h) - var(--mobile-viewport-top, 0px))));
 }
 html.mobile-runtime :is(.am-secondary-sheet, .am-more-menu) { animation-duration: 280ms; }
 html.mobile-runtime :is(.login-card, .library-modal, .confirm-card) { padding: 24px; }
@@ -424,13 +423,10 @@ html.mobile-runtime :is(.daily-page .daily-song-cover, .liked-page .liked-song-c
 html.mobile-runtime :is(.daily-page .daily-song-main, .liked-page .liked-song-main) strong { font-size: 14px; line-height: 20px; }
 html.mobile-runtime :is(.daily-page .daily-song-main, .liked-page .liked-song-main) em { font-size: 13px; line-height: 18px; color: var(--text-secondary); }
 html.mobile-runtime :is(.recent-page, .cloud-page, .daily-page, .liked-page) .artist-link { color: var(--md-primary); }
-html.mobile-runtime :is(.recent-page .empty-state, .cloud-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) { min-height: 200px; padding: 28px 16px; gap: 12px; border: 0; border-radius: var(--radius-lg); background: var(--md-container); color: var(--text-secondary); box-shadow: none; }
-html.mobile-runtime :is(.recent-page .empty-state, .cloud-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) p { margin: 0; font-size: 13px; line-height: 1.6; }
-html.mobile-runtime :is(.recent-page .empty-state, .cloud-page .empty-state, .daily-page .daily-empty, .liked-page .liked-empty) svg { color: var(--md-primary); }
-html.mobile-runtime :is(.daily-page .daily-empty, .liked-page .liked-empty) button { min-height: 48px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); }
-html.mobile-runtime .liked-page .liked-skeleton-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); min-height: 64px; gap: 12px; padding: 10px 8px; }
-html.mobile-runtime .liked-page .liked-skeleton-row > :is(:first-child, :last-child) { display: none; }
-html.mobile-runtime .liked-page .liked-skeleton-row > :nth-child(2) { width: 44px !important; height: 44px !important; }
+html.mobile-runtime .daily-page .daily-empty { min-height: 200px; padding: 28px 16px; gap: 12px; border: 0; border-radius: var(--radius-lg); background: var(--md-container); color: var(--text-secondary); box-shadow: none; }
+html.mobile-runtime .daily-page .daily-empty p { margin: 0; font-size: 13px; line-height: 1.6; }
+html.mobile-runtime .daily-page .daily-empty svg { color: var(--md-primary); }
+html.mobile-runtime .daily-page .daily-empty button { min-height: 48px; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); }
 
 /* 完整歌曲列表使用三行信息；队列与迷你播放器保持两行。 */
 html:not(.mobile-runtime) .mobile-track-meta { display: none; }

@@ -104,10 +104,11 @@ check('新文件不超过行数上限', () => {
 
 check('底部面板样板只减不增', () => {
   const handRolled = [...source]
-    .filter(([path, text]) => path !== 'src/lib/components/ui/MobileSheet.svelte' && text.includes('class="m-sheet-handle"'))
+    .filter(([path, text]) => path !== 'src/lib/components/ui/SheetHandle.svelte' && text.includes('class="m-sheet-handle"'))
     .map(([path]) => path)
   assert.ok(handRolled.length <= MAX_HAND_ROLLED_SHEETS, `还有 ${handRolled.length} 个面板手写抓手（上限 ${MAX_HAND_ROLLED_SHEETS}）：${handRolled.join(', ')}`)
-  assert.ok(source.get('src/lib/components/ui/MobileSheet.svelte')?.includes('m-sheet-handle'), 'ui/MobileSheet.svelte 必须提供统一抓手')
+  assert.ok(source.get('src/lib/components/ui/MobileSheet.svelte')?.includes('<SheetHandle'), 'MobileSheet 必须使用统一抓手')
+  assert.ok(source.get('src/lib/components/ui/SheetHandle.svelte')?.includes('class="m-sheet-handle"'), 'SheetHandle 必须提供统一抓手')
   for (const migrated of ['src/lib/components/SettingSelect.svelte', 'src/lib/components/PlaylistActionSheet.svelte', 'src/lib/components/PlaylistSortSheet.svelte', 'src/lib/pages/LocalMusicPage.svelte']) {
     assert.ok(source.get(migrated)?.includes('<MobileSheet'), `${migrated} 应使用 ui/MobileSheet.svelte`)
   }

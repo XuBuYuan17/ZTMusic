@@ -42,6 +42,7 @@ export class AudioEngine implements PlayerEngine {
   private _onCanPlay: EngineStateListener | null = null
   private _onError: EngineErrorListener | null = null
   private _onPlay: EngineStateListener | null = null
+  private _onPlaying: EngineStateListener | null = null
   private _onPause: EngineStateListener | null = null
   private _onListening: ((signal: ListeningSignal, state: PlayerEngineState) => void) | null = null
 
@@ -81,6 +82,7 @@ export class AudioEngine implements PlayerEngine {
       // `playing` 才是缓冲结束/恢复播放的可靠信号：在这里同步 ready，
       // 让 PlayerState 清掉 loading，避免“已经响了但 UI 还在载入”。
       playing: () => {
+        this._onPlaying?.(this.getState())
         this._onListening?.('resume', this.getState())
         if (this.audio.readyState >= 3) this._onCanPlay?.(this.getState())
       },
@@ -314,6 +316,7 @@ export class AudioEngine implements PlayerEngine {
   onCanPlay(fn: EngineStateListener): void { this._onCanPlay = fn }
   onError(fn: EngineErrorListener): void { this._onError = fn }
   onPlay(fn: EngineStateListener): void { this._onPlay = fn }
+  onPlaying(fn: EngineStateListener): void { this._onPlaying = fn }
   onPause(fn: EngineStateListener): void { this._onPause = fn }
   onListening(fn: (signal: ListeningSignal, state: PlayerEngineState) => void): void { this._onListening = fn }
 
@@ -329,6 +332,7 @@ export class AudioEngine implements PlayerEngine {
     this._onCanPlay = null
     this._onError = null
     this._onPlay = null
+    this._onPlaying = null
     this._onPause = null
     this._onListening = null
   }

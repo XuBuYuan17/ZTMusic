@@ -8,6 +8,7 @@ import {
   updateSourcePlugin,
   saveSourcePlugins,
 } from './source-plugins.ts'
+import { createSourceHealth, SOURCE_COOLDOWN_MS } from './source-health.ts'
 
 let passed = 0
 let failed = 0
@@ -151,7 +152,7 @@ for (const failure of ['http', 'json', 'network', 'timeout']) {
     }
     return Response.json({ url: 'https://cdn.example.test/backup' })
   }) as typeof fetch
-  const result = await resolveWithSourcePlugins(request, { fetchImpl: failingFetch })
+  const result = await resolveWithSourcePlugins(request, { fetchImpl: failingFetch, health: createSourceHealth() })
   equal(result[0]?.pluginId, backup.id, failure + ' skips to backup')
   equal(order.join(','), [first.endpoint, backup.endpoint].join(','), failure + ' respects configured order')
 }
@@ -184,6 +185,41 @@ calls = 0
 const staleFetch = (async () => { calls++; stale = true; return Response.json({ url: 'https://cdn.example.test/stale' }) }) as typeof fetch
 equal((await resolveWithSourcePlugins(request, { fetchImpl: staleFetch, isStale: () => stale, stopAfterFirst: false })).length, 0, 'stale request discards result')
 equal(calls, 1, 'stale request does not call next plugin')
+
+let clock = 0
+const health = createSourceHealth(() => clock)
+let firstCalls = 0, backupCalls = 0
+let healthy = false
+const healthFetch = (async (input: URL | RequestInfo) => {
+  if (String(input) === first.endpoint) {
+    firstCalls++
+    return healthy ? Response.json({ url: 'https://cdn.example.test/recovered' }) : new Response('', { status: 503 })
+  }
+  backupCalls++
+  return Response.json({ url: 'https://cdn.example.test/backup' })
+}) as typeof fetch
+for (let i = 0; i < 4; i++) {
+  const result = await resolveWithSourcePlugins(request, { fetchImpl: healthFetch, health })
+  equal(result[0]?.pluginId, backup.id, 'automatic fallback survives unhealthy primary')
+}
+equal(firstCalls, 3, 'fourth automatic request skips cooling source')
+equal(backupCalls, 4, 'healthy backup still used')
+healthy = true
+const manual = await resolveWithSourcePlugins(request, { fetchImpl: healthFetch, health, pluginId: first.id })
+equal(manual[0]?.pluginId, first.id, 'manual retry bypasses cooldown')
+equal((await resolveWithSourcePlugins(request, { fetchImpl: healthFetch, health }))[0]?.pluginId, first.id, 'manual recovery restores primary')
+healthy = false
+for (let i = 0; i < 3; i++) await resolveWithSourcePlugins(request, { fetchImpl: healthFetch, health })
+clock += SOURCE_COOLDOWN_MS
+healthy = true
+equal((await resolveWithSourcePlugins(request, { fetchImpl: healthFetch, health }))[0]?.pluginId, first.id, 'automatic probe recovers primary after cooldown')
+let misses = 0
+const noMatch = (async (input: URL | RequestInfo) => {
+  if (String(input) === first.endpoint) { misses++; return Response.json({ urls: [] }) }
+  return Response.json({ url: 'https://cdn.example.test/backup' })
+}) as typeof fetch
+for (let i = 0; i < 5; i++) await resolveWithSourcePlugins(request, { fetchImpl: noMatch, health })
+equal(misses, 5, 'missing song does not trip circuit')
 
 console.log(`\n${passed} passed, ${failed} failed${failed ? ' — FAIL' : ' — all good'}`)
 process.exitCode = failed ? 1 : 0

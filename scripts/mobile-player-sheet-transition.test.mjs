@@ -25,15 +25,17 @@ const { MotionGlobalConfig, processFrame } = await import('motion')
 MotionGlobalConfig.useManualTiming = true
 class Styles {
   values = new Map()
+  removed = []
   getPropertyValue(name) { return this.values.get(name)?.value || '' }
   getPropertyPriority(name) { return this.values.get(name)?.priority || '' }
   setProperty(name, value, priority = '') { this.values.set(name, { value, priority }) }
-  removeProperty(name) { this.values.delete(name) }
+  removeProperty(name) { this.removed.push(name); this.values.delete(name) }
 }
 class Node extends EventTarget {
   style = new Styles()
   className = ''
-  classList = { add() {}, remove() {} }
+  classes = new Set()
+  classList = { add: name => this.classes.add(name), remove: name => this.classes.delete(name) }
   children = []
   nodes = new Map()
   constructor(rect = { left: 24, top: 120, width: 320, height: 320 }) { super(); this.rect = rect }
@@ -56,10 +58,10 @@ globalThis.innerWidth = 390
 globalThis.innerHeight = 844
 globalThis.getComputedStyle = () => ({ opacity: '.8', transform: 'none', borderRadius: '12px', padding: '8px' })
 const root = new Node(), player = new Node(), container = new Node(), nav = new Node(), artwork = new Node()
-const backdrop = new Node(), background = new Node(), content = new Node()
+const backdrop = new Node(), content = new Node()
 const miniNode = new Node({ left: 16, top: 700, width: 358, height: 64 })
 miniNode.nodes.set('.mini-player-artwork', new Node({ left: 24, top: 710, width: 44, height: 44 }))
-root.nodes = new Map([['.ly-container', container], ['.apple-music-player', player], ['.am-flying-cover', artwork], ['.m-player-backdrop', backdrop], ['.am-bg', background], ['.content', content]])
+root.nodes = new Map([['.ly-container', container], ['.apple-music-player', player], ['.am-flying-cover', artwork], ['.m-player-backdrop', backdrop], ['.content', content]])
 document.querySelector = selector => selector === '.mobile-mini-player' ? miniNode : selector === '.mobile-tab-bar' ? nav : null
 const runs = []
 const surface = createPlayerSurfaceController({ reducedMotion: () => false, animate(_value, target, options) {
@@ -70,6 +72,11 @@ player.addEventListener('mobile-player-suspend', () => suspended++)
 const renderer = renderPlayerSurface(root, surface)
 surface.open()
 assert.equal(suspended, 1)
+assert.ok(root.classes.has('surface-ready'), 'first visible frame has already been composed')
+await new Promise(resolve => setImmediate(resolve))
+assert.ok(!container.style.removed.includes('clip-path'), 'remeasure never exposes the unclipped fullscreen sheet')
+assert.ok(!backdrop.style.removed.includes('opacity'), 'remeasure never resets the scrim')
+assert.ok(!artwork.style.removed.includes('visibility'), 'remeasure does not reveal duplicate artwork')
 assert.equal(artwork.style.getPropertyValue('visibility'), 'hidden')
 assert.equal(root.children.length, 2, 'shared artwork and mini text have independent visual layers')
 assert.equal(nav.style.getPropertyValue('transform'), 'translateY(0%)')
@@ -77,6 +84,7 @@ surface.sheetProgress.set(.5)
 processFrame(16)
 assert.equal(nav.style.getPropertyValue('transform'), 'translateY(50%)')
 assert.equal(backdrop.style.getPropertyValue('opacity'), '0.5')
+assert.equal(container.style.getPropertyValue('background-color'), 'var(--bg)', 'the player follows the current theme throughout the transition')
 assert.ok(Math.abs(Number(content.style.getPropertyValue('opacity')) - .8 * (.2 / .55)) < .0001)
 assert.equal(container.style.getPropertyValue('clip-path'), 'inset(350px 8px 40px 8px round 12px)')
 const shared = root.children[1]
@@ -103,9 +111,10 @@ surface.sheetProgress.set(.09)
 processFrame(24)
 assert.ok(Number(root.children[0].style.opacity) > 0, 'the mini player visual appears before the endpoint')
 assert.equal(miniNode.nodes.get('.mini-player-artwork').style.getPropertyValue('visibility'), 'hidden', 'the in-flight cover has a single visual owner')
-assert.match(container.style.getPropertyValue('background-color'), /transparent\)/, 'the departing surface fades away instead of concealing the mini player')
+assert.equal(container.style.getPropertyValue('background-color'), 'var(--bg)', 'the closing player retains the current theme')
 runs.at(-1).complete()
 assert.ok(!classes.has('mobile-player-expanded'))
+assert.ok(!root.classes.has('surface-ready'), 'closed surface is hidden before clip overrides are restored')
 assert.equal(nav.style.getPropertyValue('transform'), '')
 assert.equal(miniNode.style.getPropertyValue('opacity'), '')
 assert.equal(miniNode.nodes.get('.mini-player-artwork').style.getPropertyValue('visibility'), '')
@@ -126,6 +135,23 @@ fallbackRenderer.destroy()
 fallback.destroy()
 assert.equal(nav.style.getPropertyValue('transform'), '', 'unmount restores the navigation style')
 assert.equal(container.style.getPropertyValue('clip-path'), '')
+
+root.children = []
+root.nodes.set('.am-flying-cover', artwork)
+miniNode.closest = selector => selector === '.floating-dock' ? {} : null
+const floating = createPlayerSurfaceController({ reducedMotion: () => false, animate() { return { stop() {} } } })
+const floatingRenderer = renderPlayerSurface(root, floating)
+floating.beginDrag(700)
+floating.sheetProgress.set(.15)
+processFrame(40)
+assert.equal(container.style.getPropertyValue('opacity'), '0.5', 'floating sheet fades into its fixed mini player')
+floating.sheetProgress.set(.5)
+processFrame(44)
+assert.equal(container.style.getPropertyValue('opacity'), '1', 'floating sheet stays opaque above the handoff')
+floatingRenderer.destroy()
+floating.destroy()
+assert.equal(container.style.getPropertyValue('opacity'), '', 'floating handoff restores the sheet on teardown')
+miniNode.closest = () => null
 
 root.children = []
 root.nodes.set('.am-flying-cover', artwork)

@@ -1,3 +1,4 @@
+import { BACKGROUND_PRESETS, BACKGROUND_MOTION } from '../player-background/presets.ts'
 import { QUALITY_OPTIONS } from '../player/quality.ts'
 import { ACCENT_THEME_OPTIONS } from '../theme/accent.ts'
 
@@ -67,6 +68,9 @@ export const SETTING_DEFINITIONS = {
   layout_mode: { kind: 'select', defaultValue: 'auto', category: 'general', labelKey: 'settings.layout', descriptionKey: 'settings.layoutDesc', options: [
     { value: 'auto', labelKey: 'settings.layout.auto' }, { value: 'pc', labelKey: 'settings.layout.pc' }, { value: 'mobile', labelKey: 'settings.layout.mobile' },
   ] },
+  player_background: { kind: 'select', defaultValue: 'aurora', options: BACKGROUND_PRESETS },
+  player_background_motion: { kind: 'select', defaultValue: 'slow', options: BACKGROUND_MOTION },
+  cache_limit_mb: { kind: 'select', defaultValue: '64', category: 'advanced', labelKey: 'settings.cacheLimit', descriptionKey: 'settings.cacheLimitDesc', options: [16, 32, 64, 128].map(mb => ({ value: String(mb), label: `${mb} MB` })) },
   wallpaper_video_play: { kind: 'boolean', defaultValue: 'true' },
   accent_theme: { kind: 'select', defaultValue: 'red', options: ACCENT_THEME_OPTIONS },
   volume: { kind: 'number', defaultValue: '0.8', min: 0, max: 1 },

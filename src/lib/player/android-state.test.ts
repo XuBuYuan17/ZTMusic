@@ -5,6 +5,7 @@ import {
   androidPosition,
   androidStateReconcileInterval,
   parseAndroidState,
+  projectNativePlayback,
   type AndroidPlaybackState,
 } from './android-state.ts'
 
@@ -47,3 +48,16 @@ assert.equal(
 )
 
 console.log('Android playback state: native anchor, pause, seek, speed, bounds, malformed snapshots and reconcile cadence passed')
+
+const buffering = { ...state, index: 0, playing: false, loading: true, playWhenReady: true }
+assert.deepEqual(projectNativePlayback(buffering), { phase: 'buffering', wantsPlay: true, playing: false, loading: true })
+assert.equal(projectNativePlayback({ ...buffering, playWhenReady: false }).wantsPlay, false)
+assert.equal(projectNativePlayback({ ...buffering, loading: false }).phase, 'waiting')
+assert.equal(projectNativePlayback({ ...buffering, loading: false, playWhenReady: false }).phase, 'paused')
+assert.equal(projectNativePlayback({ ...buffering, loading: false, playing: true }).phase, 'playing')
+assert.equal(projectNativePlayback({ ...buffering, ended: true }).wantsPlay, false)
+assert.equal(projectNativePlayback({ ...buffering, error: 'IO' }).phase, 'failed')
+assert.equal(projectNativePlayback(state).phase, 'idle')
+assert.equal(projectNativePlayback({ ...buffering, loading: false, playing: true, playWhenReady: undefined }).wantsPlay, true)
+assert.throws(() => parseAndroidState({ ...state, playWhenReady: 'true' }))
+console.log('native phase and intent projection passed')

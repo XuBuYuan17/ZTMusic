@@ -11,7 +11,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 const main = await read('src/main.js')
 const styles = await Promise.all([...main.matchAll(/import '\.\/(.+\.css)'/g)].map((match) => read(`src/${match[1]}`)))
-for (const file of ['pages/pc/Home', 'pages/pc/Recent', 'pages/pc/DailyHistory', 'pages/pc/Liked', 'pages/pc/ListeningReport', 'pages/pc/Settings', 'pages/SearchPage', 'pages/PlaylistPage', 'components/PlaylistHero', 'components/PlaylistSortSheet', 'components/PlayerBar', 'components/UserProfileHero', 'components/AppleMusicPlayer', 'components/AppleMusicControls', 'components/AppleMusicProgressBar', 'components/LoginOverlay', 'components/ConfirmDialog', 'components/QueuePanel', 'components/PlayerSecondarySheet', 'components/SongContextMenu', 'components/SongPlaylistPanel']) {
+for (const file of ['pages/pc/Home', 'pages/pc/Recent', 'pages/pc/DailyHistory', 'pages/pc/Liked', 'pages/pc/ListeningReport', 'pages/pc/Settings', 'pages/SearchPage', 'pages/PlaylistPage', 'components/PlaylistHero', 'components/PlaylistSortSheet', 'components/PlayerBar', 'components/UserProfileHero', 'components/AppleMusicPlayer', 'components/PlayerCore', 'components/PlaybackControls', 'components/ProgressBar', 'components/LoginOverlay', 'components/ConfirmDialog', 'components/QueuePanel', 'components/PlayerSecondarySheet', 'components/SongContextMenu', 'components/SongPlaylistPanel']) {
   const source = await read(`src/lib/${file}.svelte`)
   styles.push(compile(source, { filename: `${file}.svelte`, cssHash: () => file === 'pages/pc/ListeningReport' ? 'svelte-report-layout-check' : 'svelte-layout-check' }).css?.code || '')
 }

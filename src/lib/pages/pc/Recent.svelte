@@ -17,6 +17,7 @@
   import { toSongRows } from '../../components/song-row.ts'
   import { getScrollViewport, trackScrollTop, restoreScrollTop } from '../../app/scroll-viewport.ts'
   import ErrorBlock from '../../components/ui/ErrorBlock.svelte'
+  import PageState from '../../components/ui/PageState.svelte'
 
   type RecentTrack = NormalizedRecordSong | NormalizedLocalHistorySong
   interface TrackArtist { id?: SongId; name?: unknown }
@@ -28,7 +29,7 @@
   } = $props()
 
   let recentTracks = $state<RecentTrack[]>((recentSnapshot && recentSnapshot.userId === auth.user?.userId ? recentSnapshot.tracks : []) as RecentTrack[])
-  let recentLoading = $state(false)
+  let recentLoading = $state(!recentSnapshot || recentSnapshot.userId !== auth.user?.userId)
   let error = $state('')
   let songActions = $state<{ bindRow: RowBinder } | null>(null)
   let _requestId = 0
@@ -95,23 +96,19 @@
     </div>
     <SongList
       {rows}
-      currentId={player.id}
+      currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
       rowActions={songActions?.bindRow ?? null}
       onPlay={(row) => playTrack(row.source as RecentTrack)}
       {onOpenArtist}
       {onOpenAlbum}
     />
-  {:else}
-    <div class="empty-state">
-      <div class="large-icon">
-        <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      </div>
-      <p>还没有播放记录</p>
-      <p style="font-size:13px;color:var(--text-tertiary);margin-top:4px;">去首页听听歌吧</p>
-    </div>
-  {/if}
-  {#if error}
+  {:else if error}
     <ErrorBlock message={error} onRetry={load} />
+  {:else}
+    <PageState icon="clock" message="还没有播放记录" detail="去首页听听歌吧" />
+  {/if}
+  {#if error && recentTracks.length > 0}
+    <ErrorBlock compact message={error} onRetry={load} retrying={recentLoading} />
   {/if}
 
   <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} onBindRow={(fn: RowBinder) => { songActions = { bindRow: fn } }} />

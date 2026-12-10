@@ -3,8 +3,14 @@
   import DesktopPageHost from '../../src/lib/components/layout/DesktopPageHost.svelte'
   import { setLayoutMode } from '../../src/lib/utils/layout-mode.ts'
   import MobileApp from '../../src/lib/components/MobileApp.svelte'
-  import LyricsPageV2 from '../../src/lib/components/LyricsPageV2.svelte'
+  import MobileNavSheet from '../../src/lib/components/MobileNavSheet.svelte'
+  import { mobileNavSheet } from '../../src/lib/app/mobile-nav-sheet.svelte.ts'
+  import PlayerSurface from '../../src/lib/components/PlayerSurface.svelte'
   import MobileMiniPlayer from '../../src/lib/components/MobileMiniPlayer.svelte'
+  import PlayerBar from '../../src/lib/components/PlayerBar.svelte'
+  import WindowTitleBar from '../../src/lib/components/WindowTitleBar.svelte'
+  import { playerMorph } from '../../src/lib/stores/player-morph.svelte.ts'
+  import { setPlayerBackgroundMotion, playerPresentation, type PlayerTheme } from '../../src/lib/stores/player-presentation.svelte.ts'
   import { createPlayerSurfaceController } from '../../src/lib/player-motion/controller.ts'
   import { router } from '../../src/lib/stores/router.svelte.ts'
   import { desktopFeedback } from '../../src/lib/app/desktop-motion.ts'
@@ -16,7 +22,9 @@
   import { ncm } from '../../src/lib/api/client.ts'
   import { openUserRef } from '../../src/lib/app/nav-refs.ts'
   let { user }: { user: { userId: number; nickname: string; avatarUrl: string } } = $props()
-  let desktopLayout = $state(false)
+  const pcSurface = new URLSearchParams(window.location.search).has('pcSurface')
+  let desktopLayout = $state(pcSurface)
+  let queueOpen = $state(false)
   let showPlayer = $state(false)
   let desktopTitlebar = $state(false)
   const surface = createPlayerSurfaceController()
@@ -29,6 +37,7 @@
   })
   onMount(() => {
     installPlaylistDiscMotion()
+    if (pcSurface) { setLayoutMode('pc'); document.documentElement.classList.remove('mobile-runtime') }
     Object.assign(window, { mobileFixture: {
       setLayout: (layout: 'mobile' | 'desktop') => {
         desktopLayout = layout === 'desktop'
@@ -38,6 +47,13 @@
       openPlayer: () => surface.open(),
       closePlayer: () => surface.close(),
       surface,
+      navSurface: mobileNavSheet.controller,
+      pcMorph: playerMorph,
+      setPlayerBackgroundMotion,
+      setPlayerTheme: (theme: PlayerTheme) => { playerPresentation.theme = theme },
+      setSurfaceTime: (time: number) => { player.currentTime = time },
+      setSurfaceTitle: (title: string) => { player.title = title },
+      toggleSurfaceQueue: () => { queueOpen = !queueOpen },
       setDesktopTitlebar: (enabled: boolean) => {
         desktopTitlebar = enabled
         document.documentElement.classList.toggle('desktop-titlebar', enabled)
@@ -56,6 +72,11 @@
       snapshot: () => ({ view: router.activeView, routeStack: router.routeStack.map(route => route.view), selectedId: router.selectedId, queue: player.queue.map(t => t.id), index: player.queueIndex, id: player.id, mode: player.mode, kind: discoveryPlayback.kind, busy: discoveryPlayback.busy, error: discoveryPlayback.error }),
       advance: () => { const index = player.queueIndex + 1; if (player.queue[index]) { player.queueIndex = index; player.id = player.queue[index].id } },
       normalPlayback: () => player.playQueue([{ id: 555, name: '普通歌曲' }]),
+      setBiliTrack: () => {
+        player.replaceQueue([{ id: 'BV1234567890', name: 'B 站收藏测试', source: 'bilibili' }], 0)
+        player.currentTrack = player.queue[0] ?? null
+        player.id = 'BV1234567890'; player.title = 'B 站收藏测试'
+      },
       prepareMiniSwipe: () => {
         player.replaceQueue([
           { id: 701, name: '上一首测试', ar: [{ name: '歌手甲' }] },
@@ -76,7 +97,7 @@
     } })
   })
 </script>
-{#if desktopTitlebar}<header class="fixture-titlebar" aria-label="测试窗口标题栏">哲听 Dev</header>{/if}
+{#if desktopTitlebar}<WindowTitleBar immersive={playerMorph.active || showPlayer} />{/if}
 <div class="app-shell" use:desktopFeedback use:mobileFeedback>
   <main class="main-area">
     {#if desktopLayout}
@@ -89,11 +110,11 @@
     {/if}
   </main>
 </div>
+{#if !desktopLayout}<MobileNavSheet activeView={router.activeView} onNavigate={(view: string) => router.handleNav(view)} />{/if}
 <div class="player-bar-wrap">
-  <MobileMiniPlayer controller={surface} onOpenSheet={() => surface.open()} onToggleQueue={() => {}} />
+  {#if pcSurface}<PlayerBar onOpenSheet={() => playerMorph.open()} onToggleQueue={() => queueOpen = !queueOpen} showQueuePanel={queueOpen} />
+  {:else}<MobileMiniPlayer controller={surface} onOpenSheet={() => surface.open()} onToggleQueue={() => {}} />{/if}
 </div>
-<LyricsPageV2 show={showPlayer} controller={surface} onClose={() => surface.close()} />
+<PlayerSurface mobile={!pcSurface} show={showPlayer} controller={surface} onClose={() => surface.close()}
+  showLocalQueue={queueOpen} toggleLocalQueue={() => queueOpen = !queueOpen} />
 
-<style>
-  .fixture-titlebar { position: fixed; inset: 0 0 auto; height: var(--titlebar-h); z-index: 700; padding: 8px 14px; background: var(--bg); }
-</style>

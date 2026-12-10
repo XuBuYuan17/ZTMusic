@@ -1,3 +1,4 @@
+import { validatedBiliUrls } from './bilibili-playback-urls.ts'
 import { ncm } from '../api/client.ts'
 import { biliCall, biliPreviewAvailable } from './bilibili-transport.ts'
 import { searchBilibili } from './bilibili-search.ts'
@@ -45,13 +46,9 @@ export async function resolveCrossSource(track: CompactTrack, choice: string, le
     signal.throwIfAborted()
     return result?.urls.length && !result.isTrial ? { ...result, firstUrlLevel: 'cross:' + choice } : null
   }
-  const result = await biliCall<{ url: string }>('bili_resolve', { bvid: target })
+  const result = await biliCall<{ url: string; urls?: string[] }>('bili_resolve', { bvid: target })
   signal.throwIfAborted()
-  const url = new URL(result.url, window.location.origin)
-  const viaPreview = url.origin === window.location.origin && url.pathname.startsWith('/__bili_preview/stream/')
-  const viaDesktop = url.pathname.startsWith('/audio/') && (url.protocol === 'biliaudio:' || url.hostname === 'biliaudio.localhost')
-  if (!viaPreview && !viaDesktop) throw new Error('B 站播放地址无效')
-  return { urls: [url.href], firstUrlLevel: 'cross:' + choice, isTrial: false }
+  return { urls: validatedBiliUrls(result, window.location.origin), firstUrlLevel: 'cross:' + choice, isTrial: false }
 }
 
 /** A saved match is an explicit user preference, not an automatic search result. */

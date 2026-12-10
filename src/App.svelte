@@ -45,8 +45,7 @@
   import { mobileSheetTiming } from './lib/app/mobile-interaction.ts'
   import QueuePanel from './lib/components/QueuePanel.svelte'
   import FollowDialog from './lib/components/FollowDialog.svelte'
-  import LyricsPageV2 from './lib/components/LyricsPageV2.svelte'
-  import PlayerMorph from './lib/components/PlayerMorph.svelte'
+  import PlayerSurface from './lib/components/PlayerSurface.svelte'
   import LoginOverlay from './lib/components/LoginOverlay.svelte'
 import MobileNavSheet from './lib/components/MobileNavSheet.svelte'
 import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
@@ -98,7 +97,6 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   let messageTargetUser = $state<MessageTargetUser | null>(null)
   let notificationUnread = $state(0)
   let isMobile = $state(isMobileRuntime())
-  let showDesktopWindowControls = $derived(!isMobile && !showSheet && !playerMorph.active && !router.isSecondaryView)
   let mobileDialogOpen = $state(false)
   $effect(() => {
     if (!isMobile) return
@@ -115,14 +113,14 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
     // 没有任何可返回的目标时不订阅，把返回键交还给系统（退出应用）。
     // 「根视图」按导航语义判断（home / explore 是两端各自的起点），不看窗口宽度。
     const atRoot = router.activeView === 'explore' || router.activeView === 'library'
-    const hasBackTarget = mobileDialogOpen || showMobileDrawer || showSheet || showQueuePanel || mobileNavSheet.open
+    const hasBackTarget = mobileDialogOpen || showMobileDrawer || showSheet || playerMorph.active || showQueuePanel || mobileNavSheet.open
       || router.routeStack.length > 0 || !atRoot
     if (!hasBackTarget) return
     return subscribeAndroidBack(() => { requestBack() })
   })
   // 「还有地方可返回吗」：弹层、浮层、页面历史或不在根视图
   function hasBackTargetNow(): boolean {
-    if (mobileDialogOpen || showMobileDrawer || showSheet || showQueuePanel || mobileNavSheet.open) return true
+    if (mobileDialogOpen || showMobileDrawer || showSheet || playerMorph.active || showQueuePanel || mobileNavSheet.open) return true
     if (router.routeStack.length > 0) return true
     return router.activeView !== 'explore' && router.activeView !== 'library'
   }
@@ -137,7 +135,7 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
       closeMobileDrawer()
       return true
     },
-    sheet: () => (showSheet ? (closeSheet(), true) : false),
+    sheet: () => showSheet ? (closeSheet(), true) : playerMorph.active ? (playerMorph.close(), true) : false,
     queue: () => (showQueuePanel ? (closeQueue(), true) : false),
   })
 
@@ -261,6 +259,8 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   let layoutBox = { width: 0, height: 0 }
 
   function applyLayout(next: { isMobile: boolean; width: number }): void {
+    // The outgoing surface loses its geometry when the layout changes.
+    if (next.isMobile) playerMorph.reset(); else { mobileSurface.reset(); mobileNavSheet.controller.reset() }
     isMobile = next.isMobile
     // 切换到移动布局默认收起侧栏；PC 且窗口够宽时展开，窄窗口保持图标栏
     sidebarCollapsed = next.isMobile || isNarrowShell(next.width)
@@ -424,6 +424,10 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
 
 <WallpaperLayer />
 
+{#if hasCustomTitlebar || previewCustomTitlebar}
+  <WindowTitleBar immersive={playerMorph.active || showSheet} />
+{/if}
+
 <main class="app-shell" inert={isMobile && (showSheet || showQueuePanel || showLogin || showFollowDialog || mobileNavSheet.open)} use:desktopFeedback class:has-wallpaper={wallpaper.active} data-theme={theme}>
   <a href="#main-content" class="skip-link">跳到主要内容</a>
   <Sidebar
@@ -444,10 +448,7 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
     <button class="mobile-sidebar-backdrop" type="button" aria-label="关闭导航菜单" onclick={() => closeMobileDrawer()}></button>
   {/if}
 
-  <div class="main-area" inert={isMobile && showMobileDrawer} data-tauri-drag-region="">
-    {#if showDesktopWindowControls && (hasCustomTitlebar || previewCustomTitlebar)}
-      <WindowTitleBar />
-    {/if}
+  <div class="main-area" inert={isMobile && showMobileDrawer}>
     {#if isMobile}
       {#await loadMobileApp() then module}
         <module.default
@@ -497,16 +498,10 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   </div>
 {/if}
 
-<LyricsPageV2 show={showSheet} controller={mobileSurface} onClose={closeSheet} onOpenArtist={openArtistFromMobileOverlay} onOpenAlbum={router.goAlbum} onOpenPlaylist={router.goPlaylist} onToggleTheme={toggleTheme} />
-{#if !isMobile}
-  <PlayerMorph
-    onOpenArtist={router.goArtist}
-    onOpenAlbum={router.goAlbum}
-    onOpenPlaylist={router.goPlaylist}
-    showLocalQueue={showQueuePanel}
-    toggleLocalQueue={toggleQueue}
-  />
-{/if}
+<PlayerSurface mobile={isMobile} show={showSheet} controller={mobileSurface} onClose={closeSheet}
+  onOpenMobileArtist={openArtistFromMobileOverlay} onOpenArtist={router.goArtist}
+  onOpenAlbum={router.goAlbum} onOpenPlaylist={router.goPlaylist} onToggleTheme={toggleTheme}
+  showLocalQueue={showQueuePanel} toggleLocalQueue={toggleQueue} />
 <LoginOverlay showLogin={showLogin} onClose={() => showLogin = false} />
 {#if isMobile}
   <MobileNavSheet activeView={router.activeView} unread={notificationUnread} {theme} onToggleTheme={toggleTheme} onNavigate={(view: string) => router.handleNav(view, undefined, isMobile)} onOpenLogin={() => showLogin = true} />

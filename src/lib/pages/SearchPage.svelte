@@ -19,6 +19,7 @@
   import SongListActions from '../components/SongListActions.svelte'
   import { getScrollViewport } from '../app/scroll-viewport.ts'
   import SongList from '../components/SongList.svelte'
+  import PageState from '../components/ui/PageState.svelte'
   import { toSongRows, type SongRowData } from '../components/song-row.ts'
   import Icon from '../components/ui/Icon.svelte'
   import { biliTrack } from '../player/bilibili-track.ts'
@@ -26,6 +27,7 @@
   import { parseMusicLink } from '../search/links.ts'
   import { rememberSearch, readSearchHistory } from '../search/history.ts'
   import SearchStartView from '../components/search/SearchStartView.svelte'
+  import SearchSuggestions from '../components/search/SearchSuggestions.svelte'
 
   interface ArtistRefish { id?: SongId; name: string }
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
@@ -53,6 +55,7 @@
   let destroyed = false
   let songActions = $state<{ bindRow: RowBinder } | null>(null)
   let searchInput = $state<HTMLInputElement | null>(null)
+  let suggesting = $state(false), composing = $state(false)
 
   function focusSearchInput(): void {
     searchInput?.focus()
@@ -97,6 +100,7 @@
   }
 
   function clearSearch(): void {
+    suggesting = false
     // Invalidate an already running search. Its promise may still resolve, but
     // the request id gate below prevents stale results from repopulating UI.
     requestId++
@@ -112,7 +116,7 @@
   }
 
   /** 链接导入：识别成功就直接进内容，识别失败只提示，不影响普通搜索 */
-  async function importLink(kw: string): Promise<boolean> {
+  async function importLink(kw: string, currentRequest: number): Promise<boolean> {
     const target = parseMusicLink(kw)
     if (!target) return false
     if (target.kind === 'unsupported') {
@@ -135,12 +139,14 @@
     }
     try {
       const tracks = await musicService.getTracks([Number(target.id)])
+      if (currentRequest !== requestId) return true
       resetResults()
       loading = false
       if (!tracks.length) { importNotice = '没有找到这首歌曲'; return true }
       results = { songs: tracks, artists: [], playlists: [] }
       player.playQueue(tracks, 0)
     } catch {
+      if (currentRequest !== requestId) return true
       loading = false
       importNotice = '歌曲导入失败，请稍后重试'
     }
@@ -148,13 +154,14 @@
   }
 
   async function doSearch(): Promise<void> {
+    if (composing) return; suggesting = false
     const kw = keyword.trim()
     if (!kw) { clearSearch(); return }
     const currentRequest = ++requestId
     loading = true
     searchError = ''
     resetResults()
-    if (await importLink(kw)) return
+    if (await importLink(kw, currentRequest) || currentRequest !== requestId) return
     // 历史由起始页自己读；这里只负责写入
     rememberSearch(kw, readSearchHistory())
     // B 站并行、不阻塞网易云先出结果；它自己失败就只是少一段结果
@@ -274,12 +281,14 @@
       placeholder="搜索歌曲、歌手、专辑或粘贴 BV 链接"
       bind:this={searchInput}
       bind:value={keyword}
-      oninput={(event) => { if (!(event.currentTarget as HTMLInputElement).value.trim()) clearSearch() }}
+      oncompositionstart={() => { composing = true }} oncompositionend={() => { composing = false; suggesting = true }}
+      oninput={(event) => { if (!(event.currentTarget as HTMLInputElement).value.trim()) clearSearch(); else { suggesting = true; requestId++; loading = false } }}
     />
     {#if keyword}
       <button type="button" class="sr-bar__clear" onclick={clearSearch} aria-label="清空搜索"><Icon name="close" size={15} strokeWidth={2} /></button>
     {/if}
   </form>
+  <SearchSuggestions {keyword} active={active && suggesting && !composing} onSelect={runQuery} />
 
   {#if keyword.trim() !== '' && !loading && !searchError}
     <div class="sr-controls">
@@ -301,15 +310,15 @@
   {/if}
 
   {#if loading}
-    <div class="sr-loading"><span class="sr-spinner" aria-hidden="true"></span><span>正在搜索…</span></div>
+    <PageState kind="loading" message="正在搜索…" />
   {:else if searchError}
-    <div class="sr-state" role="alert"><p>{searchError}</p><button type="button" class="sr-state__action" onclick={() => void doSearch()}>重试</button></div>
+    <PageState kind="error" icon="search" message={searchError} onRetry={() => void doSearch()} />
   {:else if keyword.trim() === ''}
     <SearchStartView onQuery={runQuery} onFocusInput={focusSearchInput} {importNotice} />
   {:else if emptySourceNotice}
-    <div class="sr-state"><Icon name="search" size={42} strokeWidth={1.2} /><p>B 站暂无可播放结果</p></div>
+    <PageState icon="search" message="B 站暂无可播放结果" />
   {:else if !hasAnyResult}
-    <div class="sr-state"><Icon name="search" size={42} strokeWidth={1.2} /><p>未找到相关结果</p></div>
+    <PageState icon="search" message="未找到相关结果" />
   {:else}
     {#if importNotice}<p class="sr-notice" role="alert">{importNotice}</p>{/if}
 
@@ -342,7 +351,7 @@
           <section class="sr-block">
             <header class="sr-block-head"><h2>音乐</h2>{#if mixedRows.length > 20}<button type="button" onclick={() => activeCategory = 'songs'}>查看全部</button>{/if}</header>
             <div class="playlist-track-surface">
-            <SongList rows={mixedRows.slice(0, 20)} currentId={player.id} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
+            <SongList rows={mixedRows.slice(0, 20)} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
             </div>
           </section>
         {/if}
@@ -411,7 +420,7 @@
         <section class="sr-block">
           <header class="sr-block-head"><h2>全部单曲</h2><button type="button" onclick={playAllSongs}>播放全部</button></header>
           <div class="playlist-track-surface">
-          <SongList rows={mixedRows} currentId={player.id} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
+          <SongList rows={mixedRows} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} showSource onPlay={(row) => playMixed(mixedRows.findIndex(entry => entry.id === row.id))} {onOpenArtist} {onOpenAlbum} />
           </div>
         </section>
       </div>
@@ -602,12 +611,6 @@
   .sr-playlist small { overflow: hidden; color: var(--text-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 
-  .sr-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 64px 0; color: var(--text-tertiary); font-size: 13px; }
-  .sr-spinner { width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: srSpin .8s linear infinite; }
-  @keyframes srSpin { to { transform: rotate(360deg); } }
-  .sr-state { display: grid; place-items: center; gap: 10px; min-height: 240px; color: var(--text-tertiary); }
-  .sr-state p { margin: 0; }
-  .sr-state__action { min-height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-size: 13px; cursor: pointer; }
   :global(.sr-notice) { margin: 0; color: var(--danger); font-size: 13px; }
   .sr-ph { display: grid; place-items: center; width: 100%; height: 100%; background: var(--bg-surface); color: var(--text-tertiary); }
 
@@ -633,7 +636,4 @@
   :global(html.mobile-runtime) .sr-playlists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :global(html.mobile-runtime) .sr-playlists--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :global(html.mobile-runtime) .sr-person img, :global(html.mobile-runtime) .sr-person__ph { width: 68px; height: 68px; }
-  @media (prefers-reduced-motion: reduce) {
-    .sr-spinner { animation: none; }
-  }
 </style>

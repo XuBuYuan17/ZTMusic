@@ -339,7 +339,6 @@ async function goPlaylist(id: number | null, shouldPushRoute = true, preview: Pl
 
 /**
  * B 站收藏夹进同一个歌单详情页：数据结构对齐 PlaylistDetail，列表/hero/返回动画都不用再写一套。
- * ponytail: 分页按接口页（20 条）顺序追加，不做随机游标；需要跳页再接 cursor。
  */
 async function goBiliFolder(folder: BiliFolder, shouldPushRoute = true): Promise<void> {
   if (!folder?.id) return
@@ -367,8 +366,9 @@ async function loadBiliPage(rid: number): Promise<void> {
     return
   }
   const tracks = result.value.items.map(item => biliTrack(item)).filter((track): track is DetailTrack => !!track)
-  _playlistDetail = { ...detail, tracks: [...detail.tracks, ...tracks] }
-  _biliFolder = { ...state, page: next, hasMore: result.value.hasMore }
+  const folder = { ...state.folder, title: result.value.title ?? state.folder.title, count: result.value.count ?? state.folder.count }
+  _playlistDetail = { ...detail, name: folder.title, description: result.value.intro ?? detail.description, trackCount: folder.count, tracks: [...detail.tracks, ...tracks] }
+  _biliFolder = { ...state, folder, page: next, hasMore: result.value.hasMore }
   _playlistDetailLoading = false; _playlistLoadingMore = false
 }
 
