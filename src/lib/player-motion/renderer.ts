@@ -79,15 +79,28 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const transition = nav?.style.getPropertyValue('transition') ?? ''
     const transitionPriority = nav?.style.getPropertyPriority('transition') ?? ''
 
-    // Read all source geometry in the collapsed layout. On close, the expanded
-    // class has already moved the navigation and hidden the mini-player row.
+    // Measure both endpoints with transitions disabled. The expanded distance
+    // is read from CSS, including the extra safe-area travel used by floating dock.
     if (nav) nav.style.setProperty('transition', 'none', 'important')
-    const expandedNavTop = wasExpanded && nav ? nav.getBoundingClientRect().top : 0
-    if (wasExpanded) classes.remove('mobile-player-expanded')
-
-    navBaseTransform = nav ? getComputedStyle(nav).transform : 'none'
-    const collapsedNavTop = nav?.getBoundingClientRect().top ?? expandedNavTop
-    returnNavTravel = wasExpanded ? Math.max(0, expandedNavTop - collapsedNavTop) : 0
+    let collapsedNavTop = 0
+    let expandedNavTop = 0
+    if (nav) {
+      if (wasExpanded) {
+        expandedNavTop = nav.getBoundingClientRect().top
+        classes.remove('mobile-player-expanded')
+        collapsedNavTop = nav.getBoundingClientRect().top
+      } else {
+        collapsedNavTop = nav.getBoundingClientRect().top
+        classes.add('mobile-player-expanded')
+        expandedNavTop = nav.getBoundingClientRect().top
+        classes.remove('mobile-player-expanded')
+      }
+      navBaseTransform = getComputedStyle(nav).transform
+      returnNavTravel = Math.max(0, expandedNavTop - collapsedNavTop)
+    } else {
+      navBaseTransform = 'none'
+      returnNavTravel = 0
+    }
 
     viewport = { width: innerWidth, height: innerHeight }
     miniSource = mini?.getBoundingClientRect()
@@ -189,11 +202,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
     if (nav) {
       const navFrom = navBaseTransform
-      const navTo = returning
-        ? 'translateY(' + returnNavTravel + 'px)' + (navBaseTransform !== 'none' ? ' ' + navBaseTransform : '')
-        : integratedInNav
-          ? 'translateY(' + Math.max(0, viewport.height - source.top) + 'px)' + (navBaseTransform !== 'none' ? ' ' + navBaseTransform : '')
-          : 'translateY(100%)'
+      const navTo = 'translateY(' + returnNavTravel + 'px)' + (navBaseTransform !== 'none' ? ' ' + navBaseTransform : '')
       addAnimation(nav, [{ transform: navFrom }, { transform: navTo }])
     }
 
