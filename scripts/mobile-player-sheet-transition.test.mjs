@@ -280,8 +280,11 @@ assert.equal(container.children.length, 0, 'integrated navigation does not need 
 assert.equal(active(container).frames[0].clipPath, 'inset(760px 4px 24px 4px round 0px)')
 assert.equal(active(nav).frames.at(-1).transform, 'translateY(84px)')
 assert.match(active(artwork).frames[0].transform, /translate\(130px, 656px\) scale\(0\.1125, 0\.1125\)/)
+assert.equal(integratedCover.style.getPropertyValue('visibility'), 'hidden', 'the dock artwork is hidden while the real cover takes over')
 integratedSurface.runs.at(-1).complete()
 assert.equal(integratedSurface.controller.phase, 'open')
+assert.equal(integratedCover.style.getPropertyValue('visibility'), '', 'the dock artwork is restored after opening')
+
 integratedSurface.controller.close()
 await new Promise(resolve => setImmediate(resolve))
 assert.equal(active(nav).frames.at(-1).transform, 'translateY(84px)', 'reverse transition uses the measured navigation travel')
