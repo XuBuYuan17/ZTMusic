@@ -74,7 +74,7 @@ const backdrop = new Node(), content = new Node()
 // must temporarily remove that presentation offset or the target drifts down by it.
 artwork.getBoundingClientRect = () => {
   const match = container.style.getPropertyValue('transform').match(/-?[0-9.]+px/)
-  return { ...artwork.rect, top: artwork.rect.top + (match ? Number(match[1]) : 0) }
+  return { ...artwork.rect, top: artwork.rect.top + (match ? Number.parseFloat(match[0]) : 0) }
 }
 const miniNode = new Node({ left: 16, top: 700, width: 358, height: 64 })
 miniNode.nodes.set('.mini-player-artwork', new Node({ left: 24, top: 710, width: 44, height: 44 }))
