@@ -28,7 +28,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let ghost: HTMLElement | undefined
   let savedMiniCoverVisibility: { value: string; priority: string } | undefined
   let captured = false
-  let wasOpen = false
   let destroyed = false
   let animations: Animation[] = []
   let timelineEasing = 'linear'
@@ -247,7 +246,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     if (captured) return
     captured = true
     timelineEasing = controller.phase === 'dragging' ? 'linear' : 'cubic-bezier(.2,.78,.15,1)'
-    wasOpen = false
     root.classList.add('surface-transitioning')
     player.dispatchEvent(new Event('mobile-player-suspend'))
 
@@ -282,7 +280,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   const unsubscribeState = controller.subscribe(({ phase }) => {
     if (phase === 'open') {
       release()
-      wasOpen = true
       document.documentElement.classList.add('mobile-player-expanded')
       root.classList.add('surface-ready')
       return
