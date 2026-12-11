@@ -6,7 +6,7 @@ html.mobile-runtime .ly-fullscreen {
 }
 html.mobile-runtime .ly-fullscreen::before, html.mobile-runtime .ly-fullscreen::after { display: none; }
 html.desktop-titlebar.mobile-runtime .ly-fullscreen { --player-titlebar-offset: var(--titlebar-h); }
-html.mobile-runtime .ly-fullscreen .ly-container { position: relative; display: block; width: 100%; height: 100%; padding: 0; margin: 0; max-width: none; transform: translate3d(0, 100%, 0); transform-origin: 50% 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; scale: 1; transition: none; opacity: 1; overflow: hidden; background: var(--bg); }
+html.mobile-runtime .ly-fullscreen .ly-container { position: relative; display: block; width: 100%; height: 100%; padding: 0; margin: 0; max-width: none; transform: none; transform-origin: 50% 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; scale: 1; transition: none; opacity: 1; overflow: hidden; background: var(--bg); }
 html.mobile-runtime .surface-transitioning .player-surface-mini {
   background: color-mix(in srgb, var(--bg) 92%, transparent) !important;
   backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);

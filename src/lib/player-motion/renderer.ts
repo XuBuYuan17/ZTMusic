@@ -15,7 +15,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   const saved = new Map<HTMLElement, Map<string, { value: string; priority: string }>>()
   let source: SurfaceRect
   let miniSource: SurfaceRect | undefined
-  let sourceRadius = 0
   let coverSource: SurfaceRect | undefined
   let coverTarget: SurfaceRect | undefined
   let coverSourceRadius = 0
@@ -97,8 +96,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     }
     coverSourceRadius = radius(miniCover, from?.width ?? 0)
     coverTargetRadius = radius(cover, to?.width ?? 0)
-    // 从来源胶囊自身的圆角开始收，展开过程中逐渐收成直角的全屏。
-    sourceRadius = radius(integratedInNav ? nav : mini, Math.min(source.width, source.height))
     if (returning && nav) rootClasses.add('mobile-player-expanded')
   }
 
@@ -159,7 +156,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   function render() {
     if (destroyed || !captured) return
     const p = clampProgress(controller.sheetProgress.get())
-    const visual = surfaceFrame(p, source, viewport, sourceRadius)
+    const visual = surfaceFrame(p, viewport)
     set(nav, 'transition', 'none')
     // Keep the panel fully opaque at every frame. A translated, solid surface avoids
     // WebView clip-path rasterization gaps that can expose the page underneath.
@@ -183,7 +180,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       shared.style.transform = `translate(${next.left}px, ${next.top}px) scale(${next.scale})`
       shared.style.borderRadius = `${next.radius}px`
     }
-    // Publish visibility only after clip, scrim, content and artwork agree.
+    // Publish visibility only after the opaque panel, scrim, content and artwork agree.
     root.classList.add('surface-ready')
   }
 
@@ -197,7 +194,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     }
     if (phase === 'closed') {
       if (returning) render()
-      // Hide the outgoing surface before removing its last clipping frame.
+      // Hide the outgoing surface before restoring its original styles.
       root.classList.remove('surface-ready')
       document.documentElement.classList.remove('mobile-player-expanded')
       release()
@@ -209,8 +206,8 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
   function remeasure() {
     if (!destroyed && captured) {
-      // Only restore the properties required for measurement. Clearing the
-      // sheet clip, scrim or cover visibility here exposes an uncomposed frame.
+      // Only restore properties required for measurement. Keep the panel transform,
+      // scrim and cover visibility intact to avoid exposing an uncomposed frame.
       restoreProperty(nav, 'transform')
       for (const { node } of content) {
         restoreProperty(node, 'opacity')

@@ -123,9 +123,9 @@ for (const p of [-.1, 0, .25, .5, .7, 1, 1.1]) {
   assert.equal(visual.navTransform, `translateY(${Math.max(0, Math.min(1, p)) * 100}%)`)
 }
 assert.equal(coverFrame(0, source, target).left, source.left)
-const firstPart = surfaceFrame(.2, source, { width: 390, height: 844 })
-const middlePart = surfaceFrame(.5, source, { width: 390, height: 844 })
-const finalPart = surfaceFrame(1, source, { width: 390, height: 844 })
+const firstPart = surfaceFrame(.2, { width: 390, height: 844 })
+const middlePart = surfaceFrame(.5, { width: 390, height: 844 })
+const finalPart = surfaceFrame(1, { width: 390, height: 844 })
 assert.equal(firstPart.contentOpacity, 0, 'full player controls wait for the surface to expand')
 assert.ok(firstPart.miniOpacity > 0, 'mini controls remain visible at the start')
 assert.ok(middlePart.contentOpacity > 0 && middlePart.contentOpacity < 1)
