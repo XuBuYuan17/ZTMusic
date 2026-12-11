@@ -124,6 +124,10 @@ const root = new Node()
 const player = new Node()
 const container = new Node()
 const nav = new Node({ left: 4, top: 760, width: 382, height: 60 })
+nav.getBoundingClientRect = () => ({
+  ...nav.rect,
+  top: nav.rect.top + (classes.has('mobile-player-expanded') ? 72 : 0),
+})
 const artwork = new Node({ left: 24, top: 120, width: 320, height: 320 })
 const backdrop = new Node()
 const background = new Node()
