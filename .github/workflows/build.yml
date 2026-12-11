@@ -2,7 +2,7 @@ name: Build Installers
 
 on:
   push:
-    branches: [main, dev, DEV, UI]
+    branches: [main, dev, DEV, UI, 'feature/*']
     tags:
       - 'v*'
   pull_request:
