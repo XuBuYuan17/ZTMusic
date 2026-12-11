@@ -32,6 +32,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let returning = false
   let destroyed = false
   let animations: Animation[] = []
+  let timelineEasing = 'linear'
   let content: Array<{ node: HTMLElement; opacity: number; transform: string }> = []
 
   function cancelAnimations() {
@@ -60,7 +61,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     if (!node) return
     const animation = node.animate(frames, {
       duration: SHEET_DURATION,
-      easing: 'linear',
+      easing: timelineEasing,
       fill: 'both',
     })
     animation.pause()
@@ -237,6 +238,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   function capture() {
     if (captured) return
     captured = true
+    timelineEasing = controller.phase === 'dragging' ? 'linear' : 'cubic-bezier(.2,.78,.15,1)'
     returning = wasOpen
     wasOpen = false
     root.classList.add('surface-transitioning')
