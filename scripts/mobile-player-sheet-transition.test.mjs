@@ -197,7 +197,7 @@ assert.equal(container.style.getPropertyValue('transform'), '', 'the sheet itsel
 assert.equal(container.children.length, 1, 'only the text/control ghost is layered over the clipped sheet')
 assert.equal(container.children[0].nodes.get('.mini-player-artwork').style.getPropertyValue('visibility'), 'hidden')
 assert.equal(navAnimation.frames[0].transform, 'none')
-assert.equal(navAnimation.frames.at(-1).transform, 'translateY(100%)')
+assert.equal(navAnimation.frames.at(-1).transform, 'translateY(72px)', 'opening uses the measured navigation exit distance')
 assert.equal(active(backdrop).frames[0].opacity, 0)
 assert.equal(active(background).frames.at(-1).opacity, 1)
 
