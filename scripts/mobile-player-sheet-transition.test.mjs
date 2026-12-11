@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [app, mini, sheet, mobile, renderer, mobileCss, controls, loading] = await Promise.all([
+const [app, mini, sheet, mobile, rendererSource, mobileCss, controls, loading] = await Promise.all([
   read('src/App.svelte'),
   read('src/lib/components/MobileMiniPlayer.svelte'),
   read('src/lib/components/MobilePlayerSurface.svelte'),
@@ -21,8 +21,8 @@ assert.doesNotMatch(sheet, /startupPending|playerFocus/, 'fullscreen player must
 assert.match(sheet, /use:enter use:dialogFocus=\{close\}/, 'player sheet enter motion and focus lifecycle mount together')
 assert.ok(app.includes('class:floating-dock=') && mini.includes('use:playerSurfaceGesture'), 'floating layout reuses the classic mini player and its drag-to-open gesture')
 assert.ok(app.includes('<MobileMiniPlayer controller={mobileSurface}'), 'the mini player in the floating row shares the same surface controller')
-assert.match(renderer, /set\(sheet, 'transform', `translate3d\(0, \$\{visual\.panelTranslateY\}px, 0\)`\)/, 'mobile reveal is a single translated panel')
-assert.doesNotMatch(renderer, /set\(sheet, 'clip-path'/, 'mobile reveal does not rasterize a changing clip path')
+assert.match(rendererSource, /set\(sheet, 'transform', `translate3d\(0, \$\{visual\.panelTranslateY\}px, 0\)`\)/, 'mobile reveal is a single translated panel')
+assert.doesNotMatch(rendererSource, /set\(sheet, 'clip-path'/, 'mobile reveal does not rasterize a changing clip path')
 assert.match(mobileCss, /background: var\(--bg\)/, 'the translated surface has an opaque theme background')
 assert.match(controls, /<LoadingIndicator/, 'full player uses the shared loading indicator')
 assert.match(mini, /<LoadingIndicator/, 'mini player uses the shared loading indicator')
