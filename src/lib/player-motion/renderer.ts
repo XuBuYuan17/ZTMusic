@@ -205,13 +205,14 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   }
 
   function release() {
+    const hadCapture = captured
     cancelFrame(render)
     cancelAnimations()
     ghost?.remove()
     ghost = undefined
     captured = false
     root.classList.remove('surface-transitioning')
-    player.dispatchEvent(new Event('mobile-player-resume'))
+    if (hadCapture) player.dispatchEvent(new Event('mobile-player-resume'))
   }
 
   function capture() {
