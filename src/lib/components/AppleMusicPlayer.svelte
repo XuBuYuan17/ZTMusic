@@ -10,6 +10,7 @@
   import { discoveryPlayback } from '../stores/discovery-playback.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
   import { coverUrl } from '../utils/image.ts';
+  import PlayerBackground from '../player-background/PlayerBackground.svelte';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
@@ -283,7 +284,7 @@
 </script>
 
 <div class="apple-music-player" bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
-
+  <div class="am-bg"><PlayerBackground cover={displayCover} paused={!entered} /></div>
 
   <PlayerMoreMenu
     open={showMoreMenu}
@@ -381,4 +382,20 @@
     transform: scale(1);
   }
 
+  .am-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition: opacity 280ms ease-out;
+  }
+
+  :global(html.mobile-runtime .ly-fullscreen.surface-transitioning) .am-bg {
+    opacity: .35;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .am-bg { transition: none; }
+  }
 </style>

@@ -7,6 +7,7 @@
   import { player } from '../stores/player.svelte.ts'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import PCPlayer from './PCPlayer.svelte'
+  import PlayerBackground from '../player-background/PlayerBackground.svelte'
   import { closeDrag } from '../app/close-drag.ts'
   import { getSetting } from '../utils/settings.ts'
 
@@ -117,6 +118,7 @@
       <div class="pm-surface" style="clip-path: inset({insets} round {r.radius}px)">
         <div class="pm-glass"></div>
         <div class="pm-solid"></div>
+        <div class="pm-ambient"><PlayerBackground cover={player.cover || ''} paused={!playerMorph.isOpen} /></div>
         {#if playerMorph.sourceBar}
           {@const bar = playerMorph.sourceBar}
           {#key bar}<div class="pm-bar-snapshot" aria-hidden="true" inert class:has-title={!!t} style="left:{bar.left}px;top:{bar.top}px;width:{bar.width}px;height:{bar.height}px" use:barSnapshot></div>{/key}

@@ -58,6 +58,7 @@
       <div class="ambient-field field-a"></div>
       <div class="ambient-field field-b"></div>
       <div class="ambient-field field-c"></div>
+      <div class="ambient-sheen"></div>
     </div>
   {/each}
   <div class="ambient-veil"></div>
@@ -90,11 +91,41 @@
     animation:flow-c 27s cubic-bezier(.42,0,.58,1) infinite alternate;
     animation-delay:-14s;
   }
-  .ambient-veil { position:absolute; inset:0; background:linear-gradient(120deg,rgba(0,0,0,.02),rgba(0,0,0,.08) 50%,rgba(0,0,0,.23)); pointer-events:none; }
+  /* Vinyl-theme conic sheen: compositor-only rotation, dormant outside vinyl mode. */
+  .ambient-sheen {
+    position:absolute; left:50%; top:44%; width:150vmax; height:150vmax; pointer-events:none; opacity:0;
+    background:conic-gradient(from 0deg at 50% 50%,
+      rgba(255,255,255,.01) 0turn, rgba(var(--c0),.26) .12turn, rgba(255,255,255,.01) .25turn,
+      rgba(255,255,255,.01) .5turn, rgba(var(--c2),.26) .62turn, rgba(255,255,255,.01) .75turn,
+      rgba(255,255,255,.01) 1turn);
+    transform:translate(-50%,-50%) rotate(0deg);
+    transition:opacity 450ms ease;
+    animation:vinyl-sheen 28s linear infinite paused;
+  }
+  :global(.vinyl-theme) .ambient-sheen,
+  :global(.player-morph:has(.vinyl-theme)) .ambient-sheen { opacity:1; animation-play-state:running; }
+  /* Darkroom radial vignette keeps lyrics legible without dynamic blur. */
+  .ambient-veil {
+    position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(circle at 50% 44%,rgba(10,10,15,.08) 16%,rgba(6,6,10,.54) 100%),
+      linear-gradient(120deg,rgba(0,0,0,.02),rgba(0,0,0,.08) 50%,rgba(0,0,0,.23));
+  }
+  /* Mobile light theme keeps the sheet's var(--bg) foundation so opening/closing
+     never jumps between white and black, while preserving invert(1) text contrast. */
+  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-background,
+  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-layer { background:transparent; }
+  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-layer.active { opacity:.34; }
+  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-veil {
+    background:radial-gradient(circle at 50% 44%,rgba(255,255,255,0) 18%,rgba(255,255,255,.46) 100%);
+  }
+  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen .vinyl-theme) .ambient-sheen { opacity:.45; }
+
   [data-ambient-motion="full"] .field-a { animation-duration:11s; }
   [data-ambient-motion="full"] .field-b { animation-duration:14s; }
   [data-ambient-motion="full"] .field-c { animation-duration:17s; }
-  .paused .ambient-field,.ambient-layer:not(.active) .ambient-field,:global(.surface-transitioning) .ambient-field,:global([data-player-mode-moving]) .ambient-field { animation-play-state:paused !important; }
+  [data-ambient-motion="full"] .ambient-sheen { animation-duration:18s; }
+  .paused .ambient-field,.ambient-layer:not(.active) .ambient-field,:global(.surface-transitioning) .ambient-field,:global([data-player-mode-moving]) .ambient-field,
+  .paused .ambient-sheen,.ambient-layer:not(.active) .ambient-sheen,:global(.surface-transitioning) .ambient-sheen,:global([data-player-mode-moving]) .ambient-sheen { animation-play-state:paused !important; }
   @keyframes flow-a {
     0% {transform:translate(-13%,-9%) rotate(-7deg) scale(1.06)}
     48% {transform:translate(2%,12%) rotate(2deg) scale(1.15)}
@@ -110,8 +141,12 @@
     42% {transform:translate(14%,5%) scale(.98)}
     100% {transform:translate(4%,-13%) scale(1.18)}
   }
+  @keyframes vinyl-sheen {
+    from {transform:translate(-50%,-50%) rotate(0deg)}
+    to {transform:translate(-50%,-50%) rotate(360deg)}
+  }
   @media (prefers-reduced-motion:reduce) {
-    .ambient-layer { transition:none; }
-    .ambient-field { animation-play-state:paused !important; }
+    .ambient-layer, .ambient-sheen { transition:none; }
+    .ambient-field, .ambient-sheen { animation-play-state:paused !important; }
   }
 </style>
