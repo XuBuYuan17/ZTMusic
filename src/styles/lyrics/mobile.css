@@ -208,12 +208,12 @@
     margin-top: 2px;
   }
 
-  .ly-local-queue .queue-panel-backdrop {
+  html.mobile-runtime .ly-local-queue .queue-panel-backdrop {
     background: rgba(0,0,0,0.28);
     backdrop-filter: blur(6px);
   }
 
-  .ly-local-queue .queue-panel {
+  html.mobile-runtime .ly-local-queue .queue-panel {
     top: calc(92px + env(safe-area-inset-top)) !important;
     right: 16px !important;
     bottom: auto !important;
@@ -224,7 +224,7 @@
     animation: lyQueueDrop 0.2s ease both !important;
   }
 
-  .ly-local-queue .queue-list {
+  html.mobile-runtime .ly-local-queue .queue-list {
     max-height: calc(min(58dvh, 460px) - 72px);
   }
 

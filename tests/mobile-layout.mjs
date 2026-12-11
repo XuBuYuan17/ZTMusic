@@ -355,6 +355,33 @@ try {
     assert.equal((await rect('.confirm-btn')).height, 48)
   }
   console.log('mobile panels: settings, queue and confirmation passed in light/dark')
+  // Runtime mode and viewport width can disagree (Android landscape / forced PC).
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const [width, height] of [[390, 844], [900, 420]]) {
+    await page.setViewportSize({ width, height })
+    await render('<div class="queue-panel-backdrop queue-panel-mobile-visible"></div><div class="queue-panel queue-panel-mobile-visible"><div class="queue-list">队列</div></div>', true)
+    const panel = page.locator('.queue-panel')
+    assert.equal(await panel.evaluate(el => getComputedStyle(el).display), 'flex')
+    assert.equal(await panel.evaluate(el => getComputedStyle(el).animationName), 'none')
+    const panelRect = await rect('.queue-panel')
+    assert.ok(panelRect.width > 0 && panelRect.right <= width && panelRect.bottom <= height)
+    assert.ok(panelRect.height <= height * .64 + 1, 'mobile queue keeps action-panel height in either orientation')
+    const layer = await page.locator('.queue-panel, .queue-panel-backdrop').evaluateAll(els => els.map(el => Number(getComputedStyle(el).zIndex)))
+    assert.ok(layer[1] > layer[0], 'queue stays above its backdrop')
+    await render('<div class="queue-panel">桌面队列</div>', true)
+    assert.equal(await page.locator('.queue-panel').evaluate(el => getComputedStyle(el).display), 'none')
+  }
+  await page.setViewportSize({ width: 640, height: 480 })
+  await render('<div class="ly-local-queue"><div class="queue-panel">桌面队列</div></div>', false)
+  await page.evaluate(() => {
+    document.documentElement.classList.add('desktop-titlebar')
+    document.documentElement.style.setProperty('--titlebar-h', '32px')
+  })
+  assert.equal(await page.locator('.queue-panel').evaluate(el => getComputedStyle(el).display), 'flex')
+  assert.equal(await page.locator('.queue-panel').evaluate(el => getComputedStyle(el).animationName), 'none')
+  assert.equal((await rect('.queue-panel')).y, 44, 'narrow desktop queue respects the title bar')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  console.log('queue runtime layout and reduced-motion contracts passed')
   await render('<div class="am-secondary-sheet compact" data-bottom-panel><div class="am-secondary-list"><button class="am-secondary-row active">无损</button></div></div>', true, true)
   assert.equal(await page.locator('.am-secondary-list').evaluate(el => getComputedStyle(el).paddingBottom), '8px', 'safe area belongs to the outer sheet only')
   const selected = await page.locator('.am-secondary-row.active').evaluate(el => getComputedStyle(el).backgroundColor)

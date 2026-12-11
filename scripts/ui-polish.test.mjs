@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 const read = path => readFile(new URL('../'+path, import.meta.url), 'utf8')
-const [progress,lyrics,menu,queue] = await Promise.all(['src/lib/components/ProgressBar.svelte','src/lib/components/PlayerLyrics.svelte','src/lib/components/SongContextMenu.svelte','src/lib/components/QueuePanel.svelte'].map(read))
+const [progress,lyrics,menu,queue,iconAction] = await Promise.all(['src/lib/components/ProgressBar.svelte','src/lib/components/PlayerLyrics.svelte','src/lib/components/SongContextMenu.svelte','src/lib/components/QueuePanel.svelte','src/lib/components/ui/IconActionButton.svelte'].map(read))
 assert.match(progress, /if \(commit\) commitSeek\(\)/)
 assert.doesNotMatch(progress, /requestAnimationFrame\(/)
 assert.match(progress, /setBooleanSetting\('player_show_remaining'/)
@@ -10,5 +10,6 @@ assert.match(lyrics, /cancelLyricScroll\(lyricsEl\)/)
 assert.match(lyrics, /onclick=\{resumeFollow\}/)
 assert.match(menu, /player\.playNext\(item\)/)
 assert.match(menu, /player\.appendQueue\(\[item\]\)/)
-assert.match(queue, /aria-label="定位当前歌曲"/)
+assert.match(queue, /<IconActionButton[^>]+label="定位当前歌曲"/, 'queue locator uses the shared icon action')
+assert.match(iconAction, /aria-label=\{label\}/, 'icon action passes its label to the real button')
 console.log('UI polish: shared scrub preview, lyrics follow, single-track queue actions and queue locator')

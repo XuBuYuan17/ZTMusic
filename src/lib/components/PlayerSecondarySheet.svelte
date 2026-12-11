@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { mobileDrag } from '../app/mobile-interaction.ts';
+  import type { SurfacePanel, SurfaceContextPanel } from '../composables/useSurfacePanelState.svelte.ts';
+  import SheetHandle from './ui/SheetHandle.svelte';
   import { dialogFocus, desktopPanel, reducedMotion } from '../app/desktop-motion.ts';
   import { fade } from 'svelte/transition';
   import type { SongId } from '../types/music.ts';
@@ -8,11 +9,11 @@
   import Icon from './ui/Icon.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
   import SourceSelectionPanel from './SourceSelectionPanel.svelte';
+  import BackgroundSettings from '../player-background/BackgroundSettings.svelte';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
 
-  export type Panel = 'quality' | 'comments' | 'playlists' | 'songs' | 'theme' | 'lyrics';
-  // 与 SongContextStrip 本地 ContextPanel 同型（该类型未导出）
-  export type StripPanel = 'songs' | 'playlists' | 'comments';
+  export type Panel = SurfacePanel;
+  export type StripPanel = SurfaceContextPanel;
 
   let {
     panel,
@@ -66,7 +67,7 @@
 {:else if panel}
   <div class="am-secondary-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? 240 : 0 }} role="presentation" onclick={() => onClose?.()}></div>
   <div class="am-secondary-sheet" data-bottom-panel in:desktopPanel out:desktopPanel use:dialogFocus={() => onClose?.()} tabindex="-1" role="dialog" aria-modal="true" class:compact={panel === 'theme'} class:detail={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'quality' || panel === 'lyrics'} aria-label={title}>
-    <button class="m-sheet-handle" aria-label="关闭面板" onclick={() => onClose?.()} use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
+    <SheetHandle onClose={() => onClose?.()} />
     <div class="am-secondary-header">
       <div class="am-secondary-title">{title}</div>
       <button class="am-secondary-close" type="button" aria-label="关闭" onclick={() => onClose?.()}>
@@ -88,6 +89,7 @@
             <span>{option.label}</span>
           </button>
         {/each}
+        <BackgroundSettings />
         <button class="am-secondary-row" type="button" onclick={() => onToggleTheme?.()}>
           <Icon name="sun" size={18} strokeWidth={1.8} />
           <span>切换明暗色</span>

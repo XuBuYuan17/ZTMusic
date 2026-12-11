@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { focusVisibleMenuItem } from '../app/menu-focus.ts';
   import type { SongId } from '../types/music.ts';
   import { player } from '../stores/player.svelte.ts';
   import { discoveryPlayback } from '../stores/discovery-playback.svelte.ts';
@@ -8,13 +9,17 @@
   import { coverUrl } from '../utils/image.ts';
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
+  import { useSurfaceMenuMessage } from '../composables/useSurfaceMenuMessage.svelte.ts';
+  import { useSurfacePanelState, type SurfaceContextPanel } from '../composables/useSurfacePanelState.svelte.ts';
   import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { PLAYER_THEME_OPTIONS, playerPresentation } from '../stores/player-presentation.svelte.ts';
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
   import PlayerCore from './PlayerCore.svelte';
+  import PlayerLikeButton from './PlayerLikeButton.svelte';
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
+  import BackgroundSettings from '../player-background/BackgroundSettings.svelte';
   import SourceSelectionPanel from './SourceSelectionPanel.svelte';
   import SongContextStrip from './SongContextStrip.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
@@ -23,8 +28,10 @@
   import BackButton from './ui/BackButton.svelte';
   import { playerMorph } from '../stores/player-morph.svelte.ts';
 
-  type ContextPanel = 'songs' | 'playlists' | 'comments';
   type MenuView = 'main' | 'add' | 'remove' | 'quality' | 'theme' | 'lyrics';
+  const menuOriginLabel: Partial<Record<MenuView, string>> = {
+    add: '添加到歌单', remove: '从歌单移除', quality: '音源与词源', theme: '播放器主题',
+  };
 
   let { onClose, onOpenArtist, onOpenAlbum, onOpenPlaylist, showLocalQueue = false, toggleLocalQueue }: {
     onClose?: () => void
@@ -41,41 +48,40 @@
   let trackInfo = $derived(surfaceTrackInfo(player.currentTrack));
   let album = $derived(trackInfo.album);
   let firstArtist = $derived(trackInfo.firstArtist);
-  let contextPanelRequest = $state<ContextPanel | null>(null);
+  const panelState = useSurfacePanelState();
   let showLyricsVolume = $state(false);
   let showLyricTools = $state(false);
   let menuView = $state<MenuView>('main');
+  let menuReturnLabel = $state<string | null>(null);
   let menuWidth = $derived(menuView === 'main' ? 240 : (menuView === 'quality' || menuView === 'lyrics' ? 560 : 300));
-  let menuMessage = $state('');
+  const menuFeedback = useSurfaceMenuMessage();
+  const showMenuMessage = menuFeedback.show;
   const sharing = useSurfaceShare(showMenuMessage);
   let menuAnchor = $state<HTMLButtonElement | null>(null);
   let menuEl = $state<HTMLDivElement | null>(null);
-  let messageTimer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => {
     void player.id;
     void playerMorph.phase;
     closeLyricTools();
   });
-  $effect(() => () => clearTimeout(messageTimer));
 
-  // 切视图会卸载刚点的那颗按钮，焦点掉到 <body>，lyricMenu 的方向键就找不到落点了。
-  // 切完送回菜单里第一个「看得见」的可点项，不用先按 Tab 也能继续用方向键。
-  // 必须按可见性过滤：两个子面板是 hidden 常驻的，不过滤会命中隐藏面板里的按钮
-  // ponytail: 回主菜单时落点是第一项而不是刚才那颗按钮 —— {#if} 会重建按钮节点，
-  // 存旧引用没意义。真要精确还原得给按钮加 data-menu 标记再按名查找
+  // The menu subtree changes across views. Wait for the commit, then restore focus
+  // to the action that opened the subview (or the first visible enabled control).
+  // A stale tick must never steal focus after closing or switching views again.
   $effect(() => {
-    void menuView;
+    const view = menuView;
     if (!showLyricTools) return;
-    tick().then(() => {
-      const items = [...(menuEl?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-      items.find(el => el.getClientRects().length > 0)?.focus({ preventScroll: true });
+    void tick().then(() => {
+      if (!showLyricTools || menuView !== view) return;
+      focusVisibleMenuItem(menuEl, view === 'main' ? menuReturnLabel : null);
     });
   });
 
   function closeLyricTools(): void {
     showLyricTools = false;
     menuView = 'main';
+    menuReturnLabel = null;
   }
 
   // 只有 Escape 走这条：子面板打开时先退回主菜单，再按一次才关掉整个菜单
@@ -89,17 +95,19 @@
     // 「没有可用歌单」，两句互相打架
     if ((view === 'add' || view === 'remove') && !auth.isLoggedIn) { showMenuMessage('请先登录'); return }
     if ((view === 'add' || view === 'remove') && !canEditOnlinePlaylist(player.currentTrack, player.id)) return;
+    menuReturnLabel = menuOriginLabel[view] ?? null;
     menuView = view;
   }
 
-  function openContextPanel(type: ContextPanel): void {
-    contextPanelRequest = type;
+  function openContextPanel(type: SurfaceContextPanel): void {
+    panelState.open(type);
     closeLyricTools();
   }
 
   function toggleLyricTools(): void {
     menuAnchor?.focus({ preventScroll: true });
-    menuMessage = '';
+    menuFeedback.clear();
+    menuReturnLabel = null;
     menuView = 'main';
     showLyricTools = !showLyricTools;
   }
@@ -107,17 +115,10 @@
   /** 「词」胶囊：直接打开歌词设置（匹配 / 来源 / 时间轴校准 / 导入） */
   function openLyricSettings(): void {
     menuAnchor?.focus({ preventScroll: true });
-    menuMessage = '';
+    menuFeedback.clear();
+    menuReturnLabel = null;
     menuView = 'lyrics';
     showLyricTools = true;
-  }
-
-  function showMenuMessage(text: string): void {
-    menuMessage = text;
-    clearTimeout(messageTimer);
-    messageTimer = setTimeout(() => {
-      if (menuMessage === text) menuMessage = '';
-    }, 1600);
   }
 
   function shareTrack(): void { void sharing.share(false); }
@@ -196,17 +197,11 @@
   <PlayerCore desktop {lyricState} onOpenArtist={handleOpenArtist} onQueue={toggleLocalQueue} showQueue={showLocalQueue}>
     {#snippet trackActions()}
           <div class="ly-track-actions">
-            <button class="ly-star-btn" class:active={like.liked} class:like-pop={like.mutating && like.liked} onclick={like.toggle} disabled={like.busy} aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked}>
-              {#if like.bili}<Icon name="folder" size={16} />
-              {:else if like.liked}
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-              {:else}
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>
-              {/if}
-            </button>
+            <PlayerLikeButton liked={like.liked} busy={like.busy} mutating={like.mutating}
+              bili={like.bili} label={like.label} onToggle={like.toggle} />
             <MoreButton class="ly-star-btn" overlay bind:element={menuAnchor} onOpen={toggleLyricTools} label="更多" popup="menu" controls={showLyricTools ? 'pc-lyric-menu' : undefined} open={showLyricTools} />
             <PlayerMoreMenu open={showLyricTools} desktopAnchor={menuAnchor} {menuWidth} bind:menuElement={menuEl}
-              onClose={closeLyricTools} onDismiss={dismissMenu} sourceDetail={menuView === 'quality' || menuView === 'lyrics'} items={moreMenuItems} showItems={menuView === 'main'} message={menuMessage}
+              onClose={closeLyricTools} onDismiss={dismissMenu} sourceDetail={menuView === 'quality' || menuView === 'lyrics'} items={moreMenuItems} showItems={menuView === 'main'} message={menuFeedback.value}
               cover={player.cover ? coverUrl(player.cover, 96) : ''} title={player.title || ''} artist={player.artist || ''}>
               {#if menuView === 'quality' || menuView === 'lyrics'}
                 <SourceSelectionPanel {lyricState} initialTab={menuView === 'lyrics' ? 'lyrics' : 'audio'} onToast={showMenuMessage} onBack={() => menuView = 'main'} />
@@ -218,6 +213,7 @@
                     <Icon name={playerPresentation.theme === option.value ? 'check' : option.icon} size={16} /><span>{option.label}</span>
                   </button>
                 {/each}
+                <BackgroundSettings />
               </div>
               <div hidden={menuView !== 'add' && menuView !== 'remove'}>
                 <SongPlaylistPanel active={menuView === 'add' || menuView === 'remove'} mode={menuView === 'remove' ? 'remove' : 'add'}
@@ -228,7 +224,7 @@
     {/snippet}
     {#snippet contextActions()}
       <div class="morph-in" style="--s:0.2;--d:0.55">
-        <SongContextStrip variant="desktop" activePanel={contextPanelRequest} showCards={false} onActivePanelChange={(value) => { contextPanelRequest = value }} onOpenArtist={handleOpenArtist} {onClose} />
+        <SongContextStrip variant="desktop" activePanel={panelState.context} showCards={false} onActivePanelChange={panelState.setContext} onOpenArtist={handleOpenArtist} {onClose} />
       </div>
     {/snippet}
   </PlayerCore>
@@ -244,10 +240,6 @@
 {#if like.biliTarget}<BiliFavoritePicker {...like.biliTarget} onClose={like.closeBili} />{/if}
 
 <style>
-  .like-pop :global(svg) { animation: like-pop 260ms cubic-bezier(.2,.85,.35,1); }
-  @keyframes like-pop { 0% { scale: .85; } 48% { scale: 1.18; } 100% { scale: 1; } }
-  @media (prefers-reduced-motion: reduce) { .like-pop :global(svg) { animation: none; } }
-
   .pc-more-quality:not([hidden]) { display: flex; flex-direction: column; }
   .pc-more-quality button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 20px; color: inherit; text-align: left; background: transparent; }
   .pc-more-quality button:hover, .pc-more-quality button:focus-visible { background: var(--bg-hover); }

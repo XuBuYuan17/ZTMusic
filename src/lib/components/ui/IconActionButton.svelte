@@ -1,20 +1,21 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
   import MoreButton from './MoreButton.svelte'
-  let { icon, label, onclick, disabled = false, pressed, size = 18 }: {
+  let { icon, label, onclick, disabled = false, pressed, size = 18, class: className = '' }: {
     icon: string
     label: string
     onclick: () => void
     disabled?: boolean
     pressed?: boolean
     size?: number
+    class?: string
   } = $props()
 </script>
 
 {#if icon === 'more'}
-  <MoreButton {label} {disabled} onOpen={onclick} class="page-icon-action" />
+  <MoreButton {label} {disabled} onOpen={onclick} class={`page-icon-action ${className}`} />
 {:else}
-  <button type="button" class="page-icon-action" class:active={pressed === true} aria-label={label}
+  <button type="button" class={`page-icon-action ${className}`} class:active={pressed === true} aria-label={label}
     title={label} aria-pressed={pressed} {disabled} {onclick}>
     <Icon name={icon} {size} />
   </button>

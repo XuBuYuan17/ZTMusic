@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const settings = await readFile(new URL('../Settings.svelte', import.meta.url), 'utf8')
+const toggle = await readFile(new URL('../../components/ui/ToggleSwitch.svelte', import.meta.url), 'utf8')
 const mobileApp = await readFile(new URL('../../components/MobileApp.svelte', import.meta.url), 'utf8')
 
 assert.ok(mobileApp.includes("lazyModule(() => import('../pages/Settings.svelte'))"), 'mobile shell loads the shared categorized settings page on demand')
@@ -14,7 +15,8 @@ assert.match(settings, /m-settings-back/, 'every child starts with an explicit c
 assert.match(mobileApp, /!isPrimaryView && !coverHeaderless && !settingsCategory\(activeView\)/, 'settings categories do not duplicate the return row with a top bar')
 assert.match(settings, /min-height: 52px/, 'rows allow accessible touch targets')
 assert.match(settings, /font-size: 1\.0625rem/, 'main text respects font enlargement')
-assert.match(settings, /prefers-reduced-motion/, 'switches respect reduced motion')
+assert.match(settings, /<ToggleSwitch\b/, 'settings render the shared toggle control')
+assert.match(toggle, /prefers-reduced-motion/, 'shared switches respect reduced motion')
 assert.match(settings, /<SourcePluginSettings mobile=\{\$responsive\.isMobile\}/, 'source list follows the current layout')
 assert.match(settings, /<AndroidPlayerSettings mobile/, 'Android controls explicitly select the mobile variant')
 assert.match(mobileApp, /category=\{settingsCategory\(page.view\)\}/, 'route selects the secondary page')

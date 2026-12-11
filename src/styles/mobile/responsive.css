@@ -26,10 +26,12 @@ html.mobile-runtime :is(.m-library-sheet, .am-more-menu, .am-secondary-sheet, .q
 html.mobile-runtime .m-sheet-handle { display: grid; place-items: center; width: 100%; height: 36px; min-height: 36px; flex: none; background: none; color: var(--text-secondary); touch-action: none; }
 html.mobile-runtime .m-sheet-handle::before { content: ''; width: 36px; height: 4px; border-radius: 999px; background: currentColor; opacity: .55; }
 html:not(.mobile-runtime) .m-sheet-handle { display: none; }
-/* animation 显式置 none：入场/出场由 QueuePanel 的 mobileSheet 过渡接管。这条特异性 (0,3,1) 压着
-   组件里的 .queue-panel{animation:slideIn}（从右滑入的桌面动画），不写 none 移动端会退回去播它。
-   原先这里写的是 mobile-page-in —— 那个 @keyframes 全项目从未定义过，所以面板一直是瞬现。 */
-html.mobile-runtime .queue-panel.queue-panel-mobile-visible { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-width: 760px; margin-inline: auto; height: min(75dvh, 640px); max-height: var(--mobile-viewport-height, 100dvh); padding-bottom: env(safe-area-inset-bottom); animation: none; }
+/* 队列端侧由运行时布局决定。移动端几何归此层和 action-panels.css；
+   mobileSheet 负责补间，Android 的现有入场 fallback 暂由 interaction-polish.css 保留。 */
+html.mobile-runtime :is(.queue-panel, .queue-panel-backdrop):not(.queue-panel-mobile-visible) { display: none; }
+html.mobile-runtime .queue-panel-backdrop.queue-panel-mobile-visible { z-index: var(--z-player); }
+html.mobile-runtime .queue-panel.queue-panel-mobile-visible { z-index: calc(var(--z-player) + 1); }
+html.mobile-runtime .queue-panel.queue-panel-mobile-visible { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-width: 760px; margin-inline: auto; height: min(75dvh, 640px); max-height: var(--mobile-viewport-height, 100dvh); padding-bottom: env(safe-area-inset-bottom); }
 html.mobile-runtime .queue-panel.queue-panel-mobile-visible .queue-list { flex: 1; min-height: 0; overflow: auto; }
 html.mobile-runtime :is(.am-more-menu, .am-secondary-sheet) { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-width: 760px; margin-inline: auto; max-height: calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))); overflow-y: auto; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); transform: none; }
 html.mobile-runtime .am-more-backdrop { background: rgba(0,0,0,.4); }
@@ -219,8 +221,8 @@ html.mobile-runtime .sidebar :is(.nav-item, .sidebar-avatar-name, .nav-group-lab
 html.mobile-runtime .sidebar .nav-item { border-radius: 999px; }
 html.mobile-runtime .sidebar .nav-pill { border-radius: 999px; background: var(--md-primary-container); }
 html.mobile-runtime .sidebar .nav-item.active { color: var(--text); background: transparent; }
-html.mobile-runtime :is(.login-card, .library-modal, .confirm-card, .follow-dialog, .chat-dialog, .song-menu, .am-more-menu, .am-secondary-sheet, .queue-panel.queue-panel-mobile-visible, .m-library-sheet) { background: var(--md-container-highest); border: 0; box-shadow: var(--md-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
-html.mobile-runtime :is(.mobile-choice-sheet, .sort-sheet, .song-menu, .am-more-menu[data-bottom-panel], .am-secondary-sheet[data-bottom-panel], .queue-panel.queue-panel-mobile-visible, .m-library-sheet) {
+html.mobile-runtime :is(.login-card, .library-modal, .confirm-card, .follow-dialog, .chat-dialog, .song-menu, .am-more-menu, .zt-menu-surface, .am-secondary-sheet, .queue-panel.queue-panel-mobile-visible, .m-library-sheet) { background: var(--md-container-highest); border: 0; box-shadow: var(--md-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.mobile-runtime :is(.mobile-choice-sheet, .sort-sheet, .song-menu, .am-more-menu[data-bottom-panel], .zt-menu-surface, .am-secondary-sheet[data-bottom-panel], .queue-panel.queue-panel-mobile-visible, .m-library-sheet) {
   border: 0;
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--bg);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
+  import { focusVisibleMenuItem } from '../app/menu-focus.ts';
   import { createMobilePlayerMotion } from '../app/mobile-player-motion.ts';
   import { responsive } from '../utils/responsive.ts';
   import type { PlayerSurfaceController } from '../player-motion/controller.ts';
@@ -9,18 +10,22 @@
   import { discoveryPlayback } from '../stores/discovery-playback.svelte.ts';
   import { auth } from '../stores/auth.svelte.ts';
   import { coverUrl } from '../utils/image.ts';
+  import PlayerBackground from '../player-background/PlayerBackground.svelte';
   import { useLike } from '../composables/useLike.svelte.ts';
   import { useSurfaceLyrics } from '../composables/surface-lyrics.svelte.ts';
   import { useSurfaceShare } from '../composables/useSurfaceShare.svelte.ts';
+  import { useSurfaceMenuMessage } from '../composables/useSurfaceMenuMessage.svelte.ts';
+  import { useSurfacePanelState } from '../composables/useSurfacePanelState.svelte.ts';
   import { buildSurfaceMenu, canEditOnlinePlaylist, surfaceTrackInfo } from '../player/player-surface-model.ts';
   import { playerPresentation, type PlayerTheme } from '../stores/player-presentation.svelte.ts';
   import QueuePanel from './QueuePanel.svelte';
   import PlayerMoreMenu from './PlayerMoreMenu.svelte';
   import PlayerCore from './PlayerCore.svelte';
+  import PlayerLikeButton from './PlayerLikeButton.svelte';
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
-  import PlayerSecondarySheet, { type Panel, type StripPanel } from './PlayerSecondarySheet.svelte';
+  import PlayerSecondarySheet, { type Panel } from './PlayerSecondarySheet.svelte';
   import { getStartupTrack } from '../app/startup-track.ts';
 
   type SafeTimer = ReturnType<typeof setTimeout>;
@@ -70,10 +75,10 @@
   let showMoreMenu = $state(false);
   let moreMenuElement = $state<HTMLDivElement | null>(null);
   let playlistTrack = $state<{ id: SongId; title: string; cover: string; artist: string; mode: 'add' | 'remove' } | null>(null);
-  let menuMessage = $state('');
+  const menuFeedback = useSurfaceMenuMessage();
+  const showMenuMessage = menuFeedback.show;
   const sharing = useSurfaceShare(showMenuMessage);
-  let contextPanelRequest = $state<StripPanel | null>(null);
-  let secondaryPanel = $state<Panel | null>(null);
+  const panelState = useSurfacePanelState();
   const lyricState = useSurfaceLyrics();
   let entered = $state(false);
   let swipeStartX = 0;
@@ -128,7 +133,7 @@
   }
 
   function handlePlayerPointerDown(event: PointerEvent): void {
-    if ($responsive.isMobile || secondaryPanel || showMoreMenu || showLocalQueue) return;
+    if ($responsive.isMobile || panelState.panel || showMoreMenu || showLocalQueue) return;
     swipeStartX = event.clientX;
     swipeStartY = event.clientY;
     swipeActive = true;
@@ -165,12 +170,13 @@
 
   function closeMoreMenu(): void {
     showMoreMenu = false;
+    playlistTrack = null;
     closeSecondaryPanel();
   }
 
   function dismissMoreMenu(): void {
     if (playlistTrack) closePlaylistPicker();
-    else if (secondaryPanel) closeSecondaryPanel();
+    else if (panelState.panel) closeSecondaryPanel();
     else closeMoreMenu();
   }
 
@@ -181,24 +187,28 @@
     playlistTrack = { id, title: displayTitle, cover: displayCover, artist: player.artist || '', mode };
     if ($responsive.isMobile) return;
     await tick();
+    // This is a re-used shell. Do not focus a stale picker after it was dismissed.
+    if (!showMoreMenu || playlistTrack?.id !== id || playlistTrack.mode !== mode) return;
     moreMenuElement?.querySelector<HTMLElement>('.song-menu__panel-head button')?.focus({ preventScroll: true });
   }
 
   function closePlaylistPicker(): void {
     const label = playlistTrack?.mode === 'remove' ? '从歌单移除' : '添加到歌单';
     playlistTrack = null;
-    if (!$responsive.isMobile) void tick().then(() => moreMenuElement?.querySelector<HTMLElement>('.am-more-item[aria-label="' + label + '"]')?.focus({ preventScroll: true }));
+    // Android's nested dialogFocus restores the trigger after the sheet exits.
+    // The non-mobile popover uses the same visible-action helper as PCPlayer.
+    if (!$responsive.isMobile) void tick().then(() => {
+      if (showMoreMenu && !playlistTrack) focusVisibleMenuItem(moreMenuElement, label);
+    });
   }
 
   function openSecondaryPanel(panel: Panel): void {
     if (!$responsive.isMobile) showMoreMenu = false;
-    secondaryPanel = panel;
-    if (panel === 'comments' || panel === 'playlists' || panel === 'songs') contextPanelRequest = panel;
+    panelState.open(panel);
   }
 
   function closeSecondaryPanel(): void {
-    secondaryPanel = null;
-    contextPanelRequest = null;
+    panelState.close();
   }
 
   // 「词」按钮：轻点切歌词页，长按开歌词设置（和 PC 那颗「词」胶囊同一个面板）
@@ -240,13 +250,6 @@
     onOpenArtist?.(id as number | null);
   }
 
-  function showMenuMessage(text: string): void {
-    menuMessage = text;
-    safeTimeout(() => {
-      if (menuMessage === text) menuMessage = '';
-    }, 1600);
-  }
-
   function shareTrack(): void { void sharing.share(true, () => { showMoreMenu = false }); }
 
   type NavigateFn = (id: number, push?: boolean, preview?: unknown) => void;
@@ -281,7 +284,7 @@
 </script>
 
 <div class="apple-music-player" bind:this={playerRoot} class:empty-player={!displayCover} class:lyrics-mode={lyricsMode} class:entered={entered} class:vinyl-theme={playerPresentation.theme === 'vinyl'} class:playing={player.playing} role="region" aria-label="播放器" onpointerdown={handlePlayerPointerDown} onpointerup={handlePlayerPointerUp} onpointercancel={() => { swipeActive = false; swipeStartX = 0; swipeStartY = 0; }}>
-
+  <div class="am-bg"><PlayerBackground cover={displayCover} paused={!entered} /></div>
 
   <PlayerMoreMenu
     open={showMoreMenu}
@@ -291,7 +294,7 @@
     bind:menuElement={moreMenuElement}
     items={moreMenuItems}
     showItems={$responsive.isMobile || !playlistTrack}
-    message={menuMessage}
+    message={menuFeedback.value}
     cover={coverUrl(playlistTrack?.cover ?? displayCover, 96)}
     title={playlistTrack?.title ?? displayTitle}
     artist={playlistTrack?.artist ?? (player.artist || '')}
@@ -318,32 +321,31 @@
     coverGesture={$responsive.isMobile ? { controller: surfaceController,
       changeTrack: (direction) => { playerRoot.style.removeProperty('--cover-drag-x'); if (player.id) { if (direction > 0) player.next(); else player.prev(false); } },
       horizontal: (x) => { playerRoot.style.setProperty('--cover-drag-x', `${Math.max(-48, Math.min(48, x * .4))}px`); },
-      blocked: () => !!(secondaryPanel || showMoreMenu || showLocalQueue) } : undefined}
+      blocked: () => !!(panelState.panel || showMoreMenu || showLocalQueue) } : undefined}
     onOpenArtist={handleOpenArtist} onQueue={handleToggleLocalQueue} showQueue={showLocalQueue} />
 
   {#if !$responsive.isMobile}{@render playerSecondary(false)}{/if}
 
   {#snippet playerSecondary(nested: boolean)}
   <PlayerSecondarySheet
-    panel={secondaryPanel}
+    panel={panelState.panel}
     {nested}
     onClose={closeSecondaryPanel}
     playerTheme={playerPresentation.theme}
     onSetPlayerTheme={setPlayerTheme}
     onToggleTheme={toggleTheme}
     onSetQuality={setQuality}
-    contextPanel={contextPanelRequest}
+    contextPanel={panelState.context}
     lyricState={lyricState}
-    onToast={(value) => { menuMessage = value }}
-    onContextPanelChange={(value) => { contextPanelRequest = value }}
+    onToast={menuFeedback.setPersistent}
+    onContextPanelChange={panelState.setContext}
     onOpenArtist={handleOpenArtist}
   />
   {/snippet}
 
   {#if $responsive.isMobile}
-    <button class="am-mobile-like" class:like-pop={like.mutating && like.liked} aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked} disabled={!player.id || like.busy} onclick={like.toggle}>
-      <Icon name={like.bili ? 'folder' : like.liked ? 'heart-filled' : 'heart'} size={22} fill={like.liked ? 'currentColor' : 'none'} />
-    </button>
+    <PlayerLikeButton mobile liked={like.liked} busy={like.busy} mutating={like.mutating}
+      bili={like.bili} label={like.label} disabled={!player.id} onToggle={like.toggle} />
     <div class="am-mobile-footer" inert={lyricsMode} aria-hidden={lyricsMode}>
         <button class="am-lyrics-entry" aria-label="显示歌词，长按打开歌词设置" aria-haspopup="menu"
           onpointerdown={lyricsPressStart} onpointerup={lyricsPressEnd} onpointercancel={lyricsPressCancel}
@@ -363,10 +365,6 @@
 {#if like.biliTarget}<BiliFavoritePicker {...like.biliTarget} onClose={like.closeBili} />{/if}
 
 <style>
-  .like-pop :global(svg) { animation: like-pop 260ms cubic-bezier(.2,.85,.35,1); }
-  @keyframes like-pop { 0% { scale: .85; } 48% { scale: 1.18; } 100% { scale: 1; } }
-  @media (prefers-reduced-motion: reduce) { .like-pop :global(svg) { animation: none; } }
-
   .apple-music-player {
     --am-cover-size: 296px;
     --am-cover-half: 148px;
@@ -384,4 +382,20 @@
     transform: scale(1);
   }
 
+  .am-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition: opacity 280ms ease-out;
+  }
+
+  :global(html.mobile-runtime .ly-fullscreen.surface-transitioning) .am-bg {
+    opacity: .35;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .am-bg { transition: none; }
+  }
 </style>

@@ -9,6 +9,7 @@
   import BiliFolderActions from './BiliFolderActions.svelte'
   import { router } from '../stores/router.svelte.ts'
   import Icon from './ui/Icon.svelte'
+  import ToggleSwitch from './ui/ToggleSwitch.svelte'
 
   type Status = { status: string; name: string | null }
   let account = $state('')
@@ -224,7 +225,7 @@
                 </span>
                 <button class="bili-settings__folder-open bili-settings__row-copy" type="button" onclick={() => void router.goBiliFolder(folder)}><strong>{folder.title}</strong><small>{folder.count} 项 · {visible ? '资料库可见' : '本机隐藏'}</small></button>
                 <button class="bili-settings__folder-more" type="button" aria-label={`管理收藏夹 ${folder.title}`} onclick={() => managingFolder = folder}><Icon name="more" size={19} /></button>
-                <button type="button" class="bili-settings__switch" role="switch" aria-checked={visible} aria-label={`在资料库显示 ${folder.title}`} onclick={() => toggleFolder(folder.id, !visible)}><span></span></button>
+                <ToggleSwitch label={`在资料库显示 ${folder.title}`} checked={visible} onToggle={() => toggleFolder(folder.id, !visible)} />
               </li>
             {/each}
           </ul>
@@ -284,11 +285,4 @@
   .bili-settings__folder-open { text-align: left; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
   .bili-settings__folder-more { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; }
   .bili-settings__folder-more:hover { background: var(--bg-hover); }
-  .bili-settings__switch { position: relative; flex: none; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 999px; background: var(--border); transition: background-color 160ms ease; }
-  .bili-settings__switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 160ms ease; }
-  .bili-settings__switch[aria-checked="true"] { background: var(--accent); }
-  .bili-settings__switch[aria-checked="true"] span { transform: translateX(18px); }
-  @media (prefers-reduced-motion: reduce) {
-    .bili-settings__switch, .bili-settings__switch span { transition: none; }
-  }
 </style>

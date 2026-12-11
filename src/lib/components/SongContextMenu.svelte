@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { mobileDrag, mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts'
+  import { mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts'
   import { fade } from 'svelte/transition'
   import { responsive } from '../utils/responsive.ts'
   import { dialogFocus, desktopFeedback, desktopPanel, reducedMotion } from '../app/desktop-motion.ts'
@@ -12,7 +12,9 @@
   import { useTrackLike } from '../composables/useLike.svelte.ts'
   import { dealBiliVideo } from '../player/bilibili-library.ts'
   import BiliFavoritePicker from './BiliFavoritePicker.svelte'
-  import Icon from './ui/Icon.svelte'
+  import ActionRow from './ui/ActionRow.svelte'
+  import { menuPosition } from '../app/lyric-menu.ts'
+  import SheetHandle from './ui/SheetHandle.svelte'
   import SongPlaylistPanel from './SongPlaylistPanel.svelte'
   import NestedActionSheet from './NestedActionSheet.svelte'
 
@@ -97,13 +99,6 @@
   }
 
   const MENU_WIDTH = 278
-  const MENU_MARGIN = 12
-  const MENU_HEIGHT = $derived(playlistMode === 'menu' ? 408 : 448)
-
-  let menuLeft = $derived(Math.max(MENU_MARGIN, Math.min(x || MENU_MARGIN, (typeof window !== 'undefined' ? window.innerWidth : 1200) - MENU_WIDTH - MENU_MARGIN)))
-  // 桌面自定义标题栏时菜单不得进入顶部 38px 区域（标题栏 z-index 更高会盖住）
-  let menuMinTop = $derived(typeof document !== 'undefined' && document.documentElement.classList.contains('desktop-titlebar') ? 50 : MENU_MARGIN)
-  let menuTop = $derived(Math.max(menuMinTop, Math.min(y || menuMinTop, (typeof window !== 'undefined' ? window.innerHeight : 800) - MENU_HEIGHT - MENU_MARGIN)))
 
   function portal(node: HTMLElement) {
     document.body.appendChild(node)
@@ -271,18 +266,18 @@
   <div class="song-menu-portal" use:portal>
     <button class="song-menu-scrim" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} type="button" aria-label="关闭歌曲菜单" onclick={dismissMenu} oncontextmenu={handleContextmenu}></button>
     <div
-      class="song-menu"
+      class="song-menu zt-menu-surface"
       in:menuTransition out:menuTransition
       use:dialogFocus={() => onClose?.()} use:desktopFeedback
+      use:menuPosition={{ kind: 'point', x, y, width: playlistMode === 'menu' ? MENU_WIDTH : 310, maxHeight: 620, close: dismissMenu }}
       class:panel={!$responsive.isMobile && playlistMode !== 'menu'}
-      style="left:{menuLeft}px;top:{menuTop}px"
       role={$responsive.isMobile ? 'dialog' : 'menu'}
       aria-modal={$responsive.isMobile ? true : undefined}
       tabindex="-1"
       aria-label="歌曲操作菜单"
       oncontextmenu={handleContextmenu}
     >
-    <button class="m-sheet-handle" aria-label="关闭面板" onclick={() => onClose?.()} use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
+    <SheetHandle onClose={() => onClose?.()} />
     <header class="song-menu__header">
       <div class="song-menu__cover">
         {#if headerCover}
@@ -299,73 +294,42 @@
     <div class="song-menu__body">
     {#if playlistMode === 'menu'}
       <div class="song-menu__group">
-        <button class="song-menu__item" type="button" onclick={() => queueSong(true)}>
-          <span class="song-menu__icon"><Icon name="queue" size={16} /></span><span>下一首播放</span>
-        </button>
-        <button class="song-menu__item" type="button" onclick={() => queueSong(false)}>
-          <span class="song-menu__icon"><Icon name="add" size={16} /></span><span>加入播放队列</span>
-        </button>
+        <ActionRow class="song-menu__item" label="下一首播放" icon="queue" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={() => queueSong(true)} />
+        <ActionRow class="song-menu__item" label="加入播放队列" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={() => queueSong(false)} />
       </div>
     {/if}
     {#if isBili}
       <div class="song-menu__group">
-        <button class="song-menu__item" onclick={() => openBiliPicker()}>
-          <span class="song-menu__icon"><Icon name="add" size={16} /></span>
-          <span>管理 B 站收藏</span>
-        </button>
-        {#if bili}<button class="song-menu__item" disabled={biliBusy} onclick={() => openBiliPicker(true)}>
-          <span class="song-menu__icon"><Icon name="folder" size={16} /></span>
-          <span>移动到收藏夹</span>
-        </button>{/if}
-        <button class="song-menu__item" onclick={biliCopyLink}>
-          <span class="song-menu__icon"><Icon name="link" size={16} /></span>
-          <span>复制链接</span>
-        </button>
+        <ActionRow class="song-menu__item" label="管理 B 站收藏" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={() => openBiliPicker()} />
+        {#if bili}<ActionRow class="song-menu__item" label="移动到收藏夹" icon="folder" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} disabled={biliBusy} onclick={() => openBiliPicker(true)} />{/if}
+        <ActionRow class="song-menu__item" label="复制链接" icon="link" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={biliCopyLink} />
       </div>
       {#if bili}<div class="song-menu__group compact">
-        <button class="song-menu__item song-menu__item--danger" disabled={biliBusy} onclick={() => void biliRemove()}>
-          <span class="song-menu__icon"><Icon name="trash" size={16} /></span>
-          <span>从当前收藏夹移除</span>
-        </button>
+        <ActionRow class="song-menu__item song-menu__item--danger" label="从当前收藏夹移除" icon="trash" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} danger disabled={biliBusy} onclick={() => void biliRemove()} />
       </div>{/if}
     {:else if $responsive.isMobile || playlistMode === 'menu'}
       <div class="song-menu__group">
-        <button class="song-menu__item" class:primary={liked} onclick={toggleLike} disabled={likeLoading}>
-          <span class="song-menu__icon"><Icon name={liked ? 'heart-filled' : 'heart'} size={16} /></span>
-          <span>{liked ? '取消喜欢' : '喜欢'}</span>
+        <ActionRow class={liked ? 'song-menu__item primary' : 'song-menu__item'} label={liked ? '取消喜欢' : '喜欢'} icon={liked ? 'heart-filled' : 'heart'} iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={toggleLike} disabled={likeLoading}>
           {#if likeLoading}<em>处理中</em>{/if}
-        </button>
-        <button class="song-menu__item" data-playlist-action="add" onclick={() => openPlaylistPanel('add')}>
-          <span class="song-menu__icon"><Icon name="add" size={16} /></span>
-          <span>添加到歌单</span>
-        </button>
+        </ActionRow>
+        <ActionRow class="song-menu__item" label="添加到歌单" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} dataPlaylistAction="add" onclick={() => openPlaylistPanel('add')} />
       </div>
 
       <div class="song-menu__group">
-        <button class="song-menu__item" onclick={openArtist} disabled={!firstArtist(mt)?.id}>
-          <span class="song-menu__icon"><Icon name="user" size={16} /></span>
-          <span>查看歌手</span>
+        <ActionRow class="song-menu__item" label="查看歌手" icon="user" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={openArtist} disabled={!firstArtist(mt)?.id}>
           {#if firstArtist(mt)?.name}<em>{firstArtist(mt)?.name}</em>{/if}
-        </button>
-        <button class="song-menu__item" onclick={openAlbum} disabled={!albumOf(mt)?.id}>
-          <span class="song-menu__icon"><Icon name="music" size={16} /></span>
-          <span>查看专辑</span>
+        </ActionRow>
+        <ActionRow class="song-menu__item" label="查看专辑" icon="music" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={openAlbum} disabled={!albumOf(mt)?.id}>
           {#if albumName(mt)}<em>{albumName(mt)}</em>{/if}
-        </button>
+        </ActionRow>
       </div>
 
       <div class="song-menu__group compact">
-        <button class="song-menu__item" onclick={copyLink}>
-          <span class="song-menu__icon"><Icon name="link" size={16} /></span>
-          <span>复制链接</span>
-        </button>
+        <ActionRow class="song-menu__item" label="复制链接" icon="link" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={copyLink} />
       </div>
 
       <div class="song-menu__group compact">
-        <button class="song-menu__item song-menu__item--danger" data-playlist-action="remove" onclick={() => openPlaylistPanel('remove')}>
-          <span class="song-menu__icon"><Icon name="trash" size={16} /></span>
-          <span>从歌单移除</span>
-        </button>
+        <ActionRow class="song-menu__item song-menu__item--danger" label="从歌单移除" icon="trash" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} danger dataPlaylistAction="remove" onclick={() => openPlaylistPanel('remove')} />
       </div>
     {/if}
     {#if !$responsive.isMobile}<div class="song-menu__playlist-page" hidden={playlistMode === 'menu'}>
@@ -415,13 +379,10 @@
     width: 278px;
     max-width: calc(100vw - 24px);
     max-height: min(620px, calc(100vh - 24px));
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 6px;
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-    box-shadow: var(--shadow-xl);
   }
 
   /* 移动端由 mobileSheet 接管位移。 */
@@ -501,41 +462,18 @@
     padding-bottom: 0;
   }
 
-  .song-menu__item {
-    display: grid;
-    grid-template-columns: 26px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 9px;
-    width: 100%;
-    min-height: var(--control-menu-desktop);
-    padding: 0 var(--space-2);
-    border: none;
-    border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    text-align: left;
-    cursor: pointer;
-    transition: background var(--motion-feedback), color var(--motion-feedback);
-  }
+  .song-menu :global(.song-menu__item) { color: inherit; }
 
-  .song-menu__item:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--text);
-  }
-
-  .song-menu__item.primary {
+  .song-menu :global(.song-menu__item.primary) {
     color: color-mix(in srgb, var(--accent) 88%, white);
   }
 
-  .song-menu__item:disabled {
+  .song-menu :global(.song-menu__item:disabled) {
     cursor: default;
     opacity: 0.42;
   }
 
-  .song-menu__icon {
+  .song-menu :global(.song-menu__icon) {
     display: grid;
     place-items: center;
     width: 24px;
@@ -543,7 +481,7 @@
     color: inherit;
   }
 
-  .song-menu__item em {
+  .song-menu :global(.song-menu__item em) {
     min-width: 0;
     max-width: 96px;
     color: var(--text-tertiary);
