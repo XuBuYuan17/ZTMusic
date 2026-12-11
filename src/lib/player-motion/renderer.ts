@@ -1,200 +1,290 @@
 import { cancelFrame, frame } from 'motion'
+import { sheetCoverTransform } from '../app/mobile-player-motion.ts'
 import type { PlayerSurfaceController } from './controller.ts'
-import { clampProgress, coverFrame, squareCoverRect, surfaceFrame, type SurfaceRect } from './geometry.ts'
+import type { SurfaceRect } from './geometry.ts'
+
+const SHEET_DURATION = 300
+const FULL_CLIP = 'inset(0px 0px 0px 0px round 0px)'
 
 export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurfaceController) {
   const sheet = root.querySelector<HTMLElement>('.ly-container')!
   const player = root.querySelector<HTMLElement>('.apple-music-player')!
   const cover = root.querySelector<HTMLElement>('.am-flying-cover')
   const backdrop = root.querySelector<HTMLElement>('.m-player-backdrop')
+  const background = root.querySelector<HTMLElement>('.am-bg')
   const nav = document.querySelector<HTMLElement>('.mobile-tab-bar')
   const integrated = document.querySelector<HTMLElement>('.mobile-integrated-player')
   const mini = integrated ?? document.querySelector<HTMLElement>('.mobile-mini-player')
   const integratedInNav = Boolean(integrated && nav?.contains(integrated))
   const miniCover = mini?.querySelector<HTMLElement>('.mini-player-artwork')
-  const saved = new Map<HTMLElement, Map<string, { value: string; priority: string }>>()
-  let source: SurfaceRect
+
+  let viewport = { width: innerWidth, height: innerHeight }
+  let source: SurfaceRect = { left: 0, top: viewport.height, width: viewport.width, height: 0 }
   let miniSource: SurfaceRect | undefined
-  let sourceRadius = 0
   let coverSource: SurfaceRect | undefined
   let coverTarget: SurfaceRect | undefined
-  let coverSourceRadius = 0
-  let coverTargetRadius = 0
-  let viewport = { width: innerWidth, height: innerHeight }
-  let shared: HTMLElement | undefined
+  let navBaseTransform = 'none'
+  let navTravel = 0
   let ghost: HTMLElement | undefined
+  let savedMiniCoverVisibility: { value: string; priority: string } | undefined
   let captured = false
-  let wasOpen = false
-  let returning = false
-  let returnNavTravel = 0
-  let returnNavRest = ''
   let destroyed = false
+  let animations: Animation[] = []
+  let timelineEasing = 'linear'
   let content: Array<{ node: HTMLElement; opacity: number; transform: string }> = []
 
-  function set(node: HTMLElement | null | undefined, property: string, value: string) {
-    if (!node) return
-    let properties = saved.get(node)
-    if (!properties) { properties = new Map(); saved.set(node, properties) }
-    if (!properties.has(property)) properties.set(property, {
-      value: node.style.getPropertyValue(property), priority: node.style.getPropertyPriority(property),
-    })
-    node.style.setProperty(property, value, 'important')
+  function cancelAnimations() {
+    for (const animation of animations) animation.cancel()
+    animations = []
   }
 
-  function restoreProperty(node: HTMLElement | null | undefined, property: string) {
-    if (!node) return
-    const original = saved.get(node)?.get(property)
-    if (!original) return
-    if (original.value) node.style.setProperty(property, original.value, original.priority)
-    else node.style.removeProperty(property)
-  }
-
-  function restore() {
-    saved.forEach((properties, node) => properties.forEach((_original, property) => restoreProperty(node, property)))
-    saved.clear()
-  }
-
-  function clone(node: HTMLElement, className: string) {
-    const visual = node.cloneNode(true) as HTMLElement
-    visual.className = `${node.className} ${className}`
-    visual.inert = true
-    visual.setAttribute('aria-hidden', 'true')
-    for (const element of [visual, ...visual.querySelectorAll<HTMLElement>('[id], [tabindex]')]) {
-      element.removeAttribute('id')
-      element.removeAttribute('tabindex')
+  function hideIntegratedMiniCover() {
+    if (!integratedInNav || !miniCover || savedMiniCoverVisibility) return
+    savedMiniCoverVisibility = {
+      value: miniCover.style.getPropertyValue('visibility'),
+      priority: miniCover.style.getPropertyPriority('visibility'),
     }
-    Object.assign(visual.style, {
-      position: 'absolute', inset: 'auto', margin: '0', transition: 'none', pointerEvents: 'none',
-      visibility: 'visible', transformOrigin: '0 0', transform: 'none',
+    miniCover.style.setProperty('visibility', 'hidden', 'important')
+  }
+
+  function restoreIntegratedMiniCover() {
+    if (!miniCover || !savedMiniCoverVisibility) return
+    const saved = savedMiniCoverVisibility
+    if (saved.value) miniCover.style.setProperty('visibility', saved.value, saved.priority)
+    else miniCover.style.removeProperty('visibility')
+    savedMiniCoverVisibility = undefined
+  }
+
+  function addAnimation(node: HTMLElement | null | undefined, frames: Keyframe[]) {
+    if (!node) return
+    const animation = node.animate(frames, {
+      duration: SHEET_DURATION,
+      easing: timelineEasing,
+      fill: 'both',
     })
-    root.append(visual)
-    return visual
+    animation.pause()
+    animations.push(animation)
+  }
+
+  function seek(progress: number) {
+    const time = Math.max(0, Math.min(1, progress)) * SHEET_DURATION
+    for (const animation of animations) animation.currentTime = time
   }
 
   function measure() {
-    const rootClasses = document.documentElement.classList
+    const classes = document.documentElement.classList
+    const wasExpanded = classes.contains('mobile-player-expanded')
+    const transition = nav?.style.getPropertyValue('transition') ?? ''
+    const transitionPriority = nav?.style.getPropertyPriority('transition') ?? ''
+
+    // Measure both endpoints with transitions disabled. The expanded distance
+    // is read from CSS, including the extra safe-area travel used by floating dock.
+    if (nav) nav.style.setProperty('transition', 'none', 'important')
+    let collapsedNavTop = 0
     let expandedNavTop = 0
-    if (returning && nav) {
-      set(nav, 'transition', 'none')
-      expandedNavTop = nav.getBoundingClientRect().top
-      rootClasses.remove('mobile-player-expanded')
-      const rest = getComputedStyle(nav).transform
-      returnNavRest = rest === 'none' ? '' : rest
-      returnNavTravel = expandedNavTop - nav.getBoundingClientRect().top
+    if (nav) {
+      if (wasExpanded) {
+        expandedNavTop = nav.getBoundingClientRect().top
+        classes.remove('mobile-player-expanded')
+        collapsedNavTop = nav.getBoundingClientRect().top
+      } else {
+        collapsedNavTop = nav.getBoundingClientRect().top
+        classes.add('mobile-player-expanded')
+        expandedNavTop = nav.getBoundingClientRect().top
+        classes.remove('mobile-player-expanded')
+      }
+      navBaseTransform = getComputedStyle(nav).transform
+      navTravel = Math.max(0, expandedNavTop - collapsedNavTop)
+    } else {
+      navBaseTransform = 'none'
+      navTravel = 0
     }
+
     viewport = { width: innerWidth, height: innerHeight }
     miniSource = mini?.getBoundingClientRect()
-    source = (integratedInNav ? nav?.getBoundingClientRect() : miniSource) ?? { left: 0, top: viewport.height, width: viewport.width, height: 0 }
+    source = (integratedInNav ? nav?.getBoundingClientRect() : miniSource) ?? {
+      left: 0, top: viewport.height, width: viewport.width, height: 0,
+    }
     const from = miniCover?.getBoundingClientRect()
     const to = cover?.getBoundingClientRect()
-    coverSource = from?.width && from.height ? squareCoverRect(from) : undefined
-    coverTarget = to?.width && to.height ? squareCoverRect(to) : undefined
-    const radius = (node: HTMLElement | null | undefined, width: number): number => {
-      if (!node) return 0
-      const value = getComputedStyle(node).borderTopLeftRadius
-      const parsed = parseFloat(value)
-      return Number.isFinite(parsed) ? Math.max(0, Math.min(width / 2, value.includes('%') ? width * parsed / 100 : parsed)) : 0
+    coverSource = from?.width && from.height
+      ? { left: from.left, top: from.top, width: from.width, height: from.height }
+      : undefined
+    coverTarget = to?.width && to.height
+      ? { left: to.left, top: to.top, width: to.width, height: to.height }
+      : undefined
+
+    if (wasExpanded) classes.add('mobile-player-expanded')
+    if (nav) {
+      if (transition) nav.style.setProperty('transition', transition, transitionPriority)
+      else nav.style.removeProperty('transition')
     }
-    coverSourceRadius = radius(miniCover, from?.width ?? 0)
-    coverTargetRadius = radius(cover, to?.width ?? 0)
-    // 从来源胶囊自身的圆角开始收，展开过程中逐渐收成直角的全屏。
-    sourceRadius = radius(integratedInNav ? nav : mini, Math.min(source.width, source.height))
-    if (returning && nav) rootClasses.add('mobile-player-expanded')
   }
 
   function measureContent() {
-    content = [...root.querySelectorAll<HTMLElement>('.am-track-info, .am-corner-info, .am-bottom-controls, .am-mobile-footer, .am-more-shell, .am-mobile-like, .am-lyrics-area')].map(node => {
+    content = [...root.querySelectorAll<HTMLElement>(
+      '.am-track-info, .am-corner-info, .am-bottom-controls, .am-mobile-footer, .am-more-shell, .am-mobile-like, .am-lyrics-area',
+    )].map(node => {
       const style = getComputedStyle(node)
-      return { node, opacity: Number(style.opacity), transform: style.transform === 'none' ? '' : style.transform }
+      const opacity = Number.parseFloat(style.opacity)
+      return {
+        node,
+        opacity: Number.isFinite(opacity) ? opacity : 1,
+        transform: style.transform === 'none' ? 'none' : style.transform,
+      }
     })
+  }
+
+  function createGhost() {
+    if (!mini || integratedInNav || !miniSource) return
+    const parent = sheet.getBoundingClientRect()
+    const ghostNode = mini.cloneNode(true) as HTMLElement
+    ghostNode.classList.add('player-surface-mini')
+    ghostNode.setAttribute('aria-hidden', 'true')
+    ghostNode.inert = true
+    ghostNode.querySelector<HTMLElement>('.mini-player-artwork')?.style.setProperty('visibility', 'hidden')
+    Object.assign(ghostNode.style, {
+      position: 'absolute',
+      inset: 'auto',
+      left: (miniSource.left - parent.left) + 'px',
+      top: (miniSource.top - parent.top) + 'px',
+      width: miniSource.width + 'px',
+      height: miniSource.height + 'px',
+      minHeight: miniSource.height + 'px',
+      margin: '0',
+      padding: getComputedStyle(mini).padding,
+      background: 'transparent',
+      border: '0',
+      boxShadow: 'none',
+      borderRadius: '0',
+      visibility: 'visible',
+      zIndex: '20',
+      pointerEvents: 'none',
+    })
+    sheet.append(ghostNode)
+    ghost = ghostNode
+  }
+
+  function miniClip() {
+    if (!source.height) return 'inset(100% 0px 0px 0px round 0px)'
+    const top = Math.max(0, source.top)
+    const right = Math.max(0, viewport.width - source.left - source.width)
+    const bottom = Math.max(0, viewport.height - source.top - source.height)
+    const left = Math.max(0, source.left)
+    return 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round 0px)'
+  }
+
+  function buildTimeline() {
+    addAnimation(sheet, [
+      { clipPath: miniClip() },
+      { clipPath: FULL_CLIP },
+    ])
+
+    // The original mobile player moves the real artwork node. It does not create
+    // a second cover layer, so the mini cover and fullscreen cover never race.
+    if (cover && coverSource && coverTarget) {
+      addAnimation(cover, [
+        {
+          transformOrigin: '0 0',
+          transform: sheetCoverTransform(coverTarget, coverSource),
+        },
+        { transformOrigin: '0 0', transform: 'none' },
+      ])
+    }
+
+    if (ghost) addAnimation(ghost, [
+      { opacity: 1 },
+      { opacity: 0, offset: .18 },
+      { opacity: 0 },
+    ])
+
+    if (nav) {
+      const navFrom = navBaseTransform
+      const navTo = 'translateY(' + navTravel + 'px)' + (navBaseTransform !== 'none' ? ' ' + navBaseTransform : '')
+      addAnimation(nav, [{ transform: navFrom }, { transform: navTo }])
+    }
+
+    addAnimation(backdrop, [{ opacity: 0 }, { opacity: 1 }])
+    addAnimation(background, [
+      { opacity: 0 },
+      { opacity: 1, offset: .16 },
+      { opacity: 1 },
+    ])
+
+    const sourceBottom = source.top + source.height
+    const coverBottom = coverTarget ? coverTarget.top + coverTarget.height : 0
+    const contentOffset = Math.max(24, sourceBottom - coverBottom)
+    for (const item of content) {
+      addAnimation(item.node, [
+        { opacity: 0, transform: 'translateY(' + contentOffset + 'px)' },
+        { opacity: item.opacity, transform: item.transform },
+      ])
+    }
+  }
+
+  function render() {
+    if (destroyed || !captured) return
+    seek(controller.sheetProgress.get())
+    // Publish visibility only after the clip, artwork, scrim and content all
+    // share the same progress value.
+    root.classList.add('surface-ready')
+  }
+
+  function release() {
+    const hadCapture = captured
+    cancelFrame(render)
+    cancelAnimations()
+    ghost?.remove()
+    ghost = undefined
+    restoreIntegratedMiniCover()
+    captured = false
+    root.classList.remove('surface-transitioning')
+    if (hadCapture) player.dispatchEvent(new Event('mobile-player-resume'))
   }
 
   function capture() {
     if (captured) return
     captured = true
-    returning = wasOpen
-    wasOpen = false
+    timelineEasing = controller.phase === 'dragging' ? 'linear' : 'cubic-bezier(.2,.78,.15,1)'
     root.classList.add('surface-transitioning')
     player.dispatchEvent(new Event('mobile-player-suspend'))
-    if (integratedInNav && !returning) {
-      set(nav, 'transition', 'none')
-      set(nav, 'transform', 'none')
-    }
+
     measure()
     measureContent()
-    if (mini && !integratedInNav) {
-      ghost = clone(mini, 'player-surface-mini')
-      ghost.querySelector<HTMLElement>('.mini-player-artwork')?.style.setProperty('visibility', 'hidden')
-      Object.assign(ghost.style, {
-        left: `${miniSource?.left ?? source.left}px`, top: `${miniSource?.top ?? source.top}px`, width: `${miniSource?.width ?? source.width}px`, height: `${miniSource?.height ?? source.height}px`,
-        minHeight: `${miniSource?.height ?? source.height}px`, padding: getComputedStyle(mini).padding,
-        background: 'transparent', border: '0', boxShadow: 'none', zIndex: '20',
-      })
-    }
-    if (cover && coverSource && coverTarget) {
-      shared = clone(cover, 'player-surface-cover')
-      Object.assign(shared.style, {
-        left: '0', top: '0', width: `${coverTarget.width}px`, height: `${coverTarget.width}px`,
-        borderRadius: getComputedStyle(cover).borderRadius, opacity: '1', zIndex: '30',
-      })
-      set(cover, 'visibility', 'hidden')
-      if (integratedInNav || returning) set(miniCover, 'visibility', 'hidden')
-    }
+    hideIntegratedMiniCover()
+    createGhost()
+    buildTimeline()
     document.documentElement.classList.add('mobile-player-expanded')
-    // A mode click can have a pending Svelte layout update in this same event.
+    render()
+
+    // Svelte can finish a pending layout update after the open/drag event. Rebuild
+    // the paused WAAPI timeline from the settled DOM geometry before the next paint.
     queueMicrotask(remeasure)
   }
 
-  function release() {
-    cancelFrame(render)
-    restore()
-    shared?.remove()
-    ghost?.remove()
-    shared = ghost = undefined
-    captured = false
-    root.classList.remove('surface-transitioning')
-    player.dispatchEvent(new Event('mobile-player-resume'))
-  }
-
-  function render() {
+  function remeasure() {
     if (destroyed || !captured) return
-    const p = clampProgress(controller.sheetProgress.get())
-    const visual = surfaceFrame(p, source, viewport, sourceRadius)
-    set(nav, 'transition', 'none')
-    set(sheet, 'clip-path', visual.clipPath)
-    set(sheet, 'background-color', 'var(--bg)')
-    if (mini?.closest('.floating-dock')) set(sheet, 'opacity', `${clampProgress(p / .3)}`)
-    const navTransform = returning
-      ? `translateY(${p * returnNavTravel}px)${returnNavRest ? ` ${returnNavRest}` : ''}`
-      : integratedInNav ? `translateY(${p * Math.max(0, viewport.height - source.top)}px)` : visual.navTransform
-    set(nav, 'transform', navTransform)
-    set(backdrop, 'opacity', `${visual.backdropOpacity}`)
-    if (ghost) ghost.style.opacity = `${visual.miniOpacity}`
-    for (const { node, opacity, transform } of content) {
-      set(node, 'transition', 'none')
-      set(node, 'opacity', `${opacity * visual.contentOpacity}`)
-      set(node, 'transform', `translateY(${24 * (1 - p)}px) ${transform}`)
-    }
-    if (shared && coverSource && coverTarget) {
-      const next = coverFrame(p, coverSource, coverTarget, coverSourceRadius, coverTargetRadius)
-      shared.style.transform = `translate(${next.left}px, ${next.top}px) scale(${next.scale})`
-      shared.style.borderRadius = `${next.radius}px`
-    }
-    // Publish visibility only after clip, scrim, content and artwork agree.
-    root.classList.add('surface-ready')
+    const progress = controller.sheetProgress.get()
+    cancelAnimations()
+    ghost?.remove()
+    ghost = undefined
+    measure()
+    measureContent()
+    hideIntegratedMiniCover()
+    createGhost()
+    buildTimeline()
+    seek(progress)
   }
 
   const unsubscribeProgress = controller.sheetProgress.on('change', () => frame.render(render))
   const unsubscribeState = controller.subscribe(({ phase }) => {
     if (phase === 'open') {
-      release(); wasOpen = true
+      release()
       document.documentElement.classList.add('mobile-player-expanded')
       root.classList.add('surface-ready')
       return
     }
     if (phase === 'closed') {
-      if (returning) render()
-      // Hide the outgoing surface before removing its last clipping frame.
       root.classList.remove('surface-ready')
       document.documentElement.classList.remove('mobile-player-expanded')
       release()
@@ -204,30 +294,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     render()
   })
 
-  function remeasure() {
-    if (!destroyed && captured) {
-      // Only restore the properties required for measurement. Clearing the
-      // sheet clip, scrim or cover visibility here exposes an uncomposed frame.
-      restoreProperty(nav, 'transform')
-      for (const { node } of content) {
-        restoreProperty(node, 'opacity')
-        restoreProperty(node, 'transform')
-      }
-      if (integratedInNav && !returning) {
-        set(nav, 'transition', 'none')
-        set(nav, 'transform', 'none')
-      }
-      measure()
-      measureContent()
-      if (cover && shared && coverTarget) {
-        shared.style.width = shared.style.height = `${coverTarget.width}px`
-        set(cover, 'visibility', 'hidden')
-        if (integratedInNav || returning) set(miniCover, 'visibility', 'hidden')
-      }
-      if (ghost) Object.assign(ghost.style, { left: `${miniSource?.left ?? source.left}px`, top: `${miniSource?.top ?? source.top}px`, width: `${miniSource?.width ?? source.width}px`, height: `${miniSource?.height ?? source.height}px` })
-      render()
-    }
-  }
   function refresh() {
     if (document.hidden) return
     controller.refresh()
@@ -238,14 +304,16 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   document.addEventListener('visibilitychange', refresh)
   media.addEventListener('change', refresh)
 
-  return { destroy() {
-    destroyed = true
-    unsubscribeProgress()
-    unsubscribeState()
-    release()
-    document.documentElement.classList.remove('mobile-player-expanded')
-    window.removeEventListener('resize', refresh)
-    document.removeEventListener('visibilitychange', refresh)
-    media.removeEventListener('change', refresh)
-  } }
+  return {
+    destroy() {
+      destroyed = true
+      unsubscribeProgress()
+      unsubscribeState()
+      release()
+      document.documentElement.classList.remove('mobile-player-expanded')
+      window.removeEventListener('resize', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      media.removeEventListener('change', refresh)
+    },
+  }
 }

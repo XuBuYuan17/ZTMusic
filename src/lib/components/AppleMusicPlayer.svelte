@@ -244,7 +244,7 @@
     toggleLocalQueue?.();
   }
 
-  // LyricsPageV2 传入的导航函数收 number|null，ArtistNames/SongContextStrip 收 SongId；
+  // MobilePlayerSurface 传入的导航函数收 number|null，ArtistNames/SongContextStrip 收 SongId；
   // 组件内统一在这一层 cast（QueuePanel 同款接缝）。
   function handleOpenArtist(id: SongId): void {
     onOpenArtist?.(id as number | null);

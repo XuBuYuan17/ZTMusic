@@ -1,14 +1,13 @@
 import { animate, motionValue, type MotionValue } from 'motion'
-import { reducedMotion, playerSurfaceSpring } from '../app/motion-tokens.ts'
-import { decideSnap, panToProgress, sampleVelocity, travelRange, type Sample } from '../app/morph-geometry.ts'
+import { reducedMotion } from '../app/motion-tokens.ts'
+import { panToProgress, sampleVelocity, travelRange, type Sample } from '../app/morph-geometry.ts'
 
 export type SurfacePhase = 'closed' | 'dragging' | 'animating' | 'open'
 export interface SurfaceState { phase: SurfacePhase; target: 0 | 1 }
-interface SpringOptions {
-  type: 'spring'
-  stiffness: number
-  damping: number
-  mass: number
+interface TransitionOptions {
+  type: 'tween'
+  duration: number
+  ease: (progress: number) => number
   velocity: number
   onComplete: () => void
 }
@@ -16,8 +15,7 @@ interface ControllerOptions {
   reducedMotion?: () => boolean
   viewportHeight?: () => number
   now?: () => number
-  spring?: { stiffness: number; damping: number; mass: number }
-  animate?: (value: MotionValue<number>, target: number, options: SpringOptions) => { stop: () => void }
+  animate?: (value: MotionValue<number>, target: number, options: TransitionOptions) => { stop: () => void }
 }
 
 export function createPlayerSurfaceController(options: ControllerOptions = {}) {
@@ -25,7 +23,12 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
   const reduced = options.reducedMotion ?? reducedMotion
   const height = options.viewportHeight ?? (() => window.innerHeight)
   const now = options.now ?? (() => performance.now())
-  const spring = options.animate ?? ((value, target, settings) => animate(value, target, settings))
+  const transition = options.animate ?? ((value: MotionValue<number>, target: number, settings: TransitionOptions) => animate(value, target, {
+    type: 'tween',
+    duration: settings.duration,
+    ease: settings.ease,
+    onComplete: settings.onComplete,
+  }))
   const listeners = new Set<(state: SurfaceState) => void>()
   let phase: SurfacePhase = 'closed'
   let target: 0 | 1 = 0
@@ -54,7 +57,7 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
     sheetProgress.set(position)
   }
 
-  function settle(next: 0 | 1, velocity = sheetProgress.getVelocity(), force = false) {
+  function settle(next: 0 | 1, velocity = sheetProgress.getVelocity(), force = false, fromDrag = false) {
     if (disposed || (!force && ((phase === 'animating' && target === next) || phase === (next ? 'open' : 'closed')))) return
     stop()
     target = next
@@ -64,9 +67,14 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
       publish(next ? 'open' : 'closed')
       return
     }
+    const distance = Math.abs(next - sheetProgress.get())
+    const duration = fromDrag ? Math.max(.1, .32 * distance) : .3
+    const ease = fromDrag ? (progress: number) => 1 - Math.pow(1 - progress, 3) : (progress: number) => progress
     publish('animating')
-    animation = spring(sheetProgress, next, {
-      type: 'spring', ...(options.spring ?? playerSurfaceSpring),
+    animation = transition(sheetProgress, next, {
+      type: 'tween',
+      duration,
+      ease,
       velocity: Math.max(-10, Math.min(10, velocity)),
       onComplete: () => {
         if (disposed || version !== generation) return
@@ -95,14 +103,16 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
       sheetProgress.jump(0)
       publish('closed')
     },
-    beginDrag(y: number, time = now()) {
+    beginDrag(y: number, time = now(), travelOverride?: number) {
       if (disposed) return
       dragTarget = target
       stop()
       startY = y
       startProgress = sheetProgress.get()
       dragProgress = startProgress
-      travel = travelRange(height())
+      travel = travelOverride && Number.isFinite(travelOverride) && travelOverride > 0
+        ? travelOverride
+        : travelRange(height())
       samples = [{ y, t: time }]
       publish('dragging')
     },
@@ -115,11 +125,18 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
     },
     release(time = now()) {
       if (disposed || phase !== 'dragging') return
-      const velocity = Math.max(-10, Math.min(10, sampleVelocity(samples, time) / travel))
-      settle(decideSnap(dragProgress, velocity), velocity)
+      const velocityPxPerSecond = sampleVelocity(samples, time)
+      const distanceUp = startY - (samples.at(-1)?.y ?? startY)
+      // Match the pre-unification mobile sheet: an opening drag commits at 25%
+      // or on a fast upward flick; an open sheet dismisses after 100px downward.
+      const next: 0 | 1 = dragTarget === 0
+        ? (dragProgress >= .25 || (velocityPxPerSecond >= 500 && distanceUp >= 48) ? 1 : 0)
+        : (distanceUp <= -100 ? 0 : 1)
+      const velocity = Math.max(-10, Math.min(10, velocityPxPerSecond / travel))
+      settle(next, velocity, false, true)
     },
     cancelDrag() {
-      if (phase === 'dragging') settle(dragTarget, 0)
+      if (phase === 'dragging') settle(dragTarget, 0, false, true)
     },
     refresh() {
       if (disposed || phase === 'closed') return

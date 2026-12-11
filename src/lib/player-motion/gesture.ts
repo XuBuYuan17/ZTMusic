@@ -1,4 +1,3 @@
-import { AXIS_RATIO, SLOP } from '../app/morph-geometry.ts'
 import type { PlayerSurfaceController } from './controller.ts'
 
 export type PlayerGestureController = Pick<PlayerSurfaceController, 'beginDrag' | 'dragTo' | 'release' | 'cancelDrag'> & { readonly phase: string }
@@ -40,15 +39,19 @@ export function playerSurfaceGesture(node: HTMLElement, initial: GestureOptions)
     if (!start || event.pointerId !== start.id) return
     dx = event.clientX - start.x
     const dy = event.clientY - start.y
-    moved ||= Math.max(Math.abs(dx), Math.abs(dy)) >= SLOP
+    moved ||= Math.max(Math.abs(dx), Math.abs(dy)) >= 10
+    const axisRatio = options.opening ? 1.4 : 1.25
     if (!axis && moved) {
-      if (Math.abs(dx) > Math.abs(dy) * AXIS_RATIO) { axis = 'horizontal'; options.onGestureStart?.() }
-      else if (Math.abs(dy) > Math.abs(dx) * AXIS_RATIO) {
+      if (Math.abs(dx) > Math.abs(dy) * axisRatio) { axis = 'horizontal'; options.onGestureStart?.() }
+      else if (Math.abs(dy) > Math.abs(dx) * axisRatio) {
         axis = 'vertical'
         options.onGestureStart?.()
         if ((options.opening && dy > 0) || (!options.opening && dy < 0 && options.controller?.phase === 'open')) return
         if (options.opening) { options.onOpenStart?.(); node.focus({ preventScroll: true }) }
-        options.controller?.beginDrag(start.y, start.time)
+        const mini = document.querySelector<HTMLElement>('.mobile-integrated-player')
+          ?? document.querySelector<HTMLElement>('.mobile-mini-player')
+        const travel = options.opening ? (mini?.getBoundingClientRect().top ?? window.innerHeight) : window.innerHeight
+        options.controller?.beginDrag(start.y, start.time, Math.max(1, travel))
       }
     }
     if (axis === 'vertical' && options.controller?.phase === 'dragging') {
@@ -80,7 +83,7 @@ export function playerSurfaceGesture(node: HTMLElement, initial: GestureOptions)
     move(event)
     suppressClick = moved
     if (axis === 'vertical') options.controller?.release(event.timeStamp)
-    if (axis === 'horizontal' && Math.abs(dx) >= 64) options.changeTrack?.(dx < 0 ? 1 : -1)
+    if (axis === 'horizontal' && Math.abs(dx) >= 56) options.changeTrack?.(dx < 0 ? 1 : -1)
     else options.horizontal?.(0)
     detach()
   }

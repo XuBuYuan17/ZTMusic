@@ -39,10 +39,10 @@ console.log('Shared lyric and artwork rendering, square desktop slot and shared 
 
 const [app, host] = await Promise.all(['src/App.svelte', 'src/lib/components/PlayerSurface.svelte'].map(read))
 assert.equal((app.match(/<PlayerSurface\b/g) || []).length, 1)
-assert.doesNotMatch(app, /<(?:PlayerMorph|LyricsPageV2)\b/)
+assert.doesNotMatch(app, /<(?:PlayerMorph|MobilePlayerSurface)\b/)
 assert.match(host, /provideSurfaceLyrics\(\(\) => mobile \? show : playerMorph\.active\)/)
 assert.match(app, /if \(next\.isMobile\) playerMorph\.reset\(\); else \{\s*mobileSurface\.reset\(\);\s*mobileNavSheet\.controller\.reset\(\)\s*\}/)
-assert.match(host, /<LyricsPageV2 show=\{mobile && show\}/)
+assert.match(host, /<MobilePlayerSurface show=\{mobile && show\}/)
 
 for (const component of ['PlayerLyrics', 'PlayerArtwork', 'PlaybackControls', 'ProgressBar']) {
   assert.equal((core.match(new RegExp('<' + component + '\\b', 'g')) || []).length, 1, component + ' has a single shared render site')
