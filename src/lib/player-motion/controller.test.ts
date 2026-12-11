@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { MotionGlobalConfig, processFrame } from 'motion'
 import { createPlayerSurfaceController } from './controller.ts'
-import { coverFrame, squareCoverRect, surfaceFrame } from './geometry.ts'
+import { coverFrame, squareCoverRect } from './geometry.ts'
 
 let reduce = false
 let clock = 0
@@ -118,23 +118,9 @@ for (const p of [-.1, 0, .25, .5, .7, 1, 1.1]) {
   const cover = coverFrame(p, source, target)
   assert.ok(Number.isFinite(cover.scale))
   assert.equal(cover.side, target.width * cover.scale, 'one uniform scale preserves cover aspect ratio')
-  const visual = surfaceFrame(p, { width: 390, height: 844 })
-  assert.ok(visual.contentOpacity >= 0 && visual.contentOpacity <= 1)
-  assert.equal(visual.navTransform, `translateY(${Math.max(0, Math.min(1, p)) * 100}%)`)
 }
 assert.equal(coverFrame(0, source, target).left, source.left)
-const firstPart = surfaceFrame(.2, { width: 390, height: 844 })
-const middlePart = surfaceFrame(.5, { width: 390, height: 844 })
-const finalPart = surfaceFrame(1, { width: 390, height: 844 })
-assert.equal(firstPart.contentOpacity, 0, 'full player controls wait for the surface to expand')
-assert.ok(firstPart.miniOpacity > 0, 'mini controls remain visible at the start')
-assert.ok(middlePart.contentOpacity > 0 && middlePart.contentOpacity < 1)
-assert.equal(finalPart.contentOpacity, 1)
-assert.equal(finalPart.miniOpacity, 0)
 assert.equal(coverFrame(1, source, target).side, target.width)
-assert.equal(surfaceFrame(0, { width: 390, height: 844 }).panelTranslateY, 844, 'closed panel starts fully below the viewport')
-assert.equal(surfaceFrame(.5, { width: 390, height: 844 }).panelTranslateY, 422, 'drag progress maps directly to panel translation')
-assert.equal(surfaceFrame(1, { width: 390, height: 844 }).panelTranslateY, 0, 'open panel reaches the viewport without clipping')
 
 assert.equal(coverFrame(.5, source, { ...target, width: 0 }).scale, 1)
 for (const p of [0, .25, .5, 1]) {
@@ -142,7 +128,7 @@ for (const p of [0, .25, .5, 1]) {
   assert.ok(Math.abs(cover.radius * cover.scale - (8 + 8 * p)) < .001, 'visible corner radius follows the source and target without scaling distortion')
 }
 
-// Both renderers must keep artwork square even with stale/non-square measurements.
+// Shared cover geometry keeps desktop morph artwork square even with stale measurements.
 const rectangularSource = { left: 16, top: 700, width: 48, height: 40 }
 const rectangularTarget = { left: 24, top: 120, width: 320, height: 280 }
 assert.deepEqual(squareCoverRect(rectangularSource), { left: 20, top: 700, width: 40, height: 40 })
