@@ -153,7 +153,7 @@ for (let i = 0; i <= 100; i++) {
 }
 assert.equal(coverFrame(1, rectangularSource, rectangularTarget).left, 44)
 
-// Exercise the real Motion spring as well as the deterministic interruption driver.
+// Exercise the real Motion tween as well as the deterministic interruption driver.
 MotionGlobalConfig.useManualTiming = true
 processFrame(0)
 const live = createPlayerSurfaceController({ reducedMotion: () => false })
@@ -165,9 +165,9 @@ live.close()
 assert.equal(live.sheetProgress.get(), interrupted)
 for (; clock <= 3000; clock += 16) processFrame(clock)
 await new Promise<void>(resolve => setImmediate(resolve))
-assert.equal(live.phase, 'closed', 'the real spring completes and publishes the unmount state')
+assert.equal(live.phase, 'closed', 'the real tween completes and publishes the unmount state')
 assert.equal(live.sheetProgress.get(), 0)
 live.destroy()
 MotionGlobalConfig.useManualTiming = false
 
-console.log('player surface controller: continuity, velocity, cancellation, lifecycle, geometry and real Motion spring passed')
+console.log('player surface controller: continuity, velocity, cancellation, lifecycle, geometry and real Motion tween passed')
