@@ -5,13 +5,13 @@ import { coverFrame, squareCoverRect } from './geometry.ts'
 
 let reduce = false
 let clock = 0
-const runs: Array<{ target: number; velocity: number; stopped: boolean; complete: () => void }> = []
+const runs: Array<{ target: number; velocity: number; duration: number; ease: (progress: number) => number; stopped: boolean; complete: () => void }> = []
 const controller = createPlayerSurfaceController({
   now: () => clock,
   reducedMotion: () => reduce,
   viewportHeight: () => 800,
   animate(_value, target, options) {
-    const run = { target, velocity: options.velocity, stopped: false, complete: options.onComplete }
+    const run = { target, velocity: options.velocity, duration: options.duration, ease: options.ease, stopped: false, complete: options.onComplete }
     runs.push(run)
     return { stop() { run.stopped = true; _value.set(_value.get() + .02) } }
   },
@@ -20,6 +20,8 @@ const states: string[] = []
 const unsubscribe = controller.subscribe(({ phase }) => states.push(phase))
 controller.open()
 assert.equal(controller.phase, 'animating')
+assert.equal(runs[0]!.duration, .3, 'tap transitions retain the original 300ms duration')
+assert.equal(runs[0]!.ease(.5), .5, 'the controller advances linearly while WAAPI applies the legacy click curve')
 controller.sheetProgress.set(.7)
 controller.close()
 assert.equal(controller.sheetProgress.get(), .7, 'reversing never resets to the open endpoint')
@@ -43,6 +45,8 @@ controller.beginDrag(700, 200)
 controller.dragTo(810, 250)
 controller.release(250)
 assert.equal(runs.at(-1)!.target, 0, 'a fast downward flick closes even above halfway')
+assert.ok(Math.abs(runs.at(-1)!.duration - .32 * Math.abs(runs.at(-1)!.target - controller.sheetProgress.get())) < .001, 'drag settle duration scales with remaining distance')
+assert.equal(runs.at(-1)!.ease(.5), .875, 'drag settle uses the original cubic-out curve')
 assert.ok(runs.at(-1)!.velocity < 0, 'downward velocity is negative progress per second')
 runs.at(-1)!.complete()
 assert.equal(controller.phase, 'closed')
