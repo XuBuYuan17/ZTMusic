@@ -26,6 +26,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let navBaseTransform = 'none'
   let returnNavTravel = 0
   let ghost: HTMLElement | undefined
+  let savedMiniCoverVisibility: { value: string; priority: string } | undefined
   let captured = false
   let wasOpen = false
   let returning = false
@@ -36,6 +37,23 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   function cancelAnimations() {
     for (const animation of animations) animation.cancel()
     animations = []
+  }
+
+  function hideIntegratedMiniCover() {
+    if (!integratedInNav || !miniCover || savedMiniCoverVisibility) return
+    savedMiniCoverVisibility = {
+      value: miniCover.style.getPropertyValue('visibility'),
+      priority: miniCover.style.getPropertyPriority('visibility'),
+    }
+    miniCover.style.setProperty('visibility', 'hidden', 'important')
+  }
+
+  function restoreIntegratedMiniCover() {
+    if (!miniCover || !savedMiniCoverVisibility) return
+    const saved = savedMiniCoverVisibility
+    if (saved.value) miniCover.style.setProperty('visibility', saved.value, saved.priority)
+    else miniCover.style.removeProperty('visibility')
+    savedMiniCoverVisibility = undefined
   }
 
   function addAnimation(node: HTMLElement | null | undefined, frames: Keyframe[]) {
@@ -210,6 +228,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     cancelAnimations()
     ghost?.remove()
     ghost = undefined
+    restoreIntegratedMiniCover()
     captured = false
     root.classList.remove('surface-transitioning')
     if (hadCapture) player.dispatchEvent(new Event('mobile-player-resume'))
@@ -225,6 +244,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
     measure()
     measureContent()
+    hideIntegratedMiniCover()
     createGhost()
     buildTimeline()
     document.documentElement.classList.add('mobile-player-expanded')
@@ -243,6 +263,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     ghost = undefined
     measure()
     measureContent()
+    hideIntegratedMiniCover()
     createGhost()
     buildTimeline()
     seek(progress)
