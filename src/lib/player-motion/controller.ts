@@ -23,7 +23,7 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
   const reduced = options.reducedMotion ?? reducedMotion
   const height = options.viewportHeight ?? (() => window.innerHeight)
   const now = options.now ?? (() => performance.now())
-  const transition = options.animate ?? ((value, target, settings) => animate(value, target, {
+  const transition = options.animate ?? ((value: MotionValue<number>, target: number, settings: TransitionOptions) => animate(value, target, {
     type: 'tween',
     duration: settings.duration,
     ease: settings.ease,
