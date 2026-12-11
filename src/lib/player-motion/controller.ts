@@ -1,6 +1,6 @@
 import { animate, motionValue, type MotionValue } from 'motion'
 import { reducedMotion, playerSurfaceSpring } from '../app/motion-tokens.ts'
-import { decideSnap, panToProgress, sampleVelocity, travelRange, type Sample } from '../app/morph-geometry.ts'
+import { panToProgress, sampleVelocity, travelRange, type Sample } from '../app/morph-geometry.ts'
 
 export type SurfacePhase = 'closed' | 'dragging' | 'animating' | 'open'
 export interface SurfaceState { phase: SurfacePhase; target: 0 | 1 }
@@ -95,14 +95,16 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
       sheetProgress.jump(0)
       publish('closed')
     },
-    beginDrag(y: number, time = now()) {
+    beginDrag(y: number, time = now(), travelOverride?: number) {
       if (disposed) return
       dragTarget = target
       stop()
       startY = y
       startProgress = sheetProgress.get()
       dragProgress = startProgress
-      travel = travelRange(height())
+      travel = travelOverride && Number.isFinite(travelOverride) && travelOverride > 0
+        ? travelOverride
+        : travelRange(height())
       samples = [{ y, t: time }]
       publish('dragging')
     },
@@ -115,8 +117,15 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
     },
     release(time = now()) {
       if (disposed || phase !== 'dragging') return
-      const velocity = Math.max(-10, Math.min(10, sampleVelocity(samples, time) / travel))
-      settle(decideSnap(dragProgress, velocity), velocity)
+      const velocityPxPerSecond = sampleVelocity(samples, time)
+      const distanceUp = startY - (samples.at(-1)?.y ?? startY)
+      // Match the pre-unification mobile sheet: an opening drag commits at 25%
+      // or on a fast upward flick; an open sheet dismisses after 100px downward.
+      const next: 0 | 1 = dragTarget === 0
+        ? (dragProgress >= .25 || (velocityPxPerSecond >= 500 && distanceUp >= 48) ? 1 : 0)
+        : (distanceUp <= -100 ? 0 : 1)
+      const velocity = Math.max(-10, Math.min(10, velocityPxPerSecond / travel))
+      settle(next, velocity)
     },
     cancelDrag() {
       if (phase === 'dragging') settle(dragTarget, 0)
