@@ -187,7 +187,7 @@ assert.ok(weeklyModule.includes('weeklyListenState(') && weeklyModule.includes('
 assert.ok(weeklyModule.includes('本周常听加载失败') && weeklyModule.includes('onRetry'), '失败必须显示失败文案并可重试，不能当成没有听歌')
 assert.ok(lyricsCss.includes('html.desktop-titlebar:not(.mobile-runtime) .ly-container'), 'fullscreen lyrics top buttons must clear the titlebar')
 assert.ok(searchOverlayCss.includes('html.desktop-titlebar:not(.mobile-runtime) .search-overlay'), 'search overlay input must clear the titlebar')
-assert.ok(queuePanel.includes(':global(html.desktop-titlebar) .queue-panel'), 'desktop queue panel must start below the titlebar')
+assert.ok(queuePanel.includes(':global(html.desktop-titlebar:not(.mobile-runtime)) .queue-panel') && queuePanel.includes('top: calc(var(--titlebar-h) + var(--space-3))'), 'desktop queue panel must start below the titlebar')
 assert.ok(!desktopHost.includes('transition:fade'), 'desktop route changes should keep the content surface stable')
 assert.ok(desktopHost.includes('class="page-enter"'), 'desktop routes should retain one stable content container')
 // 侧边栏导航项即顶层视图，必须与 router 的 TOP_LEVEL_VIEWS 同步，否则顶层页会错误地冒出返回按钮
