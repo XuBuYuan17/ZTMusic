@@ -57,7 +57,12 @@ html:not(.mobile-runtime) :is(.am-more-menu, .song-context-menu) {
   animation: desktop-panel-in var(--motion-menu) var(--ease-spring) both;
 }
 html:not(.mobile-runtime) :is(.confirm-card, .login-card, .song-menu, .am-more-menu) { animation: none; }
-html:not(.mobile-runtime) .song-menu { border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+html:not(.mobile-runtime) :is(.song-menu, .am-more-menu, .zt-menu-surface) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
 
 /* 私信弹窗。它此前被困在 .main-area 的包含块里（那边有 backdrop-filter），
    被 .player-bar-wrap（根上下文 z-index:40）整条盖住；ChatDialog 的 portal 动作

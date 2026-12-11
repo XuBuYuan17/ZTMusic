@@ -92,7 +92,7 @@
     {#if !desktopAnchor}
     <div class="am-more-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="presentation" onclick={() => onClose?.()}></div>
     {/if}
-    <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu" class:desktop-lyrics={!!desktopAnchor} class:source-detail={!!desktopAnchor && sourceDetail} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
+    <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu zt-menu-surface" class:desktop-lyrics={!!desktopAnchor} class:source-detail={!!desktopAnchor && sourceDetail} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
     {#if !desktopAnchor}
     <SheetHandle onClose={() => onClose?.()} />
     {/if}
@@ -128,7 +128,7 @@
     z-index: 40;
   }
   .am-more-shell.desktop-lyrics { position: static; }
-  .am-more-menu.desktop-lyrics { right: auto; bottom: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); max-height: min(82dvh, 620px); padding: 10px 0; }
+  .am-more-menu.desktop-lyrics { right: auto; bottom: auto; max-height: min(82dvh, 620px); padding: 10px 0; }
 
   .am-more-menu.desktop-lyrics.source-detail {
     background: var(--bg-surface);
@@ -164,13 +164,6 @@
     padding: 10px 0 calc(12px + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border);
-    border-bottom: none;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-    background: var(--bg-surface);
-    box-shadow: 0 -8px 30px rgba(0,0,0,0.18);
-    backdrop-filter: blur(40px) saturate(180%);
-    -webkit-backdrop-filter: blur(40px) saturate(180%);
     max-height: min(82dvh, 620px);
     overflow-x: hidden;
     overflow-y: auto;

@@ -14,6 +14,22 @@ export function placeLyricMenu(anchor: { left: number; right: number; bottom: nu
   }
 }
 
+export function placePointMenu(point: { x: number; y: number }, width: number, height: number, viewportWidth: number, viewportHeight: number, topInset = 0) {
+  const margin = 12
+  const menuWidth = Math.min(Math.max(0, width), Math.max(0, viewportWidth - margin * 2))
+  const maxHeight = Math.max(0, viewportHeight - topInset - margin * 2)
+  const menuHeight = Math.min(Math.max(0, height), maxHeight)
+  const minTop = Math.min(viewportHeight, topInset + margin)
+  const maxLeft = Math.max(margin, viewportWidth - menuWidth - margin)
+  const maxTop = Math.max(minTop, viewportHeight - menuHeight - margin)
+  return {
+    left: Math.max(margin, Math.min(point.x, maxLeft)),
+    top: Math.max(minTop, Math.min(point.y, maxTop)),
+    width: menuWidth,
+    maxHeight,
+  }
+}
+
 export function menuKeyIndex(key: string, current: number, count: number): number | null {
   if (!count) return null
   if (key === 'Home') return 0
@@ -23,22 +39,56 @@ export function menuKeyIndex(key: string, current: number, count: number): numbe
   return null
 }
 
-type LyricMenuOptions = { anchor: HTMLElement; close: () => void; width?: number }
+type AnchorMenuOptions = { kind: 'anchor'; anchor: HTMLElement; close: () => void; width?: number; maxHeight?: number }
+type PointMenuOptions = { kind: 'point'; x: number; y: number; close: () => void; width?: number; maxHeight?: number }
+export type MenuPositionOptions = AnchorMenuOptions | PointMenuOptions
 
-export function lyricMenu(node: HTMLElement, { anchor, close, width = 240 }: LyricMenuOptions) {
-  const layer = anchor.closest('.pm-focus')
-  if (layer) layer.append(node)
+function titlebarInset(): number {
+  const root = document.documentElement
+  return root.classList.contains('desktop-titlebar')
+    ? parseFloat(getComputedStyle(root).getPropertyValue('--titlebar-h')) || 0
+    : 0
+}
+
+/** One positioning engine for button-anchored menus and pointer context menus. */
+export function menuPosition(node: HTMLElement, initial: MenuPositionOptions) {
+  let options = initial
+
+  function moveToLayer() {
+    if (options.kind !== 'anchor') return
+    const layer = options.anchor.closest<HTMLElement>('.pm-focus')
+    if (layer && node.parentElement !== layer) layer.append(node)
+  }
+
   function position() {
-    const root = document.documentElement
-    const inset = root.classList.contains('desktop-titlebar') ? parseFloat(getComputedStyle(root).getPropertyValue('--titlebar-h')) || 0 : 0
-    const rect = placeLyricMenu(anchor.getBoundingClientRect(), width, node.scrollHeight + 2, window.innerWidth, window.innerHeight, inset)
-    Object.assign(node.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, maxHeight: `${rect.maxHeight}px` })
+    if (document.documentElement.classList.contains('mobile-runtime')) return
+    if (options.kind === 'anchor' && !options.anchor.isConnected) return
+
+    const width = options.width ?? 240
+    const height = Math.max(node.scrollHeight, node.offsetHeight) + 2
+    const inset = titlebarInset()
+    const rect = options.kind === 'point'
+      ? placePointMenu({ x: options.x, y: options.y }, width, height, window.innerWidth, window.innerHeight, inset)
+      : placeLyricMenu(options.anchor.getBoundingClientRect(), width, height, window.innerWidth, window.innerHeight, inset)
+
+    Object.assign(node.style, {
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      maxHeight: `${Math.min(rect.maxHeight, options.maxHeight ?? (options.kind === 'anchor' ? Math.min(620, window.innerHeight * 0.82) : rect.maxHeight))}px`,
+    })
   }
+
   function outside(event: PointerEvent) {
-    if (event.target instanceof Node && !node.contains(event.target) && !anchor.contains(event.target)) close()
+    if (!(event.target instanceof Node)) return
+    if (node.contains(event.target)) return
+    if (options.kind === 'anchor' && options.anchor.contains(event.target)) return
+    options.close()
   }
+
   function key(event: KeyboardEvent) {
-    const items = [...node.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].filter(item => item.getClientRects().length > 0)
+    const items = [...node.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      .filter(item => item.getClientRects().length > 0)
     const index = menuKeyIndex(event.key, items.indexOf(document.activeElement as HTMLButtonElement), items.length)
     if (index === null) return
     event.preventDefault()
@@ -46,28 +96,49 @@ export function lyricMenu(node: HTMLElement, { anchor, close, width = 240 }: Lyr
     items[index]?.focus({ preventScroll: true })
     items[index]?.scrollIntoView({ block: 'nearest' })
   }
+
+  moveToLayer()
   position()
-  const observer = new ResizeObserver(position)
-  observer.observe(node)
-  window.addEventListener('resize', close)
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(position)
+  observer?.observe(node)
+  window.addEventListener('resize', position)
+  window.addEventListener('scroll', position, true)
   document.addEventListener('pointerdown', outside, true)
   node.addEventListener('keydown', key)
+
   return {
-    // 子面板比主菜单宽。内联 width 是这里写进去的，CSS 改不动它，所以只能在这儿跟着改。
-    // 只认 width：Svelte 对对象字面量每次都判为「变了」，不做这个判断的话
-    // 歌词页 currentTime 每 tick 都会触发一次 getBoundingClientRect 重排。
-    // anchor / close 换新值这里不处理（会留下旧闭包），调用方传的都是稳定引用
-    update(next: LyricMenuOptions) {
-      const nextWidth = next.width ?? 240
-      if (nextWidth === width) return
-      width = nextWidth
-      position()
+    update(next: MenuPositionOptions) {
+      const changed = options.kind !== next.kind
+        || options.width !== next.width
+        || options.maxHeight !== next.maxHeight
+        || (options.kind === 'point' && next.kind === 'point' && (options.x !== next.x || options.y !== next.y))
+        || (options.kind === 'anchor' && next.kind === 'anchor' && options.anchor !== next.anchor)
+      options = next
+      moveToLayer()
+      if (changed) position()
     },
     destroy() {
-      observer.disconnect()
-      window.removeEventListener('resize', close)
+      observer?.disconnect()
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
       document.removeEventListener('pointerdown', outside, true)
       node.removeEventListener('keydown', key)
+    },
+  }
+}
+
+type LyricMenuOptions = { anchor: HTMLElement; close: () => void; width?: number }
+
+/** Backwards-compatible anchor adapter used by the desktop player menu. */
+export function lyricMenu(node: HTMLElement, options: LyricMenuOptions) {
+  const positioned = menuPosition(node, { kind: 'anchor', ...options })
+  return {
+    update(next: LyricMenuOptions) {
+      positioned.update({ kind: 'anchor', ...next })
+    },
+    destroy() {
+      positioned.destroy()
+      node.remove()
     },
   }
 }
