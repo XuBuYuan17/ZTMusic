@@ -24,7 +24,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let coverSource: SurfaceRect | undefined
   let coverTarget: SurfaceRect | undefined
   let navBaseTransform = 'none'
-  let returnNavTravel = 0
+  let navTravel = 0
   let ghost: HTMLElement | undefined
   let savedMiniCoverVisibility: { value: string; priority: string } | undefined
   let captured = false
@@ -94,10 +94,10 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
         classes.remove('mobile-player-expanded')
       }
       navBaseTransform = getComputedStyle(nav).transform
-      returnNavTravel = Math.max(0, expandedNavTop - collapsedNavTop)
+      navTravel = Math.max(0, expandedNavTop - collapsedNavTop)
     } else {
       navBaseTransform = 'none'
-      returnNavTravel = 0
+      navTravel = 0
     }
 
     viewport = { width: innerWidth, height: innerHeight }
@@ -200,7 +200,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
     if (nav) {
       const navFrom = navBaseTransform
-      const navTo = 'translateY(' + returnNavTravel + 'px)' + (navBaseTransform !== 'none' ? ' ' + navBaseTransform : '')
+      const navTo = 'translateY(' + navTravel + 'px)' + (navBaseTransform !== 'none' ? ' ' + navBaseTransform : '')
       addAnimation(nav, [{ transform: navFrom }, { transform: navTo }])
     }
 
