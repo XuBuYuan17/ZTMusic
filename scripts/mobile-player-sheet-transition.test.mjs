@@ -73,7 +73,7 @@ const backdrop = new Node(), content = new Node()
 // The destination cover's screen rect follows the sheet's transform. Remeasurement
 // must temporarily remove that presentation offset or the target drifts down by it.
 artwork.getBoundingClientRect = () => {
-  const match = container.style.getPropertyValue('transform').match(/translate3d\\(0,\\s*(-?[\\d.]+)px,\\s*0\\)/)
+  const match = container.style.getPropertyValue('transform').match(/-?[0-9.]+px/)
   return { ...artwork.rect, top: artwork.rect.top + (match ? Number(match[1]) : 0) }
 }
 const miniNode = new Node({ left: 16, top: 700, width: 358, height: 64 })
