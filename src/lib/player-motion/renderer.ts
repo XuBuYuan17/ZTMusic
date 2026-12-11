@@ -217,6 +217,10 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
         set(nav, 'transition', 'none')
         set(nav, 'transform', 'none')
       }
+      // Measure the destination cover in the sheet's untransformed layout space.
+      // Its current translate3d is only the presentation offset; including it in
+      // getBoundingClientRect() makes the shared cover chase a target that moves down.
+      restoreProperty(sheet, 'transform')
       measure()
       measureContent()
       if (cover && shared && coverTarget) {
