@@ -206,8 +206,9 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
   function remeasure() {
     if (!destroyed && captured) {
-      // Only restore properties required for measurement. Keep the panel transform,
-      // scrim and cover visibility intact to avoid exposing an uncomposed frame.
+      // Recompute layout without publishing an intermediate frame. Keep the scrim
+      // and artwork visibility intact; the sheet transform is restored only during
+      // this synchronous measurement and reapplied by render() before control returns.
       restoreProperty(nav, 'transform')
       for (const { node } of content) {
         restoreProperty(node, 'opacity')
