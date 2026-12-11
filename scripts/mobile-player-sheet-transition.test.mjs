@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
-const [app, mini, sheet, rendererSource, mobileCss, controls, loading] = await Promise.all([
+const [app, mini, sheet, rendererSource, gestureSource, controllerSource, mobileCss, controls, loading] = await Promise.all([
   read('src/App.svelte'),
   read('src/lib/components/MobileMiniPlayer.svelte'),
   read('src/lib/components/MobilePlayerSurface.svelte'),
   read('src/lib/player-motion/renderer.ts'),
+  read('src/lib/player-motion/gesture.ts'),
+  read('src/lib/player-motion/controller.ts'),
   read('src/styles/mobile/lyrics.css'),
   read('src/lib/components/PlaybackControls.svelte'),
   read('src/lib/components/LoadingIndicator.svelte'),
@@ -25,6 +27,9 @@ assert.match(rendererSource, /clipPath: miniClip\(\)/, 'the sheet reveals from t
 assert.match(rendererSource, /sheetCoverTransform\(coverTarget, coverSource\)/, 'the actual fullscreen cover travels from the mini cover')
 assert.match(rendererSource, /animation\.currentTime = time/, 'drag progress seeks the shared WAAPI timeline')
 assert.doesNotMatch(rendererSource, /player-surface-cover|translate3d\(0,/, 'mobile transition must not clone the cover or translate the whole panel')
+assert.match(gestureSource, /mini\?\.getBoundingClientRect\(\)\.top/, 'opening drag uses the original mini-player travel distance')
+assert.match(controllerSource, /dragProgress >= \.25/, 'opening drag keeps the legacy 25% commit threshold')
+assert.match(controllerSource, /distanceUp <= -100/, 'downward dismissal keeps the legacy 100px threshold')
 assert.match(mobileCss, /background: var\(--bg\)/, 'the clipped sheet keeps its own opaque theme surface')
 assert.match(controls, /<LoadingIndicator/, 'full player uses the shared loading indicator')
 assert.match(mini, /<LoadingIndicator/, 'mini player uses the shared loading indicator')
