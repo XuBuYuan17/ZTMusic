@@ -293,13 +293,16 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: slideIn var(--dur-slow) var(--ease-out);
   }
 
-  /* 桌面自定义标题栏：面板从标题栏下方 12px 开始；≤760px 是移动底部 sheet，不避让 */
-  @media (min-width: 761px) {
-    :global(html.desktop-titlebar) .queue-panel {
-      top: calc(var(--titlebar-h) + 12px);
+  /* 队列跟随运行时布局，而非窗口宽度；移动端动效交给 mobileSheet。 */
+  :global(html.desktop-titlebar:not(.mobile-runtime)) .queue-panel {
+    top: calc(var(--titlebar-h) + var(--space-3));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not(.mobile-runtime)) .queue-panel {
+      animation: slideIn var(--motion-panel) var(--ease-out);
     }
   }
 
@@ -348,7 +351,7 @@
     color: var(--text-tertiary);
     cursor: pointer;
     border-radius: 50%;
-    transition: all var(--dur-fast);
+    transition: background-color var(--motion-feedback), color var(--motion-feedback), opacity var(--motion-feedback);
   }
 
   .queue-panel :global(.queue-close-btn:active) {
@@ -372,7 +375,7 @@
     cursor: pointer;
     padding: 4px 8px;
     border-radius: var(--radius-xs);
-    transition: all var(--dur-fast);
+    transition: background-color var(--motion-feedback), color var(--motion-feedback), opacity var(--motion-feedback);
   }
 
   .queue-clear-btn:hover:not(:disabled) {
@@ -533,50 +536,4 @@
     font-size: 14px;
   }
 
-  @media (max-width: 760px) {
-    .queue-panel-backdrop,
-    .queue-panel {
-      display: none;
-    }
-
-    .queue-panel-backdrop.queue-panel-mobile-visible {
-      display: block;
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(0, 0, 0, .4);
-    }
-
-    .queue-panel.queue-panel-mobile-visible {
-      display: flex;
-      position: fixed;
-      left: 0;
-      right: 0;
-      top: auto;
-      bottom: 0;
-      z-index: 101;
-      width: 100%;
-      height: 68vh;
-      max-height: 520px;
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      border: 1px solid var(--border);
-      border-bottom: none;
-      background: var(--bg-surface);
-      backdrop-filter: blur(40px) saturate(180%);
-      -webkit-backdrop-filter: blur(40px) saturate(180%);
-      box-shadow: var(--shadow-lg);
-    }
-
-    .queue-panel.queue-panel-mobile-visible .queue-list {
-      padding: 8px 0;
-      scroll-padding-block: 8px;
-    }
-
-    .queue-panel.queue-panel-mobile-visible .queue-item.active {
-      margin: 4px 10px;
-      width: calc(100% - 20px);
-      border-radius: var(--radius-lg);
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
-    }
-  }
 </style>

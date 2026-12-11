@@ -20,6 +20,9 @@ assert.doesNotMatch(queue, /<button class="queue-close-btn"/, 'no copied queue i
 assert.match(queue, /<SheetHandle/, 'queue retains the shared dismissal handle')
 assert.match(queue, /<button class="queue-drag-handle"/, 'Android queue item drag gesture remains native to the row')
 assert.match(queue, /queueEdits\.askClear/, 'queue clearing still uses the undo-aware action')
+assert.doesNotMatch(queue, /@media\s*\([^)]*width:/, 'queue layout follows runtime rather than viewport width')
+assert.match(queue, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*:global\(html:not\(\.mobile-runtime\)\) \.queue-panel\s*\{\s*animation: slideIn/, 'desktop-only queue entrance respects reduced motion')
+assert.doesNotMatch(queue, /transition:\s*all\b/, 'queue transitions name their properties')
 assert.match(actions, /class: className = ''/, 'shared button accepts local layout class without changing defaults')
 
 assert.equal((settings.match(/<ToggleSwitch\b/g) ?? []).length, 3, 'settings reuse one switch component')
