@@ -70,6 +70,12 @@ globalThis.innerHeight = 844
 globalThis.getComputedStyle = () => ({ opacity: '.8', transform: 'none', borderRadius: '12px', padding: '8px' })
 const root = new Node(), player = new Node(), container = new Node(), nav = new Node(), artwork = new Node()
 const backdrop = new Node(), content = new Node()
+// The destination cover's screen rect follows the sheet's transform. Remeasurement
+// must temporarily remove that presentation offset or the target drifts down by it.
+artwork.getBoundingClientRect = () => {
+  const match = container.style.getPropertyValue('transform').match(/translate3d\\(0,\\s*(-?[\\d.]+)px,\\s*0\\)/)
+  return { ...artwork.rect, top: artwork.rect.top + (match ? Number(match[1]) : 0) }
+}
 const miniNode = new Node({ left: 16, top: 700, width: 358, height: 64 })
 miniNode.nodes.set('.mini-player-artwork', new Node({ left: 24, top: 710, width: 44, height: 44 }))
 root.nodes = new Map([['.ly-container', container], ['.apple-music-player', player], ['.am-flying-cover', artwork], ['.m-player-backdrop', backdrop], ['.content', content]])
