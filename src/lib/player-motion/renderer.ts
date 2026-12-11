@@ -161,9 +161,12 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const p = clampProgress(controller.sheetProgress.get())
     const visual = surfaceFrame(p, source, viewport, sourceRadius)
     set(nav, 'transition', 'none')
-    set(sheet, 'clip-path', visual.clipPath)
+    // Keep the panel fully opaque at every frame. A translated, solid surface avoids
+    // WebView clip-path rasterization gaps that can expose the page underneath.
+    set(sheet, 'transform', `translate3d(0, ${visual.panelTranslateY}px, 0)`)
+    set(sheet, 'will-change', 'transform')
+    set(sheet, 'backface-visibility', 'hidden')
     set(sheet, 'background-color', 'var(--bg)')
-    if (mini?.closest('.floating-dock')) set(sheet, 'opacity', `${clampProgress(p / .3)}`)
     const navTransform = returning
       ? `translateY(${p * returnNavTravel}px)${returnNavRest ? ` ${returnNavRest}` : ''}`
       : integratedInNav ? `translateY(${p * Math.max(0, viewport.height - source.top)}px)` : visual.navTransform

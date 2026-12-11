@@ -3,10 +3,11 @@ import { lerp } from '../app/morph-geometry.ts'
 export interface SurfaceRect { left: number; top: number; width: number; height: number }
 export const clampProgress = (value: number) => Math.max(0, Math.min(1, value))
 
-export function surfaceFrame(progress: number, source: SurfaceRect, viewport: { width: number; height: number }, sourceRadius = 0) {
+export function surfaceFrame(progress: number, viewport: { width: number; height: number }) {
   const p = clampProgress(progress)
   return {
-    clipPath: `inset(${Math.max(0, source.top) * (1 - p)}px ${Math.max(0, viewport.width - source.left - source.width) * (1 - p)}px ${Math.max(0, viewport.height - source.top - source.height) * (1 - p)}px ${Math.max(0, source.left) * (1 - p)}px round ${Math.max(0, sourceRadius) * (1 - p) + 48 * p * (1 - p)}px)`,
+    // The opaque panel moves as one layer; no per-frame clip-path rasterization.
+    panelTranslateY: viewport.height * (1 - p),
     navTransform: `translateY(${p * 100}%)`,
     backdropOpacity: p,
     miniOpacity: 1 - clampProgress(p / .3),

@@ -118,7 +118,7 @@ for (const p of [-.1, 0, .25, .5, .7, 1, 1.1]) {
   const cover = coverFrame(p, source, target)
   assert.ok(Number.isFinite(cover.scale))
   assert.equal(cover.side, target.width * cover.scale, 'one uniform scale preserves cover aspect ratio')
-  const visual = surfaceFrame(p, { ...source, width: 358, height: 64 }, { width: 390, height: 844 })
+  const visual = surfaceFrame(p, { width: 390, height: 844 })
   assert.ok(visual.contentOpacity >= 0 && visual.contentOpacity <= 1)
   assert.equal(visual.navTransform, `translateY(${Math.max(0, Math.min(1, p)) * 100}%)`)
 }
@@ -132,10 +132,10 @@ assert.ok(middlePart.contentOpacity > 0 && middlePart.contentOpacity < 1)
 assert.equal(finalPart.contentOpacity, 1)
 assert.equal(finalPart.miniOpacity, 0)
 assert.equal(coverFrame(1, source, target).side, target.width)
-assert.match(surfaceFrame(0, { ...source, width: 358, height: 64 }, { width: 390, height: 844 }, 32).clipPath, /round 32px\)$/, 'floating dock starts with its rounded outline')
-assert.match(surfaceFrame(.5, { ...source, width: 358, height: 64 }, { width: 390, height: 844 }, 32).clipPath, /round 28px\)$/, 'floating dock retains soft corners while expanding')
-assert.match(surfaceFrame(.5, source, { width: 390, height: 844 }).clipPath, /round 12px\)$/, 'classic dock gains soft corners while expanding')
-assert.match(surfaceFrame(1, source, { width: 390, height: 844 }).clipPath, /round 0px\)$/, 'fullscreen reaches the screen edges')
+assert.equal(surfaceFrame(0, { width: 390, height: 844 }).panelTranslateY, 844, 'closed panel starts fully below the viewport')
+assert.equal(surfaceFrame(.5, { width: 390, height: 844 }).panelTranslateY, 422, 'drag progress maps directly to panel translation')
+assert.equal(surfaceFrame(1, { width: 390, height: 844 }).panelTranslateY, 0, 'open panel reaches the viewport without clipping')
+
 assert.equal(coverFrame(.5, source, { ...target, width: 0 }).scale, 1)
 for (const p of [0, .25, .5, 1]) {
   const cover = coverFrame(p, source, target, 8, 16)

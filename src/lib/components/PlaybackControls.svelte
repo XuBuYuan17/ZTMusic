@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PlayMode } from '../types/player.ts'
   import Icon from './ui/Icon.svelte'
+  import LoadingIndicator from './LoadingIndicator.svelte'
 
   let {
     /** 'compact' (PlayerBar) | 'lyrics' (LyricsPage with large circular buttons) */
@@ -122,7 +123,7 @@
     {#if error}
       <Icon name="refresh" size={playSize} />
     {:else if loading}
-      <span class="play-loading-ring" aria-hidden="true"><Icon name="pause" size={playSize * .6} /></span>
+      <LoadingIndicator size={Math.max(26, playSize)} />
     {:else if mobile}
       <svg viewBox="0 0 24 24" fill="currentColor" class="am-icon am-icon--play am-pause-symbol" aria-hidden="true">
         <path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2"/>
@@ -162,11 +163,6 @@
 </div>
 
 <style>
-  .play-loading-ring { width: 1.25em; height: 1.25em; min-width: 26px; min-height: 26px; display: grid; place-items: center; position: relative; }
-  .play-loading-ring::after { content: ''; position: absolute; inset: -3px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: play-loading-spin 800ms linear infinite; }
-  @keyframes play-loading-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .play-loading-ring::after { animation: none; } }
-
   .pc {
     display: flex;
     align-items: center;
