@@ -3,18 +3,6 @@ import { lerp } from '../app/morph-geometry.ts'
 export interface SurfaceRect { left: number; top: number; width: number; height: number }
 export const clampProgress = (value: number) => Math.max(0, Math.min(1, value))
 
-export function surfaceFrame(progress: number, viewport: { width: number; height: number }) {
-  const p = clampProgress(progress)
-  return {
-    // The opaque panel moves as one layer; no per-frame clip-path rasterization.
-    panelTranslateY: viewport.height * (1 - p),
-    navTransform: `translateY(${p * 100}%)`,
-    backdropOpacity: p,
-    miniOpacity: 1 - clampProgress(p / .3),
-    contentOpacity: clampProgress((p - .3) / .55),
-  }
-}
-
 /** A measured rectangle may briefly be non-square during layout changes.
  * Inscribe a centered square rather than passing a distorted bitmap to motion.
  */
