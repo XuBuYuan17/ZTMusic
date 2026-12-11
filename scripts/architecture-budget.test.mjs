@@ -45,7 +45,7 @@ const LEGACY_BIG_FILES = {
   'src/lib/pages/LocalMusicPage.svelte': 397,
 }
 /** 手写底部面板的剩余数量（迁移到 ui/MobileSheet.svelte 后递减，外壳本身不算） */
-const MAX_HAND_ROLLED_SHEETS = 7
+const MAX_HAND_ROLLED_SHEETS = 0
 /** 页面/组件直连 api/client.ts 的上限 */
 const MAX_CLIENT_IMPORTERS = 18
 /** src 下 CSS 总行数上限（含组件内/全局样式） */

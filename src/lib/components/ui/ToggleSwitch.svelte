@@ -9,8 +9,10 @@
   } = $props()
 </script>
 
-<button class="m-switch" type="button" class:on={checked} aria-label={label}
-  aria-pressed={checked} {disabled} onclick={onToggle}>
+<!-- Space must toggle the switch, not reach the window play/pause shortcut. -->
+<button class="m-switch" type="button" role="switch" class:on={checked} aria-label={label}
+  aria-checked={checked} {disabled} onclick={onToggle}
+  onkeydown={(event) => { if (event.key === ' ') event.stopPropagation() }}>
   <span>{checked ? onText : offText}</span>
 </button>
 

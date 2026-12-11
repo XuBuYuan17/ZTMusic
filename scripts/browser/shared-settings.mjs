@@ -78,19 +78,19 @@ try {
 
   await page.setViewportSize({ width: 375, height: 667 })
   await entry('播放与歌词').click()
-  const restore = page.getByRole('button', { name: '记住上次播放', exact: true })
-  const oldValue = await restore.getAttribute('aria-pressed')
+  const restore = page.getByRole('switch', { name: '记住上次播放', exact: true })
+  const oldValue = await restore.getAttribute('aria-checked')
   await restore.click()
   const expected = oldValue === 'true' ? 'false' : 'true'
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.waitForSelector('.desktop-page')
   await route('settings-playback')
-  assert.equal(await restore.getAttribute('aria-pressed'), expected, 'settings values survive mobile-to-PC layout changes')
+  assert.equal(await restore.getAttribute('aria-checked'), expected, 'settings values survive mobile-to-PC layout changes')
   await page.screenshot({ path: 'browser-artifacts/settings-desktop-child.png' })
   await page.setViewportSize({ width: 375, height: 667 })
   await page.waitForSelector('.mobile-app')
   await route('settings-playback')
-  assert.equal(await restore.getAttribute('aria-pressed'), expected)
+  assert.equal(await restore.getAttribute('aria-checked'), expected)
 
   await swipe({ x: 8, y: 240 }, { x: 170, y: 240 })
   await route('settings')
@@ -123,13 +123,13 @@ try {
     assert.equal(await page.locator('[data-setting-key]').count(), 4, 'the same playback definitions render on both layouts')
     for (const key of ['restore_session', 'lyrics_blur_effect', 'lyrics_text_blur_effect']) {
       const toggle = page.locator(`[data-setting-key="${key}"] .m-switch`)
-      const before = await toggle.getAttribute('aria-pressed')
+      const before = await toggle.getAttribute('aria-checked')
       await toggle.click()
       const after = before === 'true' ? 'false' : 'true'
-      assert.equal(await toggle.getAttribute('aria-pressed'), after)
+      assert.equal(await toggle.getAttribute('aria-checked'), after)
       assert.equal(await page.evaluate(key => localStorage.getItem(key), key), after, 'generic fields preserve the boolean storage contract')
       await toggle.click()
-      assert.equal(await toggle.getAttribute('aria-pressed'), before)
+      assert.equal(await toggle.getAttribute('aria-checked'), before)
     }
     await back().click()
     await route('settings')
