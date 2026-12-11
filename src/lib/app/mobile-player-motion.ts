@@ -18,9 +18,8 @@ export function lyricRevealDistance(
 }
 
 export function sheetCoverTransform(from: { left: number; top: number; width: number; height: number }, to: { left: number; top: number; width: number; height: number }, sheetOffset = 0) {
-  if (Math.min(from.width, from.height, to.width, to.height) <= 0) return 'none'
-  const scale = Math.min(to.width, to.height) / Math.min(from.width, from.height)
-  return `translate(${to.left - from.left}px, ${to.top - from.top - sheetOffset}px) scale(${scale}, ${scale})`
+  if (from.width <= 0 || from.height <= 0) return 'none'
+  return `translate(${to.left - from.left}px, ${to.top - from.top - sheetOffset}px) scale(${to.width / from.width}, ${to.height / from.height})`
 }
 
 export function miniLyricMotion(node: HTMLElement, value: { text: string; lyric: boolean; song: unknown }) {
