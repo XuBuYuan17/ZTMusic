@@ -15,6 +15,7 @@ interface ControllerOptions {
   reducedMotion?: () => boolean
   viewportHeight?: () => number
   now?: () => number
+  spring?: { stiffness: number; damping: number; mass: number }
   animate?: (value: MotionValue<number>, target: number, options: TransitionOptions) => { stop: () => void }
 }
 
@@ -23,12 +24,21 @@ export function createPlayerSurfaceController(options: ControllerOptions = {}) {
   const reduced = options.reducedMotion ?? reducedMotion
   const height = options.viewportHeight ?? (() => window.innerHeight)
   const now = options.now ?? (() => performance.now())
-  const transition = options.animate ?? ((value: MotionValue<number>, target: number, settings: TransitionOptions) => animate(value, target, {
-    type: 'tween',
-    duration: settings.duration,
-    ease: settings.ease,
-    onComplete: settings.onComplete,
-  }))
+  const transition = options.animate ?? ((value: MotionValue<number>, target: number, settings: TransitionOptions) => (
+    options.spring
+      ? animate(value, target, {
+          type: 'spring',
+          ...options.spring,
+          velocity: settings.velocity,
+          onComplete: settings.onComplete,
+        })
+      : animate(value, target, {
+          type: 'tween',
+          duration: settings.duration,
+          ease: settings.ease,
+          onComplete: settings.onComplete,
+        })
+  ))
   const listeners = new Set<(state: SurfaceState) => void>()
   let phase: SurfacePhase = 'closed'
   let target: 0 | 1 = 0

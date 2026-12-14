@@ -290,6 +290,10 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       release()
       return
     }
+    if (captured && phase === 'dragging' && timelineEasing !== 'linear') {
+      timelineEasing = 'linear'
+      remeasure()
+    }
     capture()
     render()
   })

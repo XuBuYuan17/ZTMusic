@@ -48,10 +48,13 @@ export function playerSurfaceGesture(node: HTMLElement, initial: GestureOptions)
         options.onGestureStart?.()
         if ((options.opening && dy > 0) || (!options.opening && dy < 0 && options.controller?.phase === 'open')) return
         if (options.opening) { options.onOpenStart?.(); node.focus({ preventScroll: true }) }
-        const mini = document.querySelector<HTMLElement>('.mobile-integrated-player')
-          ?? document.querySelector<HTMLElement>('.mobile-mini-player')
-        const travel = options.opening ? (mini?.getBoundingClientRect().top ?? window.innerHeight) : window.innerHeight
-        options.controller?.beginDrag(start.y, start.time, Math.max(1, travel))
+        const mini = typeof document !== 'undefined'
+          ? (document.querySelector<HTMLElement>('.mobile-integrated-player')
+            ?? document.querySelector<HTMLElement>('.mobile-mini-player'))
+          : null
+        const fallbackTravel = typeof window !== 'undefined' ? window.innerHeight : undefined
+        const travel = options.opening ? (mini?.getBoundingClientRect().top ?? fallbackTravel) : fallbackTravel
+        options.controller?.beginDrag(start.y, start.time, travel && Number.isFinite(travel) && travel > 0 ? travel : undefined)
       }
     }
     if (axis === 'vertical' && options.controller?.phase === 'dragging') {
