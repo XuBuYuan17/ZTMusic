@@ -8,6 +8,7 @@
   import { getStartupTrack } from '../app/startup-track.ts'
   import { coverUrl, progressiveCover } from '../utils/image.ts'
   import Icon from './ui/Icon.svelte'
+  import LoadingIndicator from './LoadingIndicator.svelte'
   import { engine } from '../player/engine.ts'
   import { miniTrackPreview } from '../player/mini-track-preview.ts'
 
@@ -124,7 +125,7 @@
   {@render beforePlay?.()}
   <button class="mini-player-play" class:playing={player.playing} type="button" disabled={!player.id && !initialTrack} aria-label={player.error ? '重试播放' : playbackLoading ? '等待播放' : player.playing ? '暂停' : '播放'} aria-busy={playbackLoading} onclick={play}>
     {#if player.error}<Icon name="refresh" size={26} />
-    {:else if playbackLoading}<span class="mini-loading-ring" aria-hidden="true"></span>
+    {:else if playbackLoading}<LoadingIndicator size={22} />
     {:else}<span class="mini-player-play-icon" aria-hidden="true"><Icon name="play" size={28} fill="currentColor" /></span>
     <span class="mini-player-pause-icon" aria-hidden="true"><Icon name="pause" size={28} fill="currentColor" /></span>{/if}
   </button>
@@ -133,9 +134,6 @@
 </div>
 
 <style>
-  .mini-loading-ring { width: 22px; height: 22px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: mini-loading-spin 800ms linear infinite; }
-  @keyframes mini-loading-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .mini-loading-ring { animation: none; } }
   .mini-player-open { position: relative; overflow: hidden; }
   .mini-player-viewport { position: relative; display: block; width: 100%; min-width: 0; height: 100%; overflow: hidden; }
   .mini-player-current, .mini-player-preview { position: absolute; inset: 0; display: flex; align-items: center; width: 100%; min-width: 0; }
