@@ -18,6 +18,23 @@
   let selector = $derived(desktop ? '.ly-line' : '.am-lyric-line');
   let ratio = $derived(desktop ? 0.32 : 0.25);
 
+  function formatClock(value: unknown): string {
+    const seconds = Math.max(0, Math.floor(Number(value) || 0));
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+  function jumpToLine(line: DisplayLyricLine, index: number): void {
+    const target = Number(line.time);
+    if (!player.duration || !Number.isFinite(target)) return;
+    player.seek(Math.max(0, Math.min(player.duration, target)));
+    resumeFollow();
+    if (desktop && lyricsEl) {
+      hasPositionedActiveLyrics = true;
+      void tick().then(() => {
+        if (lyricsEl) scrollLyricIntoView(lyricsEl, index, '.ly-line', ratio, reducedMotion() ? 'instant' : 'smooth');
+      });
+    }
+  }
+
   let lyricsEl = $state<HTMLElement | null>(null);
   let hasPositionedActiveLyrics = false;
   let introSettlesAt = 0;
@@ -101,10 +118,17 @@
     class:before={!desktop && i < lyricState.highlightIndex} class:sung={desktop && i < lyricState.highlightIndex}
     style:--distance={desktop ? Math.min(4, Math.abs(i - lyricState.highlightIndex)) : undefined}
     aria-current={i === lyricState.highlightIndex ? 'true' : undefined}
-    onclick={() => { if (player.duration) { player.seek(Math.max(0, Math.min(player.duration, Number(line.time)))); resumeFollow(); } }}>
-    <span class:am-lyric-text={!desktop} class:ly-line-text={desktop}>{#if active && i === lyricState.highlightIndex && line.words?.length}<LyricWords words={line.words} />{:else}{line.text || '...'}{/if}</span>
+    onclick={() => jumpToLine(line, i)}>
+    <span class:am-lyric-text={!desktop} class:ly-line-text={desktop}>
+      {#if active && i === lyricState.highlightIndex && line.words?.length}
+        <LyricWords words={line.words} />
+      {:else}{line.text || '...'}{/if}
+    </span>
     {#if playerPresentation.showTranslation && line.translation}
       <span class:am-lyric-trans={!desktop} class:ly-line-trans={desktop}>{line.translation}</span>
+    {/if}
+    {#if desktop}
+      <span class="ly-line-time" aria-hidden="true">{formatClock(line.time)}</span>
     {/if}
   </button>
 {/snippet}

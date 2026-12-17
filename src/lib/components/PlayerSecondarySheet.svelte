@@ -23,7 +23,6 @@
     onSetPlayerTheme,
     onToggleTheme,
     contextPanel = null,
-    onContextPanelChange,
     onOpenArtist,
     lyricState = null,
     onToast,
@@ -36,7 +35,6 @@
     onToggleTheme?: () => void
     onSetQuality?: (level: string) => void
     contextPanel?: StripPanel | null
-    onContextPanelChange?: (panel: StripPanel | null) => void
     onOpenArtist?: (id: SongId) => void
     lyricState?: ReturnType<typeof useLyrics> | null
     onToast?: (message: string) => void
@@ -90,14 +88,16 @@
           </button>
         {/each}
         <BackgroundSettings />
-        <button class="am-secondary-row" type="button" onclick={() => onToggleTheme?.()}>
-          <Icon name="sun" size={18} strokeWidth={1.8} />
-          <span>切换明暗色</span>
-        </button>
+        {#if onToggleTheme}
+          <button class="am-secondary-row" type="button" onclick={() => onToggleTheme?.()}>
+            <Icon name="sun" size={18} strokeWidth={1.8} />
+            <span>切换明暗色</span>
+          </button>
+        {/if}
       </div>
     {:else}
       <div class="am-secondary-context">
-        <SongContextStrip variant="mobile" activePanel={activeContextPanel} showCards={false} onActivePanelChange={onContextPanelChange} onOpenArtist={onOpenArtist} />
+        <SongContextStrip activePanel={activeContextPanel} onOpenArtist={onOpenArtist} />
       </div>
     {/if}
 {/snippet}
@@ -209,37 +209,10 @@
   .am-secondary-context {
     flex: 1;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
     padding: 0 0 calc(12px + env(safe-area-inset-bottom));
-  }
-
-  .am-secondary-context :global(.ly-context-detail) {
-    position: static;
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .am-secondary-context :global(.ly-context-detail-head) {
-    display: none;
-  }
-
-  .am-secondary-context :global(.ly-context-tabs) {
-    display: none;
-  }
-
-  .am-secondary-context :global(.ly-context-detail-body) {
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
   }
 
   .am-secondary-context :global(.ly-context-comments) {
@@ -250,11 +223,19 @@
     gap: 0;
   }
 
+  .am-secondary-context :global(.similar-song-list) {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+
   .am-secondary-context :global(.ly-context-detail-list),
   .am-secondary-context :global(.ly-context-comment-list),
   .am-secondary-context :global(.ly-context-detail-grid) {
     max-height: none;
     height: 100%;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
   }
 

@@ -33,7 +33,6 @@
     menuElement = $bindable(null),
     onDismiss,
     showItems = true,
-    sourceDetail = false,
     children,
     nested,
   }: {
@@ -50,7 +49,6 @@
     menuElement?: HTMLDivElement | null
     onDismiss?: () => void
     showItems?: boolean
-    sourceDetail?: boolean
     children?: Snippet
     nested?: Snippet
   } = $props();
@@ -92,9 +90,11 @@
     {#if !desktopAnchor}
     <div class="am-more-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="presentation" onclick={() => onClose?.()}></div>
     {/if}
-    <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu zt-menu-surface" class:desktop-lyrics={!!desktopAnchor} class:source-detail={!!desktopAnchor && sourceDetail} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
+    <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu zt-menu-surface" class:desktop-lyrics={!!desktopAnchor} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
     {#if !desktopAnchor}
     <SheetHandle onClose={() => onClose?.()} />
+    {:else}
+    <span class="pc-menu-handle" aria-hidden="true"></span>
     {/if}
       <header class="am-more-track">
         {#if cover}<img src={cover} alt="" referrerpolicy="no-referrer" />{/if}
@@ -128,22 +128,8 @@
     z-index: 40;
   }
   .am-more-shell.desktop-lyrics { position: static; }
-  .am-more-menu.desktop-lyrics { right: auto; bottom: auto; max-height: min(82dvh, 620px); padding: 10px 0; }
-
-  .am-more-menu.desktop-lyrics.source-detail {
-    background: var(--bg-surface);
-    padding: 0;
-    overflow: hidden;
-  }
-  .source-detail .am-more-track {
-    flex: none;
-    min-height: 82px;
-    margin: 0;
-    padding: 16px 22px;
-    grid-template-columns: 52px minmax(0, 1fr);
-    background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 7%, var(--bg-surface)), var(--bg-elevated));
-  }
-  .source-detail .am-more-track img { width: 52px; height: 52px; }
+  .am-more-menu.desktop-lyrics { right: auto; bottom: auto; max-height: min(82dvh, 620px); }
+  .pc-menu-handle { display: none; }
 
   .am-more-shell :global(.am-more-btn) { position: relative; z-index: 42; }
 

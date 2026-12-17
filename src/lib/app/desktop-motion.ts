@@ -4,16 +4,53 @@ import { preloadCover } from '../utils/image.ts'
 import { desktopMotionTiming as motion, reducedMotion } from './motion-tokens.ts'
 export { motion, reducedMotion }
 
+/** Solve a CSS cubic-bezier(x1, y1, x2, y2) into a JS easing function for Svelte transitions. */
+export function bezierEasing(x1: number, y1: number, x2: number, y2: number): (x: number) => number {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by
+  const sampleX = (t: number) => ((ax * t + bx) * t + cx) * t
+  const sampleY = (t: number) => ((ay * t + by) * t + cy) * t
+  const sampleDX = (t: number) => (3 * ax * t + 2 * bx) * t + cx
+  return (x: number) => {
+    let t = Math.max(0, Math.min(1, x))
+    for (let i = 0; i < 6; i++) {
+      const dx = sampleX(t) - x
+      if (Math.abs(dx) < 1e-5) break
+      const d = sampleDX(t)
+      if (Math.abs(d) < 1e-6) break
+      t -= dx / d
+    }
+    if (t < 0 || t > 1 || Number.isNaN(t)) {
+      let lo = 0, hi = 1
+      t = Math.max(0, Math.min(1, x))
+      for (let i = 0; i < 14; i++) {
+        const v = sampleX(t)
+        if (Math.abs(v - x) < 1e-5) break
+        if (v < x) lo = t; else hi = t
+        t = (lo + hi) / 2
+      }
+    }
+    return sampleY(Math.max(0, Math.min(1, t)))
+  }
+}
+
+// Mobile player curves reused on PC: quick settle in, soft accelerate out.
+const panelEnterEase = bezierEasing(.2, 0, 0, 1)
+const panelExitEase = bezierEasing(.32, 0, .2, 1)
+
 export function desktopPanel(node: Element, options: { duration?: number } = {}, context: { direction?: 'in' | 'out' | 'both' } = {}) {
   if (document.documentElement.classList.contains('mobile-runtime') && node.matches('.am-more-menu, .am-secondary-sheet, .login-card[data-bottom-panel]')) return mobileSheet(node as HTMLElement, options, context)
   if (document.documentElement.classList.contains('mobile-runtime') || reducedMotion()) return { duration: 0 }
-  const isMenu = node.getAttribute('role') === 'menu'
-  // WAAPI：避免 Svelte css 补间把 translate/scale 转成 matrix 后与 transform: translateX(-50%) 嵌套合成
-  const animation = node.animate(
-    [{ opacity: 0, transform: 'translateY(8px) scale(0.97)', easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }, { opacity: 1, transform: 'none' }],
-    { duration: isMenu ? motion.menu : motion.panel, fill: 'backwards' },
-  )
-  return { duration: 0, destroy: () => animation.cancel() }
+  const isMenu = node.getAttribute('role') === 'menu' || node.classList.contains('am-more-menu')
+  const leaving = context.direction === 'out'
+  const duration = options.duration ?? (isMenu ? (leaving ? 180 : motion.menu) : (leaving ? 220 : motion.panel))
+  const offset = isMenu ? 6 : 12
+  // Individual translate/scale properties compose with any transform-based centering.
+  return {
+    duration,
+    easing: leaving ? panelExitEase : panelEnterEase,
+    css: (t: number) => `opacity:${t};translate:0 ${(1 - t) * offset}px;scale:${0.97 + 0.03 * t};`,
+  }
 }
 
 export function replaceAnimation() {

@@ -4,7 +4,7 @@ import type { SongId } from '../types/music.ts'
 import { player } from '../stores/player.svelte.ts'
 import { auth } from '../stores/auth.svelte.ts'
 import { ncm } from '../api/client.ts'
-import { parseLikeCheck } from '../utils/like-check.ts'
+import { readLikeCheck } from '../utils/like-check.ts'
 import { notifyLikeChange } from '../services/likes.ts'
 
 interface LikeState { liked: boolean; busy: boolean; known: boolean; mutating?: boolean }
@@ -30,12 +30,17 @@ async function refresh(owner: SongId, id: SongId) {
   const pending = { ...before, busy: true }
   put(key, pending)
   try {
-    let result: unknown
-    try { result = await ncm.songLikeCheck(id) }
-    catch { result = await ncm.likelist(owner) }
+    let liked: boolean | null = null
+    try { liked = readLikeCheck(await ncm.songLikeCheck(id), id) }
+    catch { liked = null }
+    if (liked === null) {
+      const fallback = readLikeCheck(await ncm.likelist(owner), id)
+      if (fallback === null) throw new Error('无法读取收藏状态')
+      liked = fallback
+    }
     if (states.get(key) === pending) {
       if (uid() !== owner) states.delete(key)
-      else put(key, { liked: parseLikeCheck(result, id), known: true, busy: false })
+      else put(key, { liked, known: true, busy: false })
     }
   } catch {
     if (states.get(key) === pending) put(key, before)

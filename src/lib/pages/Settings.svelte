@@ -3,7 +3,6 @@
   import { t } from '../i18n/index.svelte.ts'
   import { DEFAULT_API_BASE, useSettings } from '../composables/useSettings.svelte.ts'
   import { wallpaper } from '../stores/wallpaper.svelte.ts'
-  import { cardBackdrop, type CardBackdropMode } from '../stores/card-backdrop.svelte.ts'
   import { formatWallpaperSize } from '../services/wallpaper-storage.ts'
   import { ACCENT_THEME_OPTIONS } from '../theme/accent.ts'
   import { SETTINGS_CATEGORIES, settingsCategoryGroups, settingsSummaries, settingsView, type SettingsCategory } from './settings-navigation.ts'
@@ -99,18 +98,6 @@
     input.value = ''
   }
 
-  const BACKDROP_MODE_OPTIONS = [
-    { value: 'netease', label: '网易云背景图' }, { value: 'spectrum', label: '动态频谱（模拟）' }, { value: 'ambient', label: '流动色彩' }, { value: 'image', label: '自定义图片' }, { value: 'html', label: '自定义 HTML' },
-  ]
-  let backdropInput = $state<HTMLInputElement | null>(null)
-  if (typeof window !== 'undefined') void cardBackdrop.init()
-
-  function handleBackdropFile(event: Event): void {
-    const input = event.currentTarget as HTMLInputElement
-    const file = input.files?.[0]
-    if (file) void cardBackdrop.selectFile(file)
-    input.value = ''
-  }
 </script>
 
 <div class="m-settings">
@@ -237,37 +224,6 @@
         </div>
       {/if}
 
-      <div class="m-settings-subhead">资料库卡片背景</div>
-      <div class="m-settings-row m-settings-row--stacked">
-        <div class="m-settings-copy">
-          <strong>账号卡背景</strong>
-          <span class:error={cardBackdrop.error}>{cardBackdrop.error || cardBackdrop.text}</span>
-        </div>
-        <SettingSelect label="账号卡背景" value={cardBackdrop.mode} options={BACKDROP_MODE_OPTIONS}
-          onChange={value => cardBackdrop.setMode(value as CardBackdropMode)} />
-        {#if cardBackdrop.mode === 'image'}
-          <div class="m-inline-actions">
-            <input bind:this={backdropInput} class="m-file-input" type="file" accept="image/*" onchange={handleBackdropFile} />
-            <button class="m-text-action" type="button" disabled={cardBackdrop.loading} onclick={() => backdropInput?.click()}>
-              <span class="settings-button-label">{cardBackdrop.loading ? '处理中…' : cardBackdrop.hasImage ? '更换图片' : '选择图片'}</span>
-            </button>
-            {#if cardBackdrop.hasImage}
-              <button class="m-text-action muted" type="button" disabled={cardBackdrop.loading} onclick={() => cardBackdrop.clearImage()}><span class="settings-button-label">移除</span></button>
-            {/if}
-          </div>
-        {:else if cardBackdrop.mode === 'html'}
-          <textarea class="m-settings-input m-backdrop-html" rows="8" spellcheck="false" aria-label="账号卡背景 HTML" bind:value={cardBackdrop.draft}
-            placeholder={'<style>.ring{animation:spin 6s linear infinite}</style>\n<div class="ring">…</div>'}></textarea>
-          <div class="m-inline-actions">
-            <button class="m-text-action" type="button" onclick={() => cardBackdrop.saveDraft()}><span class="settings-button-label">{cardBackdrop.saved ? '已保存' : '保存'}</span></button>
-            {#if cardBackdrop.html}
-              <button class="m-text-action muted" type="button" onclick={() => { cardBackdrop.draft = ''; cardBackdrop.saveHtml('') }}><span class="settings-button-label">清除</span></button>
-            {/if}
-          </div>
-        {/if}
-      </div>
-
-
           {:else if category === 'sources'}
             <BilibiliSettings />
             {#if !isTauriRuntime()}<LxSourceSettings />{/if}
@@ -388,7 +344,6 @@
   .m-settings-row--stacked > :global(.setting-select-wrap) { align-self: flex-end; }
   .m-settings-input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); background: var(--bg); font: inherit; font-size: 1rem; }
   .m-settings-input:focus { outline: 2px solid var(--md-primary); }
-  .m-backdrop-html { min-height: 120px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: .8125rem; line-height: 1.5; resize: vertical; }
   .m-api-hint { color: var(--text-secondary); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
   .m-logout { min-height: 52px; padding: 12px 16px; border: 0; border-radius: var(--radius-md); display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--danger); background: var(--bg); font: inherit; font-size: 1.0625rem; }
 </style>

@@ -1,4 +1,27 @@
 /**
+ * Read a like-check response, returning `null` when the payload is unusable
+ * (auth error, gateway error, unknown shape) so callers can fall back to /likelist.
+ */
+export function readLikeCheck(res: unknown, id: string | number): boolean | null {
+  if (typeof res === 'boolean') return res
+  if (!res || typeof res !== 'object') return null
+  if (Array.isArray(res)) return parseLikeCheck(res, id)
+  const root = res as Record<string, unknown>
+  if ('code' in root && Number(root.code) !== 200) return null
+  const data: unknown = root.data ?? root.result ?? res
+  if (typeof data === 'boolean') return data
+  if (Array.isArray(data)) return parseLikeCheck(res, id)
+  if (data && typeof data === 'object') {
+    const record = data as Record<string, unknown>
+    if (String(id) in record || Array.isArray(record.songIds) || Array.isArray(record.ids)
+      || 'liked' in record || 'like' in record || 'isLike' in record) {
+      return parseLikeCheck(res, id)
+    }
+  }
+  return null
+}
+
+/**
  * parseLikeCheck — normalise the many shapes NCM's like-check endpoint returns
  * into a plain boolean for a given track id.
  *

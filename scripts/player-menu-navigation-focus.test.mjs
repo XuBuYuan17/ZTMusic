@@ -11,12 +11,13 @@ const [pc, mobile, menu, nested, focus, dialog] = await Promise.all([
   'src/lib/app/desktop-motion.ts',
 ].map(read))
 
-assert.match(pc, /menuReturnLabel = menuOriginLabel\[view\] \?\? null/, 'PC remembers the originating action when a subview opens')
-assert.match(pc, /add: '添加到歌单', remove: '从歌单移除', quality: '音源与词源', theme: '播放器主题'/, 'PC has explicit submenu return targets')
+assert.match(pc, /menuReturnLabel = menuOriginLabel\[view\] \?\? null/, 'PC remembers the originating action when a playlist subview opens')
+assert.match(pc, /add: '添加到歌单', remove: '从歌单移除'/, 'PC has explicit playlist submenu return targets')
 assert.match(pc, /if \(!showLyricTools \|\| menuView !== view\) return/, 'stale desktop tick cannot steal focus after closing or switching views')
 assert.match(pc, /focusVisibleMenuItem\(menuEl, view === 'main' \? menuReturnLabel : null\)/, 'PC restores focus to the origin or a visible subview control')
-assert.match(pc, /if \(menuView !== 'main'\) \{ menuView = 'main'; return \}/, 'Escape backs out of a PC subview before closing the menu')
-assert.match(pc, /menuReturnLabel = null;\s*menuView = 'lyrics';/, 'PC direct lyric settings does not restore an unrelated menu item')
+assert.match(pc, /if \(menuView !== 'main'\) \{ menuView = 'main'; return \}/, 'Escape backs out of the playlist subview before closing the menu')
+assert.match(pc, /function openLyricSettings\(\): void \{[\s\S]*?closeLyricTools\(\);\s*panelState\.open\('lyrics'\)/, 'PC lyric settings open the shared secondary sheet')
+assert.doesNotMatch(pc, /SourceSelectionPanel|SongContextStrip|pc-menu-subhead|pc-theme-list/, 'PC secondary panels live in PlayerSecondarySheet, not the action menu')
 
 assert.match(mobile, /playlistTrack = null;\s*closeSecondaryPanel\(\);/, 'dismissing the mobile menu clears nested picker and panel state')
 assert.match(mobile, /if \(!showMoreMenu \|\| playlistTrack\?\.id !== id \|\| playlistTrack\.mode !== mode\) return/, 'stale playlist focus waits are ignored after closing')

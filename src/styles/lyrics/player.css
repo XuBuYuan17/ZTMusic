@@ -3,529 +3,11 @@
   display: contents;
 }
 
-/* specificity: html 前缀压过 ProgressBar.svelte 的 scoped .pb-*.svelte-xxx（同 0-2-0 时靠后者胜） */
-html:not(.mobile-runtime) .ly-pc-player .pb-fill {
-  background: rgba(255,255,255,0.92);
-  box-shadow: 0 0 12px rgba(255,255,255,0.16);
-}
-html:not(.mobile-runtime) .ly-pc-player .pb-thumb {
-  background: rgba(255,255,255,0.92);
-}
-html:not(.mobile-runtime) .ly-pc-player .pb-times {
-  color: rgba(255,255,255,0.75);
-  font-size: 13px;
-  font-weight: 500;
-  text-shadow: 0 1px 8px rgba(0,0,0,0.28);
-}
-html:not(.mobile-runtime) .ly-pc-player .pb-time {
-  color: rgba(255,255,255,0.75);
-}
 
-.ly-system-actions {
-  position: absolute;
-  top: 19px;
-  left: clamp(84px, 7vw, 118px);
-  z-index: 32;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.ly-glass-icon-btn {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border: none;
-  border-radius: 50%;
-  background: rgba(255,255,255,0.08);
-  color: rgba(255,255,255,0.78);
-  cursor: pointer;
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  transition: color 150ms var(--ease-out), background 150ms var(--ease-out);
-}
-
-.ly-glass-icon-btn:hover {
-  color: #fff;
-  background: rgba(255,255,255,0.12);
-}
-
-.ly-glass-icon-btn:focus-visible {
-  outline: 2px solid rgba(255,255,255,0.34);
-  outline-offset: 3px;
-}
-
-/* 「词」胶囊：和音量胶囊同一套玻璃样式，只放一个字 */
-.ly-word-shell {
-  flex: 0 0 42px;
-  cursor: pointer;
-}
-
-.ly-word-shell .ly-word-btn {
-  font-size: 15px;
-  font-weight: 700;
-  color: rgba(255,255,255,0.86);
-}
-
-.ly-word-shell .ly-word-btn.active {
-  color: #fff;
-  background: rgba(255,255,255,0.16);
-}
-
-.ly-volume-control {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex: 0 0 42px;
-  min-width: 42px;
-  color: rgba(255,255,255,0.78);
-  cursor: pointer;
-  border-radius: 999px;
-  transition: flex-basis 0.34s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.ly-volume-control.open {
-  flex-basis: 176px;
-}
-
-.ly-volume-shell {
-  width: 100%;
-  max-width: 42px;
-  height: 42px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 0 2px;
-  border: 1px solid rgba(255,255,255,0.14);
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(255,255,255,0.1);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.22);
-  transition: max-width 0.34s cubic-bezier(0.16, 1, 0.3, 1), padding 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* 左 padding 与返回胶囊一致地保持 2px，展开时图标才不位移。
-   overflow 必须留在基础规则的 hidden：改成 visible 会让滑块在第 0 帧就整个画出来，
-   而玻璃背景要 340ms 才追上。range input 的 top:-9px/height:25px 本来就落在内容盒内，不会被裁 */
-.ly-volume-control.open .ly-volume-shell {
-  max-width: 176px;
-  padding: 0 14px 0 2px;
-}
-
-.ly-volume-shell .ly-glass-icon-btn {
-  flex: 0 0 36px;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-.ly-volume-track {
-  position: relative;
-  flex: 1 1 112px;
-  min-width: 96px;
-  height: 10px;
-  border-radius: 999px;
-  background: rgba(255,255,255,0.22);
-  overflow: visible;
-}
-
-.ly-volume-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: rgba(255,255,255,0.86);
-  pointer-events: none;
-}
-
-.ly-volume-track input {
-  position: absolute;
-  top: -9px;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  width: 100%;
-  height: 25px;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.ly-left {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  overflow: hidden;
-  padding-top: clamp(48px, 7vh, 104px);
-  padding-right: 0;
-  min-height: 0;
-}
-.ly-pc-player .ly-left {
-  --pc-player-column-width: min(100%, clamp(260px, 28vw, 480px), max(120px, calc(100dvh - var(--titlebar-h, 0px) - 310px)));
-  padding-top: clamp(32px, 6vh, 72px);
-}
-.ly-pc-player .ly-left-cover {
-  width: var(--pc-player-column-width);
-  gap: clamp(12px, 2.8vh, 24px);
-  margin-bottom: clamp(10px, 2.6vh, 22px);
-}
-.ly-pc-player .ly-cover-wrap { width: 100%; }
-.ly-pc-player .ly-track-wrap { width: 100%; }
-html:not(.mobile-runtime) .ly-pc-player .ly-play-row { width: 100%; }
-html:not(.mobile-runtime) .ly-pc-player .ly-left-controls { width: 100%; }
-html:not(.mobile-runtime) .ly-pc-player .ly-play-row { justify-content: space-between; gap: 0; }
-.ly-left-cover {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  align-items: center;
-  min-height: 0;
-  margin-bottom: 22px;
-  flex: none;
-}
-.ly-cover-wrap {
-  position: relative; min-width: 0; min-height: 0;
-  width: min(100%, clamp(320px, 28vw, 480px));
-  aspect-ratio: 1;
-  flex: none;
-  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease;
-}
-.ly-cover {
-  position: absolute; inset: 0; display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: var(--radius-md);
-  object-fit: cover;
-  box-shadow: none;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease;
-}
-
-.ly-track-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  min-width: 0;
-  width: min(100%, clamp(320px, 28vw, 480px));
-  position: relative;
-}
-.ly-track-top {
-  display: flex;
-  align-items: center;
-  gap: clamp(8px, 0.8vw, 14px);
-}
-.ly-track-title {
-  font-size: clamp(18px, 1.45vw, 26px);
-  font-weight: 700;
-  color: #fff;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.18;
-  letter-spacing: 0;
-}
-.ly-star-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(255,255,255,0.18);
-  color: rgba(255,255,255,0.9);
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-.ly-star-btn svg { transform: scale(1.2); }
-.ly-star-btn:hover { color: #fff; background: rgba(255,255,255,0.12); }
-/* 已收藏 = 红心点亮。--accent 浅色 #e60012 / 深色 #ff3b30，在深色玻璃底上都够亮 */
-.ly-star-btn.active { color: var(--accent); }
-.ly-track-sub {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-  font-size: 15px;
-  font-weight: 500;
-  color: rgba(255,255,255,0.58);
-  white-space: nowrap;
-  width: 100%;
-  min-width: 0;
-}
-.ly-track-info {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-}
-.ly-track-info .ly-artist,
-.ly-track-info .ly-album {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ly-track-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-html:not(.mobile-runtime) .ly-song-menu {
-  position: fixed;
-  z-index: 45;
-  width: 240px;
-  padding: 6px;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: var(--radius-md);
-  background: rgb(35 35 39 / 94%);
-  color: rgb(255 255 255 / 90%);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 25%);
-  backdrop-filter: blur(16px);
-  overflow: auto;
-  pointer-events: auto;
-}
-
-/* 菜单是硬编码深色玻璃，而内嵌的 SongPlaylistPanel 读的是主题令牌。
-   浅色主题下 --text 是 #1d1d1f，会把子面板文字压成看不见的深灰，这里整体翻成白色系 */
-html:not(.mobile-runtime) .ly-song-menu {
-  --text: rgb(255 255 255 / 90%);
-  --text-tertiary: rgb(255 255 255 / 52%);
-  --border: rgb(255 255 255 / 12%);
-  --bg-hover: rgb(255 255 255 / 9%);
-  --bg-surface: rgb(255 255 255 / 8%);
-}
-
-html:not(.mobile-runtime) .ly-song-menu button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font: inherit;
-  font-size: 13px;
-  line-height: 22px;
-  cursor: pointer;
-}
-html:not(.mobile-runtime) .ly-song-menu button:hover:not(:disabled),
-html:not(.mobile-runtime) .ly-song-menu button:focus-visible {
-  background: rgb(255 255 255 / 9%);
-  outline: 2px solid transparent;
-  outline-offset: -2px;
-}
-html:not(.mobile-runtime) .ly-song-menu button:disabled { opacity: 0.35; cursor: default; }
-html:not(.mobile-runtime) .ly-song-menu svg,
-html:not(.mobile-runtime) .ly-song-menu-icon { flex: 0 0 16px; width: 16px; text-align: center; }
-html:not(.mobile-runtime) .ly-song-menu-value { margin-left: auto; color: rgb(255 255 255 / 52%); }
-html:not(.mobile-runtime) .ly-song-menu-divider { height: 1px; margin: 5px 8px; background: rgb(255 255 255 / 10%); }
-html:not(.mobile-runtime) .ly-song-menu-message { padding: 6px 10px; font-size: 12px; color: rgb(255 255 255 / 68%); }
-
-/* 音质子面板的返回行：外观复用上面的 .ly-song-menu button，这里只补差异。
-   选择器要写成 .ly-song-menu .ly-song-menu-back —— .ly-song-menu button 是 0-2-2，光写类名压不住它 */
-html:not(.mobile-runtime) .ly-song-menu .ly-song-menu-back {
-  min-height: 44px;
-  margin-bottom: 5px;
-  border-bottom: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 0;
-}
-
-.ly-sep { color: rgba(255,255,255,0.2); }
-.ly-artist,
-.ly-album { display: inline; }
-
-/* Menu popup (fixed, top-level, not clipped by overflow:hidden) */
-@keyframes lyMenuIn {
-  from { opacity: 0; transform: translateY(calc(-100% + 10px)) scale(0.96); filter: blur(5px); }
-  to { opacity: 1; transform: translateY(-100%) scale(1); filter: blur(0); }
-}
-
-/* Right: lyrics */
-.ly-right {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  overflow: hidden;
-  min-height: 0;
-}
-.ly-right-panel {
-  background: transparent;
-  border: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border-radius: 0;
-  box-shadow: none;
-  padding: clamp(54px, 8vh, 104px) clamp(22px, 4vw, 72px) clamp(80px, 10vh, 128px);
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  position: relative;
-}
-.ly-right-panel::before,
-.ly-right-panel::after {
-  display: none;
-}
-
-.ly-lyrics-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-  position: relative;
-  z-index: 1;
-  -webkit-overflow-scrolling: touch;
-  padding: 15vh 6px 18vh;
-  display: flex;
-  flex-direction: column;
-}
-.ly-lyrics-scroll::-webkit-scrollbar { display: none; }
-.ly-lyrics-inner {
-  display: flex;
-  flex-direction: column;
-}
-.ly-line {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  width: 100%;
-  padding: 22px 0;
-  border: none;
-  background: none;
-  border-radius: 0;
-  cursor: pointer;
-  text-align: left;
-  transition: opacity 260ms ease, transform 260ms ease, background 260ms ease, filter 260ms ease;
-  backface-visibility: hidden;
-  position: relative;
-}
-.ly-line:not(.active) {
-  opacity: 0.38;
-  filter: none;
-  transform: translateY(2px);
-}
-.ly-line.sung:not(.active) {
-  opacity: 0.48;
-  filter: none;
-}
-.ly-line:not(.active):not(.sung) {
-  opacity: 0.32;
-  filter: none;
-}
-.ly-line:hover { background: rgba(255,255,255,0.04); }
-.ly-line-text {
-  display: block;
-  font-size: clamp(26px, 2.6vw, 44px);
-  font-weight: 500;
-  color: rgba(255,255,255,0.62);
-  transition: color 260ms ease, text-shadow 260ms ease;
-  line-height: 1.17;
-  letter-spacing: 0;
-  position: relative;
-  z-index: 2;
-}
-.ly-line.sung .ly-line-text {
-  color: rgba(255,255,255,0.38);
-}
-.ly-line.active {
-  opacity: 1;
-  filter: none;
-  transform: translateY(0);
-  background: transparent;
-  z-index: 5;
-}
-.ly-line.active .ly-line-text {
-  color: #fff;
-  font-weight: 700;
-  font-size: clamp(28px, 2.7vw, 46px);
-  line-height: 1.18;
-  letter-spacing: 0;
-  text-shadow: 0 2px 12px rgba(0,0,0,0.28);
-}
-.ly-line.active .ly-line-trans {
-  color: rgba(255,255,255,0.82);
-  font-size: clamp(17px, 1.35vw, 22px);
-  font-weight: 700;
-}
-.ly-line-trans {
-  display: block;
-  font-size: clamp(16px, 1.22vw, 20px);
-  font-weight: 700;
-  color: rgba(224,224,224,0.64);
-  margin-top: 4px;
-  transition: all 0.4s ease;
-  line-height: 1.36;
-}
-.ly-line.active .ly-line-trans {
-  color: rgba(224,224,224,0.9);
-  font-size: clamp(17px, 1.35vw, 22px);
-}
-
-/* 逐词 Q 弹入场动画 */
-
-.ly-line.animate-words .ly-word {
-  will-change: transform, opacity;
-  animation-name: lyIn;
-  animation-duration: 420ms;
-  animation-fill-mode: forwards;
-  animation-timing-function: cubic-bezier(.25,.9,.35,1);
-  animation-delay: calc(var(--i) * 36ms);
-}
-
-@keyframes lyIn {
-  0%   { opacity: 0; transform: translateY(12px) scale(0.96); filter: blur(0.8px); }
-  60%  { opacity: 1; transform: translateY(-2px) scale(1.02); filter: blur(0); }
-  100% { opacity: 1; transform: translateY(0) scale(1); filter: none; }
-}
-
-.ly-line.animate-words { pointer-events: auto; }
-
-.ly-no-text-blur .ly-line:not(.active) {
-  filter: none;
-  transform: none;
-}
-.ly-no-text-blur .ly-line.sung:not(.active) {
-  filter: none;
-}
-.ly-no-text-blur .ly-line:not(.active):not(.sung) {
-  filter: none;
-}
-.ly-no-text-blur .ly-line.animate-words .ly-word {
-  animation-name: none;
-  opacity: 1;
-  transform: none;
-  filter: none;
-}
-
-@media (hover: none), (max-width: 768px) {
-  .ly-line:not(.active) { filter: none; opacity: 0.62; transform: none; }
-  .ly-line.active .ly-line-text { font-size: 24px; }
-  .ly-line.animate-words .ly-word {
-    animation-duration: 420ms;
-    animation-delay: calc(var(--i) * 16ms);
-  }
-  @keyframes lyIn {
-    0%   { opacity: 0; transform: translateY(14px) scale(0.96); }
-    60%  { opacity: 1; transform: translateY(-4px) scale(1.02); }
-    100% { opacity: 1; transform: translateY(0) scale(1); }
-  }
-}
+.ly-left { display: flex; flex-direction: column; justify-content: center; align-items: center; overflow: hidden; min-height: 0; }
+.ly-left-cover { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 0; flex: none; }
+.ly-cover-wrap { position: relative; min-width: 0; min-height: 0; aspect-ratio: 1; flex: none; }
+.ly-cover { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* PC 底栏与歌词页共用一个进度，所有过渡均可反向。 */
 html:not(.mobile-runtime) .player-morph {
@@ -658,39 +140,44 @@ html:not(.mobile-runtime) .pm-close {
 html:not(.mobile-runtime) .pm-close:active { cursor: grabbing; }
 html:not(.mobile-runtime) .pm-close:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 html.desktop-titlebar:not(.mobile-runtime) .pm-close { top: calc(var(--titlebar-h) + 8px); }
-html:not(.mobile-runtime) .player-morph .ly-system-actions { left: 28px; }
-
-/* 歌词页返回：静息是 42px 玻璃圆钮，悬停向左长出一条露出「返回」。
-   材质逐字对齐左上角 .ly-volume-shell —— 两者同行同尺寸，当成一对。 */
+html:not(.mobile-runtime) .pm-close-bar {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .25);
+  transition: background-color .18s ease;
+}
+html:not(.mobile-runtime) .pm-close:hover .pm-close-bar,
+html:not(.mobile-runtime) .pm-close:focus-visible .pm-close-bar { background: rgba(255, 255, 255, .55); }
+/* 顶栏右上角：极轻半透明「向下收起」按钮，悬停向左长出文字 */
 .ly-back-rail {
   position: absolute;
-  top: 19px;
-  right: 28px;
+  top: 16px;
+  right: 24px;
   z-index: 32;
 }
 
 .ly-back-capsule {
-  height: 42px;
-  max-width: 42px;
+  height: 36px;
+  max-width: 36px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 0 2px;
-  border: 1px solid rgba(255,255,255,0.14);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(255,255,255,0.1);
+  background: rgba(255, 255, 255, 0.07);
   backdrop-filter: blur(18px) saturate(150%);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.22);
-  color: rgba(255,255,255,0.78);
+  color: rgba(255, 255, 255, 0.7);
   cursor: pointer;
   transition: max-width var(--motion-panel) var(--ease-out), padding var(--motion-panel) var(--ease-out), background var(--motion-release) var(--ease-out), color var(--motion-release) var(--ease-out);
 }
 
-/* 图标盒撑满收拢态的内容宽（42 - 2 描边 - 4 padding），静息才是正圆 */
+/* 图标盒撑满收拢态的内容宽（36 - 2 描边 - 4 padding），静息才是正圆 */
 .ly-back-icon {
-  flex: 0 0 36px;
+  flex: 0 0 30px;
   display: grid;
   place-items: center;
 }
@@ -699,32 +186,21 @@ html:not(.mobile-runtime) .player-morph .ly-system-actions { left: 28px; }
 .ly-back-label {
   flex: none;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   opacity: 0;
   transition: opacity 0.16s var(--ease-out);
 }
 
 .ly-back-capsule:hover,
-.ly-back-capsule:focus-visible { max-width: 92px; padding: 0 14px 0 2px; }
+.ly-back-capsule:focus-visible { max-width: 78px; padding: 0 12px 0 2px; }
 
 .ly-back-capsule:hover .ly-back-label,
 .ly-back-capsule:focus-visible .ly-back-label { opacity: 1; transition-delay: 0.12s; }
 
-.ly-back-capsule:hover { background: rgba(255,255,255,0.16); color: #fff; }
-.ly-back-capsule:focus-visible { outline: 2px solid rgba(255,255,255,0.34); outline-offset: 3px; }
+.ly-back-capsule:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.ly-back-capsule:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.34); outline-offset: 3px; }
 .ly-back-capsule:active { transform: scale(0.96); }
-html:not(.mobile-runtime) .player-morph .ly-line {
-  filter: blur(clamp(0px, (var(--distance, 0) - 1) * 0.5px, 1.5px));
-  transition: opacity 200ms ease, filter 200ms ease;
-}
-html:not(.mobile-runtime) .player-morph .ly-line:hover,
-html:not(.mobile-runtime) .player-morph .ly-line:focus-visible,
-html:not(.mobile-runtime) .player-morph.ly-no-text-blur .ly-line { filter: none; }
-html:not(.mobile-runtime) .player-morph .ly-line:focus-visible { outline: 2px solid rgb(255 255 255 / 60%); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  html:not(.mobile-runtime) .player-morph .ly-line { transition: none; }
-}
 
 /* 小屏 PC（横屏手机、小窗）：两栏挤压时收紧留白、缩小封面与控制键，保证「标题 + 进度 + 控制条」整段可见 */
 @media (max-width: 900px), (max-height: 560px) {
@@ -733,43 +209,32 @@ html:not(.mobile-runtime) .player-morph .ly-line:focus-visible { outline: 2px so
     gap: clamp(16px, 3vw, 32px);
     padding: 16px clamp(16px, 3vw, 32px) 12px;
   }
-  html:not(.mobile-runtime) .player-morph .ly-system-actions { left: 16px; top: 12px; }
-  html:not(.mobile-runtime) .ly-glass-icon-btn { width: 32px; height: 32px; }
   html:not(.mobile-runtime) .ly-back-rail { right: 16px; top: 12px; }
   html:not(.mobile-runtime) .ly-back-capsule { height: 32px; max-width: 32px; }
+  html:not(.mobile-runtime) .ly-back-icon { flex-basis: 26px; }
 
   html:not(.mobile-runtime) .ly-pc-player .ly-left {
-    /* 封面和三个控制键共用一个基准尺寸：窗口缩小时一起缩，比例永远不变形 */
-    --pc-ctrl-size: 44px;
+    --pc-ctrl-size: 38px;
     --pc-cover-size: calc(var(--pc-ctrl-size) * 3.4);
-    padding-top: 32px;
+    padding-top: 28px;
     justify-content: flex-start;
   }
-  /* 封面吃满整栏但不超过「基准 × 3.4」，文字块仍然占满整栏宽度 */
-  html:not(.mobile-runtime) .ly-pc-player .ly-left-cover {
-    width: 100%;
-    gap: 6px;
-    margin-bottom: 6px;
-  }
-  html:not(.mobile-runtime) .ly-pc-player .ly-cover-wrap {
-    width: min(100%, var(--pc-cover-size));
-  }
+  html:not(.mobile-runtime) .ly-pc-player .ly-left-cover { width: 100%; gap: 6px; margin-bottom: 6px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-cover-wrap { width: min(100%, var(--pc-cover-size)); }
   html:not(.mobile-runtime) .ly-pc-player .ly-track-title { font-size: 16px; }
   html:not(.mobile-runtime) .ly-pc-player .ly-track-sub { margin-top: 4px; font-size: 13px; }
   html:not(.mobile-runtime) .ly-pc-player .ly-left-controls { gap: 6px; padding: 0; }
-  html:not(.mobile-runtime) .ly-pc-player .ly-play-row :is(.ly-ctrl-btn, .ly-queue-btn) {
-    flex: 0 0 calc(var(--pc-ctrl-size) * .78);
-    width: calc(var(--pc-ctrl-size) * .78);
-    height: calc(var(--pc-ctrl-size) * .78);
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row > :is(button, .ly-volume-wrap) { flex-basis: var(--pc-ctrl-size); }
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-ctrl-btn { width: var(--pc-ctrl-size); height: var(--pc-ctrl-size); }
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn {
+    flex-basis: calc(var(--pc-ctrl-size) * 1.24);
+    width: calc(var(--pc-ctrl-size) * 1.24);
+    height: calc(var(--pc-ctrl-size) * 1.24);
   }
-  /* 选择器里多带一层 .ly-left，才压得过 app-pc.css 里同样写法、排在后面的 68px 方块 */
-  html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-play-row .ly-play-btn {
-    flex: 0 0 var(--pc-ctrl-size);
-    width: var(--pc-ctrl-size);
-    height: var(--pc-ctrl-size);
-  }
-  html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-play-row .ly-play-btn svg { width: calc(var(--pc-ctrl-size) * .59); height: calc(var(--pc-ctrl-size) * .59); }
-  html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-play-row :is(.ly-ctrl-btn, .ly-queue-btn) svg { width: calc(var(--pc-ctrl-size) * .5); height: calc(var(--pc-ctrl-size) * .5); }
-  html:not(.mobile-runtime) .ly-pc-player .ly-left .ly-star-btn { width: 26px; height: 26px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn svg { width: calc(var(--pc-ctrl-size) * .72); height: calc(var(--pc-ctrl-size) * .72); }
+  html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-ctrl-btn svg { width: calc(var(--pc-ctrl-size) * .5); height: calc(var(--pc-ctrl-size) * .5); }
+  html:not(.mobile-runtime) .ly-pc-player .ly-track-actions :is(.ly-star-btn, .zt-more-button) { width: 26px; height: 26px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-line { padding: 10px 46px 10px 12px; }
+  html:not(.mobile-runtime) .ly-pc-player .ly-line-time { top: 12px; right: 10px; }
 }
 

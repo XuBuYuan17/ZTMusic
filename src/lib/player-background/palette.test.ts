@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { representativeColors, DEFAULT_PALETTE, darkColor, contrast, flowColors, sameFlowColors } from './palette.ts'
+import { representativeColors, DEFAULT_PALETTE, darkColor, contrast, flowColors, sameFlowColors, liquidColors, sameLiquidColors } from './palette.ts'
 import { BACKGROUND_PRESETS, normalizeBackgroundMotion } from './presets.ts'
 import { getSetting } from '../utils/settings.ts'
 const pixels=[255,0,0,255,255,0,0,255,0,0,255,255,0,255,0,0]
@@ -26,6 +26,14 @@ assert.equal(getSetting('player_background','orb'),'aurora')
 assert.equal(normalizeBackgroundMotion('invalid'),'slow')
 assert.equal(sameFlowColors(flowColors(DEFAULT_PALETTE),flowColors({colors:DEFAULT_PALETTE.colors.map(c=>[...c])})),true)
 assert.equal(sameFlowColors(flowColors({colors:[[255,0,0]]}),flowColors({colors:[[0,0,255]]})),false)
+const beige=liquidColors({colors:[[237,234,227],[220,200,180]]})
+assert.equal(beige.blobs.length,3)
+assert.ok(contrast(beige.base,[255,255,255])>=10,'liquid base stays deep enough for white lyrics')
+for(const blob of beige.blobs) assert.ok(Math.max(...blob)-Math.min(...blob)>=40,'light neutral covers produce saturated liquid blobs, not muddy gray')
+const multicolorLiquid=liquidColors({colors:[[255,0,0],[0,255,0],[0,0,255]]})
+assert.equal(new Set(multicolorLiquid.blobs.map(c=>c.join(','))).size,3)
+assert.equal(sameLiquidColors(beige,liquidColors({colors:[[237,234,227],[220,200,180]]})),true)
+assert.equal(sameLiquidColors(beige,liquidColors({colors:[[0,0,0]]})),false)
 
 const read=(rel:string)=>readFileSync(new URL(rel,import.meta.url),'utf8')
 const bg=read('./PlayerBackground.svelte')
@@ -46,7 +54,7 @@ assert.match(settings,/setPlayerBackgroundMotion\(option\.value\)/,'background s
 assert.match(morph,/<PlayerBackground\b/,'desktop player mounts PlayerBackground')
 assert.match(mobilePlayer,/<PlayerBackground\b/,'mobile player mounts PlayerBackground')
 assert.match(mobilePlayer,/surface-transitioning\) \.am-bg/,'mobile player softens background opacity while transitioning')
-assert.match(pcPlayer,/<BackgroundSettings\b/,'desktop theme menu mounts BackgroundSettings')
-assert.match(secondarySheet,/<BackgroundSettings\b/,'mobile theme sheet mounts BackgroundSettings')
+assert.match(pcPlayer,/<PlayerSecondarySheet\b/,'desktop secondary panels reuse the shared sheet')
+assert.match(secondarySheet,/<BackgroundSettings\b/,'shared theme sheet mounts BackgroundSettings')
 
 console.log('ambient palette, light-theme anti-flicker, and shared player background contracts passed')

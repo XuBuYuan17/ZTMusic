@@ -85,21 +85,6 @@
 .ly-queue-btn:active {
   transform: scale(0.9);
 }
-.ly-local-queue {
-  position: fixed;
-  inset: 0;
-  z-index: 27;
-  pointer-events: none;
-}
-.ly-local-queue .queue-panel-backdrop {
-  z-index: 28 !important;
-  pointer-events: auto;
-}
-.ly-local-queue .queue-panel {
-  z-index: 29 !important;
-  pointer-events: auto;
-}
-
 /* --- Toast --- */
 @keyframes lyToastIn {
   from { opacity: 0; transform: translateX(-50%) translateY(10px); }
@@ -162,42 +147,12 @@
 }
 
 .ly-play-btn,
-.ly-play-btn:hover,
-.ly-play-btn:focus,
-.ly-play-btn:focus-visible {
-  background: transparent !important;
-  box-shadow: none !important;
-  outline: none;
-}
+.ly-play-btn:hover { background: transparent; box-shadow: none; }
 
-.ly-play-btn svg {
-  display: block;
-  background: transparent;
-  filter: none;
-}
+.ly-play-btn svg { display: block; background: transparent; filter: none; }
 
-.ly-play-row .ly-ctrl-btn,
-.ly-play-row .ly-queue-btn,
-.ly-play-row .ly-ctrl-btn:hover,
-.ly-play-row .ly-queue-btn:hover,
-.ly-play-row .ly-ctrl-btn:focus,
-.ly-play-row .ly-queue-btn:focus,
-.ly-play-row .ly-ctrl-btn:focus-visible,
-.ly-play-row .ly-queue-btn:focus-visible {
-  background: transparent !important;
-  box-shadow: none !important;
-  outline: none;
-}
-
-.ly-play-row .ly-ctrl-btn:active,
-.ly-play-row .ly-queue-btn:active {
-  background: transparent !important;
-}
-
-.ly-play-row .ly-queue-btn {
-  color: rgba(255,255,255,0.5);
-}
-
-.ly-play-row .ly-queue-btn.active {
-  color: var(--accent, #1db954);
+.ly-play-row :is(.ly-play-btn, .ly-ctrl-btn):focus-visible {
+  outline: 2px solid rgba(255, 255, 255, .4);
+  outline-offset: 2px;
+  border-radius: 50%;
 }

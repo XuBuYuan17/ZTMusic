@@ -112,7 +112,7 @@ html.desktop-titlebar .skip-link:focus {
   --accent-gradient: linear-gradient(135deg, #ff3b30 0%, #ff6a5e 55%, #ff9500 100%);
 
   --border: rgba(0,0,0,0.1);
-  --border-strong: rgba(0,0,0,0.16);
+  --border-strong: rgba(0,0,0,0.16); --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
   /* 语义色：危险/删除操作，替换散落的 #e74c3c 等硬编码 */
   --danger: #e74c3c;
@@ -169,7 +169,7 @@ html.desktop-titlebar .skip-link:focus {
   --accent-gradient: linear-gradient(135deg, #ff453a 0%, #ff6b5e 55%, #ff9f0a 100%);
 
   --border: rgba(255,255,255,0.09);
-  --border-strong: rgba(255,255,255,0.14);
+  --border-strong: rgba(255,255,255,0.14); --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
   --danger: #ff5449;
   --danger-hover: #ff6b60;

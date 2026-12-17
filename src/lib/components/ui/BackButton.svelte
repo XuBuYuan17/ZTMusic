@@ -2,17 +2,18 @@
   import Icon from './Icon.svelte'
 
   /** 页面级返回：移动端页面条、封面页悬浮、PC 顶栏共用这一个，位置一律在右侧 */
-  let { onclick, label = '返回上一页', tone = 'surface', variant = 'icon' }: {
+  let { onclick, label = '返回上一页', tone = 'surface', variant = 'icon', icon = 'arrow-left' }: {
     onclick: () => void
     label?: string
     tone?: 'surface' | 'overlay'
     variant?: 'icon' | 'capsule'
+    icon?: string
   } = $props()
 </script>
 
 {#if variant === 'capsule'}
   <button type="button" class="ly-back-capsule" aria-label={label} {onclick}>
-    <span class="ly-back-icon"><Icon name="arrow-left" size={20} strokeWidth={2} /></span>
+    <span class="ly-back-icon"><Icon name={icon} size={20} strokeWidth={2} /></span>
     <span class="ly-back-label">{label}</span>
   </button>
 {:else}

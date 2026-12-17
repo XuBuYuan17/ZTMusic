@@ -51,7 +51,7 @@
   }
 </script>
 
-<MobileSheet title={heading} onClose={close} desktopCentered panelClass="mobile-choice-sheet bili-picker">
+<MobileSheet title={heading} onClose={close} panelClass="mobile-choice-sheet bili-picker">
   <div class="bili-picker-content">
     <header><h2>{heading}</h2><p>{title}</p></header>
     {#if error}<p role="alert" class="bili-picker-error">{error}</p>{/if}

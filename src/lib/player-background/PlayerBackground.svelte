@@ -2,11 +2,13 @@
   import { onMount, untrack } from 'svelte'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import { coverUrl } from '../utils/image.ts'
-  import { DEFAULT_PALETTE, extractPalette, flowColors, sameFlowColors, cssColor, type CoverPalette } from './palette.ts'
+  import { DEFAULT_PALETTE, extractPalette, flowColors, sameFlowColors, liquidColors, sameLiquidColors, cssColor, type CoverPalette, type LiquidColors } from './palette.ts'
 
-  let { cover = '', paused = false }: { cover?: string; paused?: boolean } = $props()
+  let { cover = '', paused = false, liquid = false }: { cover?: string; paused?: boolean; liquid?: boolean } = $props()
+  interface BackgroundLayer { flow: ReturnType<typeof flowColors>; liquid: LiquidColors }
+  const initialLayer = (): BackgroundLayer => ({ flow: flowColors(DEFAULT_PALETTE), liquid: liquidColors(DEFAULT_PALETTE) })
   let palette = $state.raw<CoverPalette>(DEFAULT_PALETTE)
-  let layers = $state.raw([flowColors(DEFAULT_PALETTE), flowColors(DEFAULT_PALETTE)])
+  let layers = $state.raw<BackgroundLayer[]>([initialLayer(), initialLayer()])
   let active = $state(0)
   let applied = DEFAULT_PALETTE
   let hidden = $state(false)
@@ -33,11 +35,11 @@
     untrack(()=>{
       if(next===applied)return
       applied=next
-      const colors=flowColors(next)
-      if(sameFlowColors(colors,layers[active]!))return
+      const flow=flowColors(next), liquidLayer=liquidColors(next)
+      if(sameFlowColors(flow,layers[active]!.flow)&&sameLiquidColors(liquidLayer,layers[active]!.liquid))return
       const index=1-active
       const updated=[...layers]
-      updated[index]=colors
+      updated[index]={ flow, liquid: liquidLayer }
       layers=updated
       active=index
     })
@@ -45,20 +47,30 @@
   const moving=$derived(!paused&&!hidden&&!reduced&&playerPresentation.backgroundMotion!=='off')
 </script>
 
-<div class="ambient-background" aria-hidden="true" data-ambient-preset="aurora"
+<div class="ambient-background" class:liquid aria-hidden="true" data-ambient-preset="aurora"
   data-ambient-motion={playerPresentation.backgroundMotion} class:paused={!moving} class:instant={reduced||hidden}>
   {#each layers as layer,i}
     <div class="ambient-layer" class:active={active===i}
-      style:--base={cssColor(layer.base)}
-      style:--c0={layer.fields[0]!.join(',')}
-      style:--c1={layer.fields[1]!.join(',')}
-      style:--c2={layer.fields[2]!.join(',')}
-      style:--c3={layer.fields[3]!.join(',')}
-      style:--c4={layer.fields[4]!.join(',')}>
-      <div class="ambient-field field-a"></div>
-      <div class="ambient-field field-b"></div>
-      <div class="ambient-field field-c"></div>
-      <div class="ambient-sheen"></div>
+      style:--base={cssColor(layer.flow.base)}
+      style:--c0={layer.flow.fields[0]!.join(',')}
+      style:--c1={layer.flow.fields[1]!.join(',')}
+      style:--c2={layer.flow.fields[2]!.join(',')}
+      style:--c3={layer.flow.fields[3]!.join(',')}
+      style:--c4={layer.flow.fields[4]!.join(',')}
+      style:--l0={layer.liquid.blobs[0].join(',')}
+      style:--l1={layer.liquid.blobs[1].join(',')}
+      style:--l2={layer.liquid.blobs[2].join(',')}>
+      {#if liquid}
+        <div class="liquid-blob liquid-blob--a"></div>
+        <div class="liquid-blob liquid-blob--b"></div>
+        <div class="liquid-blob liquid-blob--c"></div>
+        <div class="liquid-grain"></div>
+      {:else}
+        <div class="ambient-field field-a"></div>
+        <div class="ambient-field field-b"></div>
+        <div class="ambient-field field-c"></div>
+        <div class="ambient-sheen"></div>
+      {/if}
     </div>
   {/each}
   <div class="ambient-veil"></div>
@@ -71,6 +83,19 @@
   .ambient-layer { position:absolute; inset:0; overflow:hidden; opacity:0; visibility:hidden; transition:opacity 1100ms ease, visibility 0s 1100ms; background:var(--base); }
   .ambient-layer.active { opacity:1; visibility:visible; transition-delay:0s; }
   .instant .ambient-layer { transition:none; }
+
+  /* Living liquid field: three oversized saturated blobs drifting on slow orbits. */
+  .liquid { background:#070709; }
+  .liquid-blob { position:absolute; border-radius:50%; pointer-events:none; filter:blur(125px); opacity:.42; will-change:transform; }
+  .liquid-blob--a { top:-16%; left:-12%; width:min(640px, 74vw); height:min(640px, 74vw); background:rgb(var(--l0)); animation:liquid-orbit-a 18s ease-in-out infinite; }
+  .liquid-blob--b { right:-12%; bottom:-18%; width:min(700px, 80vw); height:min(700px, 80vw); background:rgb(var(--l1)); opacity:.36; animation:liquid-orbit-b 22s ease-in-out infinite; }
+  .liquid-blob--c { top:24%; left:32%; width:min(540px, 62vw); height:min(540px, 62vw); background:rgb(var(--l2)); opacity:.34; animation:liquid-orbit-c 26s ease-in-out infinite; }
+  .liquid-grain { position:absolute; inset:0; pointer-events:none; opacity:.04; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size:180px 180px; }
+  .liquid .ambient-veil { background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,.08) 0%,rgba(5,5,8,.52) 100%),linear-gradient(180deg,rgba(0,0,0,.14),transparent 34%,rgba(0,0,0,.24)); }
+  @keyframes liquid-orbit-a { 0%,100% { transform:translate(0%,0%) scale(1) rotate(0deg); } 33% { transform:translate(10%,-8%) scale(1.14) rotate(8deg); } 66% { transform:translate(-6%,9%) scale(.96) rotate(-6deg); } }
+  @keyframes liquid-orbit-b { 0%,100% { transform:translate(0%,0%) scale(1.06) rotate(0deg); } 40% { transform:translate(-11%,7%) scale(.94) rotate(-10deg); } 75% { transform:translate(7%,-9%) scale(1.12) rotate(6deg); } }
+  @keyframes liquid-orbit-c { 0%,100% { transform:translate(0%,0%) scale(1); } 50% { transform:translate(6%,10%) scale(1.18); } }
+  .paused .liquid-blob, .ambient-layer:not(.active) .liquid-blob, :global(.surface-transitioning) .liquid-blob, :global([data-player-mode-moving]) .liquid-blob { animation-play-state:paused !important; }
 
   /* Rasterize broad gradients once per palette. The overlapping fields move in
      different directions on the compositor; no animated gradient stops or blur. */
@@ -147,6 +172,6 @@
   }
   @media (prefers-reduced-motion:reduce) {
     .ambient-layer, .ambient-sheen { transition:none; }
-    .ambient-field, .ambient-sheen { animation-play-state:paused !important; }
+    .ambient-field, .ambient-sheen, .liquid-blob { animation-play-state:paused !important; }
   }
 </style>

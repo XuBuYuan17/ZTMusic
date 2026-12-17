@@ -1,7 +1,9 @@
 <script lang="ts">
   import { auth } from '../stores/auth.svelte.ts'
+  import { sourceStatus } from '../stores/source-status.svelte.ts'
+  import { toast } from '../stores/toast.svelte.ts'
   import { coverUrl } from '../utils/image.ts'
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './ui/Icon.svelte'
   import appIcon from '../../../src-tauri/icons/icon.png'
@@ -62,6 +64,15 @@
   function toggleCollapsed(): void {
     collapsed = !collapsed
   }
+
+  async function disconnectBili(): Promise<void> {
+    const ok = await sourceStatus.disconnectBili()
+    toast.show(ok ? '已断开 B 站账号' : '断开 B 站账号失败')
+  }
+
+  onMount(() => {
+    void sourceStatus.refresh()
+  })
 </script>
 
 <aside class="sidebar" class:collapsed={collapsed && !inDrawer} class:in-drawer={inDrawer} class:open={inDrawer && open} aria-hidden={inDrawer && !open} inert={inDrawer && !open}>
@@ -177,6 +188,27 @@
     {/if}
 
   </nav>
+
+  <section class="sidebar-health" class:is-collapsed={collapsed && !inDrawer} aria-label="音源状态">
+    <header class="sidebar-health__head">
+      <span>音源状态</span>
+      <small>{sourceStatus.lastSyncLabel}</small>
+    </header>
+    <div class="sidebar-health__row" title={`网易云 API${sourceStatus.neteaseLatency ? ` · ${sourceStatus.neteaseLatency}ms` : ''}`}>
+      <span class="sidebar-health__dot" class:ok={sourceStatus.neteaseState === 'ok'} class:error={sourceStatus.neteaseState === 'error'} aria-hidden="true"></span>
+      <span class="sidebar-health__name">网易云 API</span>
+      <span class="sidebar-health__value">{sourceStatus.neteaseState === 'checking' ? '…' : sourceStatus.neteaseState === 'ok' && sourceStatus.neteaseLatency != null ? `${sourceStatus.neteaseLatency}ms` : sourceStatus.neteaseState === 'error' ? '离线' : '—'}</span>
+    </div>
+    <div class="sidebar-health__row" title={sourceStatus.biliConnected ? 'B站音源 · 已连接' : 'B站音源 · 未连接'}>
+      <span class="sidebar-health__dot" class:bili={sourceStatus.biliConnected} aria-hidden="true"></span>
+      <span class="sidebar-health__name">B站音源</span>
+      {#if sourceStatus.biliConnected}
+        <button type="button" class="sidebar-health__action connected" disabled={sourceStatus.biliChecking} onclick={() => void disconnectBili()}>已连 · 断开</button>
+      {:else}
+        <button type="button" class="sidebar-health__action" onclick={() => onNavigate?.('settings-sources')}>未连 · 绑定</button>
+      {/if}
+    </div>
+  </section>
 </aside>
 
 <ConfirmDialog
@@ -189,3 +221,46 @@
   onConfirm={() => { showLogoutConfirm = false; auth.logout() }}
   onCancel={() => showLogoutConfirm = false}
 />
+
+<style>
+  .sidebar-health {
+    flex: none;
+    display: grid;
+    gap: 7px;
+    margin: 0 10px 10px;
+    padding: 10px;
+    border-top: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+  .sidebar-health__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-tertiary); font-size: 10px; }
+  .sidebar-health__head small { color: var(--text-tertiary); font-size: 10px; }
+  .sidebar-health__row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .sidebar-health__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); }
+  .sidebar-health__dot.ok { background: #34c98a; }
+  .sidebar-health__dot.error { background: var(--danger); }
+  .sidebar-health__dot.bili { background: #38a9f0; }
+  .sidebar-health__name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sidebar-health__value { flex: none; color: var(--text-tertiary); font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .sidebar-health__action {
+    flex: none;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-tertiary);
+    font: inherit;
+    font-size: 10px;
+    cursor: pointer;
+  }
+  .sidebar-health__action:hover { background: var(--bg-hover); color: var(--text); }
+  .sidebar-health__action.connected { color: #38a9f0; }
+  .sidebar-health__action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sidebar-health.is-collapsed { justify-items: center; margin-inline: 8px; padding: 8px 0; }
+  .sidebar-health.is-collapsed .sidebar-health__head,
+  .sidebar-health.is-collapsed .sidebar-health__name,
+  .sidebar-health.is-collapsed .sidebar-health__value,
+  .sidebar-health.is-collapsed .sidebar-health__action { display: none; }
+  .sidebar-health.is-collapsed .sidebar-health__row { gap: 5px; }
+  .sidebar-health.is-collapsed .sidebar-health__dot { width: 7px; height: 7px; }
+</style>

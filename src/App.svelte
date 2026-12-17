@@ -17,6 +17,7 @@
   import { installNagiBridge } from './lib/player/nagi-bridge.ts'
   import { discoveryPlayback } from './lib/stores/discovery-playback.svelte.ts'
   import { playerMorph } from './lib/stores/player-morph.svelte.ts'
+  import { searchPalette } from './lib/app/search-palette.svelte.ts'
   import { createPlayerSurfaceController } from './lib/player-motion/controller.ts'
   import { auth } from './lib/stores/auth.svelte.ts'
   import { router } from './lib/stores/router.svelte.ts'
@@ -28,6 +29,7 @@
   import { extractMessageList, loadPrivateMessageResponse } from './lib/services/message-data.ts'
   import { coverUrl } from './lib/utils/image.ts'
   import { installKeyboardShortcuts } from './lib/app/keyboard-shortcuts.ts'
+  import { playerPresentation } from './lib/stores/player-presentation.svelte.ts'
   import { createThemeTransition } from './lib/app/theme-transition.ts'
   import { lazyModule } from './lib/app/lazy-module.ts'
   import { openAlbumRef, openArtistRef, openPlaylistRef, openUserRef } from './lib/app/nav-refs.ts'
@@ -47,6 +49,7 @@
   import FollowDialog from './lib/components/FollowDialog.svelte'
   import PlayerSurface from './lib/components/PlayerSurface.svelte'
   import LoginOverlay from './lib/components/LoginOverlay.svelte'
+  import SearchOverlay from './lib/components/SearchOverlay.svelte'
 import MobileNavSheet from './lib/components/MobileNavSheet.svelte'
 import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   import WallpaperLayer from './lib/components/WallpaperLayer.svelte'
@@ -308,7 +311,7 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   })
 
   // 键盘快捷键是输入方式，不随布局开关；输入框聚焦时由模块自身忽略
-  $effect(() => installKeyboardShortcuts({ player }))
+  $effect(() => installKeyboardShortcuts({ player, onSearch: () => searchPalette.show(), onToggleTranslation: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation } }))
 
   // 拖拽发起 morph 时先收队列，避免两个 overlay 叠在一起；open 态 tools 开队列不受影响
   $effect(() => { if (playerMorph.phase === 'dragging' && showQueuePanel) showQueuePanel = false })
@@ -495,6 +498,8 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   onOpenAlbum={router.goAlbum} onOpenPlaylist={router.goPlaylist} onToggleTheme={toggleTheme}
   showLocalQueue={showQueuePanel} toggleLocalQueue={toggleQueue} />
 <LoginOverlay showLogin={showLogin} onClose={() => showLogin = false} />
+<SearchOverlay show={searchPalette.open} onClose={() => searchPalette.close()}
+  onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} onOpenPlaylist={openPlaylistRef} />
 {#if isMobile}
   <MobileNavSheet activeView={router.activeView} unread={notificationUnread} {theme} onToggleTheme={toggleTheme} onNavigate={(view: string) => router.handleNav(view, undefined, isMobile)} onOpenLogin={() => showLogin = true} />
 {/if}

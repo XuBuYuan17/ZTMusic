@@ -10,6 +10,7 @@
 import type { SongId } from '../types/music.ts'
 import { formatDuration } from '../format.ts'
 import { playlistAddedTime, playlistDuration } from '../pages/playlist-sort.ts'
+import { qualityTagForEntry, type AudioQualityTag } from '../utils/audio-quality.ts'
 
 export interface SongRowArtist {
   id?: SongId
@@ -26,6 +27,7 @@ export interface SongRowData {
   cover: string
   durationMs: number
   durationLabel: string
+  quality: AudioQualityTag | ''
   addedAt: number
   addedLabel: string
   addedTitle: string
@@ -78,6 +80,7 @@ export function toSongRow(track: unknown): SongRowData {
     cover: textOf(raw.picUrl) || textOf(albumRaw?.picUrl),
     durationMs,
     durationLabel: durationMs ? formatDuration(durationMs) : MISSING,
+    quality: qualityTagForEntry(raw),
     addedAt,
     addedLabel: addedLabel(addedAt),
     addedTitle: addedAt ? addedDateTime.format(addedAt) : '没有加入时间',

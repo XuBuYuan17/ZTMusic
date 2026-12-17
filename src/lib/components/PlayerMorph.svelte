@@ -112,6 +112,7 @@
     {@const t = playerMorph.titleRect}
     <div class="pm-focus" role="dialog" aria-modal="true" aria-label="正在播放" tabindex="-1" use:dialogFocus={() => playerMorph.close()}>
       <button class="pm-close" type="button" use:closeDrag={true} onclick={() => playerMorph.close()} aria-label="收起歌词页" title="点击或向下拖动收起">
+        <span class="pm-close-bar" aria-hidden="true"></span>
       </button>
       <div class="pm-scrim"></div>
       <div class="pm-outline" aria-hidden="true" style:inset={insets} style:border-radius={r.radius + 'px'}></div>

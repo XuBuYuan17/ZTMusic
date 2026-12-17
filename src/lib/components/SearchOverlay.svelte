@@ -2,7 +2,8 @@
   import { dialogFocus, desktopFeedback } from '../app/desktop-motion.ts'
   import type { Song, ProviderArtist, ProviderPlaylist, SearchResult, SongId } from '../types/music.ts'
   import { tick } from 'svelte'
-  import { musicService } from '../music/service.ts'
+  import { musicService, searchProvider, BILIBILI_PROVIDER_ID } from '../music/service.ts'
+  import { biliPreviewAvailable } from '../player/bilibili-transport.ts'
   import { player } from '../stores/player.svelte.ts'
   import { coverUrl } from '../utils/image.ts'
   import { formatDuration } from '../format.ts'
@@ -30,6 +31,7 @@
   let keyword = $state('')
   let loading = $state(false)
   let results = $state<SearchResult>({ songs: [], artists: [], playlists: [] })
+  let biliResults = $state<Song[]>([])
   let activeType = $state<TabId>('all')
   let error = $state('')
   let inputEl = $state<HTMLInputElement | null>(null)
@@ -47,17 +49,21 @@
     return id
   }
 
-  let total = $derived(results.songs.length + results.artists.length + results.playlists.length)
+  let songTotal = $derived(results.songs.length + biliResults.length)
+  let total = $derived(songTotal + results.artists.length + results.playlists.length)
 
   const categories = $derived<Array<{ id: TabId; label: string; count: number }>>([
     { id: 'all', label: '综合', count: total },
-    { id: 'songs', label: '歌曲', count: results.songs.length },
+    { id: 'songs', label: '歌曲', count: songTotal },
     { id: 'artists', label: '歌手', count: results.artists.length },
     { id: 'playlists', label: '歌单', count: results.playlists.length },
   ])
 
-  /** 最佳匹配：Apple Music 的「Top Result」——取第一首歌 */
-  let topResult = $derived(results.songs[0] || null)
+  /** 最佳匹配：优先网易云第一首，没有时取 B 站第一首 */
+  let topEntry = $derived<{ kind: 'netease' | 'bilibili'; track: Song } | null>(
+    results.songs[0] ? { kind: 'netease', track: results.songs[0] } : biliResults[0] ? { kind: 'bilibili', track: biliResults[0] } : null,
+  )
+  let neteaseRest = $derived(results.songs.slice(topEntry?.kind === 'netease' ? 1 : 0, 6))
 
   function withTimeout<T>(promise: Promise<T>, fallback: T, timeout = 4500): Promise<T> {
     return Promise.race([
@@ -70,15 +76,34 @@
     if (show) {
       tick().then(() => inputEl?.focus())
     } else {
-      // 关闭时清理定时器、防抖和结果
+      // 关闭时清理定时器、防抖和进行中的请求，避免旧结果回填
+      requestId++
+      loading = false
       timers.forEach(id => clearTimeout(id))
       if (_debounceTimer) clearTimeout(_debounceTimer)
+      _debounceTimer = null
       keyword = ''
       results = { songs: [], artists: [], playlists: [] }
+      biliResults = []
+      activeType = 'all'
       error = ''
     }
     return () => timers.forEach(id => clearTimeout(id))
   })
+
+  function clearSearch(): void {
+    requestId++
+    loading = false
+    if (_debounceTimer) {
+      clearTimeout(_debounceTimer)
+      timers.delete(_debounceTimer)
+      _debounceTimer = null
+    }
+    keyword = ''
+    results = { songs: [], artists: [], playlists: [] }
+    biliResults = []
+    error = ''
+  }
 
   function handleInput(): void {
     if (_debounceTimer) {
@@ -90,11 +115,26 @@
 
   async function doSearch(): Promise<void> {
     const query = keyword.trim()
-    if (!query) { results = { songs: [], artists: [], playlists: [] }; return }
+    if (!query) {
+      requestId++
+      results = { songs: [], artists: [], playlists: [] }
+      biliResults = []
+      loading = false
+      error = ''
+      return
+    }
     const currentRequest = ++requestId
     loading = true
     error = ''
     results = { songs: [], artists: [], playlists: [] }
+    biliResults = []
+    if (biliPreviewAvailable()) {
+      void searchProvider(BILIBILI_PROVIDER_ID, query).then(result => {
+        if (currentRequest !== requestId) return
+        const seen = new Set<string>()
+        biliResults = (result.songs as Song[]).filter(track => seen.has(String(track.id)) ? false : !!seen.add(String(track.id))).slice(0, 8)
+      }).catch(() => {})
+    }
     try {
       const searchResults = await withTimeout(
         musicService.search(query, { songLimit: 20, artistLimit: 12, playlistLimit: 12 }),
@@ -124,6 +164,13 @@
     onClose?.()
   }
 
+  function playBiliTrack(track: Song): void {
+    const index = biliResults.findIndex(item => String(item.id) === String(track.id))
+    if (index >= 0) player.playQueue(biliResults, index)
+    else player.playTrack(track, 0)
+    onClose?.()
+  }
+
   function openArtist(artist: ProviderArtist): void {
     if (!artist?.id) return
     onOpenArtist?.(artist.id)
@@ -147,6 +194,21 @@
     <span class="so-copy">
       <strong>{track.name}</strong>
       <em><ArtistNames artists={(track.ar || []) as ArtistRefish[]} {onOpenArtist} />{#if track.al?.name} · {track.al.name}{/if}</em>
+    </span>
+    {#if track.dt}<span class="so-dur">{formatDuration(track.dt)}</span>{/if}
+  </button>
+{/snippet}
+
+{#snippet biliRow(track: Song)}
+  <button type="button" class="so-row" class:active={player.id === track.id} onclick={() => playBiliTrack(track)}>
+    {#if track.picUrl}
+      <img class="so-art" src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+    {:else}
+      <span class="so-art so-art--ph">♫</span>
+    {/if}
+    <span class="so-copy">
+      <strong>{track.name}</strong>
+      <em><span class="so-source so-source--bili">B站</span> <ArtistNames artists={(track.ar || []) as ArtistRefish[]} /></em>
     </span>
     {#if track.dt}<span class="so-dur">{formatDuration(track.dt)}</span>{/if}
   </button>
@@ -187,9 +249,9 @@
       <div class="so-head">
         <label class="so-field" aria-label="搜索音乐">
           <Icon name="search" size={18} />
-          <input bind:this={inputEl} bind:value={keyword} oninput={handleInput} onkeydown={handleKeydown} placeholder="歌曲、歌手、歌单" />
+          <input bind:this={inputEl} bind:value={keyword} oninput={handleInput} onkeydown={handleKeydown} placeholder="搜索歌曲、歌手或歌单（网易云 · B站）" />
           {#if keyword}
-            <button type="button" class="so-clear" aria-label="清空搜索" onclick={() => { keyword = ''; results = { songs: [], artists: [], playlists: [] }; error = '' }}>
+            <button type="button" class="so-clear" aria-label="清空搜索" onclick={clearSearch}>
               <Icon name="close" size={15} />
             </button>
           {/if}
@@ -216,32 +278,45 @@
           <div class="so-state">没有找到「{keyword.trim()}」的相关结果</div>
         {:else if total > 0}
           {#if activeType === 'all'}
-            {#if topResult}
+            {#if topEntry}
+              {@const top = topEntry}
               <section class="so-section">
                 <h3>最佳匹配</h3>
-                <button type="button" class="so-top" onclick={() => playTrack(topResult)}>
-                  {#if topResult.picUrl}
-                    <img src={coverUrl(topResult.picUrl, 240)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                <button type="button" class="so-top" onclick={() => (top.kind === 'bilibili' ? playBiliTrack(top.track) : playTrack(top.track))}>
+                  {#if top.track.picUrl}
+                    <img src={coverUrl(top.track.picUrl, 240)} alt="" loading="lazy" referrerpolicy="no-referrer" />
                   {:else}
                     <span class="so-top__ph">♫</span>
                   {/if}
                   <span class="so-top__copy">
-                    <small>歌曲</small>
-                    <strong>{topResult.name}</strong>
-                    <em><ArtistNames artists={(topResult.ar || []) as ArtistRefish[]} {onOpenArtist} /></em>
+                    <small>{top.kind === 'bilibili' ? '歌曲 · B站' : '歌曲'}</small>
+                    <strong>{top.track.name}</strong>
+                    <em><ArtistNames artists={(top.track.ar || []) as ArtistRefish[]} {onOpenArtist} /></em>
                   </span>
                 </button>
               </section>
             {/if}
 
-            {#if results.songs.length > 1}
+            {#if neteaseRest.length}
               <section class="so-section">
-                <h3>歌曲</h3>
+                <h3>网易云音乐</h3>
                 <div class="so-list">
-                  {#each results.songs.slice(1, 6) as track (track.id)}{@render songRow(track)}{/each}
+                  {#each neteaseRest as track (track.id)}{@render songRow(track)}{/each}
                 </div>
                 {#if results.songs.length > 6}
                   <button type="button" class="so-more" onclick={() => activeType = 'songs'}>查看全部 {results.songs.length} 首歌曲</button>
+                {/if}
+              </section>
+            {/if}
+
+            {#if biliResults.length}
+              <section class="so-section">
+                <h3>B 站音乐</h3>
+                <div class="so-list">
+                  {#each biliResults.slice(0, 4) as track (track.id)}{@render biliRow(track)}{/each}
+                </div>
+                {#if biliResults.length > 4}
+                  <button type="button" class="so-more" onclick={() => activeType = 'songs'}>查看全部 {biliResults.length} 首 B 站歌曲</button>
                 {/if}
               </section>
             {/if}
@@ -272,6 +347,7 @@
           {:else if activeType === 'songs'}
             <div class="so-list">
               {#each results.songs as track (track.id)}{@render songRow(track)}{/each}
+              {#each biliResults as track (track.id)}{@render biliRow(track)}{/each}
             </div>
           {:else if activeType === 'artists'}
             <div class="so-list">
@@ -286,6 +362,16 @@
           <div class="so-state">输入关键词搜索歌曲、歌手或歌单</div>
         {/if}
       </div>
+      <footer class="so-foot">
+        <span>回车立即搜索</span>
+        <span>跨源检索：网易云 · B站</span>
+      </footer>
     </section>
   </div>
 {/if}
+
+<style>
+  .so-source { display: inline-flex; align-items: center; padding: 0 5px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; line-height: 1.5; }
+  .so-source--bili { border-color: rgb(56 169 240 / .3); background: rgb(56 169 240 / .12); color: rgb(125 211 252); }
+  .so-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; border-top: 1px solid var(--border); color: var(--text-tertiary); font-size: 11px; }
+</style>

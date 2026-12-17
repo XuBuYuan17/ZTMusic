@@ -2,7 +2,7 @@
  * parseLikeCheck self-check.
  * Run: node --experimental-strip-types src/lib/utils/like-check.test.ts
  */
-import { parseLikeCheck } from './like-check.ts'
+import { parseLikeCheck, readLikeCheck } from './like-check.ts'
 
 let passed = 0
 let failed = 0
@@ -51,6 +51,15 @@ check(parseLikeCheck({ success: true }, ID), true, 'object success')
 check(parseLikeCheck(null, ID), false, 'null')
 check(parseLikeCheck(undefined, ID), false, 'undefined')
 check(parseLikeCheck({ data: 'nope' }, ID), false, 'string data')
+
+// unusable network payload -> null so useLike falls back to /likelist
+check(readLikeCheck({ code: 301, message: '需要登录' }, ID), null, 'auth error falls back')
+check(readLikeCheck({ code: 200, data: null }, ID), null, 'missing data falls back')
+check(readLikeCheck({ code: 200, data: { foo: 1 } }, ID), null, 'unknown object falls back')
+check(readLikeCheck({ code: 200, data: ['123'] }, ID), true, 'id array payload is valid')
+check(readLikeCheck({ code: 200, data: [] }, ID), false, 'empty liked id array is trusted')
+check(readLikeCheck({ code: 200, data: { songIds: [999] } }, ID), false, 'songIds payload is valid')
+check(readLikeCheck({ code: 200, ids: [123] }, ID), true, 'likelist payload is valid')
 
 console.log(`\nparseLikeCheck: ${passed} passed, ${failed} failed`)
 process.exitCode = failed ? 1 : 0

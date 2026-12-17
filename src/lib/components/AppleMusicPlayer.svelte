@@ -338,7 +338,6 @@
     contextPanel={panelState.context}
     lyricState={lyricState}
     onToast={menuFeedback.setPersistent}
-    onContextPanelChange={panelState.setContext}
     onOpenArtist={handleOpenArtist}
   />
   {/snippet}
