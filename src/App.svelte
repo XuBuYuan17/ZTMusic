@@ -26,7 +26,7 @@
   import { SETTING_DEFINITIONS, settingValueForLayout } from './lib/settings/definitions.ts'
   import { countUnreadMessages, getInitialMessageReadState, loadMessageReadState } from './lib/services/message-read-state.ts'
   import { extractMessageList, loadPrivateMessageResponse } from './lib/services/message-data.ts'
-  import { coverUrl, preloadCover } from './lib/utils/image.ts'
+  import { coverUrl } from './lib/utils/image.ts'
   import { installKeyboardShortcuts } from './lib/app/keyboard-shortcuts.ts'
   import { createThemeTransition } from './lib/app/theme-transition.ts'
   import { lazyModule } from './lib/app/lazy-module.ts'
@@ -206,17 +206,9 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   })
   $effect(() => {
     const owner = auth.isLoggedIn && auth.cookieOk ? auth.user : null
-    let cancelled = false
     untrack(() => {
-      router.prefetchRecommendations()
-      void loadCachedExploreData(ncm, owner).then(data => {
-        if (cancelled) return
-        const playlists = [...data.blocks.filter(block => block.kind === 'playlist').flatMap(block => block.items), ...data.personalized, ...data.topPlaylists]
-        router.prefetchPlaylists(playlists.flatMap(playlist => typeof playlist.id === 'number' || typeof playlist.id === 'string' ? [playlist.id] : []))
-        for (const playlist of playlists.slice(0, 8)) void preloadCover(playlist.picUrl, 360)
-      }).catch(() => {})
+      void loadCachedExploreData(ncm, owner).catch(() => {})
     })
-    return () => { cancelled = true }
   })
   // 不再主动启动初始化，改为首次使用缓存时按需懒加载
   // initDB()

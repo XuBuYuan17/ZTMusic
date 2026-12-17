@@ -24,7 +24,6 @@
     songs?: SongItem[]
     loading?: boolean
     mobile?: boolean
-    limit?: number
     title?: string
     onPlaySong?: (song: SongItem) => void
     bindSongRow?: (song: SongItem) => { oncontextmenu: (event: MouseEvent) => void }

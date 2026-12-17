@@ -1,16 +1,18 @@
 <script lang="ts" generics="T extends { title: string; pic?: string; meta?: string; action: string }">
+  import { onMount } from 'svelte'
   import { normalizeImageUrl } from '../utils/image.ts'
   import { createMobileSwipe } from '../app/mobile-interaction.ts'
 
-  let { items = [], loading = false, onSelect }: {
+  let { items = [], loading = false, active: pageActive = true, onSelect }: {
     items?: T[]
     loading?: boolean
+    active?: boolean
     onSelect?: (item: T) => void
   } = $props()
 
-  let active = $state(0)
+  let activeIndex = $state(0)
   let enterDirection = $state(1)
-  const selected = $derived(Math.min(active, Math.max(items.length - 1, 0)))
+  const selected = $derived(Math.min(activeIndex, Math.max(items.length - 1, 0)))
   const item = $derived(items[selected])
   const source = $derived(normalizeImageUrl(item?.pic))
   let failedSource = $state('')
@@ -19,19 +21,37 @@
   const swipe = createMobileSwipe(true)
   const AUTOPLAY_MS = 10_000
   let paused = $state(false)
+  let manualPaused = $state(false)
+  let pageVisible = $state(true)
+  let canAutoplay = $state(false)
   let dragged = false
 
   function step(by: number) {
     if (items.length <= 1) return
     enterDirection = by
-    active = (selected + by + items.length) % items.length
+    activeIndex = (selected + by + items.length) % items.length
   }
 
-  // 10 秒一张自动轮播；鼠标悬停/聚焦时暂停，标签页不可见时也不推进
+  onMount(() => {
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const updatePreferences = () => { canAutoplay = finePointer.matches && !reducedMotion.matches }
+    const updateVisibility = () => { pageVisible = !document.hidden }
+    updatePreferences()
+    updateVisibility()
+    finePointer.addEventListener('change', updatePreferences)
+    reducedMotion.addEventListener('change', updatePreferences)
+    document.addEventListener('visibilitychange', updateVisibility)
+    return () => {
+      finePointer.removeEventListener('change', updatePreferences)
+      reducedMotion.removeEventListener('change', updatePreferences)
+      document.removeEventListener('visibilitychange', updateVisibility)
+    }
+  })
+
   $effect(() => {
-    if (items.length < 2 || paused) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const timer = setInterval(() => { if (!document.hidden) step(1) }, AUTOPLAY_MS)
+    if (items.length < 2 || !pageActive || !canAutoplay || !pageVisible || paused || manualPaused) return
+    const timer = setInterval(() => step(1), AUTOPLAY_MS)
     return () => clearInterval(timer)
   })
 
@@ -49,10 +69,16 @@
 
   function finishDrag() {
     const direction = swipe.end()
-    if (direction === 'next') step(1)
-    if (direction === 'previous') step(-1)
+    if (direction === 'next') { manualPaused = true; step(1) }
+    if (direction === 'previous') { manualPaused = true; step(-1) }
     // 拖拽结束后紧跟的那次 click 不该被当成点卡片
     setTimeout(() => { dragged = false })
+  }
+
+  function select(index: number): void {
+    manualPaused = true
+    enterDirection = index < selected ? -1 : 1
+    activeIndex = index
   }
 
   function blockClickAfterDrag(event: MouseEvent) {
@@ -88,7 +114,7 @@
 {/snippet}
 
 {#if loading || item}
-  <section class="discover-feature" aria-label="精选推荐" aria-busy={loading && !item}>
+  <section class="discover-feature" aria-label="精选推荐" aria-busy={loading && !item} onfocusin={() => (paused = true)} onfocusout={() => (paused = false)}>
     <div
       class="feature-panel"
       class:has-cover={hasCover}
@@ -101,8 +127,6 @@
       onclickcapture={blockClickAfterDrag}
       onpointerenter={() => (paused = true)}
       onpointerleave={() => (paused = false)}
-      onfocusin={() => (paused = true)}
-      onfocusout={() => (paused = false)}
     >
       {#if hasCover}
         <span class="feature-backdrop" aria-hidden="true">
@@ -113,7 +137,7 @@
       <div class="feature-copy">
         <p class="feature-kicker">今日精选</p>
         {#if item}
-          <div aria-live="polite" aria-atomic="true">
+          <div>
             {#key item.title}
               <div class="feature-text">
                 <h2>{item.title}</h2>
@@ -130,6 +154,20 @@
         {/if}
       </div>
     </div>
+    {#if items.length > 1}
+      <div class="feature-controls" role="group" aria-label="精选内容轮播控制">
+        {#if canAutoplay}
+          <button class="feature-autoplay" type="button" aria-pressed={manualPaused} onclick={() => { manualPaused = !manualPaused; paused = false }}>
+            {manualPaused ? '继续轮播' : '暂停轮播'}
+          </button>
+        {/if}
+        <div class="feature-pagination" role="group" aria-label="选择精选内容">
+          {#each items as option, index (index)}
+            <button type="button" class:current={index === selected} aria-label={`第 ${index + 1} 项：${option.title}`} aria-current={index === selected ? 'true' : undefined} onclick={() => select(index)}></button>
+          {/each}
+        </div>
+      </div>
+    {/if}
   </section>
 {/if}
 
@@ -175,6 +213,14 @@
   .has-cover .feature-meta { color: rgb(255 255 255 / .86); }
   .has-cover .feature-action { background: white; color: rgb(23 23 25); }
   .has-cover .feature-action:hover { background: rgb(255 255 255 / .88); }
+  .feature-controls { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+  .feature-autoplay { min-height: 28px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 12px; }
+  .feature-autoplay:hover { color: var(--text); background: var(--bg-hover); }
+  .feature-pagination { display: flex; align-items: center; gap: 8px; margin-inline: auto; }
+  .feature-pagination button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: transparent; }
+  .feature-pagination button::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--text-tertiary); opacity: .5; transition: width 160ms ease, background-color 160ms ease, opacity 160ms ease; }
+  .feature-pagination button.current::before { width: 20px; background: var(--accent); opacity: 1; }
+  .feature-pagination button:focus-visible, .feature-autoplay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .feature-title-placeholder, .feature-meta-placeholder { display: block; margin-block: 12px; }
   .feature-title-placeholder { width: 75%; height: 26px; }
   .feature-meta-placeholder { width: 46%; }
