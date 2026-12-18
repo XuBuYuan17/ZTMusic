@@ -117,7 +117,6 @@
   <button type="button" class="sr-import" onclick={onFocusInput}>
     <span class="sr-import__icon" aria-hidden="true"><Icon name="link" size={18} strokeWidth={1.6} /></span>
     <span class="sr-import__copy"><strong>从链接导入音乐</strong><small>支持网易云音乐链接与 Bilibili 视频链接</small></span>
-    <Icon name="chevron-right" size={18} strokeWidth={1.6} />
   </button>
   {#if importNotice}<p class="sr-notice" role="alert">{importNotice}</p>{/if}
 </section>

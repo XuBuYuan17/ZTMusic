@@ -1,19 +1,21 @@
 <script lang="ts">
-  let { service, label, connected, onOpen, class: className = '' }: {
+  let { service, label, connected, detail = '', onOpen, pressed, class: className = '' }: {
     service: string
     label: string
     connected: boolean
+    detail?: string
     onOpen?: () => void
+    pressed?: boolean
     class?: string
   } = $props()
 </script>
 
 {#snippet status()}
-  <i class:off={!connected} aria-hidden="true"></i>{label} · {connected ? '已连接' : '未连接'}
+  <i class:off={!connected} aria-hidden="true"></i>{label} · {connected ? '已连接' : '未连接'}{#if detail}<span class="connection-chip__detail">{detail}</span>{/if}
 {/snippet}
 
 {#if onOpen}
-  <button type="button" class={`connection-chip ${className}`} class:connected data-service={service} onclick={onOpen}>
+  <button type="button" class={`connection-chip ${className}`} class:connected data-service={service} aria-pressed={pressed} onclick={onOpen}>
     {@render status()}
   </button>
 {:else}
@@ -31,6 +33,7 @@
   [data-service="bilibili"] { --service-color: #e46c9c; }
   i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--service-color, #22a36b); }
   i.off { background: var(--text-tertiary); }
+  .connection-chip__detail { color: var(--text-tertiary); font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
   button:hover { border-color: var(--border-strong); color: var(--text); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (pointer: coarse) { button.connection-chip { min-height: var(--control-touch, 44px); } }

@@ -25,6 +25,19 @@ pub struct QrStart { url: String, generation: u64 }
 #[derive(Serialize)]
 pub struct BiliStatus { status: &'static str, name: Option<String> }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BiliProfile {
+    status: &'static str,
+    mid: Option<u64>,
+    name: Option<String>,
+    avatar: Option<String>,
+    sign: Option<String>,
+    level: Option<u64>,
+    following: Option<u64>,
+    follower: Option<u64>,
+}
+
 /// 落盘用的最小结构。B 站 cookie 是长期凭证，只存本机自己的应用数据目录
 #[derive(Serialize, Deserialize)]
 struct StoredSession { cookie: String, name: Option<String>, mid: Option<u64> }
@@ -103,6 +116,15 @@ fn request(client: &reqwest::Client, url: &str) -> reqwest::RequestBuilder {
     client.get(url).header(USER_AGENT, APP_USER_AGENT).header(REFERER, "https://www.bilibili.com/")
 }
 
+fn safe_bili_image(value: Option<&str>) -> Option<String> {
+    let raw = value?.trim().replace("http://", "https://");
+    let url = reqwest::Url::parse(&raw).ok()?;
+    let host = url.host_str()?;
+    (url.scheme() == "https" && url.port().is_none() && url.username().is_empty() && url.password().is_none()
+        && (host == "hdslb.com" || host.ends_with(".hdslb.com") || host == "bilibili.com" || host.ends_with(".bilibili.com")))
+        .then(|| url.to_string())
+}
+
 #[tauri::command]
 pub async fn bili_qr_start(state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<QrStart, String> {
     let generation = {
@@ -174,6 +196,52 @@ pub async fn bili_session(app: AppHandle, state: State<'_, AppState>, bili: Stat
         // 请求失败（断网 / B 站抖动）不当作掉登录：保留会话，下次再验
         Err(_) => Ok(BiliStatus { status: "success", name: cached_name }),
     }
+}
+
+#[tauri::command]
+pub async fn bili_profile(app: AppHandle, state: State<'_, AppState>, bili: State<'_, BiliState>) -> Result<BiliProfile, String> {
+    restore(&app, &bili)?;
+    let (cookie, cached_name, cached_mid) = {
+        let session = bili.0.lock().map_err(|_| "B 站会话不可用")?;
+        (session.cookie.clone(), session.name.clone(), session.mid)
+    };
+    let empty = || BiliProfile { status: "logged_out", mid: None, name: None, avatar: None, sign: None, level: None, following: None, follower: None };
+    let Some(cookie) = cookie else { return Ok(empty()) };
+    let nav = match request(&state.client, "https://api.bilibili.com/x/web-interface/nav").header(COOKIE, &cookie).send().await {
+        Ok(response) => json(response).await.unwrap_or(Value::Null),
+        Err(_) => Value::Null,
+    };
+    if nav["code"].as_i64() == Some(-101) || nav["data"]["isLogin"].as_bool() == Some(false) {
+        forget(&app, &bili);
+        return Ok(empty());
+    }
+    let data = &nav["data"];
+    let mid = data["mid"].as_u64().filter(|id| *id > 0).or(cached_mid);
+    let name = data["uname"].as_str().filter(|name| !name.is_empty()).map(str::to_owned).or(cached_name);
+    let avatar = safe_bili_image(data["face"].as_str());
+    let mut sign = data["sign"].as_str().filter(|value| !value.is_empty()).map(|value| value.chars().take(120).collect::<String>());
+    if sign.is_none() {
+        if let Some(mid) = mid {
+            if let Ok(response) = request(&state.client, "https://api.bilibili.com/x/web-interface/card").header(COOKIE, &cookie).query(&[("mid", mid.to_string())]).send().await {
+                if let Ok(card) = json(response).await {
+                    if card["code"].as_i64() == Some(0) {
+                        sign = card["data"]["card"]["sign"].as_str().filter(|value| !value.is_empty()).map(|value| value.chars().take(120).collect::<String>());
+                    }
+                }
+            }
+        }
+    }
+    let level = data["level_info"]["current_level"].as_u64();
+    let (following, follower) = if let Some(mid) = mid {
+        match request(&state.client, "https://api.bilibili.com/x/relation/stat").header(COOKIE, &cookie).query(&[("vmid", mid.to_string())]).send().await {
+            Ok(response) => match json(response).await {
+                Ok(stat) if stat["code"].as_i64() == Some(0) => (stat["data"]["following"].as_u64(), stat["data"]["follower"].as_u64()),
+                _ => (None, None),
+            },
+            Err(_) => (None, None),
+        }
+    } else { (None, None) };
+    Ok(BiliProfile { status: "success", mid, name, avatar, sign, level, following, follower })
 }
 
 #[tauri::command]

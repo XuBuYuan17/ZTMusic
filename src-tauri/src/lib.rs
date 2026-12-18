@@ -224,6 +224,7 @@ pub fn run() {
             bilibili::bili_qr_poll,
             bilibili::bili_qr_cancel,
             bilibili::bili_session,
+            bilibili::bili_profile,
             bilibili::bili_logout,
             bilibili::bili_wbi_keys,
             bilibili::bili_search,

@@ -13,7 +13,6 @@
     followsPreview,
     followersPreview,
     loadFor,
-    onOpenUser,
   }: {
     follows?: number
     followeds?: number
@@ -21,7 +20,6 @@
     followersPreview?: UserPreview[]
     /** 没传预览时，用这个 uid 自己拉 */
     loadFor?: SongId
-    onOpenUser?: (id: unknown) => void
   } = $props()
 
   let loaded = $state<{ followsPreview: UserPreview[]; followersPreview: UserPreview[] } | null>(null)
@@ -41,8 +39,8 @@
 </script>
 
 <div class="social-preview-pair">
-  <SocialPreview title="我的关注" count={follows} users={followUsers} {onOpenUser} />
-  <SocialPreview title="我的粉丝" count={followeds} users={followerUsers} {onOpenUser} />
+  <SocialPreview title="我的关注" count={follows} users={followUsers} />
+  <SocialPreview title="我的粉丝" count={followeds} users={followerUsers} />
 </div>
 
 <style>

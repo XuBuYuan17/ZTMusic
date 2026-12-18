@@ -53,7 +53,7 @@
       <section class="nav-card">
         <button class="nav-handle" type="button" aria-label="收起导航" onclick={close} use:playerSurfaceGesture={{ controller, opening: false }}><span></span></button>
         <div class="nav-card__body" inert={phase !== 'open' && !(phase === 'dragging' && controller.target === 1)} use:observeBody>
-          <header class="nav-header" use:playerSurfaceGesture={{ controller, blocked: () => phase !== 'open' }}><h2>导航</h2><button class="nav-dismiss" type="button" aria-label="关闭导航" onclick={close}><Icon name="chevron-down" size={22} /></button></header>
+          <header class="nav-header" use:playerSurfaceGesture={{ controller, blocked: () => phase !== 'open' }}><h2>导航</h2><button class="nav-dismiss" type="button" aria-label="关闭导航" onclick={close}>关闭</button></header>
           <button class="nav-account" type="button" onclick={account} use:playerSurfaceGesture={{ controller, blocked: () => phase !== 'open' }}>
             <span class="nav-account__avatar">
               {#if auth.user?.avatarUrl}<img src={coverUrl(auth.user.avatarUrl, 96)} alt="" referrerpolicy="no-referrer" />{:else}<Icon name="user" size={22} />{/if}
@@ -62,7 +62,6 @@
               <strong>{auth.user?.nickname ?? '未登录'}</strong>
               <small>{auth.isLoggedIn ? '网易云 · 已连接' : '点此登录网易云'}</small>
             </span>
-            <Icon name="chevron-right" size={18} />
           </button>
           <div class="nav-section">
             <h3>音乐与导航</h3>
@@ -81,7 +80,7 @@
               <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={21} strokeWidth={1.7} /><span>外观</span><small>{theme === 'dark' ? '深色' : '浅色'}</small>
             </button>
             <button class="nav-row" type="button" onclick={() => navigate('about')} use:playerSurfaceGesture={{ controller, blocked: () => phase !== 'open' || !contentFits }}>
-              <Icon name="about" size={21} strokeWidth={1.7} /><span>关于哲听</span><Icon name="chevron-right" size={16} />
+              <Icon name="about" size={21} strokeWidth={1.7} /><span>关于哲听</span>
             </button>
           </div>
         </div>
@@ -108,7 +107,7 @@
   .nav-card__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); opacity: var(--nav-body-opacity, 0); }
   .nav-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
   .nav-header h2 { font-size: 25px; line-height: 1.2; font-weight: 700; margin: 0; letter-spacing: -.03em; }
-  .nav-dismiss { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--bg-elevated); color: var(--text-secondary); }
+  .nav-dismiss { min-width: 44px; height: 36px; padding: 0 14px; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--bg-elevated); color: var(--text-secondary); font-size: 12px; }
   .nav-account, .nav-entry, .nav-row { border: 0; background: transparent; color: var(--text); text-align: start; min-height: 44px; }
   .nav-account { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); }
   .nav-account__avatar { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; overflow: hidden; background: var(--bg-elevated); color: var(--accent); }

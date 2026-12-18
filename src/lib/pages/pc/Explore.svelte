@@ -51,6 +51,7 @@
     active = true,
     onSearch,
     onOpenRecommendation,
+    onPlayRecommendation,
     onOpenLogin,
     onBannerClick,
     onOpenPlaylist,
@@ -61,6 +62,7 @@
     mobile?: boolean
     active?: boolean
     onOpenRecommendation?: (key: DiscoveryPlaylistKey) => void
+    onPlayRecommendation?: (key: DiscoveryPlaylistKey) => boolean | void | Promise<boolean | void>
     onOpenLogin?: () => void
     onSearch?: () => void
     onBannerClick?: (banner: ExploreData['banners'][number]) => void
@@ -238,7 +240,7 @@
   {/if}
 
   <FeaturedContent items={spotlight} loading={exploreLoading} {active} onSelect={(item) => item.open()} />
-  <DiscoveryPlaylists {mobile} {onOpenRecommendation} {onOpenLogin} />
+  <DiscoveryPlaylists {mobile} {onOpenRecommendation} {onPlayRecommendation} {onOpenLogin} />
   <div class="discovery-ledger" class:mobile>
     <NewSongsModule {mobile} title={songPanelTitle} songs={songs} loading={exploreLoading} onPlaySong={(song) => onPlaySong?.(song)} bindSongRow={bindSongRow ?? undefined} onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
     <RecommendedPlaylistsModule {mobile} limit={6} title={playlistBlocks[0]?.title || '推荐歌单'} label="推荐歌单" playlists={primaryPlaylists} loading={exploreLoading} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />

@@ -21,7 +21,7 @@ assert.deepEqual(
 
 const anchored = placeLyricMenu({ left: 900, right: 940, bottom: 80 }, 240, 200, 1000, 800, 38)
 assert.equal(anchored.left, 650, 'button menus flip to the left when the right side is too narrow')
-assert.equal(anchored.top, 50, 'button menus respect the custom titlebar inset')
+assert.equal(anchored.top, 50, 'button menus respect the window chrome safe inset')
 
 assert.equal(menuKeyIndex('ArrowDown', 0, 3), 1)
 assert.equal(menuKeyIndex('ArrowUp', 0, 3), 2)

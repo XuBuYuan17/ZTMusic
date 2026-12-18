@@ -584,3 +584,34 @@ html.mobile-runtime body .sort-sheet-direction > button.active {
 html.mobile-runtime body .sort-sheet-direction > button + button {
   box-shadow: inset 1px 0 var(--border);
 }
+
+/* Bilibili favorite picker: closing motion on mobile bottomsheet */
+html.mobile-runtime .mobile-choice-sheet.bili-picker.is-closing {
+  animation: biliPickerMobileOut .2s cubic-bezier(.32, 0, .2, 1) both;
+}
+@keyframes biliPickerMobileOut {
+  from { opacity: 1; translate: 0 0; }
+  to { opacity: 0; translate: 0 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.mobile-runtime .mobile-choice-sheet.bili-picker.is-closing { animation: none; }
+}
+
+/* 音源与词源：移动端底部抽屉（暗色毛玻璃、贴合内容、内部列表滚动） */
+html.mobile-runtime body .nested-action-sheet.bare,
+html.mobile-runtime body .am-secondary-sheet[data-bottom-panel].source-sheet {
+  height: auto;
+  max-height: min(76vh, calc(100% - 28px));
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-bottom: none;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: rgba(28, 28, 32, .78);
+  color: rgba(255, 255, 255, .92);
+  box-shadow: 0 -20px 50px rgba(0, 0, 0, .42);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  padding: 0 0 env(safe-area-inset-bottom);
+}
+html.mobile-runtime body .nested-action-sheet.bare .nested-action-body { padding: 0; }
+html.mobile-runtime body .nested-action-sheet.bare .m-sheet-handle,
+html.mobile-runtime body .am-secondary-sheet[data-bottom-panel].source-sheet .m-sheet-handle { color: rgba(255, 255, 255, .48); }

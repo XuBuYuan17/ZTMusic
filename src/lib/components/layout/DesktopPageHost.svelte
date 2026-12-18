@@ -7,7 +7,7 @@
   import { setScrollViewport } from '../../app/scroll-viewport.ts'
   import { requestBack } from '../../app/back-navigation.ts'
   import { createPageChromeHost, setPageChromeHost } from '../../app/page-chrome.svelte.ts'
-  import { openAlbumRef, openArtistRef, openPlaylistRef, openUserRef } from '../../app/nav-refs.ts'
+  import { openAlbumRef, openArtistRef, openPlaylistRef } from '../../app/nav-refs.ts'
   import Icon from '../ui/Icon.svelte'
   import BackButton from '../ui/BackButton.svelte'
 
@@ -17,7 +17,6 @@
     onOpenLogin,
     onSetTheme,
     onSetAccentTheme,
-    onOpenMessage,
     targetUser = null,
     onUnreadChange,
   }: {
@@ -26,7 +25,6 @@
     onOpenLogin: () => void
     onSetTheme: (value: string) => void
     onSetAccentTheme: (value: string) => void
-    onOpenMessage?: (user: { userId: string | number; nickname?: unknown; avatarUrl?: unknown }) => void
     targetUser?: unknown
     onUnreadChange?: (count: number) => void
   } = $props()
@@ -77,7 +75,6 @@ let scrollEl = $state<HTMLElement | null>(null)
   const loadLikedPage = lazyModule(() => import('../../pages/pc/Liked.svelte'))
   const loadPlaylistPage = lazyModule(() => import('../../pages/PlaylistPage.svelte'))
   const loadAboutPage = lazyModule(() => import('../../pages/AboutPage.svelte'))
-  const loadUserProfilePage = lazyModule(() => import('../../pages/UserProfilePage.svelte'))
 
   $effect.pre(() => {
     // 离开歌单/专辑/推荐页时先把封面位置记下来，回来后再飞到原来那张卡上
@@ -103,7 +100,7 @@ let scrollEl = $state<HTMLElement | null>(null)
 
 <div class="content-scroll" id="main-content" bind:this={scrollEl}>
   <div class="content-inner">
-    {#if router.isSecondaryView && !settingsCategory(router.activeView)}
+    {#if router.isSecondaryView && !settingsCategory(router.activeView) && !['dailyHistory', 'recent', 'cloud', 'liked', 'playlist', 'album', 'recommendation', 'artist'].includes(router.activeView)}
       <div class="content-back-rail">
         <BackButton onclick={() => (pageChrome.current?.back ?? router.goBack)()} />
       </div>
@@ -162,25 +159,14 @@ let scrollEl = $state<HTMLElement | null>(null)
             onPlayTrack={router.playArtistTrack}
             onOpenAlbum={openAlbumRef}
             onOpenArtist={openArtistRef}
-            onOpenUser={openUserRef}
             onToggleFollow={router.toggleArtistFollow}
-          />
-        {/await}
-      {:else if view === 'user'}
-        {#await loadUserProfilePage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
-          <module.default
-            userId={router.selectedId}
-            onBack={goBackFromPage}
-            onOpenUser={openUserRef}
-            onOpenPlaylist={openPlaylistRef}
-            onOpenArtist={openArtistRef}
-            {onOpenMessage}
           />
         {/await}
       {:else if view === 'explore'}
         {#await loadExplorePage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default
             onOpenRecommendation={router.goRecommendation}
+            onPlayRecommendation={router.playDiscovery}
             {onOpenLogin}
             onSearch={() => router.handleNav('search')}
             onBannerClick={router.handleBannerClick}
@@ -191,15 +177,15 @@ let scrollEl = $state<HTMLElement | null>(null)
           />
         {/await}
       {:else if view === 'dailyHistory'}
-        {#await loadDailyHistoryPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} />{/await}
+        {#await loadDailyHistoryPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} onBack={goBackFromPage} />{/await}
       {:else if view === 'library'}
         {#await loadLibraryPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default onOpenLogin={onOpenLogin} onOpenPlaylist={openPlaylistRef} onNavigate={router.handleNav} />
         {/await}
       {:else if view === 'recent'}
-        {#await loadRecentPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} />{/await}
+        {#await loadRecentPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} onBack={goBackFromPage} />{/await}
       {:else if view === 'cloud'}
-        {#await loadCloudPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} />{/await}
+        {#await loadCloudPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} onBack={goBackFromPage} />{/await}
       {:else if view === 'localMusic'}
         {#await loadLocalMusicPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default />{/await}
       {:else if view === 'listeningStats'}
@@ -213,6 +199,7 @@ let scrollEl = $state<HTMLElement | null>(null)
           <module.default
             onOpenArtist={openArtistRef}
             onOpenAlbum={openAlbumRef}
+            onBack={goBackFromPage}
           />
         {/await}
       {:else if view === 'settings' || settingsCategory(view)}

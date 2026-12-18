@@ -45,6 +45,7 @@ export interface NormalizedPlaylist extends Loose {
   description: string
   copywriter: string
   updateFrequency: string
+  updateTime: number
 }
 
 export interface NormalizedRecordSong extends Loose {
@@ -142,6 +143,7 @@ export function normalizePlaylist(input: unknown): NormalizedPlaylist | null {
     description: asString(playlist.description) || asString(playlist.copywriter) || '',
     copywriter: asString(playlist.copywriter) || asString(playlist.description) || '',
     updateFrequency: asString(playlist.updateFrequency) || '',
+    updateTime: asNumber(playlist.updateTime) || asNumber(playlist.trackUpdateTime),
   }
 }
 

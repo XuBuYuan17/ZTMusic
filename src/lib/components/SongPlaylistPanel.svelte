@@ -4,7 +4,6 @@
   import { PLAYLIST_CHANGE } from '../stores/router.svelte.ts'
   import { ncm } from '../api/client.ts'
   import { coverUrl } from '../utils/image.ts'
-  import Icon from './ui/Icon.svelte'
 
   interface UserPlaylist {
     id: SongId
@@ -144,7 +143,7 @@
 </script>
 
 {#if showHeader}<div class="song-menu__panel-head">
-  <button onclick={() => onBack?.()} aria-label="返回"><Icon name="chevron-left" size={18} fill="none" /></button>
+  <button onclick={() => onBack?.()} aria-label="返回">返回</button>
   <div>
     <strong>{mode === 'remove' ? '从歌单移除' : '添加到歌单'}</strong>
     <span>{trackName}</span>
@@ -181,7 +180,7 @@
 
   .song-menu__panel-head {
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 8px;
     align-items: center;
     padding: 5px 6px 9px;
@@ -191,8 +190,11 @@
   .song-menu__panel-head button {
     display: grid;
     place-items: center;
-    width: 30px;
+    width: auto;
+    min-width: 36px;
     height: 30px;
+    padding: 0 6px;
+    font-size: 12px;
     border: none;
     border-radius: var(--radius-xs);
     background: transparent;

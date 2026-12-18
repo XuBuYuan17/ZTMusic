@@ -27,6 +27,7 @@
   import NestedActionSheet from './NestedActionSheet.svelte';
   import PlayerSecondarySheet, { type Panel } from './PlayerSecondarySheet.svelte';
   import { getStartupTrack } from '../app/startup-track.ts';
+  import { openArtistRef } from '../app/nav-refs.ts';;
 
   type SafeTimer = ReturnType<typeof setTimeout>;
 
@@ -34,7 +35,7 @@
     surfaceController,
     initialLyrics = false,
     onClose,
-    onOpenArtist,
+    onOpenArtist = openArtistRef,
     onOpenAlbum,
     onOpenPlaylist,
     onToggleTheme,
@@ -247,7 +248,7 @@
   // MobilePlayerSurface 传入的导航函数收 number|null，ArtistNames/SongContextStrip 收 SongId；
   // 组件内统一在这一层 cast（QueuePanel 同款接缝）。
   function handleOpenArtist(id: SongId): void {
-    onOpenArtist?.(id as number | null);
+    closeAndNavigate(onOpenArtist, id);
   }
 
   function shareTrack(): void { void sharing.share(true, () => { showMoreMenu = false }); }

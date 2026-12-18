@@ -6,6 +6,7 @@
   import Icon from './ui/Icon.svelte'
   import SongMoreButton from './SongMoreButton.svelte'
   import type { SongRowData } from './song-row.ts'
+  import { openAlbumRef, openArtistRef } from '../app/nav-refs.ts'
 
   // 共享歌曲行：只接收归一后的数据与回调。
   // 表格语义保持在父级 <table>/<tbody> 里，本组件只负责一个 <tr> 及其单元格。
@@ -22,8 +23,8 @@
     /** 多音源混合列表里每行都标注来源；单音源页面只给 B 站行标注 */
     showSource = false,
     onPlay,
-    onOpenArtist,
-    onOpenAlbum,
+    onOpenArtist = openArtistRef,
+    onOpenAlbum = openAlbumRef,
   }: {
     row: SongRowData
     index?: number

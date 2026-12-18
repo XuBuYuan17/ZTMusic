@@ -34,15 +34,19 @@
   flex: 1;
   min-width: 0;
   height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
+  padding: 0 13px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
+
+.playlist-search:hover { border-color: var(--border); }
+.playlist-search:focus-within { border-color: var(--accent); }
 
 .playlist-search input {
   flex: 1;
@@ -52,6 +56,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
+  font-size: 13px;
 }
 
 .playlist-search input::placeholder { color: var(--text-tertiary); }
@@ -66,7 +71,10 @@
   display: grid;
   place-items: center;
   cursor: pointer;
+  transition: color 0.18s ease, background-color 0.18s ease;
 }
+
+.playlist-search button:hover { color: var(--text); background: var(--bg-active, var(--bg-hover)); }
 
 .playlist-sort button.active {
   background: var(--accent-bg);

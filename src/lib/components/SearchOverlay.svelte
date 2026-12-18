@@ -10,6 +10,7 @@
   import ArtistNames from './ArtistNames.svelte'
   import Spinner from './Spinner.svelte'
   import Icon from './ui/Icon.svelte'
+  import { openArtistRef } from '../app/nav-refs.ts'
 
   type TabId = 'all' | 'songs' | 'artists' | 'playlists'
   interface ArtistRefish { id?: SongId; name: string }
@@ -17,7 +18,7 @@
   let {
     show = false,
     onClose,
-    onOpenArtist,
+    onOpenArtist = openArtistRef,
     onOpenAlbum,
     onOpenPlaylist,
   }: {

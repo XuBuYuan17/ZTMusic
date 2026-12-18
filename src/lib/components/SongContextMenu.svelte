@@ -17,6 +17,7 @@
   import SheetHandle from './ui/SheetHandle.svelte'
   import SongPlaylistPanel from './SongPlaylistPanel.svelte'
   import NestedActionSheet from './NestedActionSheet.svelte'
+  import { openAlbumRef, openArtistRef } from '../app/nav-refs.ts'
 
   interface MenuArtist { id?: SongId; name?: unknown }
   interface MenuAlbum { id?: SongId; name?: unknown; picUrl?: unknown }
@@ -45,8 +46,8 @@
     y = 0,
     bili = null,
     onClose,
-    onOpenArtist,
-    onOpenAlbum,
+    onOpenArtist = openArtistRef,
+    onOpenAlbum = openAlbumRef,
     onToast,
   }: {
     show?: boolean

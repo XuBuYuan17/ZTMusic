@@ -54,7 +54,6 @@
   {/if}
   <div class="sources-back-wrap">
     <button class="sources-back" type="button" onclick={() => (subpage ? leave() : onBack?.())}>
-      <Icon name="chevron-left" fill="none" size={20} />
       <strong>{subpage ? t('settings.category.sources') : t('settings.back')}</strong>
     </button>
   </div>
@@ -83,7 +82,6 @@
               <span>{entry.description}</span>
             </span>
             <span class="sources-entry__value" class:is-on={entry.active}>{entry.value}</span>
-            <span class="sources-entry__chevron" aria-hidden="true"><Icon name="chevron-right" fill="none" size={17} /></span>
           </button>
         {/each}
       </div>
@@ -143,7 +141,6 @@
   .sources-entry__copy span { overflow: hidden; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
   .sources-entry__value { flex: none; max-width: 34%; overflow: hidden; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.4; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
   .sources-entry__value.is-on { color: var(--md-primary, var(--accent)); }
-  .sources-entry__chevron { flex: none; display: grid; place-items: center; color: var(--text-tertiary); opacity: 0.55; }
   .sources-detail { overflow: hidden; border-radius: var(--radius-md); background: var(--settings-group, var(--bg)); }
   :global(html.mobile-runtime) .sources-entry { min-height: 56px; }
 </style>

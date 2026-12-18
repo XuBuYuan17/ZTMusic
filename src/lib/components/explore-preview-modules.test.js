@@ -19,7 +19,11 @@ const pager = await read('./DiscoveryPager.svelte')
 const rail = await read('./DiscoveryRail.svelte')
 const personal = await read('./DiscoveryPlaylists.svelte')
 const libraryRecent = await read('../pages/pc/Library.svelte')
-const featured = await read('./FeaturedContent.svelte')
+const featured = [
+  await read('./FeaturedContent.svelte'),
+  await read('./FeaturedDesktop.svelte'),
+  await read('./FeaturedMobile.svelte'),
+].join('\n')
 
 // ── 1) 三个模块都接受数据与动作，不自己请求 ──
 for (const [name, source] of [['songs', songs], ['albums', albums], ['playlists', playlists]]) {

@@ -40,13 +40,26 @@
   let introSettlesAt = 0;
   let browsing = $state(false);
   let startY: number | null = null;
+  let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+  function clearResumeTimer() {
+    if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+  }
+  function targetIndex(): number {
+    const count = lyricState.lyrics.length;
+    if (!count) return -1;
+    const highlighted = lyricState.highlightIndex;
+    return highlighted < 0 ? 0 : Math.min(highlighted, count - 1);
+  }
   function suspendFollow() {
     if (!active) return;
     browsing = true;
     if (lyricsEl) cancelLyricScroll(lyricsEl);
+    clearResumeTimer();
+    resumeTimer = setTimeout(() => { resumeTimer = null; resumeFollow(); }, 1500);
   }
-  function resumeFollow() { browsing = false; }
-  $effect(() => { player.id; player.currentTrack?.source; active; browsing = false; });
+  function resumeFollow() { clearResumeTimer(); browsing = false; }
+  $effect(() => { player.id; player.currentTrack?.source; active; clearResumeTimer(); browsing = false; });
+  $effect(() => () => clearResumeTimer());
   function browseGesture(node: HTMLElement) {
     const down = (e: PointerEvent) => { if (e.isPrimary) startY = e.clientY; };
     const move = (e: PointerEvent) => { if (startY !== null && Math.abs(e.clientY - startY) > 8) suspendFollow(); };
@@ -85,7 +98,7 @@
     }
     if (browsing) return;
     void playerPresentation.showTranslation;
-    const index = lyricState.highlightIndex;
+    const index = targetIndex();
     if (index < 0) return;
     const node = lyricsEl;
     const lineSelector = selector;
@@ -106,7 +119,7 @@
   $effect(() => {
     if (!desktop || !active || !lyricsEl) return;
     const node = lyricsEl;
-    const observer = new ResizeObserver(() => { if (!browsing) scrollLyricIntoView(node, lyricState.highlightIndex, '.ly-line', 0.32, 'instant'); });
+    const observer = new ResizeObserver(() => { if (!browsing) scrollLyricIntoView(node, targetIndex(), '.ly-line', 0.32, 'instant'); });
     observer.observe(node);
     return () => observer.disconnect();
   });
@@ -152,18 +165,12 @@
     {/if}
   </div>
 </div>
-{#if active && browsing}
-  <button class="lyric-resume" class:desktop-resume={desktop} type="button" onclick={resumeFollow}>回到当前歌词</button>
-{/if}
 <!-- Gradient overlays replace mask-image for better mobile performance -->
 {#if !desktop}
   <div class="am-lyrics-fade-bottom"></div>
 {/if}
 
 <style>
-  .lyric-resume { position: absolute; z-index: 8; right: 18px; bottom: 24px; border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-  .lyric-resume:not(.desktop-resume) { bottom: calc(30px + env(safe-area-inset-bottom)); }
-
   .ly-lyric-source { margin: 0; padding: 10px 0 4px; color: var(--text-tertiary); font-size: 12px; text-align: center; }
   .am-lyrics-area {
     position: absolute;

@@ -2,7 +2,6 @@
   import type { PlayMode } from '../types/player.ts'
   import Icon from './ui/Icon.svelte'
   import LoadingIndicator from './LoadingIndicator.svelte'
-  import LyricsVolumeControl from './LyricsVolumeControl.svelte'
 
   let {
     /** 'compact' (PlayerBar) | 'lyrics' (LyricsPage with large circular buttons) */
@@ -121,18 +120,21 @@
   </button>
 
   <!-- 播放/暂停 -->
-  <button class={playClass} class:playing={appleIcons && playing} onclick={(e) => handleClick(e, onplaypause)} aria-label={error ? '重试播放' : loading ? '取消等待播放' : playing ? '暂停' : '播放'} aria-busy={loading} disabled={playDisabled ?? (isLyrics ? false : disabled)}>
+  <button class={playClass} class:playing={appleIcons && playing} class:is-loading={appleIcons && loading} onclick={(e) => handleClick(e, onplaypause)} aria-label={error ? '重试播放' : loading ? '取消等待播放' : playing ? '暂停' : '播放'} aria-busy={loading} disabled={playDisabled ?? (isLyrics ? false : disabled)}>
     {#if error}
       <Icon name="refresh" size={playSize} />
+    {:else if appleIcons}
+      <span class="play-glyph">
+        <svg viewBox="0 0 24 24" fill="currentColor" class="am-icon am-icon--play am-pause-symbol" aria-hidden="true">
+          <path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2"/>
+        </svg>
+        <svg viewBox="0 0 24 24" fill="currentColor" class="am-icon am-icon--play am-play-symbol" aria-hidden="true">
+          <path d="M19.5 14.598c2-1.155 2-4.041 0-5.196l-9-5.196C8.5 3.05 6 4.494 6 6.804v10.392c0 2.31 2.5 3.753 4.5 2.598z" fill-rule="evenodd" clip-rule="evenodd"/>
+        </svg>
+      </span>
+      <span class="play-spinner" aria-hidden="true"><LoadingIndicator size={54} /></span>
     {:else if loading}
       <LoadingIndicator size={Math.max(26, playSize)} />
-    {:else if appleIcons}
-      <svg viewBox="0 0 24 24" fill="currentColor" class="am-icon am-icon--play am-pause-symbol" aria-hidden="true">
-        <path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2"/>
-      </svg>
-      <svg viewBox="0 0 24 24" fill="currentColor" class="am-icon am-icon--play am-play-symbol" aria-hidden="true">
-        <path d="M19.5 14.598c2-1.155 2-4.041 0-5.196l-9-5.196C8.5 3.05 6 4.494 6 6.804v10.392c0 2.31 2.5 3.753 4.5 2.598z" fill-rule="evenodd" clip-rule="evenodd"/>
-      </svg>
     {:else if playing}
       <Icon name="pause" size={playSize} fill="currentColor" />
     {:else}
@@ -149,9 +151,11 @@
     {:else}<Icon name="next" size={sz} fill="currentColor" />{/if}
   </button>
 
-  <!-- 歌词页：音量按键收纳进单行 5 键；其他布局保留播放列表按钮 -->
+  <!-- 歌词页：这一格放播放列表；其他布局保留播放列表按钮 -->
   {#if isLyrics}
-    <LyricsVolumeControl />
+    <button class={btnClass} class:active={showQueue} onclick={(e) => handleClick(e, onqueue)} aria-label="播放列表">
+      <Icon name="list" size={sz} strokeWidth={2.2} />
+    </button>
   {:else if showQueueButton}
     <button class={btnClass} class:active={showQueue} class:ly-queue-btn={!mobile} onclick={(e) => handleClick(e, onqueue)} aria-label="播放列表" disabled={mobile && disabled}>
       {#if mobile}
@@ -241,10 +245,16 @@
     color: var(--accent, #fc3c44);
   }
 
+  .ly-play-btn,
   .am-play-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .ly-play-btn { width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0; }
+
+  .am-play-btn {
     width: 64px;
     height: 64px;
     border-radius: 50%;
@@ -276,8 +286,33 @@
     height: 36px;
   }
 
-  .am-pause-symbol, .playing .am-play-symbol { display: none; }
-  .playing .am-pause-symbol { display: block; }
+  .play-glyph {
+    grid-area: 1 / 1;
+    display: grid;
+    place-items: center;
+    transition: opacity 160ms ease, transform 260ms cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .play-glyph > .am-icon--play {
+    grid-area: 1 / 1;
+    transition: opacity 180ms var(--ease-out), transform 240ms cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .am-pause-symbol, .playing .am-play-symbol { opacity: 0; transform: scale(.5) rotate(-60deg); }
+  .playing .am-pause-symbol { opacity: 1; transform: none; }
+  .is-loading .play-glyph { opacity: 0; transform: scale(.72); }
+  .play-spinner {
+    grid-area: 1 / 1;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    visibility: hidden;
+    transform: scale(.55);
+    pointer-events: none;
+    transition: opacity 160ms ease, transform 280ms cubic-bezier(.34, 1.56, .64, 1), visibility .18s;
+  }
+  .is-loading .play-spinner { opacity: 1; visibility: visible; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .play-glyph, .play-glyph > .am-icon--play, .play-spinner { transition: none; }
+  }
 
   .am-icon--fill {
     opacity: 0.95;

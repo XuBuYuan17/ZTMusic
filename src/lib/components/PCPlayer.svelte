@@ -20,18 +20,20 @@
   import PlayerSecondarySheet from './PlayerSecondarySheet.svelte';
   import PlayerLikeButton from './PlayerLikeButton.svelte';
   import LyricsDock from './LyricsDock.svelte';
+  import LyricsVolumeControl from './LyricsVolumeControl.svelte';;
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import MoreButton from './ui/MoreButton.svelte';
   import BackButton from './ui/BackButton.svelte';
   import { playerMorph } from '../stores/player-morph.svelte.ts';
+  import { openArtistRef } from '../app/nav-refs.ts';
 
   type MenuView = 'main' | 'add' | 'remove';
   const menuOriginLabel: Partial<Record<MenuView, string>> = {
     add: '添加到歌单', remove: '从歌单移除',
   };
 
-  let { onClose, onOpenArtist, onOpenAlbum, onOpenPlaylist, showLocalQueue = false, toggleLocalQueue }: {
+  let { onClose, onOpenArtist = openArtistRef, onOpenAlbum, onOpenPlaylist, showLocalQueue = false, toggleLocalQueue }: {
     onClose?: () => void
     onOpenArtist?: (id: number | null) => void
     onOpenAlbum?: (id: number | null) => void
@@ -168,7 +170,7 @@
 
   // 接缝：下游 ArtistNames/PlayerSecondarySheet 收 SongId，上游 LyricsPageV2 透传的 router 回调收 number|null（在线 id 恒为 number）
   function handleOpenArtist(id: SongId): void {
-    onOpenArtist?.(id as number | null);
+    closeAndNavigate(onOpenArtist, id, undefined);
   }
 
 
@@ -194,7 +196,12 @@
 <!-- PC Layout: Two Columns -->
 <div class="ly-pc-player" style:--pc-scale={fitScale}>
   <div class="ly-back-rail morph-in" style="--s:0.2;--d:0.55">
-    <BackButton variant="capsule" label="收起" icon="chevron-down" tone="overlay" onclick={() => onClose?.()} />
+    <div class="ly-back-pill" data-no-window-drag>
+      <BackButton variant="capsule" label="收起" tone="overlay" onclick={() => onClose?.()} />
+    </div>
+    <div class="ly-back-pill ly-volume-pill" data-no-window-drag>
+      <LyricsVolumeControl />
+    </div>
   </div>
 
   <PlayerCore desktop {lyricState} onOpenArtist={handleOpenArtist} onQueue={toggleQueuePanel} showQueue={showLocalQueue}>
@@ -226,8 +233,8 @@
     onOpenArtist={handleOpenArtist}
   />
 
-  <LyricsDock menuOpen={panelState.panel === 'lyrics'} queueOpen={showLocalQueue}
-    onLyricSettings={() => openLyricSettings()} onToggleQueue={toggleQueuePanel} />
+  <LyricsDock menuOpen={panelState.panel === 'lyrics'}
+    onLyricSettings={() => openLyricSettings()} />
 </div>
 
 {#if like.biliTarget}<BiliFavoritePicker {...like.biliTarget} onClose={like.closeBili} />{/if}

@@ -182,9 +182,9 @@ html:not(.mobile-runtime) .player-morph .ly-right-panel {
   padding: calc(24px * var(--pc-scale, 1)) 0 calc(18px * var(--pc-scale, 1));
 }
 html:not(.mobile-runtime) .player-morph .ly-lyrics-scroll {
-  padding: 20vh 4px 24vh;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 86%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 86%, transparent 100%);
+  padding: calc(20vh + var(--win-ctrl-safe-top)) 4px 24vh;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent var(--win-ctrl-safe-top), #000 calc(var(--win-ctrl-safe-top) + 12%), #000 86%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, transparent var(--win-ctrl-safe-top), #000 calc(var(--win-ctrl-safe-top) + 12%), #000 86%, transparent 100%);
 }
 html:not(.mobile-runtime) .player-morph .ly-line {
   display: flex;
@@ -360,31 +360,14 @@ html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics:has(.song-m
   display: none;
 }
 
-/* Source & lyrics panel — reuse mobile-first component styles */
+/* Source & lyrics panel — dark glass, content-fitted */
 html:not(.mobile-runtime) .player-morph .source-selector {
-  height: min(62dvh, 520px);
-  padding: 8px 14px 12px;
-  gap: 10px;
+  height: auto;
+  padding: 0;
+  gap: 0;
   background: transparent;
 }
-html:not(.mobile-runtime) .player-morph .source-selector > header { padding: 8px 2px 4px; background: transparent; }
-html:not(.mobile-runtime) .player-morph .source-selector .heading strong { font-size: 15px; font-weight: 700; }
-html:not(.mobile-runtime) .player-morph .source-selector .tabs { background: rgba(255, 255, 255, .06); }
-html:not(.mobile-runtime) .player-morph .source-selector .tabs button { min-height: 44px; }
-html:not(.mobile-runtime) .player-morph .source-selector .tabs button.active {
-  color: var(--accent);
-  background: #1c1c1e;
-  box-shadow: none;
-}
-html:not(.mobile-runtime) .player-morph .source-selector .pane { padding: 0; border: 0; border-radius: 0; background: transparent; }
 html:not(.mobile-runtime) .player-morph .source-panel .option { min-height: 48px; }
-html:not(.mobile-runtime) .player-morph .source-panel .match-search input,
-html:not(.mobile-runtime) .player-morph .lyric-panel .lyric-panel__search input {
-  min-height: 42px;
-  border-radius: var(--radius-md);
-  background: rgba(0, 0, 0, .18);
-  font-size: 14px;
-}
 html:not(.mobile-runtime) .player-morph .lyric-panel .lyric-panel__row { min-height: 48px; }
 
 /* Playlist picker */
@@ -446,11 +429,12 @@ html:not(.mobile-runtime) .player-morph .am-secondary-sheet {
   left: auto;
   width: min(440px, calc(100vw - 40px));
   height: auto;
-  max-height: min(76dvh, 640px);
+  max-height: min(76dvh, 640px, calc(100vh - var(--win-ctrl-safe-top) * 2));
   z-index: 305;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  background: #1c1c1e;
+  background: color-mix(in srgb, var(--bg-elevated) 94%, transparent);
+  color: var(--text);
   box-shadow: var(--shadow-xl);
   backdrop-filter: blur(30px) saturate(160%);
   -webkit-backdrop-filter: blur(30px) saturate(160%);
@@ -462,19 +446,17 @@ html:not(.mobile-runtime) .player-morph .am-secondary-sheet {
 html:not(.mobile-runtime) .player-morph .am-secondary-sheet.detail {
   height: min(76dvh, 640px);
 }
-html:not(.mobile-runtime) .player-morph .am-secondary-sheet:has(.source-selector) {
+html:not(.mobile-runtime) .player-morph .am-secondary-sheet.source-sheet {
+  top: calc(50% + var(--win-ctrl-safe-top, 54px) / 2);
   height: auto;
-}
-html:not(.mobile-runtime) .player-morph .am-secondary-sheet > .m-sheet-handle {
-  display: block;
-  flex: none;
-  width: 38px;
-  height: 4px;
-  margin: 8px auto 2px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .32);
+  max-height: min(580px, calc(100vh - var(--win-ctrl-safe-top, 54px) - 32px));
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: var(--radius-xl);
+  background: rgba(28, 28, 32, .78);
+  color: rgba(255, 255, 255, .92);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .45);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
 }
 html:not(.mobile-runtime) .player-morph .am-secondary-sheet .am-secondary-header {
   flex: none;
@@ -501,9 +483,9 @@ html:not(.mobile-runtime) .player-morph .am-secondary-sheet .am-secondary-row {
 }
 html:not(.mobile-runtime) .player-morph .am-secondary-sheet .am-secondary-row > svg { flex: none; }
 html:not(.mobile-runtime) .player-morph .am-secondary-sheet .source-selector {
-  height: min(62dvh, 520px);
-  flex: none;
-  padding: 8px 14px 14px;
+  height: auto;
+  flex: 1 1 auto;
+  padding: 0;
 }
 html:not(.mobile-runtime) .player-morph .am-secondary-sheet .am-secondary-context {
   padding-bottom: 2px;
@@ -515,23 +497,33 @@ html:not(.mobile-runtime) .mobile-choice-sheet.bili-picker {
   left: 50%;
   z-index: 700;
   width: min(420px, calc(100vw - 32px));
-  max-height: min(76dvh, 620px);
+  max-height: min(76dvh, 620px, calc(100vh - var(--win-ctrl-safe-top) * 2));
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  background: #1c1c1e;
+  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
   color: var(--text);
   box-shadow: var(--shadow-xl);
   transform: translate(-50%, -50%);
-  animation: biliPickerIn .28s cubic-bezier(.2, 0, 0, 1) both;
+  animation: biliPickerIn .34s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+html:not(.mobile-runtime) .mobile-choice-sheet.bili-picker.is-closing {
+  animation: biliPickerOut .2s cubic-bezier(.32, 0, .2, 1) both;
 }
 html:not(.mobile-runtime) .bili-picker > .m-sheet-handle { display: none; }
 @keyframes biliPickerIn {
-  from { opacity: 0; scale: .96; }
-  to { opacity: 1; scale: 1; }
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
+@keyframes biliPickerOut {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, calc(-50% + 8px)) scale(.97); }
+}
+@keyframes biliPickerBackdropOut { to { opacity: 0; } }
 html:not(.mobile-runtime) .mobile-choice-backdrop {
   position: fixed;
   inset: 0;
@@ -539,31 +531,21 @@ html:not(.mobile-runtime) .mobile-choice-backdrop {
   border: 0;
   background: rgba(0, 0, 0, .45);
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: biliBackdropIn .22s ease both;
 }
-html:not(.mobile-runtime) .bili-picker .bili-picker-content { max-height: none; flex: 1; min-height: 0; gap: 4px; padding: 4px 16px 16px; }
-html:not(.mobile-runtime) .bili-picker header { padding: 4px 2px 10px; }
-html:not(.mobile-runtime) .bili-picker h2 { font-size: 18px; font-weight: 700; }
-html:not(.mobile-runtime) .bili-picker .bili-picker-row {
-  min-height: 58px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  transition: background-color .16s var(--ease-out);
+@keyframes biliBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+.bili-picker-backdrop.is-closing { animation: biliPickerBackdropOut .2s ease both; }
+html:not(.mobile-runtime) .bili-picker .bili-picker-content { max-height: none; flex: 1; min-height: 0; padding: 0; gap: 0; overflow: hidden; }
+html:not(.mobile-runtime) .bili-picker .bili-picker-actions button { min-height: 40px; padding: 0 20px; }
+@media (prefers-reduced-motion: reduce) {
+  html:not(.mobile-runtime) .mobile-choice-sheet.bili-picker,
+  html:not(.mobile-runtime) .mobile-choice-sheet.bili-picker.is-closing,
+  html:not(.mobile-runtime) .mobile-choice-backdrop,
+  .bili-picker-backdrop.is-closing { animation: none; }
 }
-html:not(.mobile-runtime) .bili-picker .bili-picker-row:hover { background: var(--bg-hover); }
-html:not(.mobile-runtime) .bili-picker .bili-picker-row[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); }
-html:not(.mobile-runtime) .bili-picker .bili-picker-cover { width: 44px; height: 44px; border-radius: var(--radius-sm); background: var(--bg-surface); }
-html:not(.mobile-runtime) .bili-picker .bili-picker-save { min-height: 40px; border-radius: var(--radius-md); font-weight: 700; }
-html:not(.mobile-runtime) .bili-picker .bili-picker-refresh { min-height: 40px; font-weight: 500; }
 
 
 /* Existing root QueuePanel, lifted above the active full-screen player */
 html:not(.mobile-runtime) body:has(.player-morph.active) .queue-panel-backdrop { z-index: 318; }
-html:not(.mobile-runtime) body:has(.player-morph.active) .queue-panel {
-  z-index: 320;
-  top: max(16px, calc(var(--titlebar-h, 0px) + 12px));
-  right: 16px;
-  bottom: 16px;
-  width: min(360px, calc(100vw - 32px));
-  background: #1c1c1e;
-  border-radius: var(--radius-xl);
-}
+html:not(.mobile-runtime) body:has(.player-morph.active) .queue-panel { z-index: 320; }

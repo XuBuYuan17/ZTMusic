@@ -93,10 +93,6 @@ html.mobile-runtime body .library-page .library-section-empty {
 html.mobile-runtime body .library-page .library-hero-icon {
   color: var(--md-primary);
 }
-html.mobile-runtime body .library-page .library-notice {
-  color: var(--md-primary);
-  background: var(--md-primary-container);
-}
 
 html.mobile-runtime body .library-page :is(.library-modal, .confirm-card) {
   background: var(--md-container-highest);

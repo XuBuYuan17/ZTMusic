@@ -15,8 +15,9 @@
   import IconActionButton from './ui/IconActionButton.svelte'
   import QueueEditFeedback from './QueueEditFeedback.svelte'
   import { queueEdits } from '../stores/queue-edits.svelte.ts'
+  import { openArtistRef } from '../app/nav-refs.ts'
 
-  let { show = false, onClose, onOpenArtist, mobileVisible = false }: {
+  let { show = false, onClose, onOpenArtist = openArtistRef, mobileVisible = false }: {
     show?: boolean
     onClose?: () => void
     onOpenArtist?: (id: number | null) => void
@@ -296,8 +297,8 @@
   }
 
   /* 队列跟随运行时布局，而非窗口宽度；移动端动效交给 mobileSheet。 */
-  :global(html.desktop-titlebar:not(.mobile-runtime)) .queue-panel {
-    top: calc(var(--titlebar-h) + var(--space-3));
+  :global(html.is-desktop:not(.mobile-runtime)) .queue-panel {
+    padding-top: var(--win-ctrl-safe-top);
   }
 
   @media (prefers-reduced-motion: no-preference) {

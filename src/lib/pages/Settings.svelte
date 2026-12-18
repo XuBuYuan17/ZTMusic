@@ -104,7 +104,6 @@
   {#if category !== null && category !== 'sources'}
     <div class="m-settings-list">
       <button class="m-settings-row m-settings-entry m-settings-back" type="button" onclick={() => onBack?.()}>
-        <Icon name="chevron-left" fill="none" size={20} />
         <strong>{t('settings.back')}</strong>
       </button>
     </div>

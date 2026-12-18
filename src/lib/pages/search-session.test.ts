@@ -49,7 +49,7 @@ function harness() {
       index,
     })),
     musicService: { search: () => { calls++; return search() } },
-    router: { prefetchPlaylists() {} }, setTimeout: () => 0,
+    router: { prefetchPlaylists() {} }, openArtistRef: () => {}, setTimeout: () => 0,
   })
   runInContext(stripTypeScriptTypes(withoutImports(moduleScript)), context)
   function mountPage() {

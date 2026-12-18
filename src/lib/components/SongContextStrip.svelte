@@ -7,6 +7,7 @@
   import { coverUrl } from '../utils/image.ts'
   import ArtistNames from './ArtistNames.svelte'
   import Icon from './ui/Icon.svelte'
+  import { openArtistRef } from '../app/nav-refs.ts'
 
   type ContextPanel = 'songs' | 'playlists' | 'comments'
 
@@ -37,7 +38,7 @@
     creator?: { nickname?: string | null } | null
   }
 
-  let { activePanel = null, onOpenArtist }: {
+  let { activePanel = null, onOpenArtist = openArtistRef }: {
     activePanel?: ContextPanel | null
     onOpenArtist?: (id: SongId) => void
   } = $props()
@@ -267,7 +268,7 @@
 {:else if activePanel === 'playlists'}
   {#if selectedSimilarPlaylist}
     <div class="ly-context-subhead">
-      <button onclick={() => { playlistRequest++; selectedSimilarPlaylist = null; selectedPlaylistTracks = []; selectedPlaylistLoading = false }}><Icon name="chevron-left" size={16}/> 返回</button>
+      <button onclick={() => { playlistRequest++; selectedSimilarPlaylist = null; selectedPlaylistTracks = []; selectedPlaylistLoading = false }}>返回</button>
       <span>{selectedSimilarPlaylist.name}</span>
     </div>
     {#if selectedPlaylistLoading}<div class="ly-context-empty">正在载入歌单…</div>

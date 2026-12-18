@@ -158,4 +158,17 @@ flight.destroy()
 reduce = true
 rememberCardOrigin(event)
 assert.equal(hasCoverOrigin(), false, 'reduced motion does not record cover origins')
+reduce = false
+const tile = { complete: true, naturalWidth: 100, currentSrc: 'tile.jpg', src: 'tile.jpg', dataset: {}, getBoundingClientRect: () => small }
+const mosaic = { dataset: {}, getBoundingClientRect: () => ({ ...large, width: 319, height: 345 }) }
+const favoriteCard = {
+  classList: { contains: name => name === 'library-favorite' }, dataset: { cardId: 'liked' },
+  querySelectorAll: () => [tile], querySelector: selector => selector === '.library-mosaic' ? mosaic : null,
+  getBoundingClientRect: () => ({ ...large, width: 319, height: 345 }),
+}
+rememberCardOrigin({ target: { closest: selector => selector.includes('data-motion') ? favoriteCard : null } })
+const favoriteOrigin = takeCoverOrigin()
+assert.equal(favoriteOrigin?.rect.width, 319, 'favorite card flight starts from the whole mosaic card, not a tiny tile')
+assert.equal(favoriteOrigin?.src, 'tile.jpg', 'favorite card flight reuses a loaded cover image')
+assert.equal(mosaic.dataset.sharedCoverReturn, 'true', 'favorite card mosaic keeps a return marker for reverse flight')
 console.log('mobile player motion: lyric/status, interruption, layout, responsive morph timing, exact artwork geometry, reduced motion and single-owner shared cover passed')

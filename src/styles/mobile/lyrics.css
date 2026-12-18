@@ -5,7 +5,7 @@ html.mobile-runtime .ly-fullscreen {
   pointer-events: auto; transition: none; will-change: auto;
 }
 html.mobile-runtime .ly-fullscreen::before, html.mobile-runtime .ly-fullscreen::after { display: none; }
-html.desktop-titlebar.mobile-runtime .ly-fullscreen { --player-titlebar-offset: var(--titlebar-h); }
+html.is-desktop.mobile-runtime .ly-fullscreen { --player-titlebar-offset: var(--win-ctrl-safe-top); }
 html.mobile-runtime .ly-fullscreen .ly-container { position: relative; display: block; width: 100%; height: 100%; padding: 0; margin: 0; max-width: none; transform: none; transform-origin: 50% 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; scale: 1; transition: none; opacity: 1; overflow: hidden; background: var(--bg); }
 html.mobile-runtime .surface-transitioning .player-surface-mini {
   background: color-mix(in srgb, var(--bg) 92%, transparent) !important;
@@ -94,13 +94,13 @@ html.mobile-runtime .m-player-dismiss::before {
   opacity: 0; transform: translateY(-2px) scaleX(.72);
   transition: opacity 220ms ease-out, transform 260ms ease-out;
 }
-html.mobile-runtime .m-player-dismiss:is(.handle-visible, :focus-visible)::before {
+html.mobile-runtime .m-player-dismiss.handle-visible::before {
   opacity: .9; transform: translateY(0) scaleX(1);
   transition-duration: 120ms, 200ms;
 }
 html.mobile-runtime .m-player-dismiss:focus-visible { outline: 2px solid white; outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
-  html.mobile-runtime .m-player-dismiss:is(.handle-visible, :focus-visible)::before,
+  html.mobile-runtime .m-player-dismiss.handle-visible::before,
   html.mobile-runtime .m-player-dismiss::before { transform: none; transition: none; }
 }
 html.mobile-runtime .ly-container .vinyl-theme:not(.lyrics-mode) .am-flying-cover {

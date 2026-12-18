@@ -50,8 +50,8 @@
 .skip-link:focus {
   top: 0;
 }
-html.desktop-titlebar .skip-link:focus {
-  top: var(--titlebar-h);
+html.is-desktop .skip-link:focus {
+  top: var(--win-ctrl-top);
 }
 
 :root {
@@ -85,7 +85,9 @@ html.desktop-titlebar .skip-link:focus {
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
+  --radius-editorial: 18px;
   --radius-xl: 20px;
+  --radius-poster: 22px;
 
   --bg: #dcdde3;
   --bg-surface: #eef0f3;
@@ -98,6 +100,9 @@ html.desktop-titlebar .skip-link:focus {
   --acrylic-border: rgba(0,0,0,0.08);
 
   --mica-bg: rgba(238,240,244,0.45);
+
+  --floating-chrome-bg: rgba(238,240,244,0.68);
+  --floating-chrome-border: rgba(0,0,0,0.12);
 
   --text: #1a1b1f;
   --text-secondary: #4b4c52;
@@ -156,6 +161,9 @@ html.desktop-titlebar .skip-link:focus {
   --acrylic-border: rgba(255,255,255,0.06);
 
   --mica-bg: rgba(20,20,20,0.5);
+
+  --floating-chrome-bg: rgba(36,36,40,0.68);
+  --floating-chrome-border: rgba(255,255,255,0.16);
 
   --text: #f2f2f7;
   --text-secondary: #b4b4ba;

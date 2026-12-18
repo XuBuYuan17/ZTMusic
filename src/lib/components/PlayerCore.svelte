@@ -19,9 +19,10 @@
   import StartupArtwork from './StartupArtwork.svelte'
   import ArtistNames from './ArtistNames.svelte'
   import Icon from './ui/Icon.svelte'
+  import { openArtistRef } from '../app/nav-refs.ts'
 
   let { desktop = false, lyricsMode = false, initialTrack = null, lyricState, onCoverClick,
-    coverGesture, onOpenArtist, onQueue, showQueue = false, trackActions }: {
+    coverGesture, onOpenArtist = openArtistRef, onQueue, showQueue = false, trackActions }: {
     desktop?: boolean; lyricsMode?: boolean; initialTrack?: CompactTrack | null
     lyricState: ReturnType<typeof useLyrics>; onCoverClick?: () => void
     coverGesture?: Parameters<typeof playerSurfaceGesture>[1]

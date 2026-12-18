@@ -56,29 +56,32 @@
     if (panel === 'songs') return contextPanel || 'songs';
     return null;
   });
+  const isSourcePanel = $derived(panel === 'quality' || panel === 'lyrics');
 </script>
 
 {#if panel && nested}
-  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'theme' || panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics' || panel === 'quality'}>
+  <NestedActionSheet {title} onBack={() => onClose?.()} bare={isSourcePanel} fill={panel === 'theme' || panel === 'comments' || panel === 'playlists' || panel === 'songs'}>
     {@render content()}
   </NestedActionSheet>
 {:else if panel}
   <div class="am-secondary-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? 240 : 0 }} role="presentation" onclick={() => onClose?.()}></div>
-  <div class="am-secondary-sheet" data-bottom-panel in:desktopPanel out:desktopPanel use:dialogFocus={() => onClose?.()} tabindex="-1" role="dialog" aria-modal="true" class:compact={panel === 'theme'} class:detail={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'quality' || panel === 'lyrics'} aria-label={title}>
+  <div class="am-secondary-sheet" data-bottom-panel in:desktopPanel out:desktopPanel use:dialogFocus={() => onClose?.()} tabindex="-1" role="dialog" aria-modal="true" class:compact={panel === 'theme'} class:detail={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'quality' || panel === 'lyrics'} class:source-sheet={isSourcePanel} aria-label={title}>
     <SheetHandle onClose={() => onClose?.()} />
-    <div class="am-secondary-header">
-      <div class="am-secondary-title">{title}</div>
-      <button class="am-secondary-close" type="button" aria-label="关闭" onclick={() => onClose?.()}>
-        <Icon name="close" size={18} />
-      </button>
-    </div>
+    {#if !isSourcePanel}
+      <div class="am-secondary-header">
+        <div class="am-secondary-title">{title}</div>
+        <button class="am-secondary-close" type="button" aria-label="关闭" onclick={() => onClose?.()}>
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+    {/if}
     {@render content()}
   </div>
 {/if}
 
 {#snippet content()}
     {#if (panel === 'lyrics' || panel === 'quality') && lyricState}
-      <SourceSelectionPanel {lyricState} initialTab={panel === 'lyrics' ? 'lyrics' : 'audio'} {onToast} />
+      <SourceSelectionPanel {lyricState} initialTab={panel === 'lyrics' ? 'lyrics' : 'audio'} {onToast} onClose={() => onClose?.()} />
     {:else if panel === 'theme'}
       <div class="am-secondary-list">
         {#each PLAYER_THEME_OPTIONS as option (option.value)}
@@ -164,10 +167,8 @@
     transition: all 0.15s;
   }
 
-  .am-secondary-close:active {
-    background: rgba(255,255,255,0.1);
-    color: #fff;
-  }
+  .am-secondary-close:hover { background: var(--bg-hover); color: var(--text); }
+  .am-secondary-close:active { background: var(--bg-active); color: var(--text); }
 
   .am-secondary-list {
     flex: 0 1 auto;
@@ -250,7 +251,7 @@
     flex: 0 0 auto;
     gap: 7px;
     padding: 10px 16px 2px;
-    border-top: 1px solid rgba(255,255,255,0.065);
+    border-top: 1px solid var(--border);
     background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
   }
 
@@ -314,7 +315,7 @@
   .am-secondary-context :global(.ly-context-detail-playlist strong) {
     display: block;
     min-width: 0;
-    color: rgba(255,255,255,0.9);
+    color: var(--text);
     font-size: 14px;
     line-height: 1.35;
     font-weight: 500;
@@ -329,7 +330,7 @@
     gap: 10px;
     min-height: 48px;
     padding: 6px 20px;
-    border-bottom: 1px solid rgba(255,255,255,0.06);
+    border-bottom: 1px solid var(--border);
   }
 
   .am-secondary-context :global(.ly-context-subhead button) {
@@ -341,7 +342,7 @@
 
   .am-secondary-context :global(.ly-context-subhead span) {
     min-width: 0;
-    color: rgba(255,255,255,0.9);
+    color: var(--text);
     font-size: 14px;
     font-weight: 500;
     white-space: nowrap;

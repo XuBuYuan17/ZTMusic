@@ -32,7 +32,7 @@
   import { playerPresentation } from './lib/stores/player-presentation.svelte.ts'
   import { createThemeTransition } from './lib/app/theme-transition.ts'
   import { lazyModule } from './lib/app/lazy-module.ts'
-  import { openAlbumRef, openArtistRef, openPlaylistRef, openUserRef } from './lib/app/nav-refs.ts'
+  import { openAlbumRef, openArtistRef, openPlaylistRef } from './lib/app/nav-refs.ts'
   import {
     applyAccentProperties,
     extractCoverAccent,
@@ -68,10 +68,11 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   onMount(() => { if (!isMobileRuntime()) notifyShellReady() })
   onMount(installNagiBridge)
 
-  const hasCustomTitlebar = isTauriDesktop()
-  const previewCustomTitlebar = import.meta.env.DEV && new URLSearchParams(location.search).has('titlebar-preview')
-  // 同步打标（不能等 $effect，否则首帧标题栏样式会闪动）
-  if (hasCustomTitlebar || previewCustomTitlebar) document.documentElement.classList.add('desktop-titlebar')
+  const isDesktopWindow = isTauriDesktop()
+  // 浏览器开发预览也展示窗口药丸，方便直接调 UI；生产浏览器与移动端均不渲染
+  const previewWindowControls = import.meta.env.DEV && !isMobileRuntime()
+  // 同步打标（不能等 $effect），供全局安全区变量与窗口药丸避让在首帧生效
+  if (isDesktopWindow || previewWindowControls) document.documentElement.classList.add('is-desktop')
   const loadMobileApp = lazyModule(() => import('./lib/components/MobileApp.svelte'))
   if (isMobileRuntime()) void loadMobileApp()
   // ── UI 状态 ──
@@ -419,9 +420,7 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
 
 <WallpaperLayer />
 
-{#if hasCustomTitlebar || previewCustomTitlebar}
-  <WindowTitleBar immersive={playerMorph.active || showSheet} />
-{/if}
+<WindowTitleBar preview={previewWindowControls} />
 
 <main class="app-shell" inert={isMobile && (showSheet || showQueuePanel || showLogin || showFollowDialog || mobileNavSheet.open)} use:desktopFeedback class:has-wallpaper={wallpaper.active} data-theme={theme}>
   <a href="#main-content" class="skip-link">跳到主要内容</a>
@@ -454,8 +453,6 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
           onOpenPlaylist={openPlaylistRef}
           onOpenAlbum={openAlbumRef}
           onOpenArtist={openArtistRef}
-          onOpenUser={openUserRef}
-          onOpenMessage={openMessageWithUser}
           onOpenLogin={() => showLogin = true}
           onSetTheme={setTheme}
           {accentTheme}
@@ -475,7 +472,6 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
         onOpenLogin={() => showLogin = true}
         onSetTheme={setTheme}
         onSetAccentTheme={setAccentTheme}
-        onOpenMessage={openMessageWithUser}
         targetUser={messageTargetUser}
         onUnreadChange={(count: number) => { notificationUnread = count }}
       />

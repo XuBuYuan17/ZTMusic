@@ -101,11 +101,6 @@
   overflow: hidden;
 }
 
-/* 桌面自定义标题栏：外层全屏不动（展开动画以视口为原点），只把内容容器下移 */
-html.desktop-titlebar:not(.mobile-runtime) .ly-container {
-  height: calc(100vh - var(--titlebar-h));
-  margin-top: var(--titlebar-h);
-}
 /* --- Back button --- */
 
 .ly-back-btn {

@@ -66,12 +66,12 @@
     // search & close
     search: [{type:'circle',cx:11,cy:11,r:8},{type:'line',x1:21,y1:21,x2:16.65,y2:16.65}],
     close: [{type:'line',x1:18,y1:6,x2:6,y2:18},{type:'line',x1:6,y1:6,x2:18,y2:18}],
+    minimize: [{type:'line',x1:5,y1:12,x2:19,y2:12}],
+    maximize: [{type:'path',d:'M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z'}],
+    restore: [{type:'path',d:'M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2'},{type:'path',d:'M6 8h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z'}],
+    translate: [{type:'path',d:'m5 8 6 6'},{type:'path',d:'m4 14 6-6 2-3'},{type:'path',d:'M2 5h12'},{type:'path',d:'M7 2h1'},{type:'path',d:'m22 22-5-10-5 10'},{type:'path',d:'M14 18h6'}],
     // arrows
-    'chevron-left': 'M15 18l-6-6 6-6',
-    'chevron-right': 'M9 18l6-6-6-6',
-    'chevron-down': 'M6 9l6 6 6-6',
     check: [{type:'polyline',points:'20 6 9 17 4 12'}],
-    back: 'M15 18l-6-6 6-6',
     'arrow-left': [{type:'path',d:'M19 12H5'},{type:'path',d:'M12 19l-7-7 7-7'}],
     // content
     music: [{type:'path',d:'M9 18V5l12-2v13'},{type:'circle',cx:6,cy:18,r:3},{type:'circle',cx:18,cy:16,r:3}],

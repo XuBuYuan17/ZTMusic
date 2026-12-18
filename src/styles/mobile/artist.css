@@ -104,17 +104,6 @@ html.mobile-runtime .artist-page .artist-meta span + span::before {
   color: var(--text-tertiary);
 }
 
-html.mobile-runtime .artist-page .artist-profile-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 36px;
-  padding: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
 html.mobile-runtime .artist-page .artist-bio-section,
 html.mobile-runtime .artist-page .artist-actions {
   position: relative;

@@ -3,6 +3,19 @@
     "context7": {
       "command": "npx",
       "args": ["--yes", "@upstash/context7-mcp@4.9.14"]
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "--yes",
+        "@playwright/mcp@0.0.88",
+        "--headless",
+        "--isolated"
+      ],
+      "tools": [
+        "*"
+      ]
     }
   }
 }

@@ -27,7 +27,7 @@ html:not(.mobile-runtime) :is(.track-table, .song-table) tbody tr:is(:hover, :fo
 html:not(.mobile-runtime) :is(.track-table, .song-table) tbody tr.active { background: var(--accent-bg); }
 html:not(.mobile-runtime) :is(.track-table, .song-table) tbody tr { transform: none; animation: none; }
 
-html:not(.mobile-runtime) :is(.confirm-btn, .library-modal-btn, .artist-play-all, .artist-follow-btn, .artist-profile-btn, .playlist-play-btn) {
+html:not(.mobile-runtime) :is(.confirm-btn, .library-modal-btn, .artist-play-all, .artist-follow-btn, .playlist-play-btn) {
   min-height: 40px; border-radius: var(--radius-md); padding-inline: 16px;
 }
 html:not(.mobile-runtime) :is(.close-btn, .ly-back-btn, .follow-dialog-close, .am-secondary-close) { min-width: 36px; min-height: 36px; }
@@ -70,10 +70,39 @@ html:not(.mobile-runtime) :is(.song-menu, .am-more-menu, .zt-menu-surface) {
    z-index 保持原来的 80 不动：它只要高过播放条（40）就够，且必须低于底栏上那些按钮
    能拉起来的面板——队列面板 --z-overlay(200)、歌词页 300——否则底栏可点了，
    点队列却弹出到弹窗后面看不见。 */
-html:not(.mobile-runtime) .chat-modal-backdrop { inset: var(--titlebar-h) 0 80px 0; }
+html:not(.mobile-runtime) .chat-modal-backdrop { inset: 0 0 80px 0; }
 /* 高度用容器百分比而不是 100vh：定位基准已经是视口，但遮罩自身还让掉了 80px。
    min-height 也要跟着收，否则窗口极矮时会把弹窗顶进底栏区 */
 html:not(.mobile-runtime) .chat-dialog { height: min(720px, 100%); min-height: min(420px, 100%); }
+
+/* 桌面悬浮药丸安全区：常规页面顶栏右侧避让 + 居中弹窗上下留白 */
+html.is-desktop:not(.mobile-runtime) :is(
+  .page-heading.content,
+  .page-header,
+  .music-discovery-header,
+  .local-header,
+  .report-header,
+  .sr-bar,
+  .content-back-rail,
+  .recent-hero,
+  .liked-hero,
+  .cloud-hero,
+  .about-head,
+  .m-settings-title,
+  .sources-title
+) {
+  padding-right: var(--win-ctrl-safe-right);
+}
+
+html.is-desktop:not(.mobile-runtime) :is(
+  .login-card,
+  .confirm-card,
+  .library-modal,
+  .follow-dialog,
+  .chat-dialog
+) {
+  max-height: calc(100vh - var(--win-ctrl-safe-top) * 2);
+}
 html:not(.mobile-runtime) :is(.settings-panel, .messages-page, .local-music-page, .library-page) { --dur-base: 280ms; --dur-slow: 320ms; }
 html:not(.mobile-runtime) :is(.settings-row, .messages-actions) { gap: 16px; }
 html:not(.mobile-runtime) .settings-panel { box-shadow: none; border-radius: var(--radius-xl); }

@@ -43,10 +43,10 @@ type AnchorMenuOptions = { kind: 'anchor'; anchor: HTMLElement; close: () => voi
 type PointMenuOptions = { kind: 'point'; x: number; y: number; close: () => void; width?: number; maxHeight?: number }
 export type MenuPositionOptions = AnchorMenuOptions | PointMenuOptions
 
-function titlebarInset(): number {
+function windowChromeInset(): number {
   const root = document.documentElement
-  return root.classList.contains('desktop-titlebar')
-    ? parseFloat(getComputedStyle(root).getPropertyValue('--titlebar-h')) || 0
+  return root.classList.contains('is-desktop')
+    ? parseFloat(getComputedStyle(root).getPropertyValue('--win-ctrl-safe-top')) || 0
     : 0
 }
 
@@ -66,7 +66,7 @@ export function menuPosition(node: HTMLElement, initial: MenuPositionOptions) {
 
     const width = options.width ?? 240
     const height = Math.max(node.scrollHeight, node.offsetHeight) + 2
-    const inset = titlebarInset()
+    const inset = windowChromeInset()
     const rect = options.kind === 'point'
       ? placePointMenu({ x: options.x, y: options.y }, width, height, window.innerWidth, window.innerHeight, inset)
       : placeLyricMenu(options.anchor.getBoundingClientRect(), width, height, window.innerWidth, window.innerHeight, inset)

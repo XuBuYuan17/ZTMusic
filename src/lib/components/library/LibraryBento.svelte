@@ -40,7 +40,7 @@
 </script>
 
 <div class="library-hero">
-  <article class="library-favorite" data-motion="card">
+  <article class="library-favorite" data-motion="card" data-card-id="liked">
     <div class="library-mosaic" aria-hidden="true">
       <LikedCoverFalls covers={likedCovers} threeColumns />
     </div>

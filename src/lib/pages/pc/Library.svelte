@@ -24,12 +24,11 @@
   import { isTouchDevice, responsive } from '../../utils/responsive.ts'
   import Icon from '../../components/ui/Icon.svelte'
   import PageHeading from '../../components/ui/PageHeading.svelte'
-  import IconActionButton from '../../components/ui/IconActionButton.svelte'
   import PlaylistActionSheet, { queuePlaylist, sharePlaylist, playlistPortal, type PlaylistAction } from '../../components/PlaylistActionSheet.svelte'
   import LikedCoverFalls from '../../components/LikedCoverFalls.svelte'
   import LibraryAccountCard from '../../components/LibraryAccountCard.svelte'
   import RecentTracksModule from '../../components/RecentTracksModule.svelte'
-  import { BILI_LIBRARY_CHANGE, biliCover, loadBiliFolders, visibleBiliFolders, type BiliFolder } from '../../player/bilibili-library.ts'
+  import { BILI_LIBRARY_CHANGE, biliCover, loadBiliFolders, loadBiliProfile, visibleBiliFolders, type BiliFolder, type BiliProfile } from '../../player/bilibili-library.ts'
   import BiliFolderActions from '../../components/BiliFolderActions.svelte'
   import { biliPreviewAvailable } from '../../player/bilibili-transport.ts'
   import { BILI_FOLDERS_CHANGE, hiddenBiliFolders } from '../../player/bilibili-folders.ts'
@@ -44,8 +43,7 @@
   import { player } from '../../stores/player.svelte.ts'
   import type { CompactTrackInput } from '../../player/queue.ts'
   import { sourceStatus } from '../../stores/source-status.svelte.ts'
-  import { searchPalette } from '../../app/search-palette.svelte.ts'
-  import { extractCoverAccent } from '../../theme/accent.ts'
+  import { toast } from '../../stores/toast.svelte.ts'
   import SongListActions from '../../components/SongListActions.svelte'
   import PlaylistCabinet, { type CabinetCard, type CabinetMode } from '../../components/library/PlaylistCabinet.svelte'
   import LibraryBento from '../../components/library/LibraryBento.svelte'
@@ -63,7 +61,6 @@
     specialType?: number
     creator?: { userId?: SongId } | null
   }
-  type SafeTimer = ReturnType<typeof setTimeout>
 
   let { onOpenLogin, onOpenPlaylist, onNavigate }: {
     onOpenLogin?: () => void
@@ -88,7 +85,7 @@
     const frame = requestAnimationFrame(() => {
       const viewport = scrollViewport?.element()
       if (viewport && !scrollViewport?.restoresScroll) viewport.scrollTop = saved.scrollTop
-      flyReturnCover(collectionRoot?.querySelector<HTMLImageElement>('img[data-shared-cover-return="true"]') ?? null)
+      flyReturnCover(document.querySelector<HTMLElement>('[data-shared-cover-return="true"]'))
     })
     return () => cancelAnimationFrame(frame)
   }
@@ -127,18 +124,34 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     if (result.status === 'ok') { biliFolders = result.value; biliState = 'ready' }
     else { biliFolders = []; biliState = result.status === 'loggedOut' ? 'loggedOut' : 'error' }
   }
+  let biliProfile = $state<BiliProfile | null>(null)
+  let biliProfileState = $state<'loading' | 'ready' | 'loggedOut' | 'error'>('loading')
+  let biliProfileRequestId = 0
+  async function loadBiliAccountProfile(): Promise<void> {
+    if (!biliAvailable) { biliProfile = null; biliProfileState = 'loggedOut'; return }
+    const request = ++biliProfileRequestId
+    biliProfileState = 'loading'
+    const result = await loadBiliProfile()
+    if (request !== biliProfileRequestId) return
+    if (result.status === 'ok') { biliProfile = result.value; biliProfileState = 'ready' }
+    else { biliProfile = null; biliProfileState = result.status === 'loggedOut' ? 'loggedOut' : 'error' }
+  }
 
   let showBiliCreate = $state(false)
   let biliManageTarget = $state<BiliFolder | null>(null)
   onMount(() => {
     void loadBili()
+    void loadBiliAccountProfile()
+    void sourceStatus.refresh()
     const syncVisibility = () => { biliHidden = hiddenBiliFolders() }
+    const reloadBili = () => { void loadBili(); void loadBiliAccountProfile() }
     window.addEventListener(BILI_FOLDERS_CHANGE, syncVisibility)
-    window.addEventListener(BILI_LIBRARY_CHANGE, loadBili)
+    window.addEventListener(BILI_LIBRARY_CHANGE, reloadBili)
     return () => {
       biliRequestId++
+      biliProfileRequestId++
       window.removeEventListener(BILI_FOLDERS_CHANGE, syncVisibility)
-      window.removeEventListener(BILI_LIBRARY_CHANGE, loadBili)
+      window.removeEventListener(BILI_LIBRARY_CHANGE, reloadBili)
     }
   })
   function openGroupPlaylist(pl: NormalizedPlaylist): void {
@@ -208,7 +221,6 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   $effect(() => { if (!auth.isLoggedIn) closeOptions() })
 
   // 轻提示
-  let notice = $state('')
 
   const emptyLibrary: LibraryData = {
     stats: { follow: null, fans: null, playlist: null },
@@ -242,6 +254,11 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   }))
   const showBiliCards = $derived(groupFilter === 'all' || groupFilter === 'bili')
   const biliConnected = $derived(biliState === 'ready')
+  const neteaseApiDetail = $derived(
+    sourceStatus.neteaseState === 'checking' ? '检测中…'
+      : sourceStatus.neteaseState === 'ok' && sourceStatus.neteaseLatency != null ? `${sourceStatus.neteaseLatency}ms`
+        : sourceStatus.neteaseState === 'error' ? '离线' : '',
+  )
   const biliNeedsConnect = $derived(!biliConnected && biliState !== 'loading')
   const matchedBiliFolders = $derived(!auth.isLoggedIn || showBiliCards ? biliVisible : [])
   // 唱片柜卡片：自己创建 / 收藏 / B 站收藏夹共用一个牌堆
@@ -252,6 +269,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       cover: String(item.pl.picUrl ?? ''),
       count: Number(item.pl.trackCount ?? 0),
       kind: item.kind,
+      updated: Number(item.pl.updateTime ?? 0) || undefined,
     })),
     ...matchedBiliFolders.map(folder => ({
       id: `bili:${folder.id}`,
@@ -295,6 +313,11 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     if (item) openGroupPlaylist(item.pl)
   }
 
+  function playCabinetCard(card: CabinetCard): void {
+    if (card.kind === 'bili') return
+    void queuePlaylist(card.id, 'play')
+  }
+
   function manageCabinetCard(card: CabinetCard, event: MouseEvent | KeyboardEvent): void {
     if (card.kind === 'bili') {
       const folder = biliVisible.find(entry => `bili:${entry.id}` === card.id)
@@ -332,6 +355,17 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     cloudCount,
     biliPlaylistCount: biliConnected ? biliVisible.length : 0,
   }))
+  const biliCard = $derived({
+    state: biliProfileState,
+    name: biliProfile?.name,
+    avatarUrl: biliProfile?.avatarUrl,
+    level: biliProfile?.level,
+    signature: biliProfile?.signature,
+    following: biliProfile?.following != null ? formatPlayCount(biliProfile.following) || '0' : undefined,
+    fans: biliProfile?.follower != null ? formatPlayCount(biliProfile.follower) || '0' : undefined,
+    folders: biliConnected ? displayCount(biliVisible.length) : undefined,
+    onOpen: () => onNavigate?.('settings-sources'),
+  })
   $effect(() => {
     if (biliState === 'ready' || biliState === 'loggedOut' || biliState === 'error') sourceStatus.setBiliConnected(biliState === 'ready')
     if (!auth.isLoggedIn) return
@@ -339,20 +373,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     libraryAccount.publish({ ...accountSummary, bilibiliConnected })
   })
 
-  // 资料库顶部随当前封面主色变化的柔和氛围光
-  let ambientRgb = $state('225 59 75')
-  $effect(() => {
-    const cover = player.cover
-    if (!cover) { ambientRgb = '225 59 75'; return }
-    let cancelled = false
-    void extractCoverAccent(coverUrl(cover, 96)).then(color => {
-      if (!cancelled && color) ambientRgb = `${color.r} ${color.g} ${color.b}`
-    })
-    return () => { cancelled = true }
-  })
-
   let likedBusy = $state(false)
-  let syncing = $state(false)
 
   async function playLiked(): Promise<void> {
     const id = likedPlaylist?.id
@@ -373,23 +394,9 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     }
   }
 
-  async function syncLibrary(): Promise<void> {
-    if (syncing) return
-    syncing = true
-    try {
-      await Promise.all([
-        auth.isLoggedIn && auth.user?.userId ? load() : Promise.resolve(),
-        loadInsights(),
-        sourceStatus.refresh(),
-      ])
-      showNotice(error ? '同步失败，请稍后重试' : '资料库已同步')
-    } finally {
-      syncing = false
-    }
-  }
-
   function openLikedPlaylist(): void {
     if (!likedPlaylist) { onNavigate?.('liked'); return }
+    libraryReturn = { userId: auth.user?.userId, group: cabinetMode, playlistId: String(likedPlaylist.id), scrollTop: scrollViewport?.element()?.scrollTop ?? 0, cabinetFocus }
     onOpenPlaylist?.(likedPlaylist.id as SongId, true, { ...likedPlaylist, specialType: 5, coverTiles: [...likedCovers] })
   }
 
@@ -516,16 +523,8 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     }
   }
 
-  const timers = new Set<SafeTimer>()
-  function safeTimeout(fn: () => void, ms: number): SafeTimer {
-    const id = setTimeout(() => { timers.delete(id); fn() }, ms)
-    timers.add(id)
-    return id
-  }
-
   function showNotice(text: string): void {
-    notice = text
-    safeTimeout(() => { if (notice === text) notice = '' }, 1800)
+    toast.showHud(text)
   }
 
   function confirmUnsubscribe(pl: NormalizedPlaylist): void {
@@ -594,22 +593,12 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     return () => {
       _requestId++
       window.removeEventListener(PLAYLIST_CHANGE, reload)
-      timers.forEach(id => clearTimeout(id))
     }
   })
 </script>
 
 {#snippet libraryHeading()}
-  <PageHeading class="library-topline" title="资料库" actionsClass="library-topline__tools">
-    {#snippet actions()}
-      <button type="button" class="library-quick-search" onclick={() => searchPalette.show()} aria-label="全局搜索：网易云、B 站" title="全局搜索（⌘K / Ctrl+K）">
-        <Icon name="search" size={15} />
-        <span>搜索曲库、歌单…</span>
-        <kbd>⌘K</kbd>
-      </button>
-      <IconActionButton icon="refresh" label={syncing ? '正在同步资料库' : '同步资料库'} disabled={syncing} onclick={() => void syncLibrary()} />
-    {/snippet}
-  </PageHeading>
+  <PageHeading class="library-topline" title="资料库" />
 {/snippet}
 
 {#snippet playlistFilters()}
@@ -633,8 +622,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   {/if}
 {/snippet}
 
-<div class="library-page fade-in" style={`--ambient-rgb:${ambientRgb}`}>
-  <div class="library-ambient" aria-hidden="true"></div>
+<div class="library-page fade-in">
   {#if !auth.isLoggedIn}
     <div class="library-unified">
       {@render libraryHeading()}
@@ -664,7 +652,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       <section class="library-playlists" aria-label="我的歌单">
         {#if biliState === 'ready'}
           <PlaylistCabinet cards={cabinetCards.filter(card => card.kind === 'bili')} title="B 站收藏夹" createLabel="新建收藏夹" bind:mode={cabinetMode} bind:focus={cabinetFocus}
-            onOpen={openCabinetCard} onManage={manageCabinetCard} onCreate={() => showBiliCreate = true} />
+            onOpen={openCabinetCard} onManage={manageCabinetCard} onPlay={playCabinetCard} onCreate={() => showBiliCreate = true} />
         {:else if biliState === 'loading'}<p class="library-section-empty">正在读取 B 站收藏夹…</p>
         {:else if biliState === 'error'}<ErrorBlock message="B 站收藏夹加载失败" onRetry={loadBili} />
         {:else}
@@ -678,16 +666,13 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       </section>
     </div>
   {:else}
-    {#if notice}<div class="library-notice" role="status">{notice}</div>{/if}
-
     <div class="library-unified">
       {@render libraryHeading()}
       <LibraryAccountCard
-        compact
         profile={accountSummary.profile}
-        onSearch={() => searchPalette.show()}
+        bili={biliCard}
         connections={[
-          { id: 'netease', label: '网易云', connected: auth.isLoggedIn && auth.cookieOk, onOpen: () => onNavigate?.('settings-sources') },
+          { id: 'netease', label: '网易云', connected: auth.isLoggedIn && auth.cookieOk, detail: neteaseApiDetail, onOpen: () => onNavigate?.('settings-sources') },
           { id: 'bilibili', label: 'B站', connected: biliConnected, onOpen: () => onNavigate?.('settings-sources') },
         ]}
         follow={accountSummary.follow}
@@ -747,6 +732,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
               empty={groupFilter === 'bili' && !biliConnected ? biliEmptyState : undefined}
               onOpen={openCabinetCard}
               onManage={manageCabinetCard}
+              onPlay={playCabinetCard}
               onCreate={groupFilter === 'bili' ? (biliConnected ? () => showBiliCreate = true : undefined) : () => showCreateModal = true}
             />
           </div>
@@ -761,7 +747,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       </section>
 
       <section class="library-recents" aria-label="最近播放">
-        <header class="library-recents__head"><h2>最近播放</h2><button type="button" onclick={() => onNavigate?.('recent')}>查看全部<Icon name="chevron-right" size={13} /></button></header>
+        <header class="library-recents__head"><h2>最近播放</h2><button type="button" onclick={() => onNavigate?.('recent')}>查看全部</button></header>
         <div class="playlist-track-surface library-recents__surface">
           <SongList variant="rows" rows={recentRows} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} emptyText="还没有播放记录"
             onPlay={(row) => player.playTrack(row.source as never, 0)} />
@@ -859,30 +845,14 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
 <style>
   .library-page { position: relative; isolation: isolate; }
-  .library-ambient {
-    position: absolute; inset: -14px 0 auto 0; height: 320px; z-index: 0; pointer-events: none;
-    background-color: rgb(var(--ambient-rgb, 225 59 75) / .14);
-    -webkit-mask-image: radial-gradient(ellipse 68% 240px at 50% 0%, #000, transparent 72%);
-    mask-image: radial-gradient(ellipse 68% 240px at 50% 0%, #000, transparent 72%);
-    transition: background-color 500ms ease;
-  }
   .library-unified { position: relative; z-index: 1; display: grid; gap: 22px; }
-  .library-quick-search {
-    display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px 0 12px;
-    border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--text) 4%, var(--bg-surface));
-    color: var(--text-tertiary); font: inherit; font-size: 12px; cursor: pointer;
-    transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
-  }
-  .library-quick-search:hover { color: var(--text-secondary); border-color: var(--border-strong); background: var(--bg-hover); }
-  .library-quick-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .library-quick-search kbd { padding: 1px 5px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--bg-elevated); color: var(--text-secondary); font: inherit; font-size: 10px; line-height: 1.5; white-space: nowrap; }
   .library-guest-links .library-entry { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--text); text-align: left; cursor: pointer; box-shadow: var(--card-highlight); }
   .library-guest-links .library-entry__head { display: flex; align-items: center; gap: 7px; }
   .library-guest-links .library-entry__meta { color: var(--text-secondary); font-size: 12px; }
-  .library-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 0; }
-  .library-groups button { min-height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--text) 3%, transparent); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
-  .library-groups button:hover { color: var(--text); border-color: var(--border-strong); }
-  .library-groups button.active { border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-bg); color: var(--accent); }
+  .library-groups { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); }
+  .library-groups button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease; }
+  .library-groups button:hover { color: var(--text); background: var(--bg-hover); }
+  .library-groups button.active { color: var(--text); background: var(--bg-elevated); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
   .library-groups button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .library-bili-guide { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: linear-gradient(180deg, color-mix(in srgb, var(--text) 2%, var(--bg-surface)), var(--bg-surface)); box-shadow: var(--card-highlight); color: var(--text-secondary); font-size: 12px; }
   .library-bili-guide__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #38a9f0; box-shadow: 0 0 0 3px rgb(56 169 240 / .18); }
@@ -906,17 +876,10 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   :global(html.mobile-runtime) .library-page { max-width: 560px; }
   :global(html.mobile-runtime) .library-page :global(.library-topline) { display: none; }
   :global(html.mobile-runtime) .library-unified { gap: 14px; }
-  :global(html.mobile-runtime) .library-ambient { inset: -8px 0 auto 0; height: 240px; }
   :global(html.mobile-runtime) .library-bili-guide { font-size: 11px; }
   :global(html.mobile-runtime) .library-bili-guide__text { white-space: normal; }
   /* 移动端最近播放当前行左侧 2px 红色高亮条，动态音波由共享 SongRow 提供 */
   :global(html.mobile-runtime) .library-recents__surface :global(.track-table tbody tr.active) { box-shadow: inset 2px 0 0 var(--accent); }
   :global(html.mobile-runtime) .library-recents__surface :global(.track-table tbody tr.active .col-title) { color: var(--accent); }
-  @media (max-width: 430px) {
-    .library-quick-search span { display: none; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .library-ambient { transition: none; }
-  }
   .library-management-portal { display: contents; }
 </style>

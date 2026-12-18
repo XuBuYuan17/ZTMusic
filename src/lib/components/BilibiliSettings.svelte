@@ -294,7 +294,6 @@
           {#if folders.length > FOLDER_PREVIEW}
             <button type="button" class="bili-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>
               <span>{expanded ? '收起收藏夹' : `展开全部 ${folders.length} 个收藏夹`}</span>
-              <span class="bili-more__icon" class:open={expanded}><Icon name="chevron-down" size={14} fill="none" /></span>
             </button>
           {/if}
         {/if}
@@ -372,8 +371,6 @@
   .bili-folder-more:hover { background: var(--bg-hover); color: var(--text); }
   .bili-more { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
   .bili-more:hover { background: var(--bg-hover); color: var(--text); }
-  .bili-more__icon { display: grid; place-items: center; transition: transform 160ms ease; }
-  .bili-more__icon.open { transform: rotate(180deg); }
   .bili-guest-form { display: grid; gap: 6px; }
   .bili-guest-form label { color: var(--text-secondary); font-size: 12px; }
   .bili-input-row { display: flex; gap: 8px; }
@@ -387,6 +384,5 @@
   @media (prefers-reduced-motion: reduce) {
     .bili-btn { transition: none; }
     .bili-spinner { animation: none; }
-    .bili-more__icon { transition: none; }
   }
 </style>
