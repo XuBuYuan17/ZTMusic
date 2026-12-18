@@ -104,7 +104,7 @@ pnpm install
 pnpm dev
 ```
 
-浏览器会自动打开 `http://localhost:5173`。
+浏览器会自动打开 `http://localhost:5177`。
 
 详细开发指南见 [架构说明](development/architecture.md) 和 [构建与发版](development/build-and-release.md)。
 

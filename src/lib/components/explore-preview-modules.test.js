@@ -19,6 +19,11 @@ const pager = await read('./DiscoveryPager.svelte')
 const rail = await read('./DiscoveryRail.svelte')
 const personal = await read('./DiscoveryPlaylists.svelte')
 const libraryRecent = await read('../pages/pc/Library.svelte')
+const featured = [
+  await read('./FeaturedContent.svelte'),
+  await read('./FeaturedDesktop.svelte'),
+  await read('./FeaturedMobile.svelte'),
+].join('\n')
 
 // ── 1) 三个模块都接受数据与动作，不自己请求 ──
 for (const [name, source] of [['songs', songs], ['albums', albums], ['playlists', playlists]]) {
@@ -46,11 +51,19 @@ assert.doesNotMatch(rail + pager, /discover-page-controls|chevron/, 'horizontal 
 assert.match(rail, /event\.pointerType !== 'mouse'/, 'touch continues to use native scrolling')
 assert.match(rail, /onclickcapture=\{preventDragClick\}/, 'mouse drags suppress accidental card clicks')
 assert.ok(personal.includes('onclick={() => open(playlist.key)}') && !personal.includes('discovery-hub__chevron'), 'all personal cards keep their selection action without an overlay button')
+assert.ok(explore.includes('<FeaturedContent items={spotlight} loading={exploreLoading} {active}'), 'inactive mobile routes pause featured rotation')
+assert.ok(featured.includes('aria-label="选择精选内容"') && featured.includes('暂停轮播'), 'featured items have keyboard controls and an autoplay toggle')
+assert.ok(featured.includes('!pageVisible') && featured.includes('!canAutoplay'), 'autoplay stops while hidden and respects pointer/motion preferences')
+assert.doesNotMatch(featured, /aria-live="polite"/, 'automatic featured rotation does not repeatedly interrupt screen readers')
+assert.ok(explore.includes('router.prefetchPlaylists(playlists.map(playlist => playlist.id))'), 'playlist prefetch uses the bounded default burst')
+assert.doesNotMatch(explore, /limit=\{8\}/, 'song preview does not pass its unused limit prop')
 
 // ── 2) 播放与详情跳转保持原样 ──
 assert.ok(songs.includes('onPlay={(row) => onPlaySong?.(row.source as SongItem)}'), 'the shared song row plays the track it shows')
 assert.ok(songs.includes('bindSongRow(track as SongItem)'), 'the more button still opens the same row menu')
 assert.ok(songRow.includes('<SongMoreButton'), 'playlist rows keep the shared menu control')
+assert.doesNotMatch(songRow, /role="button"/, 'song rows do not turn a container with nested controls into a button')
+assert.ok(songRow.includes('class="song-row-play"') && songRow.includes('tabindex="-1"'), 'track playback and programmatic menu focus remain separately accessible')
 assert.ok(songs.includes('<SongList variant="rows"'), 'the discover queue reuses the same row style as the library recent list')
 assert.ok(libraryRecent.includes('variant="rows"'), 'the library recent list is the shared row style too')
 assert.ok(moreButton.includes('<MoreButton'), 'song rows delegate to the shared control')

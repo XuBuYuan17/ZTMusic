@@ -1,5 +1,5 @@
 /* Touch adaptations for the same page components used by PC. */
-html.mobile-runtime :is(.search-page, .playlist-page, .artist-page, .user-page, .local-music-page, .listening-stats-page, .messages-page) { min-width: 0; max-width: 100%; }
+html.mobile-runtime :is(.search-page, .playlist-page, .artist-page, .local-music-page, .listening-stats-page, .messages-page) { min-width: 0; max-width: 100%; }
 html.mobile-runtime .artist-hero { flex-direction: row; align-items: center; gap: 16px; padding: 12px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 html.mobile-runtime .artist-avatar-wrap { align-self: center; }
 html.mobile-runtime .artist-avatar { width: 96px; height: 96px; aspect-ratio: 1; }
@@ -21,15 +21,17 @@ html.mobile-runtime :is(.error-state, .empty-state) { padding: 32px 16px; border
 html.mobile-runtime :is(input:not([type="range"]):not([type="checkbox"]), textarea, select) { font-size: 16px; max-width: 100%; scroll-margin-block: 24px; }
 html.mobile-runtime :is(.login-overlay, .library-modal-overlay, .library-modal-backdrop, .confirm-overlay, .follow-dialog-overlay) { padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); align-items: center; }
 html.mobile-runtime :is(.login-card, .library-modal, .confirm-card, .follow-dialog, .chat-dialog) { width: min(100%, 560px); max-height: calc(var(--mobile-viewport-height, 100dvh) - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom))); overflow-y: auto; border-radius: var(--radius-xl); }
-html.mobile-runtime.mobile-keyboard-open :is(.login-overlay, .library-modal-overlay, .library-modal-backdrop, .confirm-overlay, .follow-dialog-overlay, .m-library-sheet-overlay) { top: max(var(--titlebar-h), var(--mobile-viewport-top, 0px)); bottom: auto; height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--titlebar-h) - var(--mobile-viewport-top, 0px)))); }
+html.mobile-runtime.mobile-keyboard-open :is(.login-overlay, .library-modal-overlay, .library-modal-backdrop, .confirm-overlay, .follow-dialog-overlay, .m-library-sheet-overlay) { top: max(var(--win-ctrl-safe-top), var(--mobile-viewport-top, 0px)); bottom: auto; height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--win-ctrl-safe-top) - var(--mobile-viewport-top, 0px)))); }
 html.mobile-runtime :is(.m-library-sheet, .am-more-menu, .am-secondary-sheet, .queue-panel.queue-panel-mobile-visible, .song-context-menu) { border-radius: var(--radius-lg) var(--radius-lg) 0 0; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-xl); }
 html.mobile-runtime .m-sheet-handle { display: grid; place-items: center; width: 100%; height: 36px; min-height: 36px; flex: none; background: none; color: var(--text-secondary); touch-action: none; }
 html.mobile-runtime .m-sheet-handle::before { content: ''; width: 36px; height: 4px; border-radius: 999px; background: currentColor; opacity: .55; }
 html:not(.mobile-runtime) .m-sheet-handle { display: none; }
-/* animation 显式置 none：入场/出场由 QueuePanel 的 mobileSheet 过渡接管。这条特异性 (0,3,1) 压着
-   组件里的 .queue-panel{animation:slideIn}（从右滑入的桌面动画），不写 none 移动端会退回去播它。
-   原先这里写的是 mobile-page-in —— 那个 @keyframes 全项目从未定义过，所以面板一直是瞬现。 */
-html.mobile-runtime .queue-panel.queue-panel-mobile-visible { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-width: 760px; margin-inline: auto; height: min(75dvh, 640px); max-height: var(--mobile-viewport-height, 100dvh); padding-bottom: env(safe-area-inset-bottom); animation: none; }
+/* 队列端侧由运行时布局决定。移动端几何归此层和 action-panels.css；
+   mobileSheet 负责补间，Android 的现有入场 fallback 暂由 interaction-polish.css 保留。 */
+html.mobile-runtime :is(.queue-panel, .queue-panel-backdrop):not(.queue-panel-mobile-visible) { display: none; }
+html.mobile-runtime .queue-panel-backdrop.queue-panel-mobile-visible { z-index: var(--z-player); }
+html.mobile-runtime .queue-panel.queue-panel-mobile-visible { z-index: calc(var(--z-player) + 1); }
+html.mobile-runtime .queue-panel.queue-panel-mobile-visible { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-width: 760px; margin-inline: auto; height: min(75dvh, 640px); max-height: var(--mobile-viewport-height, 100dvh); padding-bottom: env(safe-area-inset-bottom); }
 html.mobile-runtime .queue-panel.queue-panel-mobile-visible .queue-list { flex: 1; min-height: 0; overflow: auto; }
 html.mobile-runtime :is(.am-more-menu, .am-secondary-sheet) { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-width: 760px; margin-inline: auto; max-height: calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))); overflow-y: auto; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); transform: none; }
 html.mobile-runtime .am-more-backdrop { background: rgba(0,0,0,.4); }
@@ -173,8 +175,8 @@ html.mobile-runtime .messages-page :is(.icon-btn, .plain-btn) { min-height: 48px
 html.mobile-runtime :is(.local-btn, .local-clear, .user-profile-hero__actions button) { min-height: 44px; }
 html.mobile-runtime .listening-poster-page { padding: 0; }
 html.mobile-runtime .listening-poster { padding: 24px 20px; border-radius: var(--radius-xl); }
-html.mobile-runtime :is(.daily-empty, .artist-empty, .user-page__error, .search-error) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 240px; padding: 32px 16px; color: var(--text-secondary); text-align: center; }
-html.mobile-runtime :is(.daily-empty, .artist-empty, .user-page__error) button { min-height: 44px; padding: 10px 20px; border-radius: var(--radius-md); background: var(--accent); color: white; }
+html.mobile-runtime :is(.daily-empty, .artist-empty, .search-error) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 240px; padding: 32px 16px; color: var(--text-secondary); text-align: center; }
+html.mobile-runtime :is(.daily-empty, .artist-empty) button { min-height: 44px; padding: 10px 20px; border-radius: var(--radius-md); background: var(--accent); color: white; }
 
 html.mobile-runtime .mobile-page-content__inner { padding-top: 12px; }
 html.mobile-runtime .mobile-page-content :is(.music-section-head h2, .profile-home__panel h2, .profile-home__section h2, .library-section-header h2) { font-size: 18px; line-height: 1.3; }
@@ -219,8 +221,8 @@ html.mobile-runtime .sidebar :is(.nav-item, .sidebar-avatar-name, .nav-group-lab
 html.mobile-runtime .sidebar .nav-item { border-radius: 999px; }
 html.mobile-runtime .sidebar .nav-pill { border-radius: 999px; background: var(--md-primary-container); }
 html.mobile-runtime .sidebar .nav-item.active { color: var(--text); background: transparent; }
-html.mobile-runtime :is(.login-card, .library-modal, .confirm-card, .follow-dialog, .chat-dialog, .song-menu, .am-more-menu, .am-secondary-sheet, .queue-panel.queue-panel-mobile-visible, .m-library-sheet) { background: var(--md-container-highest); border: 0; box-shadow: var(--md-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
-html.mobile-runtime :is(.mobile-choice-sheet, .sort-sheet, .song-menu, .am-more-menu[data-bottom-panel], .am-secondary-sheet[data-bottom-panel], .queue-panel.queue-panel-mobile-visible, .m-library-sheet) {
+html.mobile-runtime :is(.login-card, .library-modal, .confirm-card, .follow-dialog, .chat-dialog, .song-menu, .am-more-menu, .zt-menu-surface, .am-secondary-sheet, .queue-panel.queue-panel-mobile-visible, .m-library-sheet) { background: var(--md-container-highest); border: 0; box-shadow: var(--md-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.mobile-runtime :is(.mobile-choice-sheet, .sort-sheet, .song-menu, .am-more-menu[data-bottom-panel], .zt-menu-surface, .am-secondary-sheet[data-bottom-panel], .queue-panel.queue-panel-mobile-visible, .m-library-sheet) {
   border: 0;
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--bg);
@@ -265,10 +267,10 @@ html.mobile-runtime .song-menu:not(.panel) .song-menu__body { padding: 8px 12px 
 html.mobile-runtime .song-menu:not(.panel) .song-menu__group { padding: 0 0 4px; }
 html.mobile-runtime .chat-modal-backdrop {
   position: fixed;
-  inset: var(--titlebar-h) 0 0;
+  inset: var(--win-ctrl-safe-top) 0 0;
   z-index: 360;
   width: 100%;
-  height: calc(var(--mobile-viewport-height, 100dvh) - var(--titlebar-h));
+  height: calc(var(--mobile-viewport-height, 100dvh) - var(--win-ctrl-safe-top));
   padding: 0;
   align-items: stretch;
   justify-content: stretch;
@@ -317,9 +319,9 @@ html.mobile-runtime .chat-composer {
 html.mobile-runtime .chat-input { min-height: 48px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--md-container); }
 html.mobile-runtime .chat-send-btn { width: 48px; height: 48px; }
 html.mobile-runtime.mobile-keyboard-open .chat-modal-backdrop {
-  top: max(var(--titlebar-h), var(--mobile-viewport-top, 0px));
+  top: max(var(--win-ctrl-safe-top), var(--mobile-viewport-top, 0px));
   bottom: auto;
-  height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--titlebar-h) - var(--mobile-viewport-top, 0px))));
+  height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--win-ctrl-safe-top) - var(--mobile-viewport-top, 0px))));
 }
 html.mobile-runtime :is(.am-secondary-sheet, .am-more-menu) { animation-duration: 280ms; }
 html.mobile-runtime :is(.login-card, .library-modal, .confirm-card) { padding: 24px; }
@@ -389,17 +391,8 @@ html.mobile-runtime .listening-report :is(.ranking-empty, .report-empty) { margi
 }
 
 html.mobile-runtime :is(.recent-page, .cloud-page, .daily-page, .liked-page) { min-width: 0; }
-html.mobile-runtime :is(.recent-page, .cloud-page) { position: relative; }
-html.mobile-runtime :is(.recent-page, .cloud-page) .page-header { display: flex; align-items: center; min-height: 48px; padding-right: 136px; margin-bottom: 12px; }
-html.mobile-runtime :is(.recent-page, .cloud-page) .subtitle { margin: 0; font-size: 13px; line-height: 1.5; }
-html.mobile-runtime :is(.recent-page, .cloud-page) .recent-actions { position: absolute; top: 0; right: 0; margin: 0; }
-html.mobile-runtime :is(.recent-page .play-all-btn, .cloud-page .play-all-btn, .liked-page .liked-hero-play) { min-height: 48px; height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
-html.mobile-runtime :is(.recent-page .play-all-btn, .cloud-page .play-all-btn, .liked-page .liked-hero-play):hover { background: var(--md-primary); }
-html.mobile-runtime :is(.recent-page, .cloud-page) .track-table tbody tr { min-height: 64px; padding: 10px 8px; border: 0; column-gap: 12px; }
-html.mobile-runtime :is(.recent-page, .cloud-page) .track-table tbody td { min-height: 0; height: auto; padding-top: 0; padding-bottom: 0; border: 0; }
-html.mobile-runtime :is(.recent-page, .cloud-page) .track-table .col-title { width: auto; font-size: 14px; line-height: 20px; }
-html.mobile-runtime :is(.recent-page, .cloud-page) .track-table .col-artist { width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
-html.mobile-runtime :is(.recent-page, .cloud-page) .track-table :is(.track-cover-img, .track-cover-placeholder) { width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm); box-shadow: none; }
+html.mobile-runtime .liked-page .liked-hero-play { min-height: 48px; height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
+html.mobile-runtime .liked-page .liked-hero-play:hover { background: var(--md-primary); }
 html.mobile-runtime :is(.daily-page, .liked-page) { gap: 12px; }
 html.mobile-runtime .daily-page { gap: 12px; padding: 0; }
 html.mobile-runtime .daily-page .daily-date-heading { margin-bottom: -8px; }
@@ -469,9 +462,6 @@ html.mobile-runtime .mobile-page-content .track-table tr.active::before { conten
 html.mobile-runtime :is(.m-track-more, .library-card-more) svg circle { fill: currentColor; stroke: none; }
 html.mobile-runtime .artist-avatar-wrap { flex: none; }
 html.mobile-runtime .artist-info { flex: 1; width: auto; }
-html.mobile-runtime .mobile-page-content .user-page__panel { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-html.mobile-runtime .user-page__panel header span { display: none; }
-html.mobile-runtime .user-page__panel h2 { font-size: 18px; }
 
 html.mobile-runtime .mobile-page-content .local-list { border: 0; border-radius: 0; background: transparent; }
 html.mobile-runtime .mobile-page-content .local-webdav { padding: 0; border: 0; border-radius: 0; background: transparent; }

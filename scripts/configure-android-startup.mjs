@@ -22,10 +22,19 @@ let manifest = await readFile(manifestPath, 'utf8')
 if (!manifest.includes('android.permission.CAMERA')) {
   manifest = manifest.replace(/<application\b/, '<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application')
 }
-const launcher = manifest.match(/<activity\b[^>]*android:name="\.MainActivity"[^>]*>/s)?.[0]
+const launcher = manifest.match(/<activity(?=\s|>)[^>]*>/gs)
+  ?.find(activity => /\bandroid:name\s*=\s*(["'])\.MainActivity\1/.test(activity))
 if (!launcher) throw new Error('Generated MainActivity launcher was not found')
-const themed = launcher.replace(/\s+android:theme="[^"]*"/, '').replace(/>$/, '\n            android:theme="@style/Theme.ZTMusic.Starting">')
-manifest = manifest.replace(launcher, themed)
+const existingSoftInputMode = launcher.match(/\bandroid:windowSoftInputMode\s*=\s*(["'])(.*?)\1/s)?.[2] ?? ''
+const softInputMode = [
+  ...existingSoftInputMode.split('|').map(mode => mode.trim()).filter(mode => mode && !mode.startsWith('adjust')),
+  'adjustResize',
+].join('|')
+const themed = launcher
+  .replace(/\s+android:theme\s*=\s*(["']).*?\1/s, '')
+  .replace(/\s+android:windowSoftInputMode\s*=\s*(["']).*?\1/s, '')
+  .replace(/>$/, `\n            android:theme="@style/Theme.ZTMusic.Starting"\n            android:windowSoftInputMode="${softInputMode}">`)
+manifest = manifest.replace(launcher, () => themed)
 await writeFile(manifestPath, manifest)
 if (!gradle.includes('androidx.core:core-splashscreen:')) {
   gradle = gradle.replace(/dependencies\s*\{/, 'dependencies {\n    implementation("androidx.core:core-splashscreen:1.0.1")')

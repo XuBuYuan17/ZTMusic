@@ -31,13 +31,12 @@
   import SocialPreviewSection from '../../components/SocialPreviewSection.svelte'
   import Icon from '../../components/ui/Icon.svelte'
 
-  let { onNavigate, onOpenLogin, onOpenPlaylist, onOpenUser }: {
+  let { onNavigate, onOpenLogin, onOpenPlaylist }: {
       onNavigate?: (view: string) => void
     onOpenLogin?: () => void
     onOpenPlaylist?: (id: unknown, push?: boolean, preview?: unknown) => void
     onOpenArtist?: (id: unknown) => void
     onOpenAlbum?: (id: unknown) => void
-    onOpenUser?: (id: unknown) => void
   } = $props()
 
   const userId = auth.user?.userId
@@ -180,7 +179,7 @@
       </PlaylistSection>
     {/if}
 
-    <SocialPreviewSection follows={profile.follows} followeds={profile.followeds} followsPreview={profile.followsPreview} followersPreview={profile.followersPreview} {onOpenUser} />
+    <SocialPreviewSection follows={profile.follows} followeds={profile.followeds} followsPreview={profile.followsPreview} followersPreview={profile.followersPreview} />
   {/if}
 </div>
 

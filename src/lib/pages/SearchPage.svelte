@@ -18,6 +18,7 @@
   import ArtistNames from '../components/ArtistNames.svelte'
   import SongListActions from '../components/SongListActions.svelte'
   import { getScrollViewport } from '../app/scroll-viewport.ts'
+  import { openArtistRef } from '../app/nav-refs.ts'
   import SongList from '../components/SongList.svelte'
   import PageState from '../components/ui/PageState.svelte'
   import { toSongRows, type SongRowData } from '../components/song-row.ts'
@@ -28,11 +29,10 @@
   import { rememberSearch, readSearchHistory } from '../search/history.ts'
   import SearchStartView from '../components/search/SearchStartView.svelte'
   import SearchSuggestions from '../components/search/SearchSuggestions.svelte'
-
   interface ArtistRefish { id?: SongId; name: string }
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
 
-  let { onOpenArtist, onOpenAlbum, onOpenPlaylist, active = true }: {
+  let { onOpenArtist = openArtistRef, onOpenAlbum, onOpenPlaylist, active = true }: {
     active?: boolean
     onOpenArtist?: (id: unknown) => void
     onOpenAlbum?: (id: unknown) => void

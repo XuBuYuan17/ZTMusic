@@ -1,13 +1,14 @@
 <script lang="ts">
   import { getBooleanSetting, setBooleanSetting } from '../utils/settings.ts'
   import { untrack } from 'svelte'
-  let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', trackKey = '', onseek }: {
+  let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', trackKey = '', qualityLabel = '', onseek }: {
     currentTime?: number
     duration?: number
     disabled?: boolean
     remaining?: boolean
     variant?: 'desktop' | 'mobile'
     trackKey?: string
+    qualityLabel?: string
     onseek?: (time: number) => void
   } = $props()
 
@@ -106,10 +107,23 @@
     </div>
     <div class:pb-thumb={!mobile} class:am-progress-thumb={mobile} hidden={!mobile && displayPct <= 0} style="left:{displayPct}%"></div>
   </div>
-  <div class:pb-times={!mobile} class:am-progress-time={mobile}>
-    <span class:pb-time={!mobile} class:am-time-current={mobile}>{formatTime(displayTime)}</span>
-    <button type="button" class="time-toggle" class:pb-time={!mobile} class:am-time-duration={mobile} aria-label={showRemaining ? '显示歌曲总时长' : '显示剩余时间'} onclick={toggleTime}>{showRemaining ? '-' + formatTime(Math.max(0, duration - displayTime)) : formatTime(duration)}</button>
-  </div>
+  {#if mobile}
+    <div class="am-progress-time">
+      <span class="am-time-current">{formatTime(displayTime)}</span>
+      <button type="button" class="time-toggle am-time-duration" aria-label={showRemaining ? '显示歌曲总时长' : '显示剩余时间'} onclick={toggleTime}>{showRemaining ? '-' + formatTime(Math.max(0, duration - displayTime)) : formatTime(duration)}</button>
+    </div>
+  {:else}
+    <div class="pb-times">
+      <span class="pb-time">{formatTime(displayTime)}</span>
+      <span class="pb-quality" class:empty={!qualityLabel}>
+        {#if qualityLabel}
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 12h2m3-4v8m4-11v14m4-11v8m3-4h2"/></svg>
+          <span>{qualityLabel}</span>
+        {/if}
+      </span>
+      <button type="button" class="time-toggle pb-time" aria-label={showRemaining ? '显示歌曲总时长' : '显示剩余时间'} onclick={toggleTime}>{showRemaining ? '-' + formatTime(Math.max(0, duration - displayTime)) : formatTime(duration)}</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -120,57 +134,93 @@
   .pb {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.4rem;
   }
   .pb-track {
     position: relative;
-    height: 8px;
-    background: var(--color-progress-bg, rgba(255,255,255,0.2));
-    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    height: 18px;
+    background: transparent;
     cursor: pointer;
     touch-action: none;
     outline: none;
   }
   .pb-track:focus-visible {
-    box-shadow: 0 0 0 2px var(--accent);
+    outline: 2px solid rgba(255, 255, 255, .34);
+    outline-offset: 4px;
+    border-radius: 999px;
   }
-  .pb-track:hover .pb-thumb,
-  .pb-track:focus-visible .pb-thumb,
-  .pb-track.dragging .pb-thumb {
-    opacity: 1;
+  .pb-track[aria-disabled="true"] { cursor: default; }
+  .pb-rail {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .22);
+    overflow: hidden;
+    transition: height .24s cubic-bezier(.2, 0, 0, 1), background-color .2s ease;
+  }
+  .pb-track:hover .pb-rail,
+  .pb-track:focus-visible .pb-rail,
+  .pb-track.dragging .pb-rail {
+    height: 8px;
+    background: rgba(255, 255, 255, .30);
   }
   .pb-fill {
     height: 100%;
-    background: var(--accent);
-    border-radius: 3px;
+    background: rgba(255, 255, 255, .94);
+    border-radius: inherit;
     transition: width 0.1s linear;
   }
   .pb-track.dragging .pb-fill {
     transition: none;
   }
   .pb-thumb {
+    display: block;
     position: absolute;
     top: 50%;
-    width: 8px;
-    height: 8px;
-    background: var(--accent);
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    transform: translate(-50%, -50%);
+    background: #fff;
+    transform: translate(-50%, -50%) scale(.7);
     opacity: 0;
-    transition: opacity var(--dur-fast);
     pointer-events: none;
-    box-shadow: 0 0 4px rgba(0,0,0,0.3);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+    transition: opacity .18s ease, transform .26s cubic-bezier(.22, .82, .28, 1.04);
+  }
+  .pb-thumb[hidden] { display: none; }
+  .pb-track:hover .pb-thumb,
+  .pb-track:focus-visible .pb-thumb,
+  .pb-track.dragging .pb-thumb {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
   }
   .pb-times {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.75rem;
-    opacity: 0.6;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    color: rgba(255, 255, 255, .55);
+    font-size: clamp(10px, calc(12px * var(--pc-scale, 1)), 13px);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
   }
   .pb-time {
     font-variant-numeric: tabular-nums;
   }
-  .pb-rail { height: 100%; }
+  .pb-times .time-toggle { justify-self: end; }
+  .pb-times .time-toggle:hover { color: rgba(255, 255, 255, .85); }
+  .pb-quality {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: rgba(255, 255, 255, .42);
+    font-size: clamp(9px, calc(11px * var(--pc-scale, 1)), 12px);
+    font-weight: 500;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  .pb-quality.empty { visibility: hidden; }
 
   .am-progress-container {
     width: min(100%, 300px);

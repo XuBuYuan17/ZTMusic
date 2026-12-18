@@ -27,11 +27,10 @@
   import PlaylistPage from '../pages/PlaylistPage.svelte'
   import SearchPage from '../pages/SearchPage.svelte'
   import ArtistPage from '../pages/ArtistPage.svelte'
-  import UserProfilePage from '../pages/UserProfilePage.svelte'
 
   let {
     activeView = 'explore', theme = 'dark', onNavigate, onOpenPlaylist, onOpenAlbum,
-    onOpenArtist, onOpenUser, onOpenMessage, onOpenLogin, onSetTheme,
+    onOpenArtist, onOpenLogin, onSetTheme,
     accentTheme = 'red', onSetAccentTheme, onBack, onOpenMenu,
     targetUser = null, onUnreadChange, onReady,
   }: {
@@ -42,8 +41,6 @@
     onOpenPlaylist?: (id: SongId, push?: boolean, preview?: unknown) => void
     onOpenAlbum?: (id: unknown) => void
     onOpenArtist?: (id: unknown) => void
-    onOpenUser?: (id: unknown) => void
-    onOpenMessage?: (user: { userId: SongId; nickname?: unknown; avatarUrl?: unknown }) => void
     onOpenLogin?: () => void
     onSetTheme?: (theme: string) => void
     accentTheme?: string
@@ -71,13 +68,13 @@
   let chromeScrollAnchor = 0
   $effect(() => { if (DOCK_TABS.some(tab => tab.id === activeView)) selectedTab = activeView })
   const isPrimaryView = $derived(primaryViews.includes(activeView))
-  const coverHeaderless = $derived(isDetailSheetView(activeView))
+  const coverHeaderless = $derived(isDetailSheetView(activeView) || ['recent', 'cloud', 'liked'].includes(activeView))
   const titles: Record<string, string> = $derived({
     home: '我的主页', explore: '发现', library: '资料库', search: '搜索', settings: t('settings.title'),
     about: '关于哲听', liked: '喜欢的音乐', recent: '最近播放', dailyHistory: '历史日推', recommendation: '歌单',
     messages: '通知', localMusic: '本地音乐', cloud: '网易云云盘', listeningStats: '听歌统计', playlist: '歌单', 'settings-dock': '底栏',
     ...Object.fromEntries(SETTINGS_CATEGORIES.map(item => [settingsView(item.id), t(item.titleKey)])),
-    album: '专辑', artist: '歌手', user: '个人主页',
+    album: '专辑', artist: '歌手',
   })
   let mountedViews = $state<string[]>([])
   let contentEl = $state<HTMLElement | null>(null)
@@ -298,7 +295,7 @@
       {#if activeView === 'explore' || mountedViews.includes('explore')}
         <div class="mobile-shared-page mobile-route-page" data-route-key="explore" class:mobile-route-outgoing={leavingKey === 'explore'} class:playlist-source-outgoing={playlistSourceKey === 'explore'} style:display={activeView === 'explore' ? 'block' : 'none'} inert={activeView !== 'explore'} aria-hidden={activeView !== 'explore'}>
           <h1 class="mobile-large-title">{titles.explore}</h1>
-          <ExplorePage mobile active={activeView === 'explore'} onOpenRecommendation={(key) => openFromCurrentView(router.goRecommendation, key)} {onOpenLogin} onSearch={() => handleNav('search')} onBannerClick={(banner) => openFromCurrentView(router.handleBannerClick, banner)}
+          <ExplorePage mobile active={activeView === 'explore'} onOpenRecommendation={(key) => openFromCurrentView(router.goRecommendation, key)} onPlayRecommendation={(key) => router.playDiscovery(key)} {onOpenLogin} onSearch={() => handleNav('search')} onBannerClick={(banner) => openFromCurrentView(router.handleBannerClick, banner)}
             onOpenPlaylist={(id, push, preview) => openFromCurrentView(onOpenPlaylist, id as SongId, push, preview)}
             onOpenAlbum={(id) => openFromCurrentView(onOpenAlbum, id)} onPlaySong={router.playExploreSong as (track: unknown) => void}
             onOpenArtist={(id) => openFromCurrentView(onOpenArtist, id)} />
@@ -333,7 +330,7 @@
       {#each detailPages as page (page.key)}
       <div class="mobile-route-page mobile-detail-page" class:playlist-sheet-page={isDetailSheetView(page.view)} data-route-key={page.key} class:mobile-route-outgoing={leavingKey === page.key} class:playlist-source-outgoing={playlistSourceKey === page.key}
         style:display={viewKey === page.key ? 'block' : 'none'} style:transform={playlistEnteringKey === page.key ? 'translate3d(0,100vh,0)' : undefined} inert={viewKey !== page.key} aria-hidden={viewKey !== page.key}>
-      {#if isDetailSheetView(page.view)}
+      {#if isDetailSheetView(page.view) && !['dailyHistory', 'playlist', 'album', 'recommendation', 'artist'].includes(page.view)}
         <div class="cover-page-controls">
           <BackButton tone="overlay" onclick={() => (activeChrome?.back ?? onBack)?.()} />
         </div>
@@ -343,32 +340,29 @@
       {:else if page.view === 'about'}
         {#await loadAboutPage()}{@render pageLoading()}{:then module}<module.default />{/await}
       {:else if page.view === 'liked'}
-        {#await loadLikedPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} {onOpenLogin} />{/await}
+        {#await loadLikedPage()}{@render pageLoading()}{:then module}<module.default mobile {onOpenArtist} {onOpenAlbum} {onOpenLogin} onBack={() => (activeChrome?.back ?? onBack)?.()} />{/await}
       {:else if page.view === 'recent'}
-        {#await loadRecentPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} />{/await}
+        {#await loadRecentPage()}{@render pageLoading()}{:then module}<module.default mobile {onOpenArtist} {onOpenAlbum} onBack={() => (activeChrome?.back ?? onBack)?.()} />{/await}
       {:else if page.view === 'cloud'}
-        {#await loadCloudDiskPage()}{@render pageLoading()}{:then module}<module.default {onOpenArtist} {onOpenAlbum} />{/await}
+        {#await loadCloudDiskPage()}{@render pageLoading()}{:then module}<module.default mobile {onOpenArtist} {onOpenAlbum} onBack={() => (activeChrome?.back ?? onBack)?.()} />{/await}
       {:else if page.view === 'localMusic'}
         {#await loadLocalMusicPage()}{@render pageLoading()}{:then module}<module.default mobile active={viewKey === page.key} />{/await}
       {:else if page.view === 'listeningStats'}
         {#await loadListeningReportPage()}{@render pageLoading()}{:then module}<module.default />{/await}
       {:else if page.view === 'dailyHistory'}
-        <DailyHistoryPage mobile {onOpenArtist} {onOpenAlbum} />
+        <DailyHistoryPage mobile {onOpenArtist} {onOpenAlbum} onBack={() => (activeChrome?.back ?? onBack)?.()} />
       {:else if page.view === 'messages'}
         {#await loadMessagesPage()}{@render pageLoading()}{:then module}<module.default onNavigate={handleNav} {targetUser} onUnreadChange={(count: unknown) => onUnreadChange?.(count)} />{/await}
       {:else if page.view === 'playlist' || page.view === 'album' || page.view === 'recommendation'}
-        <PlaylistPage recommendation={page.view === 'recommendation'} playlistDetail={page.playlist} loading={page.loading} loadingMore={page.loadingMore}
+        <PlaylistPage mobile recommendation={page.view === 'recommendation'} playlistDetail={page.playlist} loading={page.loading} loadingMore={page.loadingMore}
           hasMore={page.hasMore} error={page.error} selectedId={page.id} heroColor={page.color}
           detailType={page.view === 'album' ? '专辑' : '歌单'} onBack={onBack} onPlayAll={router.playAll} onPlayTrack={router.playTrack}
           active={viewKey === page.key}
           onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} {onOpenLogin} onRetryLoad={router.retryDetail} onLoadMore={() => { if (viewKey === page.key) void router.loadMorePlaylist() }} />
       {:else if page.view === 'artist'}
         <ArtistPage artist={page.artist} songs={page.songs} albums={page.albums} loading={page.artistLoading}
-          error={page.artistError} onBack={onBack} onPlayAll={router.playArtistAll} onPlayTrack={router.playArtistTrack}
-          onOpenAlbum={onOpenAlbum} onOpenArtist={onOpenArtist} onOpenUser={onOpenUser} onToggleFollow={router.toggleArtistFollow} />
-      {:else if page.view === 'user'}
-        <UserProfilePage userId={page.id} onBack={onBack} {onOpenUser}
-          onOpenPlaylist={(id, push, preview) => onOpenPlaylist?.(id as SongId, push, preview)} {onOpenArtist} {onOpenMessage} />
+          error={page.artistError} onBack={() => (activeChrome?.back ?? onBack)?.()} onPlayAll={router.playArtistAll} onPlayTrack={router.playArtistTrack}
+          onOpenAlbum={onOpenAlbum} onOpenArtist={onOpenArtist} onToggleFollow={router.toggleArtistFollow} />
       {/if}
       </div>
       {/each}

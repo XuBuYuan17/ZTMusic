@@ -18,18 +18,48 @@
   let selector = $derived(desktop ? '.ly-line' : '.am-lyric-line');
   let ratio = $derived(desktop ? 0.32 : 0.25);
 
+  function formatClock(value: unknown): string {
+    const seconds = Math.max(0, Math.floor(Number(value) || 0));
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+  function jumpToLine(line: DisplayLyricLine, index: number): void {
+    const target = Number(line.time);
+    if (!player.duration || !Number.isFinite(target)) return;
+    player.seek(Math.max(0, Math.min(player.duration, target)));
+    resumeFollow();
+    if (desktop && lyricsEl) {
+      hasPositionedActiveLyrics = true;
+      void tick().then(() => {
+        if (lyricsEl) scrollLyricIntoView(lyricsEl, index, '.ly-line', ratio, reducedMotion() ? 'instant' : 'smooth');
+      });
+    }
+  }
+
   let lyricsEl = $state<HTMLElement | null>(null);
   let hasPositionedActiveLyrics = false;
   let introSettlesAt = 0;
   let browsing = $state(false);
   let startY: number | null = null;
+  let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+  function clearResumeTimer() {
+    if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+  }
+  function targetIndex(): number {
+    const count = lyricState.lyrics.length;
+    if (!count) return -1;
+    const highlighted = lyricState.highlightIndex;
+    return highlighted < 0 ? 0 : Math.min(highlighted, count - 1);
+  }
   function suspendFollow() {
     if (!active) return;
     browsing = true;
     if (lyricsEl) cancelLyricScroll(lyricsEl);
+    clearResumeTimer();
+    resumeTimer = setTimeout(() => { resumeTimer = null; resumeFollow(); }, 1500);
   }
-  function resumeFollow() { browsing = false; }
-  $effect(() => { player.id; player.currentTrack?.source; active; browsing = false; });
+  function resumeFollow() { clearResumeTimer(); browsing = false; }
+  $effect(() => { player.id; player.currentTrack?.source; active; clearResumeTimer(); browsing = false; });
+  $effect(() => () => clearResumeTimer());
   function browseGesture(node: HTMLElement) {
     const down = (e: PointerEvent) => { if (e.isPrimary) startY = e.clientY; };
     const move = (e: PointerEvent) => { if (startY !== null && Math.abs(e.clientY - startY) > 8) suspendFollow(); };
@@ -68,7 +98,7 @@
     }
     if (browsing) return;
     void playerPresentation.showTranslation;
-    const index = lyricState.highlightIndex;
+    const index = targetIndex();
     if (index < 0) return;
     const node = lyricsEl;
     const lineSelector = selector;
@@ -89,7 +119,7 @@
   $effect(() => {
     if (!desktop || !active || !lyricsEl) return;
     const node = lyricsEl;
-    const observer = new ResizeObserver(() => { if (!browsing) scrollLyricIntoView(node, lyricState.highlightIndex, '.ly-line', 0.32, 'instant'); });
+    const observer = new ResizeObserver(() => { if (!browsing) scrollLyricIntoView(node, targetIndex(), '.ly-line', 0.32, 'instant'); });
     observer.observe(node);
     return () => observer.disconnect();
   });
@@ -101,10 +131,17 @@
     class:before={!desktop && i < lyricState.highlightIndex} class:sung={desktop && i < lyricState.highlightIndex}
     style:--distance={desktop ? Math.min(4, Math.abs(i - lyricState.highlightIndex)) : undefined}
     aria-current={i === lyricState.highlightIndex ? 'true' : undefined}
-    onclick={() => { if (player.duration) { player.seek(Math.max(0, Math.min(player.duration, Number(line.time)))); resumeFollow(); } }}>
-    <span class:am-lyric-text={!desktop} class:ly-line-text={desktop}>{#if active && i === lyricState.highlightIndex && line.words?.length}<LyricWords words={line.words} />{:else}{line.text || '...'}{/if}</span>
+    onclick={() => jumpToLine(line, i)}>
+    <span class:am-lyric-text={!desktop} class:ly-line-text={desktop}>
+      {#if active && i === lyricState.highlightIndex && line.words?.length}
+        <LyricWords words={line.words} />
+      {:else}{line.text || '...'}{/if}
+    </span>
     {#if playerPresentation.showTranslation && line.translation}
       <span class:am-lyric-trans={!desktop} class:ly-line-trans={desktop}>{line.translation}</span>
+    {/if}
+    {#if desktop}
+      <span class="ly-line-time" aria-hidden="true">{formatClock(line.time)}</span>
     {/if}
   </button>
 {/snippet}
@@ -128,18 +165,12 @@
     {/if}
   </div>
 </div>
-{#if active && browsing}
-  <button class="lyric-resume" class:desktop-resume={desktop} type="button" onclick={resumeFollow}>回到当前歌词</button>
-{/if}
 <!-- Gradient overlays replace mask-image for better mobile performance -->
 {#if !desktop}
   <div class="am-lyrics-fade-bottom"></div>
 {/if}
 
 <style>
-  .lyric-resume { position: absolute; z-index: 8; right: 18px; bottom: 24px; border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-  .lyric-resume:not(.desktop-resume) { bottom: calc(30px + env(safe-area-inset-bottom)); }
-
   .ly-lyric-source { margin: 0; padding: 10px 0 4px; color: var(--text-tertiary); font-size: 12px; text-align: center; }
   .am-lyrics-area {
     position: absolute;

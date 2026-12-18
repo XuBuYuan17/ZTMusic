@@ -49,6 +49,7 @@ try {
   await page.getByRole('button', { name: '打开收藏夹 测试收藏夹', exact: true }).waitFor()
   // The NetEase guest view must still render the real Bili library.
   await page.evaluate(() => window.mobileFixture.navigate('settings-sources'))
+  await page.getByRole('button', { name: /B 站音源/ }).click()
   const settings = page.locator('.bili-settings')
   await settings.getByRole('button', { name: '新建收藏夹', exact: true }).click()
   const create = page.getByRole('dialog', { name: '新建 B 站收藏夹', exact: true })

@@ -51,6 +51,7 @@
     active = true,
     onSearch,
     onOpenRecommendation,
+    onPlayRecommendation,
     onOpenLogin,
     onBannerClick,
     onOpenPlaylist,
@@ -61,6 +62,7 @@
     mobile?: boolean
     active?: boolean
     onOpenRecommendation?: (key: DiscoveryPlaylistKey) => void
+    onPlayRecommendation?: (key: DiscoveryPlaylistKey) => boolean | void | Promise<boolean | void>
     onOpenLogin?: () => void
     onSearch?: () => void
     onBannerClick?: (banner: ExploreData['banners'][number]) => void
@@ -175,9 +177,9 @@
   const primarySongBlock = $derived(songBlocks[0])
   $effect(() => {
     if (!active) return
-    const playlists = [...primaryPlaylists.slice(0, 12), ...secondaryPlaylists.slice(0, 12)]
-    router.prefetchPlaylists(playlists.map(playlist => playlist.id), playlists.length)
-    for (const playlist of [...primaryPlaylists.slice(0, 6), ...secondaryPlaylists.slice(0, 6)]) void preloadCover(playlist.picUrl, 360)
+    const playlists = [...primaryPlaylists, ...secondaryPlaylists]
+    router.prefetchPlaylists(playlists.map(playlist => playlist.id))
+    for (const playlist of playlists.slice(0, 6)) void preloadCover(playlist.picUrl, 360)
   })
   const songPanelTitle = $derived(primarySongBlock?.title || '新歌精选')
 
@@ -237,10 +239,10 @@
     </div>
   {/if}
 
-  <FeaturedContent items={spotlight} loading={exploreLoading} onSelect={(item) => item.open()} />
-  <DiscoveryPlaylists {mobile} {onOpenRecommendation} {onOpenLogin} />
+  <FeaturedContent items={spotlight} loading={exploreLoading} {active} onSelect={(item) => item.open()} />
+  <DiscoveryPlaylists {mobile} {onOpenRecommendation} {onPlayRecommendation} {onOpenLogin} />
   <div class="discovery-ledger" class:mobile>
-    <NewSongsModule {mobile} limit={8} title={songPanelTitle} songs={songs} loading={exploreLoading} onPlaySong={(song) => onPlaySong?.(song)} bindSongRow={bindSongRow ?? undefined} onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
+    <NewSongsModule {mobile} title={songPanelTitle} songs={songs} loading={exploreLoading} onPlaySong={(song) => onPlaySong?.(song)} bindSongRow={bindSongRow ?? undefined} onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
     <RecommendedPlaylistsModule {mobile} limit={6} title={playlistBlocks[0]?.title || '推荐歌单'} label="推荐歌单" playlists={primaryPlaylists} loading={exploreLoading} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
   </div>
   <RecommendedPlaylistsModule {mobile} title={secondaryPlaylistBlock?.title || '更多推荐'} label="更多推荐歌单" playlists={secondaryPlaylists} limit={6} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />

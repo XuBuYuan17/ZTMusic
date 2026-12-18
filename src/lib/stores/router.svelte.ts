@@ -500,14 +500,30 @@ function syncRecommendationAccount(): void {
   recommendationCache.clear()
 }
 
+function startRecommendationPlayback(key: DiscoveryPlaylistKey, tracks: DetailTrack[], index: number, next: ((id: SongId) => Promise<CompactTrack[]>) | null, shuffled = false): void {
+  if (shuffled) { player.setMode('shuffle'); player.playQueue(tracks, index); return }
+  if ((key === 'heart' || key === 'roaming') && next) discoveryPlayback.play(key, tracks, index, next)
+  else player.playQueue(tracks, index)
+}
+
 function playRecommendation(tracks: DetailTrack[], index: number, shuffled = false): boolean {
   if (_activeView !== 'recommendation') return false
   if (recommendationOwner !== auth.user || !auth.isLoggedIn || !auth.cookieOk) return true
-  if (shuffled) { player.setMode('shuffle'); player.playQueue(tracks, index); return true }
   const entry = discoveryPlaylists.find(item => item.routeId === _selectedId)
-  if ((entry?.key === 'heart' || entry?.key === 'roaming') && recommendationNext) {
-    discoveryPlayback.play(entry.key, tracks, index, recommendationNext)
-  } else player.playQueue(tracks, index)
+  if (!entry) return false
+  startRecommendationPlayback(entry.key, tracks, index, recommendationNext, shuffled)
+  return true
+}
+
+async function playDiscovery(key: DiscoveryPlaylistKey): Promise<boolean> {
+  const entry = discoveryPlaylists.find(item => item.key === key)
+  if (!entry) return false
+  if (!auth.isLoggedIn || !auth.cookieOk) throw new Error('请登录后查看专属歌单')
+  const data = await requestRecommendation(key)
+  if (data.owner !== auth.user || !auth.isLoggedIn || !auth.cookieOk) return false
+  const tracks = data.detail.tracks as DetailTrack[]
+  if (!tracks.length) throw new Error('暂时没有可播放的歌曲')
+  startRecommendationPlayback(key, tracks, 0, data.next)
   return true
 }
 
@@ -560,20 +576,6 @@ async function goArtist(id: number | null, shouldPushRoute = true): Promise<void
   if (data.artist && displayedArtist?.id === id) data.artist = { ...data.artist, followed: displayedArtist.followed }
   _artistDetail = data.artist; _artistSongs = data.songs; _artistAlbums = data.albums; _artistLoading = false
   if (data.artist) detailCache.set(cacheKey, data)
-}
-
-function goUser(id: number | null, shouldPushRoute = true): void {
-  if (!id || id <= 0) return
-  if (auth.isLoggedIn && auth.user?.userId && String(id) === String(auth.user.userId)) {
-    if (_activeView !== 'library') handleNav('library')
-    return
-  }
-  if (shouldPushRoute) pushRoute()
-  _routeTransition = shouldPushRoute ? 'forward' : 'back'
-  _previousView = _activeView
-  _activeView = 'user'
-  _selectedId = id
-  _heroColor = '#141414'
 }
 
 /** 历史日推是二级页但没有共享详情数据（页面自己拉），所以只需要压栈 + 切视图。
@@ -745,7 +747,6 @@ function handleNav(view: string, extra?: number | null, preserveSource = false):
   if (view === 'playlist' && extra) { goPlaylist(extra); return }
   if (view === 'album' && extra) { goAlbum(extra); return }
   if (view === 'artist' && extra) { goArtist(extra); return }
-  if (view === 'user' && extra) { goUser(extra); return }
   if (view === 'dailyHistory') { goDailyHistory(); return }
   if (view.startsWith('settings-')) preserveSource = true
   if (preserveSource && view !== _activeView) pushRoute()
@@ -797,7 +798,6 @@ function goBack(): void {
   }
   if (prev.view === 'album') { goAlbum(prev.id, false); return }
   if (prev.view === 'artist') { goArtist(prev.id, false); return }
-  if (prev.view === 'user') { goUser(prev.id, false); return }
   const bv = !prev.view || prev.view === 'home' || prev.view === 'profile' ? 'library' : prev.view; _routeTransition = 'back'; _previousView = _activeView; _activeView = bv
   _selectedId = null; _heroColor = '#141414'; _playlistDetail = null; _artistDetail = null; _artistSongs = []; _artistAlbums = []
 }
@@ -828,7 +828,7 @@ export const router = {
   get artistAlbums() { return _artistAlbums }, get artistLoading() { return _artistLoading }, get artistError() { return _artistError },
 
   // 导航
-  handleNav, goBack, retryDetail, goSettingsHome, goRecommendation, syncRecommendationAccount, prefetchRecommendations, goPlaylist, goBiliFolder, goAlbum, goArtist, goUser, handleBannerClick, prefetchPlaylist, prefetchPlaylists, invalidatePlaylist, setPlaylistSubscribed,
+  handleNav, goBack, retryDetail, goSettingsHome, goRecommendation, playDiscovery, syncRecommendationAccount, prefetchRecommendations, goPlaylist, goBiliFolder, goAlbum, goArtist, handleBannerClick, prefetchPlaylist, prefetchPlaylists, invalidatePlaylist, setPlaylistSubscribed,
 
   // 详情播放 wrapper
   playAll, playTrack, playArtistAll, playArtistTrack, playExploreSong, toggleArtistFollow,

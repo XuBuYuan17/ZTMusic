@@ -4,16 +4,53 @@ import { preloadCover } from '../utils/image.ts'
 import { desktopMotionTiming as motion, reducedMotion } from './motion-tokens.ts'
 export { motion, reducedMotion }
 
+/** Solve a CSS cubic-bezier(x1, y1, x2, y2) into a JS easing function for Svelte transitions. */
+export function bezierEasing(x1: number, y1: number, x2: number, y2: number): (x: number) => number {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by
+  const sampleX = (t: number) => ((ax * t + bx) * t + cx) * t
+  const sampleY = (t: number) => ((ay * t + by) * t + cy) * t
+  const sampleDX = (t: number) => (3 * ax * t + 2 * bx) * t + cx
+  return (x: number) => {
+    let t = Math.max(0, Math.min(1, x))
+    for (let i = 0; i < 6; i++) {
+      const dx = sampleX(t) - x
+      if (Math.abs(dx) < 1e-5) break
+      const d = sampleDX(t)
+      if (Math.abs(d) < 1e-6) break
+      t -= dx / d
+    }
+    if (t < 0 || t > 1 || Number.isNaN(t)) {
+      let lo = 0, hi = 1
+      t = Math.max(0, Math.min(1, x))
+      for (let i = 0; i < 14; i++) {
+        const v = sampleX(t)
+        if (Math.abs(v - x) < 1e-5) break
+        if (v < x) lo = t; else hi = t
+        t = (lo + hi) / 2
+      }
+    }
+    return sampleY(Math.max(0, Math.min(1, t)))
+  }
+}
+
+// Mobile player curves reused on PC: quick settle in, soft accelerate out.
+const panelEnterEase = bezierEasing(.2, 0, 0, 1)
+const panelExitEase = bezierEasing(.32, 0, .2, 1)
+
 export function desktopPanel(node: Element, options: { duration?: number } = {}, context: { direction?: 'in' | 'out' | 'both' } = {}) {
   if (document.documentElement.classList.contains('mobile-runtime') && node.matches('.am-more-menu, .am-secondary-sheet, .login-card[data-bottom-panel]')) return mobileSheet(node as HTMLElement, options, context)
   if (document.documentElement.classList.contains('mobile-runtime') || reducedMotion()) return { duration: 0 }
-  const isMenu = node.getAttribute('role') === 'menu'
-  // WAAPI：避免 Svelte css 补间把 translate/scale 转成 matrix 后与 transform: translateX(-50%) 嵌套合成
-  const animation = node.animate(
-    [{ opacity: 0, transform: 'translateY(8px) scale(0.97)', easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }, { opacity: 1, transform: 'none' }],
-    { duration: isMenu ? motion.menu : motion.panel, fill: 'backwards' },
-  )
-  return { duration: 0, destroy: () => animation.cancel() }
+  const isMenu = node.getAttribute('role') === 'menu' || node.classList.contains('am-more-menu')
+  const leaving = context.direction === 'out'
+  const duration = options.duration ?? (isMenu ? (leaving ? 180 : motion.menu) : (leaving ? 220 : motion.panel))
+  const offset = isMenu ? 6 : 12
+  // Individual translate/scale properties compose with any transform-based centering.
+  return {
+    duration,
+    easing: leaving ? panelExitEase : panelEnterEase,
+    css: (t: number) => `opacity:${t};translate:0 ${(1 - t) * offset}px;scale:${0.97 + 0.03 * t};`,
+  }
 }
 
 export function replaceAnimation() {
@@ -60,7 +97,7 @@ export function desktopFeedback(node: HTMLElement) {
     if (handledPresses.has(event)) return
     if (pointer !== null || !event.isPrimary || event.button !== 0 || reducedMotion() || document.documentElement.classList.contains('mobile-runtime')) return
     const target = (event.target as Element).closest<HTMLElement>(targetSelector)
-    if (!target || target.closest('[role="slider"], input, .track-table tbody, .queue-item, .profile-home__track-list, .user-page__tracks') || target.getAttribute('aria-disabled') === 'true') return
+    if (!target || target.closest('[role="slider"], input, .track-table tbody, .queue-item, .profile-home__track-list') || target.getAttribute('aria-disabled') === 'true') return
     if (active && active !== target) animation.cancel()
     handledPresses.add(event)
     active = target
@@ -100,7 +137,7 @@ export function captureReturnCover(hero: HTMLImageElement | null): void {
   if (rect.width && rect.height) returnCover = { rect, src: hero.currentSrc || hero.src, radius: getComputedStyle(hero).borderRadius }
 }
 
-export function flyReturnCover(target: HTMLImageElement | null): void {
+export function flyReturnCover(target: HTMLElement | null): void {
   const origin = returnCover
   returnCover = null
   if (!origin || !target || !target.isConnected || reducedMotion()) return
@@ -112,15 +149,15 @@ export function flyReturnCover(target: HTMLImageElement | null): void {
   clone.alt = ''
   clone.referrerPolicy = 'no-referrer'
   clone.setAttribute('aria-hidden', 'true')
-  Object.assign(clone.style, { position: 'fixed', left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, objectFit: 'cover', zIndex: '1100', pointerEvents: 'none', transformOrigin: '0 0' })
+  Object.assign(clone.style, { position: 'fixed', left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, objectFit: 'cover', zIndex: '1100', pointerEvents: 'none', transformOrigin: '0 0', borderRadius: getComputedStyle(target.parentElement!).borderRadius })
   const opacity = target.style.opacity
   target.style.opacity = '0'
   document.body.append(clone)
   const sx = origin.rect.width / to.width, sy = origin.rect.height / to.height
   const animation = clone.animate([
-    { transform: `translate(${origin.rect.left - to.left}px, ${origin.rect.top - to.top}px) scale(${sx}, ${sy})`, borderRadius: `calc(${origin.radius} / ${sx})` },
-    { transform: 'translate(0, 0) scale(1)', borderRadius: getComputedStyle(target.parentElement!).borderRadius },
-  ], { duration: motion.panel + 60, easing: 'cubic-bezier(.22,.7,.2,1)' })
+    { transform: `translate3d(${origin.rect.left - to.left}px, ${origin.rect.top - to.top}px, 0) scale(${sx}, ${sy})` },
+    { transform: 'translate3d(0, 0, 0) scale(1)' },
+  ], { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
   animation.finished.catch(() => {}).finally(() => { target.style.opacity = opacity; clone.remove() })
 }
 
@@ -143,13 +180,13 @@ export function flyBackToOrigin(): void {
 
 // 返回页是重新挂载的，点进来时打的那张卡可能已经不在了：
 // 依次按「返回标记 → 卡片 id → 封面地址」找回同一张，别退化成漂到别的卡上
-function returnTarget(): HTMLImageElement | null {
-  const usable = (img: HTMLImageElement | null | undefined): img is HTMLImageElement =>
-    !!img?.isConnected && img.getBoundingClientRect().width > 0
-  const marked = document.querySelector<HTMLImageElement>('img[data-shared-cover-return="true"]')
+function returnTarget(): HTMLElement | null {
+  const usable = (node: HTMLElement | null | undefined): node is HTMLElement =>
+    !!node?.isConnected && node.getBoundingClientRect().width > 0
+  const marked = document.querySelector<HTMLElement>('[data-shared-cover-return="true"]')
   if (usable(marked)) return marked
   if (cardId) {
-    const byId = document.querySelector<HTMLImageElement>(`[data-card-id="${CSS.escape(cardId)}"] img`)
+    const byId = document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(cardId)}"] img`)
     if (usable(byId)) return byId
   }
   if (!cardCoverSrc) return null
@@ -174,21 +211,26 @@ export function takeCoverOrigin(): CoverOrigin | null {
 export function rememberCardOrigin(event: Event) {
   coverOrigin = null
   if (reducedMotion()) return
-  if ((event.target as Element).closest('.library-card-play-btn, .library-card-actions')) return
+  if ((event.target as Element).closest('.library-card-play-btn, .library-card-actions, .library-favorite__play')) return
   const card = (event.target as Element).closest<HTMLElement>('[data-motion="card"], .search-playlist-grid > button')
-  const img = card?.querySelector<HTMLImageElement>('img')
+  if (!card) return
+  const composite = Boolean(card.classList?.contains?.('library-favorite'))
+  const img = composite
+    ? [...(card.querySelectorAll?.<HTMLImageElement>('img') ?? [])].find(node => node.complete && node.naturalWidth > 0 && node.getBoundingClientRect().width > 0) ?? null
+    : card.querySelector<HTMLImageElement>('img')
   if (!img?.complete || !img.naturalWidth) return
-  const rect = img.getBoundingClientRect()
+  const marker = composite ? card.querySelector<HTMLElement>('.library-mosaic') ?? card : img
+  const rect = marker.getBoundingClientRect()
   if (!rect.width) return
   const previous = document.querySelector<HTMLElement>('[data-shared-cover-return="true"]')
-  if (previous && previous !== img) previous.removeAttribute('data-shared-cover-return')
-  img.dataset.sharedCoverReturn = 'true'
-  const own = getComputedStyle(img).borderRadius
-  const radius = own && own !== '0px' ? own : getComputedStyle(img.parentElement!).borderRadius
+  if (previous && previous !== marker) previous.removeAttribute('data-shared-cover-return')
+  marker.dataset.sharedCoverReturn = 'true'
+  const own = composite ? getComputedStyle(card).borderRadius : getComputedStyle(img).borderRadius
+  const radius = own && own !== '0px' ? own : getComputedStyle(marker.parentElement!).borderRadius
   void preloadCover(img.dataset?.coverSource || img.currentSrc || img.src, 640)
   coverOrigin = { rect, src: img.currentSrc || img.src, radius, at: performance.now(), source: img }
   cardCoverSrc = img.dataset?.coverSource || img.currentSrc || img.src
-  cardId = card?.dataset?.cardId ?? ''
+  cardId = card.dataset?.cardId ?? ''
 }
 
 export function flyCover(target: HTMLElement) {
@@ -197,6 +239,7 @@ export function flyCover(target: HTMLElement) {
   const origin = freshOrigin()
   if (!origin) return {}
   target.style.opacity = '0'
+  document.documentElement.classList.add?.('cover-flight-reveal')
   const clone = document.createElement('img')
   clone.className = 'shared-cover-flight'
   clone.src = origin.src
@@ -209,6 +252,7 @@ export function flyCover(target: HTMLElement) {
     done = true
     target.style.opacity = ''
     clone.remove()
+    document.documentElement.classList.remove?.('cover-flight-reveal')
   }
   // 等一帧让详情页完成布局（含滚回顶部）再测目标位置
   const frame = requestAnimationFrame(() => {
@@ -216,16 +260,17 @@ export function flyCover(target: HTMLElement) {
     const to = target.getBoundingClientRect()
     if (!to.width) { finish(); return }
     const from = origin.rect
-    Object.assign(clone.style, { position: 'fixed', left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, objectFit: 'cover', opacity: '1', visibility: 'visible', zIndex: '1100', pointerEvents: 'none', transformOrigin: '0 0', boxShadow: 'var(--shadow-lg)' })
+    const targetRadius = getComputedStyle(target).borderRadius
+    Object.assign(clone.style, { position: 'fixed', left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, objectFit: 'cover', opacity: '1', visibility: 'visible', zIndex: '1100', pointerEvents: 'none', transformOrigin: '0 0', boxShadow: 'var(--shadow-lg)', borderRadius: targetRadius })
     document.body.append(clone)
     const sx = from.width / to.width, sy = from.height / to.height
-    const targetRadius = getComputedStyle(target).borderRadius
     const mobile = document.documentElement.classList.contains('mobile-runtime')
     animation = clone.animate([
-      { transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${sx}, ${sy})`, borderRadius: `calc(${origin.radius} / ${sx})` },
-      { transform: 'translate3d(0,0,0) scale(1)', borderRadius: targetRadius },
-    ], { duration: mobile ? 520 : motion.panel + 60, easing: mobile ? 'cubic-bezier(.16,1,.3,1)' : 'cubic-bezier(.22,1.18,.36,1)' })
+      { transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${sx}, ${sy})` },
+      { transform: 'translate3d(0, 0, 0) scale(1)' },
+    ], { duration: mobile ? 520 : 420, easing: mobile ? 'cubic-bezier(.16,1,.3,1)' : 'cubic-bezier(0.22, 1, 0.36, 1)' })
     animation.finished.then(() => {
+      document.documentElement.classList.remove?.('cover-flight-reveal')
       // 真封面未解码完时稍等，避免落位瞬间闪空
       const img = target instanceof HTMLImageElement ? target : null
       Promise.race([img && !img.complete ? img.decode() : Promise.resolve(), new Promise(r => setTimeout(r, 400))]).catch(() => {}).finally(finish)

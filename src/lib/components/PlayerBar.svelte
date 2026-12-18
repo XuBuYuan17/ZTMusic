@@ -3,8 +3,11 @@
   import { playerMorph } from '../stores/player-morph.svelte.ts'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import { useLyrics } from '../composables/useLyrics.svelte.ts'
+  import { useLike } from '../composables/useLike.svelte.ts'
+  import { toast } from '../stores/toast.svelte.ts'
   import type { PlayerGestureController } from '../player-motion/gesture.ts'
   import MobileMiniPlayer from './MobileMiniPlayer.svelte'
+  import BiliFavoritePicker from './BiliFavoritePicker.svelte'
   import Icon from './ui/Icon.svelte'
 
   let { onOpenSheet, onToggleQueue, showQueuePanel = false }: {
@@ -15,6 +18,13 @@
 
   const lyrics = useLyrics()
   const lyric = $derived(player.playing && !player.loading ? lyrics.lyrics[lyrics.highlightIndex] : undefined)
+  const like = useLike((text) => toast.show(text))
+  const duration = $derived(player.duration || (player.currentTrack?.dt || 0) / 1000)
+  const currentTime = $derived(Number.isFinite(player.currentTime) ? Math.max(0, player.currentTime) : 0)
+  function clock(seconds: number): string {
+    const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+  }
 
   const controller: PlayerGestureController = {
     get phase() { return playerMorph.phase },
@@ -51,6 +61,7 @@
   morphHidden={playerMorph.active}
 >
   {#snippet beforePlay()}
+    <span class="desktop-mini-extra desktop-mini-time" aria-label="播放时间">{clock(currentTime)} / {clock(duration)}</span>
     <button class="desktop-mini-extra desktop-mini-button" type="button" aria-label="上一首" disabled={!player.id} onclick={() => player.prev()}>
       <Icon name="prev" size={21} fill="currentColor" />
     </button>
@@ -58,6 +69,11 @@
   {#snippet afterPlay()}
     <button class="desktop-mini-extra desktop-mini-button" type="button" aria-label="下一首" disabled={!player.id} onclick={() => player.next()}>
       <Icon name="next" size={21} fill="currentColor" />
+    </button>
+    <button class="desktop-mini-extra desktop-mini-button desktop-mini-like" class:active={like.liked}
+      type="button" aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked}
+      disabled={!player.id || like.busy} onclick={() => void like.toggle()}>
+      <Icon name={like.bili ? 'folder' : like.liked ? 'heart-filled' : 'heart'} size={19} fill={like.liked ? 'currentColor' : 'none'} />
     </button>
     <div class="desktop-mini-extra desktop-mini-volume" class:open={showVolume}>
       <span class="desktop-mini-volume__shell">
@@ -77,7 +93,17 @@
   {/snippet}
 </MobileMiniPlayer>
 
+{#if like.biliTarget}<BiliFavoritePicker {...like.biliTarget} onClose={like.closeBili} />{/if}
+
 <style>
+  .desktop-mini-time {
+    flex: none;
+    margin-right: 2px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
   .desktop-mini-button {
     flex: none;
     display: grid;
@@ -91,7 +117,9 @@
     color: var(--text-secondary);
     cursor: pointer;
   }
-  .desktop-mini-button:is(:hover, .active) { background: var(--bg-hover); color: var(--text); }
+  .desktop-mini-button:hover { background: var(--bg-hover); color: var(--text); }
+  .desktop-mini-like.active { background: transparent; color: var(--accent); }
+  .desktop-mini-like.active:hover { background: var(--bg-hover); color: var(--accent); }
   .desktop-mini-button:disabled { opacity: .45; cursor: default; }
   .desktop-mini-volume {
     display: flex;

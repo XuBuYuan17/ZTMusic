@@ -12,10 +12,12 @@
   import { extractCover } from '../utils/normalize.ts'
   import ArtistNames from './ArtistNames.svelte'
   import Icon from './ui/Icon.svelte'
+  import IconActionButton from './ui/IconActionButton.svelte'
   import QueueEditFeedback from './QueueEditFeedback.svelte'
   import { queueEdits } from '../stores/queue-edits.svelte.ts'
+  import { openArtistRef } from '../app/nav-refs.ts'
 
-  let { show = false, onClose, onOpenArtist, mobileVisible = false }: {
+  let { show = false, onClose, onOpenArtist = openArtistRef, mobileVisible = false }: {
     show?: boolean
     onClose?: () => void
     onOpenArtist?: (id: number | null) => void
@@ -188,13 +190,11 @@
         {/if}
       </div>
       <div class="queue-header-actions">
-        <button class="queue-close-btn" type="button" aria-label="定位当前歌曲" title="定位当前歌曲" disabled={player.queueIndex < 0} onclick={() => scrollToCurrent(reducedMotion() ? 'auto' : 'smooth')}><Icon name="music" size={18} /></button>
+        <IconActionButton class="queue-close-btn" icon="music" size={18} label="定位当前歌曲" disabled={player.queueIndex < 0} onclick={() => scrollToCurrent(reducedMotion() ? 'auto' : 'smooth')} />
         <button class="queue-clear-btn" onclick={queueEdits.askClear} disabled={player.queue.length === 0}>
           清除
         </button>
-        <button class="queue-close-btn" onclick={onClose} aria-label="关闭">
-          <Icon name="close" size={18} />
-        </button>
+        <IconActionButton class="queue-close-btn" icon="close" size={18} label="关闭" onclick={() => onClose?.()} />
       </div>
     </div>
     <QueueEditFeedback />
@@ -294,13 +294,16 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: slideIn var(--dur-slow) var(--ease-out);
   }
 
-  /* 桌面自定义标题栏：面板从标题栏下方 12px 开始；≤760px 是移动底部 sheet，不避让 */
-  @media (min-width: 761px) {
-    :global(html.desktop-titlebar) .queue-panel {
-      top: calc(var(--titlebar-h) + 12px);
+  /* 队列跟随运行时布局，而非窗口宽度；移动端动效交给 mobileSheet。 */
+  :global(html.is-desktop:not(.mobile-runtime)) .queue-panel {
+    padding-top: var(--win-ctrl-safe-top);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not(.mobile-runtime)) .queue-panel {
+      animation: slideIn var(--motion-panel) var(--ease-out);
     }
   }
 
@@ -338,7 +341,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .queue-close-btn {
+  .queue-panel :global(.queue-close-btn) {
     width: 32px;
     height: 32px;
     display: flex;
@@ -349,10 +352,11 @@
     color: var(--text-tertiary);
     cursor: pointer;
     border-radius: 50%;
-    transition: all var(--dur-fast);
+    transition: background-color var(--motion-feedback), color var(--motion-feedback), opacity var(--motion-feedback);
   }
 
-  .queue-close-btn:active {
+  .queue-panel :global(.queue-close-btn:active) {
+    scale: 1;
     background: var(--bg-active);
     color: var(--text);
   }
@@ -372,7 +376,7 @@
     cursor: pointer;
     padding: 4px 8px;
     border-radius: var(--radius-xs);
-    transition: all var(--dur-fast);
+    transition: background-color var(--motion-feedback), color var(--motion-feedback), opacity var(--motion-feedback);
   }
 
   .queue-clear-btn:hover:not(:disabled) {
@@ -533,50 +537,4 @@
     font-size: 14px;
   }
 
-  @media (max-width: 760px) {
-    .queue-panel-backdrop,
-    .queue-panel {
-      display: none;
-    }
-
-    .queue-panel-backdrop.queue-panel-mobile-visible {
-      display: block;
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(0, 0, 0, .4);
-    }
-
-    .queue-panel.queue-panel-mobile-visible {
-      display: flex;
-      position: fixed;
-      left: 0;
-      right: 0;
-      top: auto;
-      bottom: 0;
-      z-index: 101;
-      width: 100%;
-      height: 68vh;
-      max-height: 520px;
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      border: 1px solid var(--border);
-      border-bottom: none;
-      background: var(--bg-surface);
-      backdrop-filter: blur(40px) saturate(180%);
-      -webkit-backdrop-filter: blur(40px) saturate(180%);
-      box-shadow: var(--shadow-lg);
-    }
-
-    .queue-panel.queue-panel-mobile-visible .queue-list {
-      padding: 8px 0;
-      scroll-padding-block: 8px;
-    }
-
-    .queue-panel.queue-panel-mobile-visible .queue-item.active {
-      margin: 4px 10px;
-      width: calc(100% - 20px);
-      border-radius: var(--radius-lg);
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
-    }
-  }
 </style>

@@ -35,23 +35,38 @@
   let showLogoutConfirm = $state(false)
   // 高亮块跟着选中项走：位置和高度都是量出来的，展开/收起/切页都会重算
   let navEl = $state<HTMLElement | null>(null)
-  let pill = $state({ top: 0, height: 0, ready: false })
+  let pill = $state({ top: 0, scale: 1, ready: false })
+  const PILL_BASE_HEIGHT = 44
+  let pillFrame = 0
 
   function syncPill(): void {
     const el = navEl?.querySelector<HTMLElement>('.nav-item.active')
     if (!navEl || !el) { pill = { ...pill, ready: false }; return }
     const navRect = navEl.getBoundingClientRect()
     const rect = el.getBoundingClientRect()
-    pill = { top: rect.top - navRect.top + navEl.scrollTop, height: rect.height, ready: true }
+    pill = {
+      top: rect.top - navRect.top + navEl.scrollTop,
+      scale: rect.height / PILL_BASE_HEIGHT,
+      ready: true,
+    }
+  }
+
+  function schedulePill(): void {
+    if (typeof requestAnimationFrame !== 'function') { syncPill(); return }
+    cancelAnimationFrame(pillFrame)
+    pillFrame = requestAnimationFrame(syncPill)
   }
 
   $effect(() => {
     activeView; collapsed; inDrawer
-    void tick().then(syncPill)
+    void tick().then(schedulePill)
     if (!navEl || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(syncPill)
+    const observer = new ResizeObserver(schedulePill)
     observer.observe(navEl)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pillFrame)
+    }
   })
 
   function nav(id: string): void {
@@ -68,7 +83,11 @@
   <!-- 顶部品牌块（点击伸缩侧栏） -->
   {#if !inDrawer}
   <button class="sidebar-avatar-btn sidebar-avatar-btn--brand" type="button" onclick={toggleCollapsed} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'}>
-    <img class="sidebar-brand-mark" src={appIcon} alt="" />
+    {#if auth.isLoggedIn && auth.user?.avatarUrl}
+      <img class="sidebar-brand-mark sidebar-brand-mark--avatar" src={`${coverUrl(auth.user.avatarUrl, 96)}&_=${refreshKey}`} alt="" referrerpolicy="no-referrer" />
+    {:else}
+      <img class="sidebar-brand-mark" src={appIcon} alt="" />
+    {/if}
     {#if !collapsed}
       <span class="sidebar-avatar-name">哲听</span>
     {/if}
@@ -93,7 +112,7 @@
   {/if}
 
   <nav class="sidebar-nav" bind:this={navEl}>
-    <span class="nav-pill" class:ready={pill.ready} aria-hidden="true" style="--nav-pill-top:{pill.top}px; --nav-pill-height:{pill.height}px"></span>
+    <span class="nav-pill" class:ready={pill.ready} aria-hidden="true" style="--nav-pill-top:{pill.top}px; --nav-pill-scale:{pill.scale}"></span>
     <div class="nav-group-label">资料库</div>
 
     <button class="nav-item" class:active={activeView === 'library'} aria-current={activeView === 'library' ? 'page' : undefined} title="资料库" onclick={() => nav('library')}>
@@ -189,3 +208,4 @@
   onConfirm={() => { showLogoutConfirm = false; auth.logout() }}
   onCancel={() => showLogoutConfirm = false}
 />
+

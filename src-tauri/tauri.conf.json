@@ -5,7 +5,7 @@
   "identifier": "com.zheting.music",
   "build": {
     "frontendDist": "../dist",
-    "devUrl": "http://localhost:5173",
+    "devUrl": "http://localhost:5177",
     "beforeDevCommand": "pnpm dev",
     "beforeBuildCommand": "pnpm build",
     "removeUnusedCommands": true

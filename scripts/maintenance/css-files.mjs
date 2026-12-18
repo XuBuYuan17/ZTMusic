@@ -11,6 +11,7 @@ export const GLOBAL_CSS_FILES = [
   'src/styles/content.css',
   'src/styles/lyrics.css',
   'src/styles/explore.css',
+  'src/styles/daily-editorial.css',
   'src/styles/lyrics/player.css',
   'src/styles/lyrics/context.css',
   'src/styles/lyrics/controls.css',

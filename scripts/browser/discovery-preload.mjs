@@ -16,7 +16,7 @@ let delayFm = false
 let releaseFm
 page.on('pageerror', error => errors.push(String(error)))
 page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-const base = process.env.ZT_DISCOVERY_URL || 'http://127.0.0.1:5173/'
+const base = process.env.ZT_DISCOVERY_URL || 'http://127.0.0.1:5177/'
 const pic = (uid, key) => new URL(`covers/${uid}/${key}.svg`, base).href
 const song = (uid, key) => ({ id: uid * 1000 + 1, name: '预加载歌曲', ar: [{ id: 7, name: '测试歌手' }], al: { id: 8, name: '测试专辑', picUrl: pic(uid, key) }, dt: 180000 })
 await page.route('**/covers/**', route => route.fulfill({ contentType: 'image/svg+xml', body: svg }))

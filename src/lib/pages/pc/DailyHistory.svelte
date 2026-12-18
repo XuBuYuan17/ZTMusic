@@ -13,22 +13,26 @@
   import { auth } from '../../stores/auth.svelte.ts'
   import { ncm } from '../../api/client.ts'
   import { loadDailyHistoryDatesData, loadDailyHistoryDetailData } from '../../services/dailyHistory.ts'
+  import { coverUrl } from '../../utils/image.ts'
   import dailyCover from '../../../assets/discovery/daily.svg'
-  import PlaylistHero from '../../components/PlaylistHero.svelte'
+  import DailyEditorialHero from '../../components/DailyEditorialHero.svelte'
   import SongListActions from '../../components/SongListActions.svelte'
   import SongList from '../../components/SongList.svelte'
   import { toSongRows } from '../../components/song-row.ts'
   import { getScrollViewport, trackScrollTop, restoreScrollTop } from '../../app/scroll-viewport.ts'
+  import { router } from '../../stores/router.svelte.ts'
 
   import ErrorBlock from '../../components/ui/ErrorBlock.svelte'
   import Icon from '../../components/ui/Icon.svelte'
 
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
+  type PosterLayer = { key: number; url: string }
 
-  let { mobile = false, onOpenArtist, onOpenAlbum }: {
+  let { mobile = false, onOpenArtist, onOpenAlbum, onBack }: {
     mobile?: boolean
     onOpenArtist?: (id: unknown) => void
     onOpenAlbum?: (id: unknown) => void
+    onBack?: () => void
   } = $props()
 
   const initial = dailySnapshot?.userId === auth.user?.userId ? dailySnapshot : null
@@ -44,6 +48,63 @@
   }
   let _requestId = 0
   let songActions = $state<{ bindRow: RowBinder } | null>(null)
+  let dailyThumbs = $state<Record<string, string>>({})
+  let thumbVersion = 0
+  let posterKey = 0
+  let posterFront = $state<PosterLayer>({ key: 0, url: dailyCover })
+  let posterBack = $state<PosterLayer | null>(null)
+  let posterOnFront = $state(true)
+
+  function songsCover(songs: NormalizedSong[]): string {
+    return songs.find(song => typeof song.picUrl === 'string' && song.picUrl)?.picUrl || ''
+  }
+
+  function rememberThumb(date: string, cover: string): void {
+    if (!date || dailyThumbs[date] === cover) return
+    dailyThumbs = { ...dailyThumbs, [date]: cover }
+  }
+
+  async function loadThumbs(items: DailyDateItem[]): Promise<void> {
+    const version = ++thumbVersion
+    const pending = items.map(item => item.date).filter(date => !(date in dailyThumbs))
+    if (!pending.length) return
+    let cursor = 0
+    const worker = async (): Promise<void> => {
+      while (cursor < pending.length) {
+        if (version !== thumbVersion) return
+        const date = pending[cursor++]
+        if (!date || date in dailyThumbs) continue
+        try {
+          const songs = await loadDailyHistoryDetailData(ncm, date)
+          if (version !== thumbVersion) return
+          rememberThumb(date, songsCover(songs))
+        } catch {
+          if (version !== thumbVersion) return
+          rememberThumb(date, '')
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(3, pending.length) }, () => worker()))
+  }
+
+  function posterUrl(source: string): string {
+    if (!source) return dailyCover
+    return /^https?:\/\//i.test(source) ? coverUrl(source, 720) : source
+  }
+
+  function showPoster(source: string): void {
+    const url = posterUrl(source)
+    const currentUrl = posterOnFront ? posterFront.url : posterBack?.url
+    if (!url || url === currentUrl) return
+    const next = { key: ++posterKey, url }
+    if (posterOnFront) {
+      posterBack = next
+      posterOnFront = false
+    } else {
+      posterFront = next
+      posterOnFront = true
+    }
+  }
 
   async function load(): Promise<void> {
     const rid = ++_requestId
@@ -58,6 +119,7 @@
         selectedDailyDate = ''; dailyHistorySongs = []
         save()
       }
+      void loadThumbs(dates)
     } catch (e) {
       if (rid === _requestId) error = e instanceof Error ? e.message : '历史日期加载失败'
     } finally {
@@ -74,6 +136,7 @@
       const songs = await loadDailyHistoryDetailData(ncm, date)
       if (rid !== _requestId) return
       dailyHistorySongs = songs
+      rememberThumb(date, songsCover(songs))
       save()
     } catch (e) {
       if (rid === _requestId) error = e instanceof Error ? e.message : '日推歌曲加载失败'
@@ -92,6 +155,11 @@
   })
 
   const rows = $derived(toSongRows(dailyHistorySongs))
+  $effect(() => {
+    const cover = rows.find(row => row.cover)?.cover || ''
+    if (dailyHistoryLoading && !cover) return
+    untrack(() => showPoster(cover))
+  })
 
   function playAll(shuffled = false): void {
     if (dailyHistoryLoading || !dailyHistorySongs.length) return
@@ -108,140 +176,148 @@
     const loggedIn = auth.isLoggedIn
     if (!loggedIn || uid !== ownerId) {
       ownerId = uid
-      dailyHistoryDates = []; selectedDailyDate = ''; dailyHistorySongs = []
+      dailyHistoryDates = []; selectedDailyDate = ''; dailyHistorySongs = []; dailyThumbs = {}; thumbVersion++
       dailyHistoryLoading = false; error = ''
     }
     if (loggedIn) void untrack(load)
-    return () => { _requestId++ }
+    return () => { _requestId++; thumbVersion++ }
   })
 
-  function formatDateLabel(date: string, summary = false): string {
-    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(date)
-    if (!match) return date
-    return summary ? `${Number(match[1])} 月 ${Number(match[2])} 日` : `${match[1]}.${match[2]}`
+  const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+  const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+  function localDateKey(now = new Date()): string {
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   }
-
-  const dailyArtwork = $derived(rows.find(row => row.cover)?.cover || '')
-  const dailyDetail = $derived({
-    name: mobile ? selectedDailyDate ? `${formatDateLabel(selectedDailyDate, true)}的日推` : '历史日推' : '每日推荐',
-    picUrl: dailyArtwork || (mobile ? dailyCover : ''),
-    creator: mobile ? '历史日推' : selectedDailyDate || '历史日推',
-  })
+  const todayKey = localDateKey()
+  function dateParts(date: string): { day: string; month: string; weekday: string } {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+    if (!match) return { day: '--', month: '—', weekday: '' }
+    const parsed = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    return { day: match[3] ?? '', month: MONTHS[parsed.getMonth()] || '', weekday: WEEKDAYS[parsed.getDay()] || '' }
+  }
+  function formatDateLabel(date: string): string {
+    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(date)
+    return match ? `${match[1]}.${match[2]}` : date
+  }
+  function formatDateFull(date: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+    if (!match) return date
+    const parsed = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    return `${match[1]}.${match[2]}.${match[3]} · ${WEEKDAYS[parsed.getDay()] || ''}`
+  }
+  const displayDate = $derived(selectedDailyDate || todayKey)
+  const dateInfo = $derived(dateParts(displayDate))
+  const statusLabel = $derived(displayDate === todayKey ? '今日推荐' : '历史日推')
   const availableCount = $derived(dailyHistoryLoading ? 0 : dailyHistorySongs.length)
+  const canPlay = $derived(!dailyHistoryLoading && dailyHistorySongs.length > 0)
+  const thumbUrls = $derived.by(() => {
+    const urls: Record<string, string> = {}
+    for (const item of dailyHistoryDates) {
+      const cover = dailyThumbs[item.date]
+      urls[item.date] = cover && /^https?:\/\//i.test(cover) ? coverUrl(cover, 96) : dailyCover
+    }
+    return urls
+  })
+  function handleBack(): void {
+    if (onBack) onBack()
+    else router.goBack()
+  }
   function retry(): void {
     if (selectedDailyDate && dailyHistoryDates.length) void loadDetail(selectedDailyDate)
     else void load()
   }
 </script>
 
-<div class="daily-page fade-in" class:daily-page--mobile={mobile} class:playlist-detail-page={mobile}>
-  <PlaylistHero detail={dailyDetail} detailType="历史日推" loading={dailyHistoryLoading}
-    showPlayingRecord={false} coverIsBundled={mobile && !dailyArtwork} totalCount={availableCount}
-    visibleCount={availableCount} onPlayAll={() => playAll()} onShuffle={mobile ? () => playAll(true) : undefined} />
+<div class="daily-page fade-in" class:daily-page--mobile={mobile}>
+  <DailyEditorialHero
+    {posterFront} {posterBack} {posterOnFront}
+    {dateInfo} {statusLabel} selectedDate={displayDate}
+    totalCount={availableCount} loading={dailyHistoryLoading} canPlay={canPlay}
+    dates={dailyHistoryDates} {todayKey} {thumbUrls} fallbackCover={dailyCover}
+    formatShortDate={formatDateLabel} formatFullDate={formatDateFull}
+    onSelectDate={(date) => loadDetail(date)}
+    onPlayAll={() => playAll()}
+    onShuffle={() => playAll(true)}
+    onBack={handleBack}
+    compact={mobile}
+  />
 
-  {#if dailyHistoryLoading && dailyHistoryDates.length === 0}
-    <section class="daily-date-surface" aria-label="加载历史日期">
-      {#if !mobile}<div class="daily-date-heading"><strong>选择日期</strong><span>左右滑动查看更多</span></div>{/if}
-      <div class="daily-date-scroll">
-        {#each Array(7) as _}
-          <div class="daily-date-chip skeleton-row">
-            <span class="skeleton-line short"></span>
-            <small class="skeleton-line short"></small>
-          </div>
-        {/each}
-      </div>
-    </section>
-  {:else if dailyHistoryDates.length > 0}
-    <section class="daily-date-surface" aria-label="历史日期">
-      {#if !mobile}<div class="daily-date-heading"><strong>选择日期</strong><span>左右滑动查看更多</span></div>{/if}
-      <div class="daily-date-scroll">
-        {#each dailyHistoryDates as item (item.date)}
-          {@const date = item.date}
-          <button class="daily-date-chip" class:active={selectedDailyDate === date} aria-current={selectedDailyDate === date ? 'date' : undefined} onclick={() => loadDetail(date)}>
-            <span>{formatDateLabel(date)}</span>
-            {#if item.weekday}<small>{item.weekday}</small>{/if}
-          </button>
-        {/each}
-      </div>
-    </section>
-  {/if}
+  <h2 class="daily-sr-only">{displayDate} 的歌曲</h2>
 
-  {#if dailyHistoryLoading}
-    {#if !mobile}<div class="daily-toolbar"><strong>{selectedDailyDate || '每日推荐'} 的歌曲</strong><span>正在同步</span></div>{/if}
-    <div class="daily-track-surface" class:playlist-track-surface={mobile}>
-      <SongList skeleton rows={[]} skeletonLabel="加载每日推荐" />
-    </div>
-  {:else if dailyHistorySongs.length > 0}
-    {#if !mobile}<div class="daily-toolbar"><strong>{selectedDailyDate || '每日推荐'} 的歌曲</strong><span>{dailyHistorySongs.length} 首</span></div>{/if}
-    <div class="daily-track-surface" class:playlist-track-surface={mobile}>
-      <SongList
-        {rows}
-        currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
-        rowActions={songActions?.bindRow ?? null}
-        onPlay={(row) => playTrack(row.source as NormalizedSong)}
-        {onOpenArtist}
-        {onOpenAlbum}
-      />
-    </div>
-  {:else if !error}
-    <div class="daily-empty">
-      <Icon name="calendar" size={40} />
-      <p>{selectedDailyDate ? '这一天没有推荐歌曲' : '暂无历史日推'}</p>
-      {#if !auth.isLoggedIn}<p class="daily-empty-hint">需要登录后获取</p>{/if}
-    </div>
-  {/if}
-  {#if error}
-    <ErrorBlock message={error} onRetry={retry} />
-  {/if}
+  <div class="daily-tracks">
+    {#if dailyHistoryLoading}
+      <div class="daily-track-surface">
+        <SongList skeleton rows={[]} skeletonLabel="加载每日推荐" />
+      </div>
+    {:else if dailyHistorySongs.length > 0}
+      <div class="daily-track-surface">
+        <SongList
+          {rows}
+          currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
+          rowActions={songActions?.bindRow ?? null}
+          onPlay={(row) => playTrack(row.source as NormalizedSong)}
+          {onOpenArtist}
+          {onOpenAlbum}
+        />
+      </div>
+    {:else if !error}
+      <div class="daily-empty">
+        <Icon name="calendar" size={40} />
+        <p>{selectedDailyDate ? '这一天没有推荐歌曲' : '暂无历史日推'}</p>
+        {#if !auth.isLoggedIn}<p class="daily-empty-hint">需要登录后获取</p>{/if}
+      </div>
+    {/if}
+    {#if error}
+      <ErrorBlock message={error} onRetry={retry} />
+    {/if}
+  </div>
 
   <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} onBindRow={(fn: RowBinder) => { songActions = { bindRow: fn } }} />
 </div>
 
 <style>
-  /* 版式对齐歌单页：页面容器 → 工具条 → 曲目面板，都是同一套圆角/描边/入场节奏。 */
-  .daily-page { display: grid; gap: 18px; min-width: 0; max-width: 1180px; margin: 0 auto; color: var(--text); transform-origin: 50% 0; animation: dailyPageIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
-  :global(html.mobile-runtime) .daily-page { gap: 12px; }
-
-  .daily-date-surface { min-width: 0; display: grid; gap: 12px; padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); animation: dailySurfaceIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both; }
-  .daily-date-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .daily-date-heading strong { font-size: 15px; font-weight: 500; }
-  .daily-date-heading span { color: var(--text-tertiary); font-size: 11px; }
-  .daily-date-scroll { min-width: 0; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-  .daily-date-scroll::-webkit-scrollbar { display: none; }
-  .daily-date-chip { flex: 0 0 auto; min-width: 78px; min-height: 52px; display: grid; gap: 1px; align-content: center; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text); text-align: left; cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
-  .daily-date-chip:hover { background: var(--bg-hover); }
-  .daily-date-chip span { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
-  .daily-date-chip small { color: var(--text-tertiary); font-size: 11px; }
-  .daily-date-chip.active { border-color: var(--accent); background: var(--accent-bg); }
-
-  .daily-toolbar { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); animation: dailySurfaceIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both; }
-  .daily-toolbar strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 500; }
-  .daily-toolbar span { flex: none; color: var(--text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
-
-  .daily-track-surface { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); animation: dailySurfaceIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both; }
-
-  .daily-empty { display: grid; place-items: center; gap: 10px; padding: 64px 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--text-secondary); text-align: center; }
+  .daily-page { --daily-gutter: 44px; width: calc(100% + var(--daily-gutter) * 2); max-width: none; margin: -32px calc(-1 * var(--daily-gutter)) 0; padding: 0 0 24px; min-width: 0; color: var(--text); box-sizing: border-box; }
+  .daily-tracks { min-width: 0; padding: 22px var(--daily-gutter) 0; }
+  .daily-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .daily-track-surface { position: relative; min-width: 0; border: 0; border-radius: 0; background: transparent; }
+  .daily-empty { display: grid; place-items: center; gap: 10px; padding: 64px 20px; color: var(--text-secondary); text-align: center; }
   .daily-empty :global(svg) { color: var(--text-tertiary); }
   .daily-empty p { margin: 0; font-size: 14px; }
   .daily-empty-hint { color: var(--text-tertiary); font-size: 12px; }
 
-  @keyframes dailyPageIn { from { opacity: 0; transform: translateY(12px) scale(0.992); } to { opacity: 1; transform: translateY(0) scale(1); } }
-  @keyframes dailySurfaceIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  /* 无边框通栏列表：网格行把时长和更多按钮分开，留出稳定的 16px 间距。 */
+  .daily-page :global(.playlist-track-table) { width: 100%; border-collapse: separate; border-spacing: 0 2px; table-layout: fixed; }
+  .daily-page :global(.playlist-track-table thead) { display: none; }
+  .daily-page :global(.playlist-track-table tbody tr) { display: grid; grid-template-columns: 44px minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, .85fr) auto 36px; align-items: center; gap: 16px; height: 58px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: transparent; box-shadow: none; cursor: pointer; transition: background-color .15s ease; }
+  .daily-page :global(.playlist-track-table tbody tr:hover) { background: var(--bg-hover); }
+  .daily-page :global(.playlist-track-table tbody tr.active) { background: var(--accent-bg); }
+  .daily-page :global(.playlist-track-table tbody tr::after) { content: none; }
+  .daily-page :global(.playlist-track-table tbody td) { display: block; width: auto; height: auto; min-width: 0; padding: 0; border: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .daily-page :global(.playlist-track-table tbody td.col-num),
+  .daily-page :global(.playlist-track-table tbody td.col-added) { display: none; }
+  .daily-page :global(.playlist-track-table tbody td.col-cover) { width: 44px; overflow: hidden; text-overflow: clip; }
+  .daily-page :global(.playlist-track-table tbody td.col-cover::after) { content: none; }
+  .daily-page :global(.playlist-track-table .track-cover-img),
+  .daily-page :global(.playlist-track-table .track-cover-placeholder) { width: 40px; height: 40px; border-radius: var(--radius-sm); }
+  .daily-page :global(.playlist-track-table tbody td.col-title) { font-weight: 500; }
+  .daily-page :global(.playlist-track-table tbody td.col-dur) { min-width: max-content; text-align: right; color: var(--text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .daily-page :global(.playlist-track-table tbody td.col-more) { display: grid; place-items: center; width: 36px; overflow: visible; }
+  .daily-page :global(.playlist-track-table tbody td.col-more .m-track-more) { position: static; top: auto; right: auto; translate: none; width: 32px; height: 32px; display: grid; place-items: center; }
 
-  .daily-page--mobile .daily-date-surface { padding: 0; border: 0; background: transparent; }
-  .daily-page--mobile .daily-date-scroll { gap: 4px; }
-  .daily-page--mobile .daily-date-chip { min-width: 58px; min-height: 44px; padding: 4px 10px; justify-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); }
-  .daily-page--mobile .daily-date-chip:hover { background: var(--bg-hover); }
-  .daily-page--mobile .daily-date-chip.active { background: var(--md-primary-container); color: var(--md-primary); }
-  .daily-page--mobile .daily-date-chip.active small { color: inherit; }
+  .daily-page--mobile { width: auto; margin: -16px calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-right))) 0 calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-left))); padding-bottom: 12px; }
+  .daily-page--mobile .daily-tracks { padding: 14px max(var(--mobile-content-gutter), env(safe-area-inset-left)) 0 max(var(--mobile-content-gutter), env(safe-area-inset-right)); }
 
-  @media (prefers-reduced-motion: reduce) {
-    .daily-page, .daily-date-surface, .daily-toolbar, .daily-track-surface { animation: none; opacity: 1; transform: none; }
-    .daily-date-chip { transition: none; }
-  }
-  @media (max-width: 560px) { .daily-date-chip { min-width: 72px; } }
-  :global(html:not(.mobile-runtime)) .daily-page,
-  :global(html:not(.mobile-runtime)) .daily-date-surface,
-  :global(html:not(.mobile-runtime)) .daily-toolbar,
-  :global(html:not(.mobile-runtime)) .daily-track-surface { animation: none; opacity: 1; transform: none; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody tr) { grid-template-columns: 44px minmax(0, 1fr) auto 36px; grid-template-rows: 20px 16px; gap: 2px 16px; min-height: 64px; height: auto; padding: 10px 6px; align-items: center; border-radius: var(--radius-md); }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody tr::after) { content: none; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-cover) { grid-column: 1; grid-row: 1 / 3; width: 44px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-title) { grid-column: 2; grid-row: 1; font-size: 15px; line-height: 20px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist) { grid-column: 2; grid-row: 2; display: flex; align-items: center; color: var(--text-secondary); font-size: 12px; line-height: 16px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-album) { display: none; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-dur) { display: block; grid-column: 3; grid-row: 1 / 3; align-self: center; min-width: max-content; color: var(--text-secondary); text-align: right; white-space: nowrap; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-more) { display: grid; grid-column: 4; grid-row: 1 / 3; align-self: center; width: 36px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .daily-empty) { border: 0; border-radius: 0; background: transparent; }
+
+  @media (max-width: 900px) { .daily-page:not(.daily-page--mobile) { --daily-gutter: 16px; } }
+  @media (max-height: 560px) { .daily-page:not(.daily-page--mobile) { margin-top: -12px; } }
+  @media (prefers-reduced-motion: reduce) { .daily-page :global(.playlist-track-table tbody tr) { transition: none; } }
 </style>

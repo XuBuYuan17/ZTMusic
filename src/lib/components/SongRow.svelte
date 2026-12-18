@@ -6,6 +6,7 @@
   import Icon from './ui/Icon.svelte'
   import SongMoreButton from './SongMoreButton.svelte'
   import type { SongRowData } from './song-row.ts'
+  import { openAlbumRef, openArtistRef } from '../app/nav-refs.ts'
 
   // 共享歌曲行：只接收归一后的数据与回调。
   // 表格语义保持在父级 <table>/<tbody> 里，本组件只负责一个 <tr> 及其单元格。
@@ -22,8 +23,8 @@
     /** 多音源混合列表里每行都标注来源；单音源页面只给 B 站行标注 */
     showSource = false,
     onPlay,
-    onOpenArtist,
-    onOpenAlbum,
+    onOpenArtist = openArtistRef,
+    onOpenAlbum = openAlbumRef,
   }: {
     row: SongRowData
     index?: number
@@ -63,11 +64,6 @@
 
   function handleKeydown(event: KeyboardEvent): void {
     if (event.target !== event.currentTarget) return
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      handleClick()
-      return
-    }
     // 键盘打开菜单，与右键、更多按钮同一入口
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       event.preventDefault()
@@ -82,9 +78,7 @@
   class:playlist-track-row={index < 14}
   class:active={current}
   style={`--playlist-row-i:${Math.min(index, 12)}`}
-  role="button"
-  tabindex="0"
-  aria-haspopup={rowActions ? 'menu' : undefined}
+  tabindex="-1"
   aria-keyshortcuts={rowActions ? 'Shift+F10' : undefined}
   onpointerdown={(event) => { lastPointerType = event.pointerType }}
   onclick={handleClick}
@@ -112,7 +106,7 @@
       {/if}
     </span>
   </td>
-  <td class="col-title">{#if current}<span class="playing-bars" class:is-playing={playing} aria-label={playing ? '正在播放' : '当前歌曲，已暂停'}><i></i><i></i><i></i></span>{/if}{row.name}</td>
+  <td class="col-title"><button class="song-row-play" type="button" onclick={(event) => { event.stopPropagation(); handleClick() }} aria-label={`播放：${row.name}${current ? playing ? '，正在播放' : '，当前歌曲已暂停' : ''}`}>{#if current}<span class="playing-bars" class:is-playing={playing} aria-hidden="true"><i></i><i></i><i></i></span>{/if}{row.name}</button></td>
   <td class="col-artist"><div class="artist-links">
     {#if row.artists.length}
       {#each row.artists as artist, artistIndex ((artist.id ?? artist.name) + ':' + artistIndex)}
@@ -141,6 +135,8 @@
 </tr>
 
 <style>
+  .song-row-play { display: block; width: 100%; min-width: 0; overflow: hidden; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: left; text-overflow: ellipsis; white-space: inherit; }
+  .song-row-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
   .playing-bars { display: inline-flex; align-items: center; gap: 2px; width: 13px; height: 13px; margin-right: 6px; vertical-align: -1px; color: var(--accent); }
   .playing-bars i { width: 3px; height: 9px; border-radius: 2px; background: currentColor; transform-origin: center; }
   .playing-bars i:nth-child(2) { height: 13px; animation-delay: -220ms; }

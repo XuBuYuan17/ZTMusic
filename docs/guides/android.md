@@ -94,14 +94,14 @@ ZTmusic Android 版本（测试阶段）提供原生播放体验。
 
 ### UI 层
 
-- **软键盘布局**：输入法打开时，底部导航可能被遮挡
+- **软键盘布局**：启动配置为主 Activity 设置 `adjustResize`；WebView 的可视高度由 `mobileViewport` 读取，安全区由 CSS `env(safe-area-inset-*)` 消费，不再叠加原生 padding。Android 15–17 的真实 APK/输入法行为仍待验收
 - **下拉手柄**：队列面板的下拉关闭手势待验证
 - **系统返回键**：弹层返回逻辑已修复，但需新 APK 验收
 
 ### 播放层
 
 - **后台播放**：长时间后台、进程终止后恢复待验证
-- **媒体通知**：当前版本未实现原生 MediaSessionService
+- **媒体通知**：Media3 `MediaSessionService` 管理的标准媒体会话通知适用 Android 的 `POST_NOTIFICATIONS` 豁免；仓库没有该权限的运行时请求流程。若新增普通通知功能，再单独设计权限声明与申请
 - **锁屏控制**：待真机测试
 
 ### 其他
@@ -215,6 +215,23 @@ pnpm check              # Svelte/TypeScript 检查
 pnpm test               # 单元测试
 node scripts/android-build.test.mjs  # Android 边界检查
 ```
+
+### 记录真实 WebView 运行时
+
+Android APK 使用设备系统提供的 Android System WebView；它与桌面 WebView2、桌面浏览器和 Chrome 的设备模拟不是同一运行环境。提交兼容性结果时，记录设备型号、Android 版本/API、WebView provider/版本、APK 构建类型、布局方向与复现步骤。
+
+连接设备并读取实际运行时信息：
+
+```bash
+adb devices -l
+adb shell getprop ro.build.version.release
+adb shell getprop ro.build.version.sdk
+adb shell dumpsys webviewupdate
+```
+
+调试 APK 可在设备开启 USB 调试后，通过桌面 Chrome/Edge 的 `chrome://inspect/#devices` 检查应用 WebView；同时用 Android Studio Logcat 或 `adb logcat -v time` 查看设备日志。正式版可能关闭 WebView 调试，不能据此判断 APK 未运行。
+
+先区分故障来自 WebView 渲染/生命周期、Tauri IPC、Rust API 请求，还是 Android Media3 原生播放链路，再采集对应证据。浏览器开发、Playwright MCP 和单元测试只用于辅助定位；涉及 Android 的改动必须在真实 APK 上回归，不能以这些结果替代真机验收。
 
 ### 真机测试
 

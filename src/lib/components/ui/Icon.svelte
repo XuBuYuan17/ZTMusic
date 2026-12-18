@@ -66,12 +66,12 @@
     // search & close
     search: [{type:'circle',cx:11,cy:11,r:8},{type:'line',x1:21,y1:21,x2:16.65,y2:16.65}],
     close: [{type:'line',x1:18,y1:6,x2:6,y2:18},{type:'line',x1:6,y1:6,x2:18,y2:18}],
+    minimize: [{type:'line',x1:5,y1:12,x2:19,y2:12}],
+    maximize: [{type:'path',d:'M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z'}],
+    restore: [{type:'path',d:'M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2'},{type:'path',d:'M6 8h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z'}],
+    translate: [{type:'path',d:'m5 8 6 6'},{type:'path',d:'m4 14 6-6 2-3'},{type:'path',d:'M2 5h12'},{type:'path',d:'M7 2h1'},{type:'path',d:'m22 22-5-10-5 10'},{type:'path',d:'M14 18h6'}],
     // arrows
-    'chevron-left': 'M15 18l-6-6 6-6',
-    'chevron-right': 'M9 18l6-6-6-6',
-    'chevron-down': 'M6 9l6 6 6-6',
     check: [{type:'polyline',points:'20 6 9 17 4 12'}],
-    back: 'M15 18l-6-6 6-6',
     'arrow-left': [{type:'path',d:'M19 12H5'},{type:'path',d:'M12 19l-7-7 7-7'}],
     // content
     music: [{type:'path',d:'M9 18V5l12-2v13'},{type:'circle',cx:6,cy:18,r:3},{type:'circle',cx:18,cy:16,r:3}],
@@ -90,7 +90,7 @@
     // heart
   'heart-off': [{type:'path',d:'M3 3l18 18M10.5 6.5L12 8l1.5-1.5a5 5 0 0 1 7 7l-2 2M6.2 6.2a5 5 0 0 0-2.7 7.3L12 22l4-4'}],
     heart: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
-    'heart-filled': [{type:'path',d:'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'}],
+    'heart-filled': [{type:'path',d:'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z', fill:'currentColor', stroke:'none', strokeWidth:0}],
     lyrics: [{type:'line',x1:4,y1:5,x2:20,y2:5},{type:'line',x1:4,y1:12,x2:14,y2:12},{type:'line',x1:4,y1:19,x2:20,y2:19}],
     empty: [{type:'circle',cx:12,cy:12,r:10},{type:'polyline',points:'12 6 12 12 16 14'}],
     'arrow-up': {v:'0 -960 960 960', d:'M440-647 244-451q-12 12-28 11.5T188-452q-11-12-11.5-28t11.5-28l264-264q6-6 13-8.5t15-2.5q8 0 15 2.5t13 8.5l264 264q11 11 11 27.5T772-452q-12 12-28.5 12T715-452L520-647v447q0 17-11.5 28.5T480-160q-17 0-28.5-11.5T440-200v-447Z'},

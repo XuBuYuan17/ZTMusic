@@ -161,11 +161,6 @@
             <div class="msg-preview">{getListPreview(msg)}</div>
           </div>
           {#if unreadCount > 0}<span class="msg-unread-count">{unreadCount > 99 ? '99+' : unreadCount}</span>{/if}
-          {#if isConversationMessage(msg)}
-            <svg class="item-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 18l6-6-6-6"/>
-            </svg>
-          {/if}
         </button>
       {/each}
     </div>
@@ -441,12 +436,6 @@
     flex-shrink: 0;
   }
 
-  .item-chevron {
-    flex-shrink: 0;
-    color: var(--text-tertiary);
-    opacity: 0.65;
-  }
-
   @media (max-width: 760px) {
     .messages-card {
       overflow: visible;
@@ -500,7 +489,6 @@
     .msg-preview { margin-top: 2px; font-size: 13px; line-height: 18px; }
     .msg-time { font-size: 11px; }
     .msg-unread-count { min-width: 18px; height: 18px; padding-inline: 5px; }
-    .item-chevron { width: 16px; height: 16px; }
     .msg-kind { display: none; }
     .empty-state { min-height: 260px; padding: 32px 16px; border-bottom: 1px solid var(--border); }
   }

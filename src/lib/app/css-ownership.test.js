@@ -15,6 +15,7 @@ assert.deepEqual(imports, [
   "./styles/content.css",
   "./styles/lyrics.css",
   "./styles/explore.css",
+  "./styles/daily-editorial.css",
   "./styles/lyrics/player.css",
   "./styles/lyrics/context.css",
   "./styles/lyrics/controls.css",

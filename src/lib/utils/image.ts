@@ -4,9 +4,20 @@ export function normalizeImageUrl(url: unknown): string {
   if (!trimmed) return ''
   // 只允许 http/https 进 <img src>，防止 data:/javascript: 等被注入到 UI（信任边界）
   if (!/^https?:\/\//i.test(trimmed)) return ''
-  return trimmed
-    .replace(/^http:\/\/([^/?#]+\.music\.126\.net)([/?#]|$)/i, 'https://$1$2')
-    .replace(/^https:\/\/p\d+\.music\.126\.net([/?#]|$)/i, 'https://p1.music.126.net$1')
+  try {
+    const parsed = new URL(trimmed)
+    const isNetEaseImage = parsed.hostname === 'music.126.net' || parsed.hostname.endsWith('.music.126.net')
+    if (parsed.protocol === 'http:' && isNetEaseImage) parsed.protocol = 'https:'
+    if (parsed.protocol === 'https:' && /^p\d+\.music\.126\.net$/i.test(parsed.hostname)) parsed.hostname = 'p1.music.126.net'
+    if (isNetEaseImage && ['imageView', 'thumbnail', 'enlarge'].some(key => parsed.searchParams.has(key))) {
+      for (const key of ['imageView', 'thumbnail', 'enlarge', 'watermark', 'type', 'image', 'dx', 'dy']) {
+        parsed.searchParams.delete(key)
+      }
+    }
+    return parsed.toString()
+  } catch {
+    return ''
+  }
 }
 
 function withParam(url: unknown, param: string): string {

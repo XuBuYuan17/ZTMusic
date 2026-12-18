@@ -19,12 +19,12 @@
     mobile = false,
     title = '新歌速递',
     onPlaySong,
+    onOpenArtist,
     bindSongRow,
   }: {
     songs?: SongItem[]
     loading?: boolean
     mobile?: boolean
-    limit?: number
     title?: string
     onPlaySong?: (song: SongItem) => void
     bindSongRow?: (song: SongItem) => { oncontextmenu: (event: MouseEvent) => void }
@@ -44,7 +44,7 @@
       <!-- 队列行样式全局统一：直接用共享的 SongList（rows 形态 = 资料库「最近播放」那套） -->
       <div class="playlist-track-surface">
         <SongList variant="rows" rows={toSongRows(page)} skeleton={loading && !songs.length} currentId={player.id}
-          {rowActions} emptyText="暂时没有新歌"
+          {rowActions} emptyText="暂时没有新歌" {onOpenArtist}
           onPlay={(row) => onPlaySong?.(row.source as SongItem)} />
       </div>
     {/snippet}

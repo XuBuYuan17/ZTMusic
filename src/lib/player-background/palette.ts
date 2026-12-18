@@ -83,6 +83,59 @@ export function sameFlowColors(a: ReturnType<typeof flowColors>, b: ReturnType<t
     a.fields.length === b.fields.length &&
     a.fields.every((field, i) => field.every((value, j) => value === b.fields[i]?.[j]))
 }
+
+export interface LiquidColors { base: RGB; blobs: [RGB, RGB, RGB]; glow: RGB }
+
+function rgbToHsl(rgb: RGB): [number, number, number] {
+  const r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255
+  const max = Math.max(r, g, b), min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l]
+  const d = max - min
+  const s = l > .5 ? d / (2 - max - min) : d / (max + min)
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h / 6, s, l]
+}
+
+function hslToRgb(h: number, s: number, l: number): RGB {
+  const hue = ((h % 1) + 1) % 1
+  if (s <= 0) { const v = Math.round(l * 255); return [v, v, v] }
+  const q = l < .5 ? l * (1 + s) : l + s - l * s
+  const p = 2 * l - q
+  const channel = (t: number) => {
+    const x = ((t % 1) + 1) % 1
+    const v = x < 1 / 6 ? p + (q - p) * 6 * x : x < 1 / 2 ? q : x < 2 / 3 ? p + (q - p) * (2 / 3 - x) * 6 : p
+    return Math.round(v * 255)
+  }
+  return [channel(hue + 1 / 3), channel(hue), channel(hue - 1 / 3)]
+}
+
+/** Three saturated liquid blobs + deep base + cover glow.
+ *  Neutral and light covers borrow an accent hue family so the blurred field never turns muddy gray. */
+export function liquidColors(palette: CoverPalette): LiquidColors {
+  const colors = palette.colors.length ? palette.colors : DEFAULT_PALETTE.colors
+  const darkest = colors.reduce((a, b) => luminance(a) <= luminance(b) ? a : b)
+  const base = darkest.map(v => Math.round(7 + v * .1)) as RGB
+  const fallbackHues = [353 / 360, 286 / 360, 28 / 360]
+  const picked = Array.from({ length: 3 }, (_, index) => colors[index % colors.length]!)
+  const blobs = picked.map((source, index) => {
+    const [hue, sat, light] = rgbToHsl(source)
+    const neutral = sat < .18 || (light > .82 && sat < .3)
+    const nextHue = neutral ? fallbackHues[index]! : hue
+    const nextSat = neutral ? .58 : Math.min(.9, Math.max(.44, sat * 1.25 + .12))
+    const nextLight = Math.min(.5, Math.max(.34, light * .72 + .12))
+    return hslToRgb(nextHue, nextSat, nextLight)
+  }) as [RGB, RGB, RGB]
+  const [gh, gs] = rgbToHsl(picked[0]!)
+  const glow = hslToRgb(gs < .18 ? fallbackHues[0]! : gh, Math.max(.5, Math.min(.85, gs * 1.2)), .6)
+  return { base, blobs, glow }
+}
+
+export function sameLiquidColors(a: LiquidColors, b: LiquidColors): boolean {
+  return a.base.every((value, i) => value === b.base[i]) &&
+    a.glow.every((value, i) => value === b.glow[i]) &&
+    a.blobs.every((blob, i) => blob.every((value, j) => value === b.blobs[i]?.[j]))
+}
 const cache=new Map<string,CoverPalette>()
 const pending=new Map<string,Promise<CoverPalette|null>>()
 export function extractPalette(url: string): Promise<CoverPalette|null> {

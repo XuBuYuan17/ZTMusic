@@ -6,6 +6,7 @@
  * 不编造标题、歌手和时长。
  */
 import type { SongId } from '../types/music.ts'
+import { qualityTagFromSong, type AudioQualityTag } from '../utils/audio-quality.ts'
 
 export interface CloudDiskTrack {
   id: SongId
@@ -60,4 +61,67 @@ export function cloudHasMore(payload: unknown, loaded: number, pageSize: number)
   const body = record(payload)
   if (typeof body?.hasMore === 'boolean') return body.hasMore
   return loaded >= pageSize
+}
+
+export interface CloudDiskSummary {
+  count: number | null
+  usedBytes: number
+  totalBytes: number
+  latest: { name: string; quality: AudioQualityTag | '' } | null
+}
+
+function finiteNonNegative(value: unknown): number {
+  const number = Number(value)
+  return Number.isFinite(number) && number >= 0 ? number : 0
+}
+
+function cloudItemQuality(item: Record<string, unknown>): AudioQualityTag | '' {
+  const privateCloud = record(item.privateCloud)
+  const fileName = text(privateCloud?.fileName) || text(item.fileName)
+  if (/\.flac$/i.test(fileName)) return 'FLAC'
+  if (/\.mp3$/i.test(fileName) && finiteNonNegative(privateCloud?.bitrate ?? item.bitrate) >= 320) return 'SQ'
+  return qualityTagFromSong(item.simpleSong)
+}
+
+/** 资料库云盘卡用的真实容量与最近上传；缺字段保持 null / 0，不造数 */
+export function cloudSummary(payload: unknown): CloudDiskSummary {
+  const body = record(payload)
+  const data = Array.isArray(body?.data) ? body.data : []
+  let latest: { name: string; quality: AudioQualityTag | ''; addTime: number } | null = null
+  for (const raw of data) {
+    const item = record(raw)
+    if (!item) continue
+    const simple = record(item.simpleSong)
+    const name = text(simple?.name) || text(item.songName)
+    if (!name) continue
+    const addTime = finiteNonNegative(item.addTime)
+    if (!latest || addTime > latest.addTime) latest = { name, quality: cloudItemQuality(item), addTime }
+  }
+  const countValue = body?.count
+  const count = countValue === undefined || countValue === null ? null : Math.floor(finiteNonNegative(countValue))
+  return {
+    count,
+    usedBytes: finiteNonNegative(body?.size),
+    totalBytes: finiteNonNegative(body?.maxSize),
+    latest: latest ? { name: latest.name, quality: latest.quality } : null,
+  }
+}
+
+export function formatCloudSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
+  const digits = value >= 100 || unit === 0 ? 0 : 1
+  return `${value.toFixed(digits).replace(/\.0$/, '')} ${units[unit]}`
+}
+
+export function cloudCapacityLabel(usedBytes: number, totalBytes: number): string {
+  if (!totalBytes) return ''
+  const used = formatCloudSize(usedBytes)
+  const total = formatCloudSize(totalBytes)
+  const usedUnit = used.split(' ')[1]
+  const totalUnit = total.split(' ')[1]
+  return usedUnit === totalUnit ? `${used.split(' ')[0]} / ${total}` : `${used} / ${total}`
 }

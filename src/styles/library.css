@@ -39,16 +39,6 @@
   background: var(--accent-hover);
 }
 
-.library-notice {
-  background: var(--accent-alpha, rgba(255, 59, 48, 0.1));
-  color: var(--accent);
-  padding: 8px 16px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  margin-bottom: 16px;
-  text-align: center;
-}
-
 /* ----- 页头 ----- */
 .library-header {
   margin-bottom: 22px;

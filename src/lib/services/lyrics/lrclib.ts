@@ -1,3 +1,4 @@
+import { createTimeoutSignal } from '../../utils/timeout-signal.ts'
 import { parseLRC } from '../../utils/lyrics.ts'
 import { MATCH_MEDIUM, scoreCandidate, type LyricMeta } from './lyrics-match.ts'
 import type { DisplayLyricLine, LyricCandidate } from './lyrics-types.ts'
@@ -38,38 +39,42 @@ export async function searchLrclib(meta: LyricMeta, query?: string, signal?: Abo
   } else {
     url.searchParams.set('q', meta.title)
   }
-  const timeout = AbortSignal.timeout(TIMEOUT_MS)
-  const response = await fetch(url, {
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: { 'Lrclib-Client': 'ZTMusic (https://github.com/XuBuYuan17/ZTMusic)' },
-  })
-  if (!response.ok) throw new Error(`LRCLIB ${response.status}`)
-  const items = await response.json()
-  if (!Array.isArray(items)) return []
-
-  return (items as LrclibItem[])
-    .map((item): LyricCandidate | null => {
-      const synced = typeof item.syncedLyrics === 'string' ? item.syncedLyrics : ''
-      const plain = typeof item.plainLyrics === 'string' ? item.plainLyrics : ''
-      if (!synced && !(item.instrumental && plain)) return null
-      const title = String(item.trackName ?? '')
-      const { score, rejected } = scoreCandidate(
-        { title: meta.title, artists: meta.artists, duration: meta.duration, versions: meta.versions, album: meta.album, instrumental: meta.instrumental },
-        { title, artists: [String(item.artistName ?? '')], duration: Number(item.duration) || 0, album: item.albumName ?? undefined, instrumental: item.instrumental },
-      )
-      if (!manual && (rejected || score < MIN_CANDIDATE)) return null
-      return {
-        source: 'lrclib',
-        key: String(item.id ?? `${title}-${item.artistName ?? ''}`),
-        title,
-        artist: String(item.artistName ?? ''),
-        duration: Number(item.duration) || 0,
-        confidence: score,
-        instrumental: Boolean(item.instrumental),
-        lines: linesFromLrc(synced),
-      }
+  const timeout = createTimeoutSignal(TIMEOUT_MS, signal)
+  try {
+    const response = await fetch(url, {
+      signal: timeout.signal,
+      headers: { 'Lrclib-Client': 'ZTMusic (https://github.com/XuBuYuan17/ZTMusic)' },
     })
-    .filter((item): item is LyricCandidate => item !== null && item.lines.length > 0)
-    .sort((a, b) => b.confidence - a.confidence)
-    .slice(0, 8)
+    if (!response.ok) throw new Error(`LRCLIB ${response.status}`)
+    const items = await response.json()
+    if (!Array.isArray(items)) return []
+
+    return (items as LrclibItem[])
+      .map((item): LyricCandidate | null => {
+        const synced = typeof item.syncedLyrics === 'string' ? item.syncedLyrics : ''
+        const plain = typeof item.plainLyrics === 'string' ? item.plainLyrics : ''
+        if (!synced && !(item.instrumental && plain)) return null
+        const title = String(item.trackName ?? '')
+        const { score, rejected } = scoreCandidate(
+          { title: meta.title, artists: meta.artists, duration: meta.duration, versions: meta.versions, album: meta.album, instrumental: meta.instrumental },
+          { title, artists: [String(item.artistName ?? '')], duration: Number(item.duration) || 0, album: item.albumName ?? undefined, instrumental: item.instrumental },
+        )
+        if (!manual && (rejected || score < MIN_CANDIDATE)) return null
+        return {
+          source: 'lrclib',
+          key: String(item.id ?? `${title}-${item.artistName ?? ''}`),
+          title,
+          artist: String(item.artistName ?? ''),
+          duration: Number(item.duration) || 0,
+          confidence: score,
+          instrumental: Boolean(item.instrumental),
+          lines: linesFromLrc(synced),
+        }
+      })
+      .filter((item): item is LyricCandidate => item !== null && item.lines.length > 0)
+      .sort((a, b) => b.confidence - a.confidence)
+      .slice(0, 8)
+  } finally {
+    timeout.clear()
+  }
 }

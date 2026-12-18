@@ -11,9 +11,8 @@
 </script>
 
 {#if variant === 'capsule'}
-  <button type="button" class="ly-back-capsule" aria-label={label} {onclick}>
-    <span class="ly-back-icon"><Icon name="arrow-left" size={20} strokeWidth={2} /></span>
-    <span class="ly-back-label">{label}</span>
+  <button type="button" class="ly-back-capsule" title={label} aria-label={label} {onclick}>
+    <Icon name="arrow-left" size={18} strokeWidth={2.2} />
   </button>
 {:else}
   <button type="button" class="back-button" class:back-button--overlay={tone === 'overlay'} aria-label={label} {onclick}>

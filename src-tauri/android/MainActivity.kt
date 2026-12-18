@@ -26,6 +26,8 @@ class MainActivity : TauriActivity(), ZtStartupHost {
         // the WebView shell mounts, then remove it immediately with no custom exit motion.
         splash.setKeepOnScreenCondition { !uiFrameSubmitted }
         splash.setOnExitAnimationListener { provider -> provider.remove() }
+        // Leave insets unconsumed: CSS env() owns system bars/cutouts; mobileViewport reads
+        // the resized WebView viewport for IME height, so native padding would double-count.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         applyBaseBackground()

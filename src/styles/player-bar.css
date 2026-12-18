@@ -469,7 +469,7 @@
 .mini-player-surface .mini-player-queue.active { background: var(--md-primary-container, var(--accent-bg)); color: var(--md-primary, var(--accent)); }
 
 html:not(.mobile-runtime) {
-  --pc-mini-player-surface: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+  --pc-mini-player-surface: color-mix(in srgb, var(--bg-surface) 94%, transparent);
 }
 
 html:not(.mobile-runtime) .player-bar-wrap { bottom: 24px; }
@@ -481,12 +481,13 @@ html:not(.mobile-runtime) .player-bar-wrap { bottom: 24px; }
   min-height: 60px;
   align-items: center;
   gap: 4px;
-  padding: 0 10px 0 14px;
-  border: 1px solid var(--border);
+  padding: 0 10px 0 14px; overflow: hidden;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--pc-mini-player-surface);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 4px 18px rgb(0 0 0 / .14);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 8px 28px rgb(0 0 0 / .28), var(--card-highlight);
 }
 
 .player-bar-wrap:hover .player-bar.desktop-mini-player { box-shadow: 0 4px 18px rgb(0 0 0 / .14); }
@@ -501,12 +502,12 @@ html:not(.mobile-runtime) .player-bar-wrap { bottom: 24px; }
 }
 
 .player-bar.desktop-mini-player .mini-player-play {
-  background: color-mix(in srgb, var(--text) 14%, var(--bg-surface));
+  background: transparent;
   color: var(--text);
 }
 
 .player-bar.desktop-mini-player :is(.mini-player-play, .mini-player-queue) svg { display: block; width: 22px; height: 22px; }
-.player-bar.desktop-mini-player .mini-player-play:hover { background: color-mix(in srgb, var(--text) 22%, var(--bg-surface)); }
+.player-bar.desktop-mini-player .mini-player-play:hover { background: var(--bg-hover); }
 .player-bar.desktop-mini-player .mini-player-queue:hover { background: var(--bg-hover); color: var(--text); }
 .player-bar.desktop-mini-player .mini-player-queue.active { color: var(--accent); }
 

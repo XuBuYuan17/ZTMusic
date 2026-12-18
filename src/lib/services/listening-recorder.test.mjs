@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises'
 import ts from 'typescript'
 import { ListeningSession, summarizeReport } from './listening-report.ts'
 import { ListeningCheckpoints } from '../db/listening.ts'
+import { createUuid } from '../utils/uuid.ts'
 
 const saved = new Map()
 let archive
@@ -28,7 +29,7 @@ globalThis.setInterval = (callback, delay) => { assert.equal(delay, 5000); inter
 globalThis.clearInterval = () => { cleared = true }
 
 globalThis.__listeningFixture = {
-  ListeningSession, ListeningCheckpoints,
+  ListeningSession, ListeningCheckpoints, createUuid,
   listeningDB: {
     read: async () => ({ archive, records: [...saved.values()] }),
     initialize: async value => { archive ??= value },
@@ -46,7 +47,7 @@ globalThis.__listeningFixture = {
 const source = await readFile(new URL('./listening-recorder.ts', import.meta.url), 'utf8')
 const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } }).outputText
   .replace(/^import[\s\S]*?from ['"][^'"]+['"];?\r?\n/gm, '')
-const fixture = 'const { ListeningSession, ListeningCheckpoints, listeningDB, dbHistory, summarizeLocalListening, ncm, apiSession, isMobileDevice } = globalThis.__listeningFixture;\n'
+const fixture = 'const { ListeningSession, ListeningCheckpoints, createUuid, listeningDB, dbHistory, summarizeLocalListening, ncm, apiSession, isMobileDevice } = globalThis.__listeningFixture;\n'
 const recorder = await import(`data:text/javascript;base64,${Buffer.from(fixture + code).toString('base64')}`)
 const track = { id: 1, name: '测试歌曲', ar: [{ name: '测试歌手' }], al: { picUrl: '' } }
 let position = 0

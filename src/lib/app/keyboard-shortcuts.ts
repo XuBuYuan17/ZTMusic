@@ -4,23 +4,10 @@
  * 仅在桌面布局下生效；在输入框 / 可编辑元素聚焦时自动忽略，避免干扰打字。
  *
  * 快捷键：
- *   空格 / K       播放 / 暂停
- *   ← / →          快退 / 快进 5 秒
- *   Ctrl/⌘ + ← / → 上一首 / 下一首
- *   ↑ / ↓          音量 +/- 5%
- *   M              静音 / 取消静音
- *   J / L          快退 / 快进 10 秒
- */
-
-/**
- * PC 端全局键盘快捷键
- *
- * 仅在桌面布局下生效；在输入框 / 可编辑元素聚焦时自动忽略，避免干扰打字。
- *
- * 快捷键：
- *   空格 / K       播放 / 暂停
- *   ← / →          快退 / 快进 5 秒
- *   Ctrl/⌘ + ← / → 上一首 / 下一首
+ *   ⌘ / Ctrl + K   全局跨源快搜
+ *   空格           播放 / 暂停
+ *   ← / →          上一首 / 下一首
+ *   T              切换双语翻译
  *   ↑ / ↓          音量 +/- 5%
  *   M              静音 / 取消静音
  *   J / L          快退 / 快进 10 秒
@@ -31,7 +18,6 @@
  *   MediaPlayPause / MediaTrackNext / MediaTrackPrevious / MediaStop
  */
 
-const SEEK_STEP = 5
 const SEEK_STEP_LARGE = 10
 const VOLUME_STEP = 0.05
 
@@ -55,9 +41,10 @@ function showShortcutsHelp(): void {
         <button class="shortcuts-help-close" aria-label="关闭">&times;</button>
       </div>
       <div class="shortcuts-help-list">
-        <div class="shortcuts-help-row"><kbd>空格</kbd> / <kbd>K</kbd><span>播放 / 暂停</span></div>
-        <div class="shortcuts-help-row"><kbd>←</kbd> / <kbd>→</kbd><span>快退 / 快进 5 秒</span></div>
-        <div class="shortcuts-help-row"><kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd><span>上一首 / 下一首</span></div>
+        <div class="shortcuts-help-row"><kbd>⌘</kbd> / <kbd>Ctrl</kbd>+<kbd>K</kbd><span>全局快搜</span></div>
+        <div class="shortcuts-help-row"><kbd>空格</kbd><span>播放 / 暂停</span></div>
+        <div class="shortcuts-help-row"><kbd>←</kbd> / <kbd>→</kbd><span>上一首 / 下一首</span></div>
+        <div class="shortcuts-help-row"><kbd>T</kbd><span>双语翻译</span></div>
         <div class="shortcuts-help-row"><kbd>↑</kbd> / <kbd>↓</kbd><span>音量 +/- 5%</span></div>
         <div class="shortcuts-help-row"><kbd>M</kbd><span>静音 / 取消静音</span></div>
         <div class="shortcuts-help-row"><kbd>J</kbd> / <kbd>L</kbd><span>快退 / 快进 10 秒</span></div>
@@ -116,6 +103,12 @@ function isEditableTarget(el: EventTarget | null): boolean {
   return false
 }
 
+function isInteractiveTarget(el: EventTarget | null): boolean {
+  if (!el) return false
+  const target = el as unknown as { closest?: (selector: string) => unknown }
+  return typeof target.closest === 'function' && Boolean(target.closest('button, a, summary, [role="button"], [role="slider"]'))
+}
+
 interface ShortcutsPlayer {
   id: number | string
   duration: number
@@ -131,6 +124,10 @@ interface ShortcutsPlayer {
 
 interface KeyboardShortcutsOptions {
   player: ShortcutsPlayer
+  /** ⌘K / Ctrl+K：打开全局跨源快搜面板 */
+  onSearch?: () => void
+  /** T：切换双语翻译 */
+  onToggleTranslation?: () => void
 }
 
 /**
@@ -140,7 +137,7 @@ interface KeyboardShortcutsOptions {
  * 触摸设备上不会产生 keydown，无需额外设备判断；输入框聚焦时由 isEditableTarget 忽略。
  * @returns 卸载函数
  */
-export function installKeyboardShortcuts({ player }: KeyboardShortcutsOptions): () => void {
+export function installKeyboardShortcuts({ player, onSearch, onToggleTranslation }: KeyboardShortcutsOptions): () => void {
   if (typeof window === 'undefined') return () => {}
 
   let lastVolume = player.volume > 0 ? player.volume : 0.8
@@ -171,10 +168,16 @@ export function installKeyboardShortcuts({ player }: KeyboardShortcutsOptions): 
   }
 
   function handleKeyDown(e: KeyboardEvent): void {
-    if (isEditableTarget(e.target)) return
+    if (e.defaultPrevented || isEditableTarget(e.target)) return
     if (e.altKey) return
-
     const withMod = e.ctrlKey || e.metaKey
+    if (withMod && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault()
+      onSearch?.()
+      return
+    }
+    if (withMod) return
+    if (isInteractiveTarget(e.target) && (e.key === ' ' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return
 
     switch (e.key) {
       case ' ':
@@ -185,13 +188,16 @@ export function installKeyboardShortcuts({ player }: KeyboardShortcutsOptions): 
         break
       case 'ArrowLeft':
         e.preventDefault()
-        if (withMod) player.prev()
-        else seekBy(-SEEK_STEP)
+        player.prev()
         break
       case 'ArrowRight':
         e.preventDefault()
-        if (withMod) player.next()
-        else seekBy(SEEK_STEP)
+        player.next()
+        break
+      case 't':
+      case 'T':
+        e.preventDefault()
+        onToggleTranslation?.()
         break
       case 'ArrowUp':
         e.preventDefault()

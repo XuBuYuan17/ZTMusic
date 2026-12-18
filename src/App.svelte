@@ -17,6 +17,7 @@
   import { installNagiBridge } from './lib/player/nagi-bridge.ts'
   import { discoveryPlayback } from './lib/stores/discovery-playback.svelte.ts'
   import { playerMorph } from './lib/stores/player-morph.svelte.ts'
+  import { searchPalette } from './lib/app/search-palette.svelte.ts'
   import { createPlayerSurfaceController } from './lib/player-motion/controller.ts'
   import { auth } from './lib/stores/auth.svelte.ts'
   import { router } from './lib/stores/router.svelte.ts'
@@ -26,11 +27,12 @@
   import { SETTING_DEFINITIONS, settingValueForLayout } from './lib/settings/definitions.ts'
   import { countUnreadMessages, getInitialMessageReadState, loadMessageReadState } from './lib/services/message-read-state.ts'
   import { extractMessageList, loadPrivateMessageResponse } from './lib/services/message-data.ts'
-  import { coverUrl, preloadCover } from './lib/utils/image.ts'
+  import { coverUrl } from './lib/utils/image.ts'
   import { installKeyboardShortcuts } from './lib/app/keyboard-shortcuts.ts'
+  import { playerPresentation } from './lib/stores/player-presentation.svelte.ts'
   import { createThemeTransition } from './lib/app/theme-transition.ts'
   import { lazyModule } from './lib/app/lazy-module.ts'
-  import { openAlbumRef, openArtistRef, openPlaylistRef, openUserRef } from './lib/app/nav-refs.ts'
+  import { openAlbumRef, openArtistRef, openPlaylistRef } from './lib/app/nav-refs.ts'
   import {
     applyAccentProperties,
     extractCoverAccent,
@@ -47,6 +49,7 @@
   import FollowDialog from './lib/components/FollowDialog.svelte'
   import PlayerSurface from './lib/components/PlayerSurface.svelte'
   import LoginOverlay from './lib/components/LoginOverlay.svelte'
+  import SearchOverlay from './lib/components/SearchOverlay.svelte'
 import MobileNavSheet from './lib/components/MobileNavSheet.svelte'
 import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   import WallpaperLayer from './lib/components/WallpaperLayer.svelte'
@@ -65,10 +68,11 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   onMount(() => { if (!isMobileRuntime()) notifyShellReady() })
   onMount(installNagiBridge)
 
-  const hasCustomTitlebar = isTauriDesktop()
-  const previewCustomTitlebar = import.meta.env.DEV && new URLSearchParams(location.search).has('titlebar-preview')
-  // 同步打标（不能等 $effect，否则首帧标题栏样式会闪动）
-  if (hasCustomTitlebar || previewCustomTitlebar) document.documentElement.classList.add('desktop-titlebar')
+  const isDesktopWindow = isTauriDesktop()
+  // 浏览器开发预览也展示窗口药丸，方便直接调 UI；生产浏览器与移动端均不渲染
+  const previewWindowControls = import.meta.env.DEV && !isMobileRuntime()
+  // 同步打标（不能等 $effect），供全局安全区变量与窗口药丸避让在首帧生效
+  if (isDesktopWindow || previewWindowControls) document.documentElement.classList.add('is-desktop')
   const loadMobileApp = lazyModule(() => import('./lib/components/MobileApp.svelte'))
   if (isMobileRuntime()) void loadMobileApp()
   // ── UI 状态 ──
@@ -206,17 +210,9 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   })
   $effect(() => {
     const owner = auth.isLoggedIn && auth.cookieOk ? auth.user : null
-    let cancelled = false
     untrack(() => {
-      router.prefetchRecommendations()
-      void loadCachedExploreData(ncm, owner).then(data => {
-        if (cancelled) return
-        const playlists = [...data.blocks.filter(block => block.kind === 'playlist').flatMap(block => block.items), ...data.personalized, ...data.topPlaylists]
-        router.prefetchPlaylists(playlists.flatMap(playlist => typeof playlist.id === 'number' || typeof playlist.id === 'string' ? [playlist.id] : []))
-        for (const playlist of playlists.slice(0, 8)) void preloadCover(playlist.picUrl, 360)
-      }).catch(() => {})
+      void loadCachedExploreData(ncm, owner).catch(() => {})
     })
-    return () => { cancelled = true }
   })
   // 不再主动启动初始化，改为首次使用缓存时按需懒加载
   // initDB()
@@ -316,7 +312,7 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   })
 
   // 键盘快捷键是输入方式，不随布局开关；输入框聚焦时由模块自身忽略
-  $effect(() => installKeyboardShortcuts({ player }))
+  $effect(() => installKeyboardShortcuts({ player, onSearch: () => searchPalette.show(), onToggleTranslation: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation } }))
 
   // 拖拽发起 morph 时先收队列，避免两个 overlay 叠在一起；open 态 tools 开队列不受影响
   $effect(() => { if (playerMorph.phase === 'dragging' && showQueuePanel) showQueuePanel = false })
@@ -424,9 +420,7 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
 
 <WallpaperLayer />
 
-{#if hasCustomTitlebar || previewCustomTitlebar}
-  <WindowTitleBar immersive={playerMorph.active || showSheet} />
-{/if}
+<WindowTitleBar preview={previewWindowControls} />
 
 <main class="app-shell" inert={isMobile && (showSheet || showQueuePanel || showLogin || showFollowDialog || mobileNavSheet.open)} use:desktopFeedback class:has-wallpaper={wallpaper.active} data-theme={theme}>
   <a href="#main-content" class="skip-link">跳到主要内容</a>
@@ -459,8 +453,6 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
           onOpenPlaylist={openPlaylistRef}
           onOpenAlbum={openAlbumRef}
           onOpenArtist={openArtistRef}
-          onOpenUser={openUserRef}
-          onOpenMessage={openMessageWithUser}
           onOpenLogin={() => showLogin = true}
           onSetTheme={setTheme}
           {accentTheme}
@@ -480,7 +472,6 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
         onOpenLogin={() => showLogin = true}
         onSetTheme={setTheme}
         onSetAccentTheme={setAccentTheme}
-        onOpenMessage={openMessageWithUser}
         targetUser={messageTargetUser}
         onUnreadChange={(count: number) => { notificationUnread = count }}
       />
@@ -503,6 +494,8 @@ import { mobileNavSheet } from './lib/app/mobile-nav-sheet.svelte.ts'
   onOpenAlbum={router.goAlbum} onOpenPlaylist={router.goPlaylist} onToggleTheme={toggleTheme}
   showLocalQueue={showQueuePanel} toggleLocalQueue={toggleQueue} />
 <LoginOverlay showLogin={showLogin} onClose={() => showLogin = false} />
+<SearchOverlay show={searchPalette.open} onClose={() => searchPalette.close()}
+  onOpenArtist={openArtistRef} onOpenAlbum={openAlbumRef} onOpenPlaylist={openPlaylistRef} />
 {#if isMobile}
   <MobileNavSheet activeView={router.activeView} unread={notificationUnread} {theme} onToggleTheme={toggleTheme} onNavigate={(view: string) => router.handleNav(view, undefined, isMobile)} onOpenLogin={() => showLogin = true} />
 {/if}

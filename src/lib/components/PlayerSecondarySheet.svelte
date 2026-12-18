@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { mobileDrag } from '../app/mobile-interaction.ts';
+  import type { SurfacePanel, SurfaceContextPanel } from '../composables/useSurfacePanelState.svelte.ts';
+  import SheetHandle from './ui/SheetHandle.svelte';
   import { dialogFocus, desktopPanel, reducedMotion } from '../app/desktop-motion.ts';
   import { fade } from 'svelte/transition';
   import type { SongId } from '../types/music.ts';
@@ -8,11 +9,11 @@
   import Icon from './ui/Icon.svelte';
   import NestedActionSheet from './NestedActionSheet.svelte';
   import SourceSelectionPanel from './SourceSelectionPanel.svelte';
+  import BackgroundSettings from '../player-background/BackgroundSettings.svelte';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
 
-  export type Panel = 'quality' | 'comments' | 'playlists' | 'songs' | 'theme' | 'lyrics';
-  // 与 SongContextStrip 本地 ContextPanel 同型（该类型未导出）
-  export type StripPanel = 'songs' | 'playlists' | 'comments';
+  export type Panel = SurfacePanel;
+  export type StripPanel = SurfaceContextPanel;
 
   let {
     panel,
@@ -22,7 +23,6 @@
     onSetPlayerTheme,
     onToggleTheme,
     contextPanel = null,
-    onContextPanelChange,
     onOpenArtist,
     lyricState = null,
     onToast,
@@ -35,7 +35,6 @@
     onToggleTheme?: () => void
     onSetQuality?: (level: string) => void
     contextPanel?: StripPanel | null
-    onContextPanelChange?: (panel: StripPanel | null) => void
     onOpenArtist?: (id: SongId) => void
     lyricState?: ReturnType<typeof useLyrics> | null
     onToast?: (message: string) => void
@@ -57,29 +56,32 @@
     if (panel === 'songs') return contextPanel || 'songs';
     return null;
   });
+  const isSourcePanel = $derived(panel === 'quality' || panel === 'lyrics');
 </script>
 
 {#if panel && nested}
-  <NestedActionSheet {title} onBack={() => onClose?.()} fill={panel === 'theme' || panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'lyrics' || panel === 'quality'}>
+  <NestedActionSheet {title} onBack={() => onClose?.()} bare={isSourcePanel} fill={panel === 'theme' || panel === 'comments' || panel === 'playlists' || panel === 'songs'}>
     {@render content()}
   </NestedActionSheet>
 {:else if panel}
   <div class="am-secondary-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? 240 : 0 }} role="presentation" onclick={() => onClose?.()}></div>
-  <div class="am-secondary-sheet" data-bottom-panel in:desktopPanel out:desktopPanel use:dialogFocus={() => onClose?.()} tabindex="-1" role="dialog" aria-modal="true" class:compact={panel === 'theme'} class:detail={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'quality' || panel === 'lyrics'} aria-label={title}>
-    <button class="m-sheet-handle" aria-label="关闭面板" onclick={() => onClose?.()} use:mobileDrag={{ close: () => onClose?.(), panel: true }}></button>
-    <div class="am-secondary-header">
-      <div class="am-secondary-title">{title}</div>
-      <button class="am-secondary-close" type="button" aria-label="关闭" onclick={() => onClose?.()}>
-        <Icon name="close" size={18} />
-      </button>
-    </div>
+  <div class="am-secondary-sheet" data-bottom-panel in:desktopPanel out:desktopPanel use:dialogFocus={() => onClose?.()} tabindex="-1" role="dialog" aria-modal="true" class:compact={panel === 'theme'} class:detail={panel === 'comments' || panel === 'playlists' || panel === 'songs' || panel === 'quality' || panel === 'lyrics'} class:source-sheet={isSourcePanel} aria-label={title}>
+    <SheetHandle onClose={() => onClose?.()} />
+    {#if !isSourcePanel}
+      <div class="am-secondary-header">
+        <div class="am-secondary-title">{title}</div>
+        <button class="am-secondary-close" type="button" aria-label="关闭" onclick={() => onClose?.()}>
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+    {/if}
     {@render content()}
   </div>
 {/if}
 
 {#snippet content()}
     {#if (panel === 'lyrics' || panel === 'quality') && lyricState}
-      <SourceSelectionPanel {lyricState} initialTab={panel === 'lyrics' ? 'lyrics' : 'audio'} {onToast} />
+      <SourceSelectionPanel {lyricState} initialTab={panel === 'lyrics' ? 'lyrics' : 'audio'} {onToast} onClose={() => onClose?.()} />
     {:else if panel === 'theme'}
       <div class="am-secondary-list">
         {#each PLAYER_THEME_OPTIONS as option (option.value)}
@@ -88,14 +90,17 @@
             <span>{option.label}</span>
           </button>
         {/each}
-        <button class="am-secondary-row" type="button" onclick={() => onToggleTheme?.()}>
-          <Icon name="sun" size={18} strokeWidth={1.8} />
-          <span>切换明暗色</span>
-        </button>
+        <BackgroundSettings />
+        {#if onToggleTheme}
+          <button class="am-secondary-row" type="button" onclick={() => onToggleTheme?.()}>
+            <Icon name="sun" size={18} strokeWidth={1.8} />
+            <span>切换明暗色</span>
+          </button>
+        {/if}
       </div>
     {:else}
       <div class="am-secondary-context">
-        <SongContextStrip variant="mobile" activePanel={activeContextPanel} showCards={false} onActivePanelChange={onContextPanelChange} onOpenArtist={onOpenArtist} />
+        <SongContextStrip activePanel={activeContextPanel} onOpenArtist={onOpenArtist} />
       </div>
     {/if}
 {/snippet}
@@ -162,10 +167,8 @@
     transition: all 0.15s;
   }
 
-  .am-secondary-close:active {
-    background: rgba(255,255,255,0.1);
-    color: #fff;
-  }
+  .am-secondary-close:hover { background: var(--bg-hover); color: var(--text); }
+  .am-secondary-close:active { background: var(--bg-active); color: var(--text); }
 
   .am-secondary-list {
     flex: 0 1 auto;
@@ -207,37 +210,10 @@
   .am-secondary-context {
     flex: 1;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
     padding: 0 0 calc(12px + env(safe-area-inset-bottom));
-  }
-
-  .am-secondary-context :global(.ly-context-detail) {
-    position: static;
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .am-secondary-context :global(.ly-context-detail-head) {
-    display: none;
-  }
-
-  .am-secondary-context :global(.ly-context-tabs) {
-    display: none;
-  }
-
-  .am-secondary-context :global(.ly-context-detail-body) {
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
   }
 
   .am-secondary-context :global(.ly-context-comments) {
@@ -248,11 +224,19 @@
     gap: 0;
   }
 
+  .am-secondary-context :global(.similar-song-list) {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+
   .am-secondary-context :global(.ly-context-detail-list),
   .am-secondary-context :global(.ly-context-comment-list),
   .am-secondary-context :global(.ly-context-detail-grid) {
     max-height: none;
     height: 100%;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
   }
 
@@ -267,7 +251,7 @@
     flex: 0 0 auto;
     gap: 7px;
     padding: 10px 16px 2px;
-    border-top: 1px solid rgba(255,255,255,0.065);
+    border-top: 1px solid var(--border);
     background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
   }
 
@@ -331,7 +315,7 @@
   .am-secondary-context :global(.ly-context-detail-playlist strong) {
     display: block;
     min-width: 0;
-    color: rgba(255,255,255,0.9);
+    color: var(--text);
     font-size: 14px;
     line-height: 1.35;
     font-weight: 500;
@@ -346,7 +330,7 @@
     gap: 10px;
     min-height: 48px;
     padding: 6px 20px;
-    border-bottom: 1px solid rgba(255,255,255,0.06);
+    border-bottom: 1px solid var(--border);
   }
 
   .am-secondary-context :global(.ly-context-subhead button) {
@@ -358,7 +342,7 @@
 
   .am-secondary-context :global(.ly-context-subhead span) {
     min-width: 0;
-    color: rgba(255,255,255,0.9);
+    color: var(--text);
     font-size: 14px;
     font-weight: 500;
     white-space: nowrap;

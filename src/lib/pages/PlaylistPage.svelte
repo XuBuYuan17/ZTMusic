@@ -11,6 +11,8 @@
   import { queuePlaylist, sharePlaylist, type PlaylistAction } from '../components/PlaylistActionSheet.svelte'
   import type { CompactTrackInput } from '../player/queue.ts'
   import PlaylistHero from '../components/PlaylistHero.svelte'
+  import EditorialPage from '../components/EditorialPage.svelte'
+  import EditorialTrackSurface from '../components/EditorialTrackSurface.svelte'
   import { toSongRows } from '../components/song-row.ts'
   import PlaylistSortSheet from '../components/PlaylistSortSheet.svelte'
   import PlaylistToolbar from '../components/PlaylistToolbar.svelte'
@@ -76,6 +78,7 @@
     detailType = '歌单',
     recommendation = false,
     active = true,
+    mobile = false,
     onBack,
     onPlayAll,
     onPlayTrack,
@@ -96,6 +99,7 @@
     recommendation?: boolean
     /** 本页此刻是否可见；移动端会缓存多页，只有可见的那页向外壳声明操作 */
     active?: boolean
+    mobile?: boolean
     onBack?: () => void
     onPlayAll?: (tracks?: DetailTrackLike[] | null, shuffled?: boolean) => void
     onPlayTrack?: (id: SongId, tracks?: DetailTrackLike[] | null) => void
@@ -299,90 +303,95 @@
 </script>
 {#key selectedId}
   <div class="playlist-detail-page" class:is-loading={loading} class:is-ready={!loading && Boolean(playlistDetail)} class:rows-intro={rowsIntro} use:heroScroll={(stuck) => toolbarStuck = stuck}>
-    {#if !playlistDetail && displayState !== 'failed'}
-      <PlaylistHero />
-    {:else if playlistDetail}
-      <PlaylistHero
-        detail={playlistDetail}
-        {loading}
-        {loadingMore}
-        {heroColor}
-        {detailType}
-        coverIsBundled={recommendation}
-        coverTiles={heroCoverTiles}
-        bind:showMenu={heroMenuOpen}
-        totalCount={totalTrackCount}
-        visibleCount={visibleTracks.length}
-        {totalDuration}
-        onPlayAll={() => onPlayAll?.(visibleTracks)}
-        onShuffle={playShuffled}
-        onQueue={() => void queuePlaylist(playlistDetail!.id, 'append', visibleTracks as unknown as CompactTrackInput[])}
-        onNext={() => void queuePlaylist(playlistDetail!.id, 'next', visibleTracks as unknown as CompactTrackInput[])}
-        onMore={openMoreMenu}
-        favorite={playlistDetail.subscribed === true}
-        favoriteDisabled={!auth.isLoggedIn || ownPlaylist || !favoriteKnown || favoriteBusy}
-        favoriteLabel={!auth.isLoggedIn ? '登录后收藏歌单' : ownPlaylist ? '自己创建的歌单' : !favoriteKnown ? '收藏状态不可用' : playlistDetail.subscribed ? '取消收藏歌单' : '收藏歌单'}
-        onFavorite={!recommendation && !isBiliFolder && detailType === '歌单' ? togglePlaylistFavorite : undefined}
-        onShare={recommendation || isBiliFolder ? undefined : shareCurrent}
-        extraMenu={biliHeroMenu}
-        onTools={focusTools}
-      />
-    {/if}
-
-    {#if displayState === 'initial-loading'}
-      <PlaylistStatus variant="loading" />
-      <div class="playlist-track-surface playlist-loading-surface">
-        <PlaylistTrackTable skeleton sort={trackSort} direction={trackSortDir} />
-      </div>
-    {:else if displayState === 'failed'}
-      <PlaylistStatus variant="error" message={error} retrying={loading} onRetry={onRetryLoad} {onBack} onOpenLogin={recommendation && error.includes('登录验证失败') ? onOpenLogin : undefined} />
-    {:else if displayState === 'missing'}
-      <PlaylistStatus variant="empty" {onBack} />
-    {:else if displayState === 'batch-failed'}
-      <PlaylistStatus variant="error" message={error} retrying={loadingMore} onRetry={onLoadMore} {onBack} />
-    {:else if playlistDetail}
-      <PlaylistToolbar
-        bind:this={toolbar}
-        title={playlistDetail.name}
-        cover={heroCover}
-        stuck={toolbarStuck}
-        bind:search={trackSearch}
-        sort={trackSort}
-        direction={trackSortDir}
-        waiting={isWaitingForTracks}
-        visibleCount={visibleTracks.length}
-        totalCount={loadedCount}
-        {countLabel}
-        sortSheetOpen={showSortSheet}
-        canPlay={visibleTracks.length > 0}
-        onPlayAll={() => onPlayAll?.(visibleTracks)}
-        onSort={setSort}
-        onFlipDirection={() => trackSortDir = trackSortDir === 'asc' ? 'desc' : 'asc'}
-        onOpenSortSheet={() => showSortSheet = true}
-      />
-      <div class="playlist-track-surface">
-        {#if isWaitingForTracks}<PlaylistStatus variant="waiting" />{/if}
-        <PlaylistTrackTable
-          tracks={visibleTracks}
-          waiting={isWaitingForTracks}
+    <EditorialPage className="playlist-editorial" {mobile}>
+      {#if !playlistDetail && displayState !== 'failed'}
+        <PlaylistHero {onBack} />
+      {:else if playlistDetail}
+        <PlaylistHero
+          detail={playlistDetail}
           {loading}
-          {hasMore}
           {loadingMore}
-          {error}
-          currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
-          showFooter={footerState !== 'hidden'}
-          {emptyText}
-          sort={trackSort}
-          direction={trackSortDir}
-          rowActions={songActions?.bindRow ?? null}
-          onSort={setSort}
-          onPlay={(id, list) => onPlayTrack?.(id, list)}
-          {onOpenArtist}
-          {onOpenAlbum}
-          {onLoadMore}
+          {heroColor}
+          {detailType}
+          coverIsBundled={recommendation}
+          coverTiles={heroCoverTiles}
+          bind:showMenu={heroMenuOpen}
+          totalCount={totalTrackCount}
+          visibleCount={visibleTracks.length}
+          {totalDuration}
+          {onBack}
+          onPlayAll={() => onPlayAll?.(visibleTracks)}
+          onShuffle={playShuffled}
+          onQueue={() => void queuePlaylist(playlistDetail!.id, 'append', visibleTracks as unknown as CompactTrackInput[])}
+          onNext={() => void queuePlaylist(playlistDetail!.id, 'next', visibleTracks as unknown as CompactTrackInput[])}
+          onMore={openMoreMenu}
+          favorite={playlistDetail.subscribed === true}
+          favoriteDisabled={!auth.isLoggedIn || ownPlaylist || !favoriteKnown || favoriteBusy}
+          favoriteLabel={!auth.isLoggedIn ? '登录后收藏歌单' : ownPlaylist ? '自己创建的歌单' : !favoriteKnown ? '收藏状态不可用' : playlistDetail.subscribed ? '取消收藏歌单' : '收藏歌单'}
+          onFavorite={!recommendation && !isBiliFolder && detailType === '歌单' ? togglePlaylistFavorite : undefined}
+          onShare={recommendation || isBiliFolder ? undefined : shareCurrent}
+          extraMenu={biliHeroMenu}
+          onTools={focusTools}
         />
+      {/if}
+
+      <div class="editorial-tracks">
+        {#if displayState === 'initial-loading'}
+          <PlaylistStatus variant="loading" />
+          <EditorialTrackSurface>
+            <PlaylistTrackTable skeleton sort={trackSort} direction={trackSortDir} />
+          </EditorialTrackSurface>
+        {:else if displayState === 'failed'}
+          <PlaylistStatus variant="error" message={error} retrying={loading} onRetry={onRetryLoad} {onBack} onOpenLogin={recommendation && error.includes('登录验证失败') ? onOpenLogin : undefined} />
+        {:else if displayState === 'missing'}
+          <PlaylistStatus variant="empty" {onBack} />
+        {:else if displayState === 'batch-failed'}
+          <PlaylistStatus variant="error" message={error} retrying={loadingMore} onRetry={onLoadMore} {onBack} />
+        {:else if playlistDetail}
+          <PlaylistToolbar
+            bind:this={toolbar}
+            title={playlistDetail.name}
+            cover={heroCover}
+            stuck={toolbarStuck}
+            bind:search={trackSearch}
+            sort={trackSort}
+            direction={trackSortDir}
+            waiting={isWaitingForTracks}
+            visibleCount={visibleTracks.length}
+            totalCount={loadedCount}
+            {countLabel}
+            sortSheetOpen={showSortSheet}
+            canPlay={visibleTracks.length > 0}
+            onPlayAll={() => onPlayAll?.(visibleTracks)}
+            onSort={setSort}
+            onFlipDirection={() => trackSortDir = trackSortDir === 'asc' ? 'desc' : 'asc'}
+            onOpenSortSheet={() => showSortSheet = true}
+          />
+          <EditorialTrackSurface>
+            {#if isWaitingForTracks}<PlaylistStatus variant="waiting" />{/if}
+            <PlaylistTrackTable
+              tracks={visibleTracks}
+              waiting={isWaitingForTracks}
+              {loading}
+              {hasMore}
+              {loadingMore}
+              {error}
+              currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
+              showFooter={footerState !== 'hidden'}
+              {emptyText}
+              sort={trackSort}
+              direction={trackSortDir}
+              rowActions={songActions?.bindRow ?? null}
+              onSort={setSort}
+              onPlay={(id, list) => onPlayTrack?.(id, list)}
+              {onOpenArtist}
+              {onOpenAlbum}
+              {onLoadMore}
+            />
+          </EditorialTrackSurface>
+        {/if}
       </div>
-    {/if}
+    </EditorialPage>
   </div>
   <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} bili={biliMenu} onBindRow={(fn) => { songActions = { bindRow: fn } }} />
   <PlaylistSortSheet show={showSortSheet} sort={trackSort} direction={trackSortDir} onSort={(sort) => { if (sort !== trackSort) setSort(sort) }} onDirection={(direction) => trackSortDir = direction} onClose={() => showSortSheet = false} />
@@ -411,25 +420,11 @@
 {/key}
 
 <style>
-  /* 页面只剩自己的布局容器：工具栏、曲目表、状态展示已交给子组件 */
+  /* 页面只保留外层流向：画报、曲目列表和状态展示由共享组件承载 */
   .playlist-detail-page {
-    display: grid;
-    gap: 18px;
+    display: block;
     transform-origin: 50% 0;
     animation: playlistPageIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
-  .playlist-track-surface {
-    position: relative;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-surface);
-    animation: playlistSurfaceIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
-  }
-
-  .playlist-loading-surface {
-    animation-delay: 0.06s;
   }
 
   @keyframes playlistPageIn {
@@ -437,30 +432,26 @@
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
 
-  @keyframes playlistSurfaceIn {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  :global(html.mobile-runtime) .playlist-detail-page {
-    gap: 12px;
-    min-width: 0;
-  }
+  :global(html.mobile-runtime) .playlist-detail-page { min-width: 0; }
 
   @media (prefers-reduced-motion: reduce) {
-    .playlist-detail-page,
-    .playlist-track-surface {
-      animation: none;
-      opacity: 1;
-      transform: none;
-    }
+    .playlist-detail-page { animation: none; opacity: 1; transform: none; }
   }
 
   /* 桌面：页面整体入场由 host 的 pageMotion 处理 */
-  :global(html:not(.mobile-runtime)) .playlist-detail-page,
-  :global(html:not(.mobile-runtime)) .playlist-track-surface {
+  :global(html:not(.mobile-runtime)) .playlist-detail-page {
     animation: none;
     opacity: 1;
     transform: none;
+  }
+
+  :global(html.cover-flight-reveal) .editorial-tracks { animation: tracksReveal .31s cubic-bezier(.22, 1, .36, 1) 110ms both; }
+  @keyframes tracksReveal {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(html.cover-flight-reveal) .editorial-tracks { animation: none; }
   }
 </style>

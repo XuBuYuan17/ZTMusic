@@ -7,6 +7,7 @@
    */
   import { fade } from 'svelte/transition'
   import type { Snippet } from 'svelte'
+  import type { ActionReturn } from 'svelte/action'
   import { dialogFocus, reducedMotion } from '../../app/desktop-motion.ts'
   import { mobileSheet, mobileSheetTiming } from '../../app/mobile-interaction.ts'
   import SheetHandle from './SheetHandle.svelte'
@@ -22,6 +23,7 @@
     onClose,
     onDismiss,
     onOutroEnd,
+    panelAction,
     header,
     children,
   }: {
@@ -35,6 +37,7 @@
     onClose: () => void
     onDismiss?: () => void
     onOutroEnd?: (event: Event) => void
+    panelAction?: (node: HTMLElement) => ActionReturn<any> | void
     header?: Snippet
     children?: Snippet
   } = $props()
@@ -43,13 +46,16 @@
     document.body.append(node)
     return { destroy() { node.remove() } }
   }
+  function attachPanel(node: HTMLElement) {
+    return panelAction?.(node)
+  }
 </script>
 
 {#if show}
   <div class="sheet-host" use:portal>
     <button class={backdropClass} type="button" aria-label={closeLabel} onclick={onDismiss ?? onClose} transition:fade={{ duration: reducedMotion() ? 0 : mobileSheetTiming.backdrop }}></button>
     <div class={panelClass} data-bottom-panel={bottomPanel ? '' : undefined} role="dialog" aria-modal="true" aria-label={title} tabindex="-1"
-      use:dialogFocus={() => (onDismiss ?? onClose)()} in:mobileSheet={{ desktopCentered }} out:mobileSheet={{ desktopCentered }} onoutroend={onOutroEnd}>
+      use:attachPanel use:dialogFocus={() => (onDismiss ?? onClose)()} in:mobileSheet={{ desktopCentered }} out:mobileSheet={{ desktopCentered }} onoutroend={onOutroEnd}>
       <SheetHandle label={closeLabel} {onClose} />
       {@render header?.()}
       {@render children?.()}

@@ -201,6 +201,37 @@ export function createBilibiliPreview() {
       const args = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
       const action = path.slice(prefix.length + 1)
       if (action === 'session') return send(200, { status: session ? 'success' : 'logged_out', name: session?.name || null })
+      if (action === 'profile') {
+        const empty = { status: 'logged_out', mid: null, name: null, avatar: null, sign: null, level: null, following: null, follower: null }
+        if (!session) return send(200, empty)
+        try {
+          const nav = (await upstream('https://api.bilibili.com/x/web-interface/nav', {}, session.cookie)).data
+          if (nav?.code === -101 || nav?.data?.isLogin === false) { generation++; pending = null; session = null; streams.clear(); writeSession(null); return send(200, empty) }
+          const d = nav?.data || {}
+          const mid = Number.isSafeInteger(Number(d.mid)) && Number(d.mid) > 0 ? Number(d.mid) : session.mid
+          let following = null, follower = null
+          if (mid) {
+            try {
+              const stat = (await upstream('https://api.bilibili.com/x/relation/stat', { vmid: mid }, session.cookie)).data
+              if (stat?.code === 0) { following = stat.data?.following ?? null; follower = stat.data?.follower ?? null }
+            } catch {}
+          }
+          let avatar = ''
+          try {
+            const face = new URL(typeof d.face === 'string' ? d.face.replace(/^http:/, 'https:') : '')
+            if (face.protocol === 'https:' && !face.port && /(^|\.)(hdslb|bilibili)\.com$/.test(face.hostname)) avatar = face.href
+          } catch {}
+          const level = Number.isFinite(Number(d?.level_info?.current_level)) ? Number(d.level_info.current_level) : null
+          let sign = typeof d.sign === 'string' ? d.sign : ''
+          if (!sign && mid) {
+            try {
+              const card = (await upstream('https://api.bilibili.com/x/web-interface/card', { mid }, session.cookie)).data
+              if (card?.code === 0 && typeof card.data?.card?.sign === 'string') sign = card.data.card.sign
+            } catch {}
+          }
+          return send(200, { status: 'success', mid: mid || null, name: d.uname || session.name || null, avatar, sign: sign.slice(0, 120), level, following, follower })
+        } catch (error) { return send(400, { error: error instanceof Error ? error.message : '读取 B 站资料失败' }) }
+      }
       if (action === 'logout') { generation++; pending = null; session = null; streams.clear(); writeSession(null); return send(200, {}) }
       if (action === 'cancel') { if (args.generation === generation) { generation++; pending = null }; return send(200, {}) }
       if (action === 'start') {

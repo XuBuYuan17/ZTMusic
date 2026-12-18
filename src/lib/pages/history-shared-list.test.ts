@@ -9,6 +9,7 @@ import { loadDailyHistoryDatesData, loadDailyHistoryDetailData } from '../servic
 const read = (file: string) => readFile(new URL(file, import.meta.url), 'utf8')
 const recent = await read('./pc/Recent.svelte')
 const daily = await read('./pc/DailyHistory.svelte')
+const dailyHero = await read('../components/DailyEditorialHero.svelte')
 const list = await read('../components/SongList.svelte')
 const rowData = await read('../components/song-row.ts')
 const scroll = await read('../app/scroll-viewport.ts')
@@ -27,16 +28,18 @@ assert.ok(!recent.includes('<tr class:active'), 'recent no longer renders table 
 assert.ok(!daily.includes('daily-song-row'), 'daily history no longer renders its own rows')
 
 // ── 2) 日期与分组不丢 ──
-assert.ok(daily.includes('daily-date-scroll'), 'the date chip rail is kept')
-assert.ok(daily.includes('class:active={selectedDailyDate === date}'), 'the selected date stays highlighted')
+assert.ok(dailyHero.includes('daily-date-scroll'), 'the filmstrip date rail is kept')
+assert.ok(dailyHero.includes('class:active={selectedDate === date}'), 'the selected date stays highlighted')
+assert.ok(dailyHero.includes('editorial-hero') && dailyHero.includes('filmstrip-dock'), 'editorial hero and filmstrip dock are present')
+assert.ok(dailyHero.includes('class=neighbor={hoveredIndex >= 0') || dailyHero.includes('class:neighbor={hoveredIndex >= 0'), 'neighbor thumbnail magnification is wired')
 assert.ok(daily.includes('selectedDailyDate = date;'), 'picking a date still updates the selection')
 assert.ok(daily.includes('selectedDate: selectedDailyDate'), 'the snapshot still remembers the selected date')
 assert.ok(daily.includes('const initial = dailySnapshot?.userId === auth.user?.userId ? dailySnapshot : null'), 'the snapshot is restored per account')
 assert.ok(daily.includes('const rows = $derived(toSongRows(dailyHistorySongs))'), 'rows follow the selected date')
-assert.ok(daily.includes('class:playlist-detail-page={mobile}') && daily.includes('class:playlist-track-surface={mobile}'), 'mobile history shares the playlist layout and track surface')
-assert.ok(daily.indexOf('<PlaylistHero') < daily.indexOf('class="daily-date-scroll"'), 'the playlist cover precedes the date selector')
-assert.ok(daily.includes('showPlayingRecord={false}'), 'the collection never adds a second playing cover')
-assert.ok(daily.includes('visibleCount={availableCount}') && daily.includes('if (dailyHistoryLoading || !dailyHistorySongs.length) return'), 'play-all waits for songs from the chosen date')
+assert.ok(daily.includes('class:daily-page--mobile={mobile}') && daily.includes('class="daily-track-surface"'), 'history keeps its own borderless track surface')
+assert.ok(daily.includes('<DailyEditorialHero') && daily.indexOf('<DailyEditorialHero') < daily.indexOf('class="daily-tracks"'), 'the editorial hero precedes the track list')
+assert.ok(daily.includes('totalCount={availableCount}') && daily.includes('canPlay={canPlay}') && daily.includes('if (dailyHistoryLoading || !dailyHistorySongs.length) return'), 'play-all waits for songs from the chosen date')
+assert.ok(daily.includes('onShuffle={() => playAll(true)}') && daily.includes("player.playQueue(dailyHistorySongs as unknown as CompactTrackInput[], 0)"), 'shuffle plays the selected date queue')
 
 // 最近播放的分组信息（标题 + 计数）仍在页面
 assert.ok(recent.includes('共 {recentTracks.length} 首歌曲'), 'recent keeps its header summary')

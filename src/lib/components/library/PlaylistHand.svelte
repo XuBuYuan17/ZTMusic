@@ -1,0 +1,275 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte'
+  import CoverImage from '../ui/CoverImage.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import { responsive } from '../../utils/responsive.ts'
+  import { createHandDeck, type HandDeckHost } from './hand-deck.ts'
+  import { formatUpdated } from './hand-motion.ts'
+  import neteaseIcon from '../../../assets/brands/netease-music.png'
+  import bilibiliIcon from '../../../assets/brands/bilibili.png'
+
+  export interface HandCard {
+    id: string
+    name: string
+    cover: string
+    count: number
+    kind: 'owned' | 'saved' | 'bili'
+    updated?: number
+  }
+
+  let {
+    cards = [],
+    focus = $bindable(0),
+    returnId = '',
+    onOpen,
+    onManage,
+    onPlay,
+  }: {
+    cards: HandCard[]
+    focus?: number
+    returnId?: string
+    onOpen?: (card: HandCard, element: HTMLElement | null) => void
+    onManage?: (card: HandCard, event: MouseEvent) => void
+    onPlay?: (card: HandCard) => void
+  } = $props()
+
+  const total = $derived(cards.length)
+  const safeFocus = $derived(total ? Math.min(Math.max(focus, 0), total - 1) : 0)
+  const activeCard = $derived(cards[safeFocus] ?? null)
+  const isMobile = $derived($responsive.isMobile)
+
+  let stage = $state<HTMLElement | null>(null)
+  let orbPrimary = $state<HTMLElement | null>(null)
+  let orbSecondary = $state<HTMLElement | null>(null)
+  let entering = $state(false)
+  let enterTimer: ReturnType<typeof setTimeout> | undefined
+  let raf = 0
+  let lastFrame = 0
+
+  const host: HandDeckHost = {
+    stage: () => stage,
+    cards: () => cards,
+    focus: () => safeFocus,
+    setFocus: (index) => { focus = Math.max(0, Math.min(total - 1, index)) },
+    isMobile: () => isMobile,
+    orbs: () => ({ primary: orbPrimary, secondary: orbSecondary }),
+    open: () => openCentered(),
+  }
+  const deck = createHandDeck(host)
+
+  function goTo(index: number): void {
+    if (!total) return
+    focus = Math.max(0, Math.min(total - 1, index))
+  }
+
+  function openCard(index: number, event?: MouseEvent): void {
+    const card = cards[index]
+    if (!card || entering) return
+    entering = true
+    deck.tuck()
+    clearTimeout(enterTimer)
+    enterTimer = setTimeout(() => { entering = false; deck.resetTuck() }, 900)
+    onOpen?.(card, (event?.currentTarget as HTMLElement | null) ?? null)
+  }
+
+  function openCentered(): void {
+    if (entering || !total) return
+    deck.clearClickSuppress()
+    const button = stage?.children[safeFocus]?.querySelector<HTMLButtonElement>('.hand-open')
+    if (button) button.click()
+    else openCard(safeFocus)
+  }
+
+  function cardClick(index: number, event: MouseEvent): void {
+    if (deck.ignoreClick()) return
+    if (index !== safeFocus) { focus = index; return }
+    openCard(index, event)
+  }
+
+  function manage(event: MouseEvent, card: HandCard): void {
+    event.preventDefault()
+    event.stopPropagation()
+    onManage?.(card, event)
+  }
+
+  function play(): void {
+    if (!activeCard) return
+    onPlay?.(activeCard)
+    openCentered()
+  }
+
+  let currentSignature = ''
+  let handledReturnRid = ''
+  $effect(() => {
+    const signature = cards.map(card => card.id).join('\u0001')
+    const rid = returnId
+    if (!rid) handledReturnRid = ''
+    const canReturn = !!rid && cards.some(card => card.id === rid)
+    if (canReturn && handledReturnRid !== rid) {
+      handledReturnRid = rid
+      currentSignature = signature
+      entering = false
+      deck.returnTo(rid, signature)
+      return
+    }
+    if (signature !== currentSignature) {
+      currentSignature = signature
+      deck.sync(signature)
+    }
+  })
+
+  function frame(now: number): void {
+    const dt = Math.min(0.032, Math.max(0.001, (now - (lastFrame || now)) / 1000))
+    lastFrame = now
+    deck.tick(now, dt)
+    raf = requestAnimationFrame(frame)
+  }
+
+  onMount(() => { raf = requestAnimationFrame(frame) })
+
+  onDestroy(() => {
+    cancelAnimationFrame(raf)
+    raf = 0
+    clearTimeout(enterTimer)
+    deck.destroy()
+  })
+
+  $effect(() => {
+    const onKey = (event: KeyboardEvent) => deck.keydown(event)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  $effect(() => {
+    if (!returnId) return
+    clearTimeout(enterTimer)
+    entering = false
+  })
+</script>
+
+{#if total > 0}
+  <div class="hand-shell" class:is-tucked={entering}>
+    <div class="hand-ambient" aria-hidden="true">
+      <span class="hand-orb hand-orb--a" bind:this={orbPrimary}></span>
+      <span class="hand-orb hand-orb--b" bind:this={orbSecondary}></span>
+    </div>
+    <div class="hand-stage-wrap">
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="hand-stage" bind:this={stage} role="group" aria-label="歌单手牌，左右键翻阅" tabindex="0"
+        onpointerdown={(event) => deck.pointerDown(event)}
+        onpointermove={(event) => deck.pointerMove(event)}
+        onpointerup={(event) => deck.pointerUp(event)}
+        onpointercancel={(event) => deck.pointerUp(event, true)}
+        onpointerleave={() => deck.pointerLeave()}>
+        {#each cards as card, index (card.id)}
+          <div class="hand-card" data-index={index}>
+            <button type="button" class="hand-open" data-motion="card" data-card-id={card.id}
+              tabindex={index === safeFocus ? 0 : -1}
+              aria-label={`打开${card.kind === 'bili' ? '收藏夹' : '歌单'} ${card.name}`}
+              onclick={(event) => cardClick(index, event)}>
+              <span class="hand-cover">
+                {#if card.cover}
+                  <CoverImage src={card.cover} size={isMobile ? 400 : 512} slot={card.id} returnTarget={!!returnId && returnId === card.id} />
+                {:else}
+                  <Icon name="music" size={26} />
+                {/if}
+                <span class="hand-sheen" aria-hidden="true"></span>
+                <em class="hand-source" class:hand-source--bili={card.kind === 'bili'} title={card.kind === 'bili' ? 'B站' : '网易云音乐'}>
+                  <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" />
+                </em>
+                <span class="hand-enter-hint">点击进入歌单</span>
+              </span>
+            </button>
+            <button type="button" class="hand-more" title="歌单操作" aria-label={`更多操作 ${card.name}`} onclick={(event) => manage(event, card)}><Icon name="more" size={16} /></button>
+          </div>
+        {/each}
+      </div>
+    </div>
+    <footer class="hand-info">
+      <div class="hand-info__main" aria-live="polite">
+        <h3 class="hand-info__title">{activeCard?.name ?? ''}</h3>
+        <div class="hand-info__meta">
+          <span class="hand-pill">
+            <span class="hand-dot" class:hand-dot--bili={activeCard?.kind === 'bili'}></span>
+            {activeCard?.kind === 'bili' ? 'B站' : '网易云音乐'}
+          </span>
+          <span>{activeCard?.count ?? 0} 首 · {formatUpdated(activeCard?.updated)}</span>
+        </div>
+      </div>
+      <div class="hand-actions">
+        <button type="button" class="hand-cta hand-cta--play" disabled={!activeCard} onclick={play}>
+          <Icon name="play" size={14} fill="currentColor" /><span>播放歌单</span>
+        </button>
+        <button type="button" class="hand-cta hand-cta--open" onclick={openCentered}>打开歌单</button>
+      </div>
+      <div class="hand-dots" role="group" aria-label="歌单分页">
+        {#each cards as card, index (card.id)}
+          <button type="button" class="hand-dot-btn" class:active={index === safeFocus}
+            aria-label={`切换到 ${card.name}`} aria-current={index === safeFocus ? 'true' : undefined}
+            onclick={() => goTo(index)}></button>
+        {/each}
+      </div>
+    </footer>
+  </div>
+{/if}
+
+<style>
+  .hand-shell { position: relative; display: grid; gap: 6px; min-width: 0; isolation: isolate; }
+  .hand-ambient { position: absolute; inset: -20px -10px auto; height: 300px; z-index: 0; overflow: hidden; pointer-events: none; opacity: .55; filter: blur(64px); }
+  .hand-orb { position: absolute; width: 240px; height: 240px; border-radius: 50%; opacity: .4; }
+  .hand-orb--a { left: 18%; top: 8%; }
+  .hand-orb--b { right: 16%; top: 22%; }
+  .hand-stage-wrap { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; min-height: 340px; }
+  .hand-stage { position: relative; width: 100%; height: 340px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-drag: none; cursor: default; outline: none; border-bottom: 1px solid var(--border-strong); box-shadow: inset 0 -34px 34px -32px rgba(0, 0, 0, .42), 0 1px 0 rgba(255, 255, 255, .04); }
+  .hand-stage::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; z-index: 55; height: 20px; pointer-events: none; background: linear-gradient(to top, rgba(0, 0, 0, .2), transparent); }
+  .hand-stage :global(img) { -webkit-user-drag: none; }
+  :global(.hand-stage.is-dragging) { cursor: grabbing; }
+  .hand-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-xl); }
+  .hand-card { position: absolute; left: 50%; top: 50%; width: 224px; height: 224px; margin: -112px 0 0 -112px; border-radius: var(--radius-lg); will-change: transform, opacity, filter; transform-origin: center 115%; }
+  .hand-open { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; color: #fff; text-align: left; cursor: pointer; }
+  .hand-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .hand-cover { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; background: var(--bg-elevated); color: var(--text-tertiary); box-shadow: 0 24px 48px rgb(0 0 0 / .48), 0 6px 16px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .24), inset 0 0 0 1px rgb(255 255 255 / .12); transition: box-shadow .18s ease; }
+  :global(.hand-card.is-hovered) .hand-cover { box-shadow: 0 26px 52px rgb(0 0 0 / .52), 0 0 0 1px rgb(255 255 255 / .4), 0 0 22px rgb(255 255 255 / .1), inset 0 1px 0 rgb(255 255 255 / .38); }
+  .hand-cover :global(.cover-img), .hand-cover :global(.cover-base) { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hand-sheen { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: linear-gradient(125deg, rgb(255 255 255 / .22) 0%, rgb(255 255 255 / .04) 35%, transparent 54%, rgb(0 0 0 / .2) 100%); opacity: .82; transition: opacity .22s ease; }
+  :global(.hand-card.is-hovered) .hand-sheen { opacity: 1; }
+  .hand-source { position: absolute; right: 8px; bottom: 8px; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-sm); overflow: hidden; pointer-events: none; background: rgb(18 18 22 / .55); box-shadow: 0 1px 4px rgb(0 0 0 / .3); font-style: normal; line-height: 0; }
+  .hand-source--bili { background: linear-gradient(160deg, #ff6f9f, #f84f85); }
+  .hand-source img { width: 80%; height: 80%; display: block; object-fit: contain; }
+  .hand-source--bili img { width: 68%; height: 68%; filter: brightness(0) invert(1); }
+  .hand-enter-hint { position: absolute; left: 50%; bottom: 14px; z-index: 3; transform: translateX(-50%) translateY(8px); padding: 6px 13px; border-radius: 999px; background: color-mix(in srgb, var(--bg-elevated) 68%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgb(255 255 255 / .22); color: #fff; font-size: 12px; font-weight: 500; white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: 0 8px 20px rgb(0 0 0 / .38); transition: opacity .22s ease, transform .26s cubic-bezier(.22,1,.36,1); }
+  :global(.hand-card.is-center-hovered) .hand-enter-hint { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .hand-more { position: absolute; top: 6px; right: 6px; z-index: 4; display: none; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgb(18 18 22 / .6); color: #fff; cursor: pointer; }
+  .hand-card:hover .hand-more, .hand-card:focus-within .hand-more { display: grid; }
+  .hand-shell.is-tucked .hand-info { opacity: 0; pointer-events: none; transform: translateY(12px); }
+  .hand-info { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 24px 10px; text-align: center; transition: opacity .24s ease, transform .28s cubic-bezier(.22,1,.36,1); }
+  .hand-info__main { display: grid; justify-items: center; gap: 6px; max-width: 560px; }
+  .hand-info__title { margin: 0; color: var(--text); font-size: 20px; font-weight: 700; line-height: 1.3; text-wrap: balance; display: -webkit-box; line-clamp: 2; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hand-info__meta { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; color: var(--text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .hand-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); font-size: 12px; font-weight: 500; }
+  .hand-dot { width: 6px; height: 6px; border-radius: 999px; background: #ec4141; box-shadow: 0 0 6px rgb(236 65 65 / .7); }
+  .hand-dot--bili { background: #fb7299; box-shadow: 0 0 6px rgb(251 114 153 / .7); }
+  .hand-actions { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 2px; }
+  .hand-cta { height: 40px; padding: 0 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 500; cursor: pointer; transition: transform .14s cubic-bezier(.22,1,.36,1), background-color .16s ease, filter .16s ease; }
+  .hand-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hand-cta:hover { transform: scale(1.03); }
+  .hand-cta:active { transform: scale(.96); }
+  .hand-cta--play { border: 0; background: var(--accent); color: #fff; box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 36%, transparent); }
+  .hand-cta--play:hover { filter: brightness(1.08); }
+  .hand-cta--open { border: 1px solid color-mix(in srgb, var(--text) 14%, transparent); background: color-mix(in srgb, var(--bg-elevated) 60%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: var(--text); }
+  .hand-cta--open:hover { background: color-mix(in srgb, var(--bg-elevated) 80%, transparent); }
+  .hand-dots { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: 560px; margin-top: 2px; }
+  .hand-dot-btn { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 24%, transparent); cursor: pointer; transition: width .28s cubic-bezier(.22,1,.36,1), background-color .22s ease; }
+  .hand-dot-btn:hover { background: color-mix(in srgb, var(--text) 50%, transparent); }
+  .hand-dot-btn.active { width: 22px; background: var(--text); }
+  :global(html.mobile-runtime) .hand-stage-wrap { min-height: 280px; }
+  :global(html.mobile-runtime) .hand-stage { height: 280px; }
+  :global(html.mobile-runtime) .hand-card { width: 184px; height: 184px; margin: -92px 0 0 -92px; }
+  :global(html.mobile-runtime) .hand-info { padding: 0 16px 8px; }
+  :global(html.mobile-runtime) .hand-info__title { font-size: 17px; }
+  :global(html.mobile-runtime) .hand-actions { width: 100%; }
+  :global(html.mobile-runtime) .hand-cta { flex: 1; max-width: 220px; padding: 0 16px; }
+  @media (prefers-reduced-motion: reduce) { .hand-enter-hint, .hand-info, .hand-cta, .hand-dot-btn { transition: none; } }
+</style>
