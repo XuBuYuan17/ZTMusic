@@ -20,7 +20,7 @@ export interface LibraryAccountSummary {
   profile: LibraryAccountSource['profile']
   follow: string
   fans: string
-  stats: { label: string; value: string }[]
+  stats: { label: string; value: string; icon?: string }[]
   bilibiliConnected: boolean | null
 }
 
@@ -64,9 +64,9 @@ export function summarizeLibraryAccount(
     follow: displayCount(library?.stats.follow),
     fans: displayCount(library?.stats.fans),
     stats: [
-      { label: '累计听歌', value: displayCount(profile?.listenSongs) },
-      { label: '云盘曲目', value: displayCount(extras.cloudCount) },
-      { label: '跨源歌单', value: displayCount(crossSourcePlaylists) },
+      { label: '累计听歌', value: displayCount(profile?.listenSongs), icon: 'music' },
+      { label: '云盘曲目', value: displayCount(extras.cloudCount), icon: 'cloud' },
+      { label: '跨源歌单', value: displayCount(crossSourcePlaylists), icon: 'folder' },
     ],
     bilibiliConnected: null,
   }

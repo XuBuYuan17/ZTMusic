@@ -3,6 +3,8 @@
   import { downloadLxScript, initializeWebLxSource, parseAllowedLxHosts } from '../player/lx-web-runtime.ts'
   import { parseLxScriptInfo } from '../player/lx-protocol.ts'
   import { getBooleanSetting } from '../utils/settings.ts'
+  import { createTimeoutSignal } from '../utils/timeout-signal.ts'
+  import { createUuid } from '../utils/uuid.ts'
   import ToggleSwitch from './ui/ToggleSwitch.svelte'
 
   let config = $state<LxSourceConfig>({ sources: [], selectedId: null })
@@ -21,8 +23,11 @@
     try {
       const url = existing?.url || sourceUrl.trim()
       const allowedHosts = existing?.allowedHosts || parseAllowedLxHosts(domains)
-      const script = await downloadLxScript(url, AbortSignal.timeout(15000))
-      const candidate: LxSourceRecord = { id: existing?.id || crypto.randomUUID(), url, script, info: parseLxScriptInfo(script), declarations: {}, enabled: false, allowedHosts }
+      const timeout = createTimeoutSignal(15000)
+      let script: string
+      try { script = await downloadLxScript(url, timeout.signal) }
+      finally { timeout.clear() }
+      const candidate: LxSourceRecord = { id: existing?.id || createUuid(), url, script, info: parseLxScriptInfo(script), declarations: {}, enabled: false, allowedHosts }
       const declarations = await initializeWebLxSource(candidate)
       config = saveLxSource({ id: candidate.id, url, script, initialization: { sources: declarations }, allowedHosts, activate: !existing })
       if (!existing) {

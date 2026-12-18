@@ -16,10 +16,7 @@
   import ToggleSwitch from '../components/ui/ToggleSwitch.svelte'
   import SettingSelect from '../components/SettingSelect.svelte'
   import AndroidPlayerSettings from '../components/AndroidPlayerSettings.svelte'
-  import SourcePluginSettings from '../components/SourcePluginSettings.svelte'
-  import LxSourceSettings from '../components/LxSourceSettings.svelte'
-  import BilibiliSettings from '../components/BilibiliSettings.svelte'
-  import { isTauriRuntime } from '../utils/runtime.ts'
+  import SettingsSources from '../components/SettingsSources.svelte'
   import PlaylistGroupsSettings from '../components/PlaylistGroupsSettings.svelte'
   import AboutPage from './AboutPage.svelte'
   import MobileDockSettings from '../components/MobileDockSettings.svelte'
@@ -101,17 +98,17 @@
 </script>
 
 <div class="m-settings">
-  {#if !$responsive.isMobile}
+  {#if !$responsive.isMobile && category !== 'sources'}
     <h1 class="m-settings-title">{category === 'dock' ? '底栏' : currentCategory ? t(currentCategory.titleKey) : t('settings.title')}</h1>
   {/if}
-  {#if category !== null}
+  {#if category !== null && category !== 'sources'}
     <div class="m-settings-list">
       <button class="m-settings-row m-settings-entry m-settings-back" type="button" onclick={() => onBack?.()}>
         <Icon name="chevron-left" fill="none" size={20} />
         <strong>{t('settings.back')}</strong>
       </button>
     </div>
-  {:else}
+  {:else if category === null}
     {#each settingsCategoryGroups(engine.native === true) as group}
       <div class="m-settings-list m-settings-home">
         {#each group as item}
@@ -132,7 +129,9 @@
     {/each}
   {/if}
 
-  {#if category === 'dock'}
+  {#if category === 'sources'}
+    <SettingsSources onBack={onBack} />
+  {:else if category === 'dock'}
     <MobileDockSettings />
   {:else if category === 'about'}
     <AboutPage />
@@ -224,10 +223,6 @@
         </div>
       {/if}
 
-          {:else if category === 'sources'}
-            <BilibiliSettings />
-            {#if !isTauriRuntime()}<LxSourceSettings />{/if}
-            <SourcePluginSettings mobile={$responsive.isMobile} />
           {:else if category === 'data'}
       <button class="m-settings-row m-settings-row--button" type="button" onclick={settings.handleClearHistory}>
         <div class="m-settings-copy">

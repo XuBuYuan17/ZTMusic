@@ -492,7 +492,7 @@ try {
     assert.equal(await page.locator('.profile-home__quick-label:visible').count(), 0, 'decorative English labels are hidden on mobile')
     await page.locator('.profile-home__quick > button').filter({ hasText: '最近播放' }).click()
     await page.locator('.recent-page .track-table tbody tr').first().waitFor()
-    await checkPage('.recent-page', '.play-all-btn, .m-track-more', '.col-title', 'recent')
+    await checkPage('.recent-page', '.recent-hero__play, .m-track-more', '.col-title', 'recent')
     await checkSongMenu('.recent-page')
 
     await navigate('home', '.profile-home')

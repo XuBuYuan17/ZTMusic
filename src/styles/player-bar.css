@@ -502,12 +502,12 @@ html:not(.mobile-runtime) .player-bar-wrap { bottom: 24px; }
 }
 
 .player-bar.desktop-mini-player .mini-player-play {
-  background: color-mix(in srgb, var(--text) 14%, var(--bg-surface));
+  background: transparent;
   color: var(--text);
 }
 
 .player-bar.desktop-mini-player :is(.mini-player-play, .mini-player-queue) svg { display: block; width: 22px; height: 22px; }
-.player-bar.desktop-mini-player .mini-player-play:hover { background: color-mix(in srgb, var(--text) 22%, var(--bg-surface)); }
+.player-bar.desktop-mini-player .mini-player-play:hover { background: var(--bg-hover); }
 .player-bar.desktop-mini-player .mini-player-queue:hover { background: var(--bg-hover); color: var(--text); }
 .player-bar.desktop-mini-player .mini-player-queue.active { color: var(--accent); }
 

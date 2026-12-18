@@ -1,19 +1,19 @@
 <script lang="ts">
   import type { WeeklyListenDay } from '../../services/listening-stats.ts'
-  import { coverUrl } from '../../utils/image.ts'
   import Icon from '../ui/Icon.svelte'
+  import LikedCoverFalls from '../LikedCoverFalls.svelte'
 
   export interface DailySlotView { date: string; label: string; has: boolean }
 
   let {
-    likedCount, likedBusy, mosaicColumns, onOpenLiked, onPlayLiked,
+    likedCount, likedBusy, likedCovers, onOpenLiked, onPlayLiked,
     cloudCountLabel, cloudCapacity, cloudProgress, cloudLatest, onNavigate,
     dailyDatesCount, dailySlots, dailySelectedDate, dailySelectedSlot, dailySelectedCount, dailyLoading, onSelectDaily,
     statsValue, statsUnit, weekPlayTotal, weekly, weeklyBars, statsSelectedDay, statsSelected, onSelectStatsDay,
   }: {
     likedCount: string
     likedBusy: boolean
-    mosaicColumns: string[][]
+    likedCovers: string[]
     onOpenLiked: () => void
     onPlayLiked: () => void
     cloudCountLabel: string
@@ -41,21 +41,10 @@
 
 <div class="library-hero">
   <article class="library-favorite" data-motion="card">
-    <span class="library-favorite__tag">红心精选</span>
+    <div class="library-mosaic" aria-hidden="true">
+      <LikedCoverFalls covers={likedCovers} threeColumns />
+    </div>
     <button type="button" class="library-favorite__open" aria-label={`打开我喜欢的音乐，${likedCount} 首歌曲`} onclick={onOpenLiked}>
-      <span class="library-mosaic" aria-hidden="true">
-        {#each mosaicColumns as column, columnIndex (columnIndex)}
-          <span class="library-mosaic__col">
-            {#each column as cell, cellIndex (cell || `${columnIndex}-${cellIndex}`)}
-              {#if cell}
-                <img src={coverUrl(cell, 240)} alt="" loading="lazy" referrerpolicy="no-referrer" />
-              {:else}
-                <span class="library-mosaic__empty"><Icon name="liked" size={16} /></span>
-              {/if}
-            {/each}
-          </span>
-        {/each}
-      </span>
       <span class="library-favorite__info">
         <strong>我喜欢的音乐</strong>
         <small>{likedCount} 首歌曲</small>
@@ -134,22 +123,22 @@
   .library-hero { display: grid; grid-template-columns: clamp(220px, 38%, 420px) minmax(0, 1fr); gap: 14px; align-items: stretch; }
   .library-hero__entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 10px; align-self: stretch; min-width: 0; }
   .library-hero__entries .library-entry--cloud { grid-column: 1 / -1; }
-  .library-favorite { position: relative; display: block; aspect-ratio: 1; width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: #fff; overflow: hidden; box-shadow: var(--card-highlight); transition: border-color 150ms ease; }
+  .library-favorite { position: relative; isolation: isolate; display: block; aspect-ratio: 1; width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: #fff; overflow: hidden; box-shadow: var(--card-highlight); transition: border-color 150ms ease; }
   .library-favorite:hover { border-color: color-mix(in srgb, var(--text) 26%, var(--border)); }
-  .library-favorite__open { position: absolute; inset: 0; display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .library-favorite::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    background: linear-gradient(to top, rgb(0 0 0 / .94) 0%, rgb(0 0 0 / .52) 11%, rgb(0 0 0 / .12) 19%, transparent 27%);
+    pointer-events: none;
+  }
+  .library-favorite__open { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .library-favorite__open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .library-favorite__tag { position: absolute; top: 10px; left: 10px; z-index: 3; padding: 2px 8px; border: 1px solid rgb(255 255 255 / .14); border-radius: 999px; background: rgb(0 0 0 / .55); color: rgb(255 255 255 / .9); font-size: 10px; line-height: 1.5; pointer-events: none; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .library-mosaic { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; transition: scale 240ms var(--ease-out); }
-  .library-mosaic__col { display: grid; gap: 1px; min-height: 0; }
-  .library-mosaic__col:nth-child(1) { grid-template-rows: 1.3fr 1fr 1.15fr; }
-  .library-mosaic__col:nth-child(2) { grid-template-rows: 1fr 1.4fr .95fr; }
-  .library-mosaic__col:nth-child(3) { grid-template-rows: 1.2fr .9fr 1.35fr; }
-  .library-mosaic__col > :global(*) { min-height: 0; }
-  .library-favorite:hover .library-mosaic { scale: 1.03; }
-  .library-mosaic img { width: 100%; height: 100%; object-fit: cover; animation: mosaicFade 220ms ease both; }
-  .library-mosaic__empty { display: grid; place-items: center; background: var(--bg-elevated); color: color-mix(in srgb, var(--text-tertiary) 60%, transparent); }
-  @keyframes mosaicFade { from { opacity: .35; } to { opacity: 1; } }
-  .library-favorite__info { position: absolute; inset: auto 0 0 0; display: grid; gap: 2px; padding: 16px 62px 16px 16px; background: linear-gradient(to top, rgb(0 0 0 / .94), rgb(0 0 0 / .52) 46%, rgb(0 0 0 / .12) 74%, transparent); }
+  .library-mosaic { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; background: var(--bg-layer); }
+  .library-mosaic :global(.liked-falls-badge) { display: none; }
+  .library-favorite__info { position: absolute; inset: auto 0 0 0; display: grid; gap: 2px; padding: 16px 62px 16px 16px; background: none; }
   .library-favorite__info strong { font-size: clamp(18px, 1.9vw, 24px); font-weight: 700; line-height: 1.25; text-shadow: 0 1px 3px rgb(0 0 0 / .45); }
   .library-favorite__info small { color: rgb(255 255 255 / .86); font-size: 12px; }
   .library-favorite__play { position: absolute; right: 14px; bottom: 14px; z-index: 3; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid rgb(255 255 255 / .25); border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent), var(--card-highlight); transition: scale 150ms ease, background-color 150ms ease; }

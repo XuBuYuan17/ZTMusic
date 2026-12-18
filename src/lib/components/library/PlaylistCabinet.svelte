@@ -5,7 +5,8 @@
   import Icon from '../ui/Icon.svelte'
   import PlaylistMaterial from './PlaylistMaterial.svelte'
   import PlaylistCabinetHead from './PlaylistCabinetHead.svelte'
-  import PlaylistCabinetList from './PlaylistCabinetList.svelte'
+  import neteaseIcon from '../../../assets/brands/netease-music.png'
+  import bilibiliIcon from '../../../assets/brands/bilibili.png'
 
   export interface CabinetCard {
     id: string
@@ -17,7 +18,7 @@
 
   export type CabinetMode = 'browse' | 'grid' | 'list'
 
-  // 唱片柜模式共用一份卡片数据；列表模式单独排 DOM，其余模式用 transform 过渡避免封面闪烁。
+  // 唱片柜三种模式共用同一份卡片 DOM，只换布局与材质，切换时卡片连续过渡不闪烁。
   let {
     cards = [],
     mode = $bindable<CabinetMode>('browse'),
@@ -69,8 +70,10 @@
   const isMobile = $derived(typeof document !== 'undefined' && document.documentElement.classList.contains('mobile-runtime'))
 
   const GAP = 14
+  const LIST_GAP = 8
   // 文字压到封面上了，这个值现在只当网格行间距用
   const LABEL_H = 12
+  const listRowH = $derived(isMobile ? 68 : 64)
   // 左右各留一点余量，卡片旋转后才不会被舞台/页边切掉
   const pad = $derived(isMobile ? 6 : 18)
   const spreadY = $derived(isMobile ? 2 : 3)
@@ -93,11 +96,16 @@
 
   function layout(): void {
     const node = stage
-    if (!node || mode === 'list') return
+    if (!node) return
     const W = node.clientWidth
     if (!W) return
     width = W
     if (!total) { cardWidth = 0; stageHeight = 0; return }
+    if (mode === 'list') {
+      cardWidth = W
+      stageHeight = total * listRowH + Math.max(0, total - 1) * LIST_GAP + 4
+      return
+    }
     if (mode === 'grid') {
       const cols = gridCols
       const cw = Math.floor((W - (cols - 1) * GAP) / cols)
@@ -118,6 +126,10 @@
     const W = width
     const cw = cardWidth
     if (!W || !total) return 'opacity:0'
+    if (mode === 'list') {
+      const y = 2 + index * (listRowH + LIST_GAP)
+      return `transform: translate(0px, ${y}px); opacity: 1; z-index: ${index === safeFocus ? 2 : 1};`
+    }
     if (mode === 'grid') {
       const cols = gridCols
       const start = (W - (cols * cw + (cols - 1) * GAP)) / 2
@@ -286,28 +298,28 @@
       <p>还没有歌单</p>
       {#if onCreate}<button type="button" class="cab-empty__create" onclick={() => onCreate?.()}>{createLabel}</button>{/if}
     </div>
-  {:else if mode === 'list'}
-    <PlaylistCabinetList {cards} focus={safeFocus} {returnId} coverSize={isMobile ? 400 : 512} onActivate={activate} onManage={manage} />
   {:else}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="cab-stage" class:dragging bind:this={stage} style={`height:${stageHeight}px; --cw:${cardWidth}px`}
-      role="group" aria-label="私人歌单，左右键翻阅" tabindex="0"
-      onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp}
-      onwheel={wheel} onkeydown={keydown}>
+    <div class="cab-stage" class:dragging bind:this={stage} style={`height:${stageHeight}px; --cw:${cardWidth}px; --cover-size:${mode === 'list' ? listRowH : cardWidth}px; --row-h:${listRowH}px`}
+      role="group" aria-label="私人歌单，左右键翻阅" tabindex="0" onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp} onwheel={wheel} onkeydown={keydown}>
       {#each cards as card, index (card.id)}
         <div class="cab-sleeve" class:focused={index === safeFocus} style={styleOf(index)}>
-          <button type="button" class="cab-open" data-motion="card" data-card-id={card.id} tabindex={mode === 'grid' || index === safeFocus ? 0 : -1}
+          <button type="button" class="cab-open" data-motion="card" data-card-id={card.id} tabindex={mode === 'grid' || mode === 'list' || index === safeFocus ? 0 : -1}
             aria-label={`打开${card.kind === 'bili' ? '收藏夹' : '歌单'} ${card.name}`}
             onclick={(event) => activate(index, event)}>
             <PlaylistMaterial>
-              {#if card.cover}
-                <CoverImage src={card.cover} size={isMobile ? 400 : 512} slot={card.id} returnTarget={!!returnId && returnId === card.id} />
-              {:else}
-                <Icon name="music" size={26} />
-              {/if}
-              <em class="cab-source" class:cab-source--bili={card.kind === 'bili'}><i aria-hidden="true"></i>{card.kind === 'bili' ? 'B站' : '网易云'}</em>
+              <span class="cab-cover">
+                {#if card.cover}
+                  <CoverImage src={card.cover} size={isMobile ? 400 : 512} slot={card.id} returnTarget={!!returnId && returnId === card.id} />
+                {:else}
+                  <Icon name="music" size={26} />
+                {/if}
+                <em class="cab-source" class:cab-source--bili={card.kind === 'bili'} title={card.kind === 'bili' ? 'B站' : '网易云音乐'} aria-label={card.kind === 'bili' ? 'B站' : '网易云音乐'}>
+                  <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" />
+                </em>
+              </span>
               <span class="cab-meta">
                 <strong>{card.name}</strong>
                 <small>{card.count} 首</small>
@@ -323,26 +335,24 @@
 
 <style>
   .cab { display: grid; gap: 12px; min-width: 0; }
-
-  /* PC 上按住封面拖会触发浏览器原生图片拖拽（pointerdown 后立刻 pointercancel），
-     这样跟手就断了；禁掉原生拖拽和文字选中，两端手势才一致 */
-  .cab-stage { position: relative; min-width: 0; touch-action: pan-y; overflow: clip; overflow-clip-margin: 18px; user-select: none; -webkit-user-drag: none; }
+  /* 禁掉原生拖拽/选中，PC 拖封面才不会在 pointerdown 后立刻 pointercancel */
+  .cab-stage { position: relative; min-width: 0; touch-action: pan-y; overflow: clip; overflow-clip-margin: 18px; user-select: none; -webkit-user-drag: none; transition: height 420ms cubic-bezier(.22,.78,.2,1); }
   .cab-stage :global(img) { -webkit-user-drag: none; }
+  .cab-stage :global(.material) { aspect-ratio: auto; height: var(--cover-size); transition: height 420ms cubic-bezier(.22,.78,.2,1); }
   .cab-stage.dragging { cursor: grabbing; }
-  .cab-sleeve { position: absolute; top: 0; left: 0; width: var(--cw); transition: transform 420ms cubic-bezier(.22,.78,.2,1), opacity 240ms ease; will-change: transform; }
+  .cab-sleeve { position: absolute; top: 0; left: 0; width: var(--cw); transition: transform 420ms cubic-bezier(.22,.78,.2,1), opacity 240ms ease, width 420ms cubic-bezier(.22,.78,.2,1); will-change: transform; }
   .cab-stage.dragging .cab-sleeve { transition: none; }
-  .cab.no-motion .cab-sleeve { transition: none; }
+  .cab.no-motion .cab-sleeve, .cab.no-motion .cab-stage, .cab.no-motion .cab-stage :global(.material) { transition: none; }
 
   .cab-open { position: relative; display: block; width: 100%; padding: 0; border: 0; background: transparent; color: #fff; text-align: left; cursor: pointer; }
-  .cab-source {
-    position: absolute; top: 8px; left: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px;
-    padding: 1px 7px; border: 1px solid rgb(255 255 255 / .14); border-radius: 999px;
-    background: rgb(10 10 12 / .58); color: rgb(255 255 255 / .88); font-size: 10px; font-style: normal; line-height: 1.5;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  }
-  .cab-source i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-  .cab-source--bili i { background: rgb(64 170 235); }
-  .cab-meta { position: absolute; inset: auto 0 0 0; display: grid; gap: 1px; min-width: 0; padding: 22px 10px 9px; border-radius: 0 0 var(--radius-md) var(--radius-md); background: linear-gradient(180deg, transparent, rgb(12 12 14 / .78)); opacity: 0; transition: opacity 200ms ease; }
+  .cab-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-md); }
+  .cab-cover { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; background: var(--bg-layer); color: var(--text-tertiary); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .24); transition: width 420ms cubic-bezier(.22,.78,.2,1), height 420ms cubic-bezier(.22,.78,.2,1), border-radius 420ms ease; }
+  .cab-source { position: absolute; right: 0; bottom: 0; z-index: 2; display: block; width: clamp(30px, 21%, 42px); aspect-ratio: 1; overflow: hidden; pointer-events: none; font-style: normal; line-height: 0; border-radius: var(--radius-sm); filter: drop-shadow(0 1px 3px rgb(0 0 0 / .28)); }
+  .cab .cab-sleeve .cab-cover .cab-source img { width: 100%; height: 100%; display: block; object-fit: contain; padding: 0; }
+  .cab-source::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / .26), inset 0 0 0 1px rgb(255 255 255 / .10); }
+  .cab-source--bili { background: linear-gradient(160deg, #ff6f9f, #f84f85); }
+  .cab .cab-sleeve .cab-cover .cab-source--bili img { padding: 3%; filter: brightness(0) invert(1); }
+  .cab-meta { position: absolute; inset: auto 0 0 0; display: grid; gap: 1px; min-width: 0; padding: 22px 46px 9px 10px; border-radius: 0 0 var(--radius-md) var(--radius-md); background: linear-gradient(180deg, transparent, rgb(12 12 14 / .78)); opacity: 0; transition: opacity 200ms ease; }
   .cab-sleeve.focused .cab-meta, .cab.is-grid .cab-meta { opacity: 1; }
   .cab-meta strong { overflow: hidden; color: #fff; font-size: 13px; font-weight: 500; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
   .cab-meta small { color: rgb(255 255 255 / .8); font-size: 12px; }
@@ -353,29 +363,36 @@
   .cab:not(.is-grid):not(.is-list) .cab-sleeve:hover .cab-more,
   .cab:not(.is-grid):not(.is-list) .cab-sleeve:focus-within .cab-more { display: grid; }
 
+  /* 列表沿用同一张封套卡片，只把材质摊平成一行；卡片位置 / 尺寸过渡让三种模式互相变形。 */
+  .cab.is-list .cab-open :global(.material) { perspective: none; }
+  .cab.is-list .cab-open :global(.material::before),
+  .cab.is-list .cab-open :global(.material .back),
+  .cab.is-list .cab-open :global(.material .light) { opacity: 0; }
+  .cab.is-list .cab-open :global(.material .plate) { transform: none !important; transition: none; }
+  .cab.is-list .cab-open :global(.front) { display: flex; align-items: center; gap: 10px; padding: 8px 44px 8px 8px; transform: none; border-radius: var(--radius-md); background: linear-gradient(180deg, color-mix(in srgb, var(--text) 2%, var(--bg-surface)), var(--bg-surface)); box-shadow: var(--card-highlight), inset 0 0 0 1px var(--border); transition: box-shadow 160ms ease; }
+  .cab.is-list .cab-open:hover :global(.front), .cab.is-list .cab-sleeve.focused .cab-open :global(.front) { box-shadow: var(--card-highlight), inset 0 0 0 1px var(--border-strong); }
+  .cab.is-list .cab-cover { flex: none; width: calc(var(--row-h) - 16px); height: calc(var(--row-h) - 16px); border-radius: var(--radius-sm); }
+  .cab.is-list .cab-source { width: 22px; border-radius: var(--radius-xs); }
+  .cab.is-list .cab-meta { position: static; order: 2; flex: 1; min-width: 0; display: grid; gap: 2px; padding: 0; border-radius: 0; background: none; opacity: 1; }
+  .cab.is-list .cab-meta strong { color: var(--text); font-size: 14px; line-height: 1.35; }
+  .cab.is-list .cab-meta small { color: var(--text-tertiary); font-size: 12px; }
+  .cab.is-list .cab-more { display: grid; top: 50%; right: 6px; translate: 0 -50%; background: transparent; color: var(--text-tertiary); }
+  .cab.is-list .cab-sleeve:hover .cab-more,
+  .cab.is-list .cab-sleeve:focus-within .cab-more { background: var(--bg-hover); color: var(--text); }
+
   .cab-empty { display: grid; justify-items: start; gap: 12px; padding: 28px 0 8px; color: var(--text-secondary); font-size: 13px; }
   .cab-empty p { margin: 0; }
   .cab-empty__create { min-height: 34px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; transition: background-color 150ms ease; }
   .cab-empty__create:hover { background: var(--bg-hover); }
 
   /* 桌面唱片展台：静态主题材质，不叠加实时模糊或新动画。 */
-  :global(html:not(.mobile-runtime)) .cab.has-cards:not(.is-grid):not(.is-list) .cab-stage {
-    border-radius: var(--radius-xl);
-    isolation: isolate;
-    background:
-      radial-gradient(ellipse at 50% 34%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
-      repeating-radial-gradient(circle at 92% 105%, transparent 0 18px, color-mix(in srgb, var(--text) 4%, transparent) 19px 20px),
-      linear-gradient(155deg, var(--bg-elevated), var(--bg-layer));
-    box-shadow: inset 0 0 0 1px var(--border);
-  }
-  :global(html:not(.mobile-runtime)) .cab:not(.is-grid):not(.is-list) .cab-meta { padding: 42px 16px 14px; }
+  :global(html:not(.mobile-runtime)) .cab.has-cards:not(.is-grid):not(.is-list) .cab-stage { border-radius: var(--radius-xl); isolation: isolate; background: radial-gradient(ellipse at 50% 34%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%), repeating-radial-gradient(circle at 92% 105%, transparent 0 18px, color-mix(in srgb, var(--text) 4%, transparent) 19px 20px), linear-gradient(155deg, var(--bg-elevated), var(--bg-layer)); box-shadow: inset 0 0 0 1px var(--border); }
+  :global(html:not(.mobile-runtime)) .cab:not(.is-grid):not(.is-list) .cab-meta { padding: 42px 50px 14px 16px; }
   :global(html:not(.mobile-runtime)) .cab:not(.is-grid):not(.is-list) .cab-meta strong { font-size: 16px; }
   :global(html:not(.mobile-runtime)) .cab:not(.is-grid):not(.is-list) .cab-meta small { font-size: 13px; }
   :global(html:not(.mobile-runtime)) .cab.is-grid .cab-sleeve { border-radius: var(--radius-lg); }
-  :global(html:not(.mobile-runtime)) .cab.is-grid .cab-open { border-radius: var(--radius-lg); box-shadow: var(--card-highlight); }
-  :global(html:not(.mobile-runtime)) .cab.is-grid .cab-meta { padding: 28px 12px 10px; }
+  :global(html:not(.mobile-runtime)) .cab.is-grid .cab-open { border-radius: var(--radius-lg); box-shadow: 0 0 0 1px rgb(0 0 0 / .16), 0 4px 12px rgb(0 0 0 / .16), var(--card-highlight); }
+  :global(html:not(.mobile-runtime)) .cab.is-grid .cab-meta { padding: 28px 46px 10px 12px; }
 
-  @media (prefers-reduced-motion: reduce) {
-    .cab-sleeve { transition: none; }
-  }
+  @media (prefers-reduced-motion: reduce) { .cab-sleeve, .cab-stage, .cab-stage :global(.material), .cab-cover { transition: none; } }
 </style>

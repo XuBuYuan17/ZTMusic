@@ -28,7 +28,7 @@ const hero = `<section class="user-profile-hero"><div class="user-profile-hero__
 const dashboard = `<div class="profile-home__dashboard">${['最近播放', '本周常听'].map((title, i) => `<section class="profile-home__panel"><header><div><span>${i ? 'WEEKLY' : 'CONTINUE'}</span><h2>${title}</h2></div></header><div class="profile-home__track-list ${i ? 'profile-home__track-list--rank' : ''}"><button><span class="${i ? 'profile-home__rank' : 'profile-home__track-empty'}">${i ? '01' : '♫'}</span><span><strong>${long}</strong><em>哲听预览</em></span><span>▶</span></button></div></section>`).join('')}</div>`
 const home = `<div class="profile-home">${hero}<div class="profile-home__quick">${['我喜欢的音乐', '本地听歌统计', '最近播放', '历史日推'].map(title => `<button><span class="profile-home__quick-icon">♫</span><span class="profile-home__quick-label">ON THIS DEVICE</span><strong>${title}</strong><em>${long}</em></button>`).join('')}</div>${dashboard}</div>`
 const secondarySong = (kind) => `<div class="${kind}-song-row active"><span class="${kind}-song-index">01</span><span class="${kind}-song-cover ${kind}-cover-placeholder">♫</span><span class="${kind}-song-main"><strong>${long}</strong><em><button class="artist-link">哲听预览</button><span class="artist-sep"> / </span><span>${long}</span></em></span>${kind === 'daily' ? '<span class="daily-song-album">专辑</span>' : ''}<button class="m-track-more">•••</button><span class="${kind}-song-dur">03:20</span></div>`
-const recent = `<div class="recent-page"><div class="page-header"><h1>最近播放</h1><div class="subtitle">共 24 首歌曲 · 本地记录</div></div><div class="recent-actions"><button class="play-all-btn">播放全部</button></div><table class="track-table"><thead><tr><th class="col-num">#</th><th class="col-cover"></th><th>标题</th><th>歌手</th><th class="col-album">专辑</th><th class="col-dur">时长</th></tr></thead><tbody>${Array.from({ length: 24 }, () => `<tr class="active"><td class="col-num">1</td><td class="col-cover"><div class="track-cover-placeholder">♫</div></td><td class="col-title">${long}<button class="m-track-more">•••</button></td><td class="col-artist artist-links"><button class="artist-link">哲听预览</button><span class="artist-sep"> / </span><span>${long}</span></td><td class="col-album">专辑</td><td class="col-dur">03:20</td></tr>`).join('')}</tbody></table></div>`
+const recent = `<div class="recent-page"><header class="recent-hero"><span class="recent-hero__mark">♫</span><div class="recent-hero__copy"><p class="recent-hero__kicker">资料库 · 聆听足迹</p><h1>最近播放</h1><p class="recent-hero__meta">共 24 首歌曲 · 本地记录</p></div><button class="recent-hero__play">播放全部</button></header><div class="playlist-track-surface"><table class="track-table song-list--rows playlist-track-table"><tbody>${Array.from({ length: 24 }, () => `<tr class="active"><td class="col-cover"><div class="track-cover-placeholder">♫</div></td><td class="col-title">${long}</td><td class="col-artist artist-links"><button class="artist-link">哲听预览</button><span class="artist-sep"> / </span><span>${long}</span></td><td class="col-more"><button class="m-track-more">•••</button></td></tr>`).join('')}</tbody></table></div></div>`
 const daily = `<div class="daily-page"><section class="daily-hero"><div class="daily-hero-bg"></div><div class="daily-hero-shade"></div><div class="daily-hero-copy"><div class="daily-kicker">Daily Archive</div><h1>历史日推</h1><p>过去的推荐，值得再听一遍。</p><div class="daily-hero-stats"><span>2026-10-01</span><span>24 首歌曲</span></div></div><button class="daily-hero-play">播放全部</button></section><div class="daily-date-scroll">${Array.from({ length: 12 }, (_, i) => `<button class="daily-date-chip ${i ? '' : 'active'}"><span>10月${i + 1}日</span><small>星期四</small></button>`).join('')}</div><section class="daily-song-panel"><div class="daily-section-header"><div><div class="daily-section-eyebrow">Songs</div><h2>10月1日 · 24 首歌曲</h2></div><button>播放这一日</button></div><div class="daily-song-list">${secondarySong('daily').repeat(24)}</div></section></div>`
 const liked = `<div class="liked-page"><div class="liked-hero"><div class="liked-hero-art">♥</div><div class="liked-hero-copy"><div class="liked-kicker">资料库 · 歌单</div><h1>我喜欢的音乐</h1><p>你收藏的歌曲都会保存在这里。</p><div class="liked-hero-meta">哲听 · 24 首歌曲</div></div><button class="liked-hero-play">播放</button></div><div class="liked-song-list">${secondarySong('liked').repeat(24)}</div><div class="liked-skeleton"><div class="liked-skeleton-row"><span class="skeleton-line" style="width:32px;height:32px"></span><span class="skeleton-line" style="width:48px;height:48px"></span><span style="flex:1;display:grid;gap:4px"><span class="skeleton-line" style="width:60%"></span><span class="skeleton-line" style="width:40%"></span></span><span class="skeleton-line" style="width:80px"></span></div></div></div>`
 const heatFigure = (cols) => `<div class="wall-figure" role="img" aria-label="聆听分布"><div class="wall-months" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${Array.from({ length: Math.ceil(cols / 4) }, (_, i) => `<span style="grid-column:${i * 4 + 1}/span ${Math.min(4, cols - i * 4)}">${i % 12 + 1} 月</span>`).join('')}</div><div class="wall-weekdays">${['一', '', '三', '', '五', '', '日'].map(label => `<span>${label}</span>`).join('')}</div><div class="wall-grid wall-grid-heat" style="aspect-ratio:${cols}/7">${Array.from({ length: cols * 7 }, () => '<span class="wall-cell" style="--fill:36%"></span>').join('')}</div></div>`
@@ -219,10 +219,22 @@ try {
       assert.equal(await page.locator('.track-table tr').evaluate(el => getComputedStyle(el).borderBottomWidth), '0px', 'mobile song rows must not retain desktop table dividers')
       for (const theme of ['light', 'dark']) {
         await render(pageShell(recent), true, safe, theme)
-        await within('.recent-actions', '.recent-page .page-header')
-        assert.equal((await rect('.play-all-btn')).height, 48)
+        await within('.recent-hero__play', '.recent-hero')
+        assert.equal((await rect('.recent-hero__play')).height, 48)
         assert.equal(await page.locator('.recent-page').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'recent songs must not overflow horizontally')
-        await compactSongs('.recent-page tbody tr', '.recent-page .track-cover-placeholder', '.recent-page .col-title')
+        const recentRow = await rect('.recent-page tbody tr')
+        assert.ok(recentRow.height >= 56 && recentRow.height <= 60, `recent shares the compact playlist row height: ${recentRow.height}`)
+        const recentCover = await rect('.recent-page .track-cover-placeholder')
+        assert.equal(recentCover.width, 40)
+        assert.equal(recentCover.height, 40)
+        const recentMore = await rect('.recent-page tbody tr .m-track-more')
+        assert.equal(recentMore.width, 48)
+        assert.equal(recentMore.height, 48)
+        assert.ok(recentMore.x >= recentRow.x && recentMore.right <= recentRow.right && recentMore.y >= recentRow.y && recentMore.bottom <= recentRow.bottom, 'recent more button escapes its row')
+        assert.equal(await page.locator('.recent-page .col-title').first().evaluate(el => getComputedStyle(el).textOverflow), 'ellipsis')
+        await page.locator('.recent-page tbody tr').last().evaluate(el => el.scrollIntoView({ block: 'end' }))
+        const recentLast = await page.locator('.recent-page tbody tr').last().boundingBox()
+        assert.ok(recentLast.y + recentLast.height <= (await rect('.player-bar')).y, 'recent last song must clear the player')
         for (const [content, kind] of [[daily, 'daily'], [liked, 'liked']]) {
           await render(pageShell(content), true, safe, theme)
           await within(`.${kind}-hero-play`, `.${kind}-hero`)
@@ -295,8 +307,8 @@ try {
           ['.user-profile-hero h1', '.user-profile-hero'],
           ['.user-profile-hero p', '.user-profile-hero'],
           ['.user-profile-hero__stats span', '.user-profile-hero'],
-          ['.recent-page .subtitle', '.main-area'],
-          ['.recent-page .play-all-btn', '.recent-page .play-all-btn'],
+          ['.recent-page .recent-hero__meta', '.main-area'],
+          ['.recent-page .recent-hero__play', '.recent-page .recent-hero__play'],
           ['.recent-page .col-artist', '.recent-page tbody tr'],
           ['.daily-hero p', '.daily-hero'],
           ['.daily-hero-stats span', '.daily-hero-stats span'],

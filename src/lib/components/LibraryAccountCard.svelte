@@ -171,24 +171,39 @@
     display: none;
     grid-column: 2;
     gap: 0;
-    padding: 10px 6px;
-    border: 1px solid rgb(255 255 255 / .12);
-    border-radius: var(--radius-md);
-    background: rgb(10 10 12 / .46);
-    backdrop-filter: blur(14px) saturate(130%);
-    -webkit-backdrop-filter: blur(14px) saturate(130%);
-    box-shadow: var(--card-highlight);
+    padding: 13px 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background:
+      linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 44%),
+      color-mix(in srgb, var(--bg-surface) 74%, transparent);
+    backdrop-filter: blur(18px) saturate(135%);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    box-shadow: var(--card-highlight), 0 6px 20px rgb(0 0 0 / .04);
   }
   .account-card__content :global(.account-card__stats > div) {
-    padding: 0 10px;
+    padding: 1px 14px;
     border: 0;
     border-radius: 0;
     background: transparent;
-    gap: 2px;
+    gap: 4px;
   }
-  .account-card__content :global(.account-card__stats > div + div) { border-left: 1px solid rgb(255 255 255 / .12); }
-  .account-card__content :global(.account-card__stats dt) { color: var(--text-secondary); font-size: 10px; white-space: nowrap; }
-  .account-card__content :global(.account-card__stats dd) { color: var(--text); font-size: 16px; font-weight: 700; }
+  .account-card__content :global(.account-card__stats > div + div) { border-left: 1px solid var(--border); }
+  .account-card__content :global(.account-card__stats dt) {
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .account-card__content :global(.account-card__stats dt svg) { color: color-mix(in srgb, var(--accent) 78%, var(--text-secondary)); }
+  .account-card__content :global(.account-card__stats dd) {
+    color: var(--text);
+    font-size: 23px;
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
 
   /* 宽卡片：左侧身份栏 + 右侧毛玻璃数据胶囊 */
   @container account (min-width: 720px) {
@@ -218,8 +233,7 @@
     .account-card__connections { grid-column: auto; grid-row: auto; margin-top: 8px; padding-top: 0; border-top: 0; gap: 6px; }
     .account-card__connections :global(.connection-chip) { padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; }
     .account-card__search { display: none; }
-    .account-card__content :global(.account-card__stats) { display: grid; padding: 12px 6px; }
-    .account-card__content :global(.account-card__stats dd) { font-size: 17px; }
+    .account-card__content :global(.account-card__stats) { display: grid; }
   }
 
   @container account (max-width: 340px) {

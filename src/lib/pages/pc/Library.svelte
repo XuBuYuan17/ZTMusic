@@ -49,9 +49,7 @@
   import SongListActions from '../../components/SongListActions.svelte'
   import PlaylistCabinet, { type CabinetCard, type CabinetMode } from '../../components/library/PlaylistCabinet.svelte'
   import LibraryBento from '../../components/library/LibraryBento.svelte'
-  import LibraryRecentTrack from '../../components/library/LibraryRecentTrack.svelte'
   import SongList from '../../components/SongList.svelte'
-  import { withRowKeys } from '../../components/song-row.ts'
 
   interface LibraryData {
     stats: { follow: number | null; fans: number | null; playlist: number | null }
@@ -324,11 +322,8 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     returnRestored = true
   })
 
-  // 喜爱歌曲：九宫格封面（按专辑去重，最多 9 张）
+  // 喜爱歌曲：真实封面瀑布流（按专辑去重，最多 12 张）
   let likedCovers = $state<string[]>(initial?.likedCovers ?? [])
-  const mosaicCells = $derived(Array.from({ length: 9 }, (_, index) => likedCovers[index] ?? ''))
-  // 三列各自高度比例不同，整块才是瀑布流而不是九宫格
-  const mosaicColumns = $derived([mosaicCells.slice(0, 3), mosaicCells.slice(3, 6), mosaicCells.slice(6, 9)])
   const likedCount = $derived(likedPlaylist ? displayCount(likedPlaylist.trackCount) : '0')
   const accountSummary = $derived(summarizeLibraryAccount(String(auth.user?.userId ?? ''), library, {
     nickname: auth.user?.nickname,
@@ -419,7 +414,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     const id = liked?.id
     if (!id) { likedCovers = []; return }
     try {
-      const res = await ncm.playlistTracks(id as SongId, 12, 0)
+      const res = await ncm.playlistTracks(id as SongId, 24, 0)
       if (rid !== _requestId || scope !== libraryScope()) return
       const r = rec(res)
       const songs = Array.isArray(r?.songs) ? r.songs : []
@@ -431,7 +426,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
         if (typeof pic !== 'string' || !pic || seen.has(pic)) continue
         seen.add(pic)
         covers.push(pic)
-        if (covers.length >= 9) break
+        if (covers.length >= 12) break
       }
       likedCovers = covers
       save(scope)
@@ -703,7 +698,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       <LibraryBento
         {likedCount}
         {likedBusy}
-        {mosaicColumns}
+        {likedCovers}
         onOpenLiked={openLikedPlaylist}
         onPlayLiked={() => void playLiked()}
         cloudCountLabel={cloudCount == null ? '—' : displayCount(cloudCount) || '0'}
@@ -767,20 +762,10 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
       <section class="library-recents" aria-label="最近播放">
         <header class="library-recents__head"><h2>最近播放</h2><button type="button" onclick={() => onNavigate?.('recent')}>查看全部<Icon name="chevron-right" size={13} /></button></header>
-        {#if $responsive.isMobile}
-          <div class="playlist-track-surface library-recents__mobile">
-            <SongList variant="rows" rows={recentRows} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} emptyText="还没有播放记录"
-              onPlay={(row) => player.playTrack(row.source as never, 0)} />
-          </div>
-        {:else}
-          <div class="library-recents__grid">
-            {#each withRowKeys(recentRows) as { key, row } (key)}
-              <LibraryRecentTrack {row} current={player.id != null && String(player.id) === String(row.id)} playing={player.playing}
-                rowActions={songActions?.bindRow ?? null} onPlay={(item) => player.playTrack(item.source as never, 0)} />
-            {/each}
-            {#if !recentRows.length}<p class="library-section-empty">还没有播放记录</p>{/if}
-          </div>
-        {/if}
+        <div class="playlist-track-surface library-recents__surface">
+          <SongList variant="rows" rows={recentRows} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} emptyText="还没有播放记录"
+            onPlay={(row) => player.playTrack(row.source as never, 0)} />
+        </div>
       </section>
       <SongListActions onBindRow={(fn) => { songActions = { bindRow: fn } }} />
     </div>
@@ -913,8 +898,6 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   .library-bili-empty button:hover { background: var(--accent-hover); }
   .library-bili-empty--loading { min-height: 150px; align-content: center; }
   .library-recents { min-width: 0; display: grid; gap: 10px; }
-  .library-recents__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
-  .library-recents__grid .library-section-empty { grid-column: 1 / -1; }
   .library-recents__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .library-recents__head h2 { margin: 0; font-size: 18px; line-height: 1.3; }
   .library-recents__head button { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 2px; border: 0; background: transparent; color: var(--text-tertiary); font-size: 12px; cursor: pointer; }
@@ -926,12 +909,9 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   :global(html.mobile-runtime) .library-ambient { inset: -8px 0 auto 0; height: 240px; }
   :global(html.mobile-runtime) .library-bili-guide { font-size: 11px; }
   :global(html.mobile-runtime) .library-bili-guide__text { white-space: normal; }
-  /* 移动端最近播放保留单列，当前行左侧 2px 红色高亮条，动态音波由共享 SongRow 提供 */
-  :global(html.mobile-runtime) .library-recents__mobile :global(.track-table tbody tr.active) { box-shadow: inset 2px 0 0 var(--accent); }
-  :global(html.mobile-runtime) .library-recents__mobile :global(.track-table tbody tr.active .col-title) { color: var(--accent); }
-  @media (max-width: 700px) {
-    .library-recents__grid { grid-template-columns: minmax(0, 1fr); }
-  }
+  /* 移动端最近播放当前行左侧 2px 红色高亮条，动态音波由共享 SongRow 提供 */
+  :global(html.mobile-runtime) .library-recents__surface :global(.track-table tbody tr.active) { box-shadow: inset 2px 0 0 var(--accent); }
+  :global(html.mobile-runtime) .library-recents__surface :global(.track-table tbody tr.active .col-title) { color: var(--accent); }
   @media (max-width: 430px) {
     .library-quick-search span { display: none; }
   }

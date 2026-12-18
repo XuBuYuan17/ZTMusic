@@ -18,7 +18,7 @@
   aria-label={label} aria-pressed={bili ? undefined : liked}
   disabled={disabled || busy} onclick={onToggle}>
   <Icon name={bili ? 'folder' : liked ? 'heart-filled' : 'heart'} size={22}
-    strokeWidth={mobile ? 1.8 : 2.2}
+    strokeWidth={1.8}
     fill={liked ? 'currentColor' : 'none'} />
 </button>
 

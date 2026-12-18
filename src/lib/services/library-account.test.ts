@@ -18,6 +18,7 @@ assert.equal(summary.follow, '64')
 assert.equal(summary.fans, '5')
 assert.deepEqual(summary.stats.map(item => item.label), ['累计听歌', '云盘曲目', '跨源歌单'])
 assert.deepEqual(summary.stats.map(item => item.value), ['1.6万', '710', '6'])
+assert.deepEqual(summary.stats.map(item => item.icon), ['music', 'cloud', 'folder'])
 assert.equal(summary.profile.level, 9)
 
 const empty = summarizeLibraryAccount('2', null, { nickname: '兜底用户' })

@@ -7,6 +7,7 @@ import { apiSession } from '../api/session.ts'
 import type { CompactTrack } from '../player/queue.ts'
 import type { ListeningSignal, PlayerEngineState } from '../types/player.ts'
 import type { SongId } from '../types/music.ts'
+import { createUuid } from '../utils/uuid.ts'
 
 export const LISTENING_CHANGE = 'listening-report-change'
 let initialization: Promise<void> | undefined
@@ -91,7 +92,7 @@ export function beginListening(track: CompactTrack): void {
   awaitingSource = true
   session = undefined
   scrobbleTarget = null
-  session = new ListeningSession(crypto.randomUUID(), {
+  session = new ListeningSession(createUuid(), {
     key: `${track.source || 'online'}:${track.id}`,
     name: track.name || '未知歌曲',
     artists: track.ar.map(artist => artist.name).filter(Boolean),

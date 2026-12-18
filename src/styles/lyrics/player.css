@@ -233,7 +233,6 @@ html:not(.mobile-runtime) .pm-close:focus-visible .pm-close-bar { background: rg
   }
   html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-play-btn svg { width: calc(var(--pc-ctrl-size) * .72); height: calc(var(--pc-ctrl-size) * .72); }
   html:not(.mobile-runtime) .ly-pc-player .ly-play-row .ly-ctrl-btn svg { width: calc(var(--pc-ctrl-size) * .5); height: calc(var(--pc-ctrl-size) * .5); }
-  html:not(.mobile-runtime) .ly-pc-player .ly-track-actions :is(.ly-star-btn, .zt-more-button) { width: 26px; height: 26px; }
   html:not(.mobile-runtime) .ly-pc-player .ly-line { padding: 10px 46px 10px 12px; }
   html:not(.mobile-runtime) .ly-pc-player .ly-line-time { top: 12px; right: 10px; }
 }

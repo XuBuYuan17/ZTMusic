@@ -256,7 +256,7 @@ localStorage.setItem('debug_playback', 'true')  // 开启调试日志
 
 **Web 端**：
 
-浏览器设置 → 清除网站数据 → 选择 `localhost:5173` 或部署域名
+浏览器设置 → 清除网站数据 → 选择 `localhost:5177` 或部署域名
 
 ⚠️ **会丢失**：登录态、听歌记录、本地音乐、自定义设置。
 

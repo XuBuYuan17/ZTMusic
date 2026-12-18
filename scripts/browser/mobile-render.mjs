@@ -78,7 +78,7 @@ const probeFlight = async (selector, name) => {
   return result
 }
 try {
-  await page.goto('http://127.0.0.1:5173/scripts/browser/mobile-render.html')
+  await page.goto('http://127.0.0.1:5177/scripts/browser/mobile-render.html')
   await page.waitForFunction(() => !!window.mobileFixture, { timeout: 30000 })
   await page.locator('[aria-label="推荐歌单"] .mobile-cover-item img').first().waitFor()
   await page.waitForFunction(() => document.querySelector('[aria-label="推荐歌单"] .mobile-cover-item img')?.naturalWidth > 0)

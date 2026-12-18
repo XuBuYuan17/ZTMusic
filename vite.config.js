@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import https from 'node:https'
 import { createDevicePairingRelay } from './scripts/device-pairing-relay.mjs'
+import { createBilibiliPreview } from './scripts/bilibili-preview.mjs'
 
 const PROXY_TARGET = 'https://music.xubuyuan.top'
 const httpsAgent = new https.Agent({
@@ -67,6 +68,7 @@ export default defineConfig({
     svelte(),
     stripCrossorigin(),
     { name: 'device-pairing-dev', configureServer(server) { server.middlewares.use(createDevicePairingRelay()) } },
+    { name: 'bilibili-preview-dev', configureServer(server) { server.middlewares.use(createBilibiliPreview()) } },
   ],
   resolve: {
     alias: {
@@ -74,6 +76,8 @@ export default defineConfig({
     }
   },
   server: {
+    port: 5177,
+    strictPort: true,
     hmr: {
       protocol: 'ws',
       host: 'localhost',

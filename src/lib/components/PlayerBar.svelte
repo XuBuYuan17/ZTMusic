@@ -104,7 +104,6 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .desktop-mini-like.active { color: var(--accent); }
   .desktop-mini-button {
     flex: none;
     display: grid;
@@ -118,7 +117,9 @@
     color: var(--text-secondary);
     cursor: pointer;
   }
-  .desktop-mini-button:is(:hover, .active) { background: var(--bg-hover); color: var(--text); }
+  .desktop-mini-button:hover { background: var(--bg-hover); color: var(--text); }
+  .desktop-mini-like.active { background: transparent; color: var(--accent); }
+  .desktop-mini-like.active:hover { background: var(--bg-hover); color: var(--accent); }
   .desktop-mini-button:disabled { opacity: .45; cursor: default; }
   .desktop-mini-volume {
     display: flex;

@@ -85,34 +85,43 @@ html:not(.mobile-runtime) .player-morph .ly-track-sub {
 html:not(.mobile-runtime) .player-morph .ly-artist { color: rgba(255, 255, 255, .72); }
 html:not(.mobile-runtime) .player-morph .ly-sep { color: rgba(255, 255, 255, .28); }
 
-/* Actions: circular translucent buttons like mobile player */
-html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions { gap: 8px; align-items: center; }
+/* Actions: same 44px translucent circles and centered glyphs as mobile player */
+html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions { gap: 6px; align-items: center; }
 html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions :is(.ly-star-btn, .zt-more-button) {
-  width: clamp(42px, calc(48px * var(--pc-scale, 1)), 54px);
-  height: clamp(42px, calc(48px * var(--pc-scale, 1)), 54px);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .10);
-  color: rgba(255, 255, 255, .9);
+  background: rgb(255 255 255 / .14);
+  color: rgb(255 255 255 / .92);
   transition: background-color .2s var(--ease-out), color .2s var(--ease-out), scale .26s cubic-bezier(.22, .82, .28, 1.04);
 }
+html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions .ly-star-btn:not(.zt-more-button) { color: #fff; }
 html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions :is(.ly-star-btn, .zt-more-button):hover,
 html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions .zt-more-button[aria-expanded="true"] {
-  background: rgba(255, 255, 255, .16);
+  background: rgb(255 255 255 / .20);
   color: #fff;
 }
 html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions .ly-star-btn:not(.zt-more-button).active {
-  background: var(--accent-bg, rgba(225, 59, 75, .16));
+  background: rgb(255 255 255 / .14);
+  color: var(--accent, #e13b4b);
+}
+html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions .ly-star-btn:not(.zt-more-button).active:hover {
+  background: rgb(255 255 255 / .20);
   color: var(--accent, #e13b4b);
 }
 html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions .ly-star-btn:not(.zt-more-button) > svg {
-  width: clamp(24px, calc(26px * var(--pc-scale, 1)), 28px);
-  height: clamp(24px, calc(26px * var(--pc-scale, 1)), 28px);
+  width: 22px;
+  height: 22px;
   transform: none;
 }
-html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions .zt-more-glyph svg {
-  width: clamp(22px, calc(24px * var(--pc-scale, 1)), 26px);
-  height: clamp(22px, calc(24px * var(--pc-scale, 1)), 26px);
-}
+html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions .zt-more-glyph svg { width: 20px; height: 20px; }
+html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions :is(.ly-star-btn, .zt-more-button):focus-visible { outline: 2px solid rgb(255 255 255 / .78); outline-offset: 2px; }
+html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-track-actions :is(.ly-star-btn, .zt-more-button):disabled { opacity: .35; cursor: default; }
 
 /* Controls — same filled icons as mobile, sized for desktop */
 html:not(.mobile-runtime) .player-morph .ly-pc-player .ly-left-controls {
@@ -243,27 +252,25 @@ html:not(.mobile-runtime) .player-morph .ly-no-lyric { color: rgba(255, 255, 255
    Secondary panels / menus
    ================================================ */
 
-/* Song more menu — mobile action-sheet art */
+/* Song more menu — mobile action-sheet art, shared theme tokens */
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics {
   max-height: min(82dvh, 640px);
   padding: 0 0 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  background: #1c1c1e;
+  background: var(--bg-elevated);
   color: var(--text);
   box-shadow: var(--shadow-xl);
-  backdrop-filter: blur(30px) saturate(160%);
-  -webkit-backdrop-filter: blur(30px) saturate(160%);
-  overflow: hidden auto;
+  overflow: hidden;
 }
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics > .pc-menu-handle {
   display: block;
   flex: none;
-  width: 38px;
+  width: 34px;
   height: 4px;
-  margin: 8px auto 2px;
+  margin: 7px auto 2px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, .32);
+  background: color-mix(in srgb, var(--text-secondary) 42%, transparent);
 }
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-track {
   min-height: 0;
@@ -289,8 +296,12 @@ html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-tr
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-body {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 0;
-  padding: 4px 14px 0;
+  padding: 4px 14px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-group {
   display: flex;
@@ -315,6 +326,7 @@ html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-it
   color: var(--text);
   font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
   text-align: left;
   transition: background-color .16s var(--ease-out), color .16s var(--ease-out);
 }
@@ -326,19 +338,23 @@ html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-it
   height: 22px;
   color: inherit;
 }
-html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-item:hover,
-html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-item:focus-visible {
+html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-item:hover {
   background: var(--bg-hover);
+  color: var(--text);
+}
+html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-item:focus-visible {
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-elevated));
   color: var(--text);
 }
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-item:active { background: var(--bg-active); }
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-check { margin-left: 0; color: var(--accent); }
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-message {
-  min-height: 0;
-  padding: 4px 0 2px;
+  min-height: 20px;
+  padding: 2px 12px 0;
   color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
+  line-height: 16px;
 }
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics:has(.song-menu__panel-head) .am-more-track {
   display: none;
