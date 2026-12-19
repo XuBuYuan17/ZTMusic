@@ -1,1 +1,106 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#263c43"/><circle cx="265" cy="140" r="73" fill="#e5b67e"/><path d="M0 235Q110 148 245 245T400 238V400H0Z" fill="#6d9590"/><path d="M0 307Q140 223 280 300T400 298V400H0Z" fill="#395e69"/><path d="M40 345Q200 275 355 352" fill="none" stroke="#b4c7b0" stroke-width="3"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#071116"/>
+      <stop offset=".24" stop-color="#0f2a31"/>
+      <stop offset=".46" stop-color="#235458"/>
+      <stop offset=".62" stop-color="#5b938b"/>
+      <stop offset=".7" stop-color="#1c474d"/>
+      <stop offset="1" stop-color="#071216"/>
+    </linearGradient>
+    <radialGradient id="veil" cx=".68" cy=".22" r=".62">
+      <stop offset="0" stop-color="#c7e8d8" stop-opacity=".30"/>
+      <stop offset=".55" stop-color="#68a69c" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#68a69c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moonGlow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#f2fbf2" stop-opacity=".72"/>
+      <stop offset=".38" stop-color="#cfe9dd" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#cfe9dd" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moonBody" cx=".38" cy=".34" r=".74">
+      <stop offset="0" stop-color="#fbfff7"/>
+      <stop offset=".68" stop-color="#dcefe2"/>
+      <stop offset="1" stop-color="#a9cdc4"/>
+    </radialGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d8efe2" stop-opacity="0"/>
+      <stop offset=".45" stop-color="#dcf2e7" stop-opacity=".34"/>
+      <stop offset=".7" stop-color="#c2e5d7" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#d8efe2" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4f8782"/>
+      <stop offset="1" stop-color="#1e474d"/>
+    </linearGradient>
+    <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f4e54"/>
+      <stop offset="1" stop-color="#102f36"/>
+    </linearGradient>
+    <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f2c32"/>
+      <stop offset="1" stop-color="#061014"/>
+    </linearGradient>
+    <linearGradient id="riverBand" x1="0" y1="504" x2="0" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f1fff7" stop-opacity=".72"/>
+      <stop offset=".32" stop-color="#bdf3e2" stop-opacity=".46"/>
+      <stop offset=".72" stop-color="#8ddbc6" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#76c8b5" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="riverCore" x1="0" y1="504" x2="0" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".92"/>
+      <stop offset=".45" stop-color="#d5fff0" stop-opacity=".62"/>
+      <stop offset="1" stop-color="#a6ead8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="riverGlow" x1="0" y1="504" x2="0" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b7f7e3" stop-opacity=".28"/>
+      <stop offset=".6" stop-color="#8be2cc" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#8be2cc" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset=".62" stop-color="#061014" stop-opacity="0"/>
+      <stop offset=".84" stop-color="#061014" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#061014" stop-opacity=".9"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#sky)"/>
+  <rect width="800" height="660" fill="url(#veil)"/>
+  <g fill="#e9fff5" opacity=".5">
+    <circle cx="122" cy="112" r="2"/>
+    <circle cx="248" cy="74" r="1.4"/>
+    <circle cx="358" cy="142" r="1.2"/>
+    <circle cx="684" cy="92" r="1.8"/>
+    <circle cx="748" cy="178" r="1.3"/>
+    <circle cx="96" cy="266" r="1.1"/>
+    <circle cx="196" cy="208" r=".9"/>
+  </g>
+  <g stroke="#e9fff5" stroke-linecap="round" opacity=".34">
+    <path d="M444 82v14M437 89h14" stroke-width="1.2"/>
+    <path d="M708 286v10M703 291h10" stroke-width="1"/>
+  </g>
+  <circle cx="566" cy="236" r="196" fill="url(#moonGlow)"/>
+  <circle cx="566" cy="236" r="78" fill="none" stroke="#e5f7ed" stroke-opacity=".18" stroke-width="1.6"/>
+  <circle cx="566" cy="236" r="58" fill="url(#moonBody)"/>
+  <ellipse cx="540" cy="270" rx="190" ry="16" fill="url(#mist)" opacity=".65"/>
+  <path d="M0 512c108-48 186-62 282-32 96 30 188 34 300-8 78-30 142-30 218-4v532H0z" fill="url(#ridgeFar)" opacity=".62"/>
+  <ellipse cx="310" cy="498" rx="330" ry="28" fill="url(#mist)" opacity=".8"/>
+  <path d="M0 604c114-52 226-56 328-20 110 40 218 40 328-14 52-24 100-28 144-22v452H0z" fill="url(#ridgeMid)"/>
+  <path d="M432 504C454 538 428 570 388 602c-44 36-38 68 4 100 36 28 60 50 50 84h50c16-42-12-68-52-96-40-30-50-54-16-84 30-28 40-66 16-102z" fill="url(#riverBand)"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M432 504C454 538 428 570 388 602c-44 36-38 68 4 100 36 28 60 50 50 84" stroke="url(#riverGlow)" stroke-width="42"/>
+    <path d="M432 504C454 538 428 570 388 602c-44 36-38 68 4 100 36 28 60 50 50 84" stroke="url(#riverCore)" stroke-width="2.4"/>
+  </g>
+  <g fill="#f2fff9" opacity=".8">
+    <circle cx="438" cy="532" r="2"/>
+    <circle cx="404" cy="584" r="1.6"/>
+    <circle cx="376" cy="650" r="1.8"/>
+    <circle cx="418" cy="720" r="1.4"/>
+  </g>
+  <ellipse cx="486" cy="642" rx="264" ry="26" fill="url(#mist)" opacity=".7"/>
+  <path d="M0 730c124-48 256-32 380 8 122 40 266 16 420-52v314H0z" fill="url(#ridgeNear)"/>
+  <g stroke="#c9f0df" stroke-linecap="round" opacity=".12">
+    <path d="M112 860c132-22 258-18 372 8" fill="none" stroke-width="1.4"/>
+    <path d="M520 842c76-18 142-20 208-6" fill="none" stroke-width="1.1"/>
+  </g>
+  <rect width="800" height="1000" fill="url(#shade)"/>
+</svg>

@@ -2,12 +2,16 @@ import assert from 'node:assert/strict'
 import {
   HAND_DAMP_SPEED,
   HAND_SPRING_OMEGA,
+  buildEnterPhysics,
   damp,
   formatUpdated,
   getRestingPose,
   glowForCard,
   hitTestRestingSlots,
+  hoverPose,
   inertiaFromVelocity,
+  morphPoseForRect,
+  releaseDeckVelocity,
   stepCriticalSpring,
 } from './hand-motion.ts'
 
@@ -55,10 +59,37 @@ const sideHit = hitTestRestingSlots(550, 215, stage, 6, 0, false)
 assert.equal(sideHit, 1, 'clicking side slot hits the side card')
 assert.equal(hitTestRestingSlots(5, 5, stage, 3, 0, false), null, 'empty area misses')
 
+// 悬停姿态：居中微呼吸零位移，侧边抬升 9px / 回正 15%，中间距离平滑过渡
+const centerHover = hoverPose(desktopCenter, true)
+assert.ok(Math.abs(centerHover.y - desktopCenter.y) < 1e-9, 'center hover has no vertical shift')
+assert.ok(Math.abs(centerHover.scale - (desktopCenter.scale + 0.015)) < 1e-9, 'center hover scales +0.015')
+const sideHover = hoverPose(desktopSide, true)
+assert.ok(Math.abs(sideHover.y - (desktopSide.y - 9)) < 1e-9, 'side hover lifts 9px')
+assert.ok(Math.abs(sideHover.rot - desktopSide.rot * 0.85) < 1e-9, 'side hover unrotates 15%')
+assert.ok(Math.abs(sideHover.br - 1.02) < 1e-9, 'side hover brightens to 1.02')
+const neighborYield = hoverPose(desktopSide, false, -1)
+assert.equal(neighborYield.x, desktopSide.x - 3, 'adjacent card yields 3px')
+const midHover = hoverPose({ ...desktopSide, absD: 0.35 }, true)
+assert.ok(midHover.y < desktopSide.y && midHover.y > centerHover.y - 10, 'hover lift blends by distance')
+assert.ok(midHover.scale > desktopSide.scale && midHover.scale < desktopSide.scale + 0.02, 'hover scale blends continuously')
+const farHover = hoverPose({ ...desktopSide, absD: 0.7 }, true)
+assert.ok(Math.abs(farHover.y - (desktopSide.y - 9)) < 1e-9, 'side hover weight reaches full outside center zone')
+
+// 网格→手牌初始位姿：从旧矩形中心与宽度换算，缺失矩形回落到发牌初始态
+const enterPose = morphPoseForRect({ left: 100, top: 50, width: 180, height: 180 }, { x: 400, y: 200 }, 224)
+assert.deepEqual(enterPose, { x: -210, y: -60, scale: 180 / 224 })
+const enterPhysics = buildEnterPhysics([{ id: 'a', kind: 'owned' }, { id: 'b', kind: 'owned' }], { a: { left: 100, top: 50, width: 180, height: 180 } }, { x: 400, y: 200 }, 0, false, 1000)
+assert.ok(Math.abs(enterPhysics[0]!.x + 210) < 1e-9 && enterPhysics[0]!.op === 1 && enterPhysics[0]!.dealAt === 0, 'known rect starts at grid pose')
+assert.ok(enterPhysics[1]!.op === 0 && enterPhysics[1]!.dealAt === 1000 + 26, 'missing rect falls back to deal pose')
+
 // 惯性限幅与时间格式化
 assert.equal(inertiaFromVelocity(1000), 2.4)
 assert.equal(inertiaFromVelocity(-1000), -2.4)
 assert.equal(inertiaFromVelocity(0), 0)
+assert.equal(releaseDeckVelocity(0, 6, 1, HAND_SPRING_OMEGA), 6, 'release velocity preserved within overshoot limit')
+assert.ok(Math.abs(releaseDeckVelocity(0, 60, 1, HAND_SPRING_OMEGA) - 9.72) < 1e-9, 'release velocity capped by critical spring budget')
+assert.equal(releaseDeckVelocity(0, -6, 1, HAND_SPRING_OMEGA), 0, 'release velocity away from target is dropped')
+assert.equal(releaseDeckVelocity(1, 6, 1, HAND_SPRING_OMEGA), 0, 'release on target has no residual velocity')
 const now = Date.UTC(2026, 11, 19, 12, 0, 0)
 assert.equal(formatUpdated(undefined, now), '已同步')
 assert.equal(formatUpdated(now - 3600_000, now), '更新于今天')

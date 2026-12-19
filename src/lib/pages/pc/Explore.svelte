@@ -19,10 +19,10 @@
   import { untrack } from 'svelte'
   import { auth } from '../../stores/auth.svelte.ts'
   import { router } from '../../stores/router.svelte.ts'
+  import { player } from '../../stores/player.svelte.ts'
   import DiscoveryPlaylists from '../../components/DiscoveryPlaylists.svelte'
   import type { DiscoveryPlaylistKey } from '../../app/discovery-playlists.ts'
   import SongListActions from '../../components/SongListActions.svelte'
-  import Icon from '../../components/ui/Icon.svelte'
   import { preloadCover } from '../../utils/image.ts'
   import ErrorBlock from '../../components/ui/ErrorBlock.svelte'
   import { ncm } from '../../api/client.ts'
@@ -35,6 +35,7 @@
   import NewAlbumsModule from '../../components/NewAlbumsModule.svelte'
   import RecommendedPlaylistsModule from '../../components/RecommendedPlaylistsModule.svelte'
   import ToplistsModule from '../../components/ToplistsModule.svelte'
+  import { queuePlaylist } from '../../components/PlaylistActionSheet.svelte'
 
   interface TrackArtist { id?: SongId; name: string }
   interface CoverCard { id: SongId; name?: unknown; picUrl?: string; copywriter?: string; trackCount?: number }
@@ -49,10 +50,10 @@
   let {
     mobile = false,
     active = true,
-    onSearch,
     onOpenRecommendation,
     onPlayRecommendation,
     onOpenLogin,
+    onOpenQuickMenu,
     onBannerClick,
     onOpenPlaylist,
     onOpenAlbum,
@@ -64,7 +65,7 @@
     onOpenRecommendation?: (key: DiscoveryPlaylistKey) => void
     onPlayRecommendation?: (key: DiscoveryPlaylistKey) => boolean | void | Promise<boolean | void>
     onOpenLogin?: () => void
-    onSearch?: () => void
+    onOpenQuickMenu?: () => void
     onBannerClick?: (banner: ExploreData['banners'][number]) => void
     onOpenPlaylist?: (id: unknown, push?: boolean, preview?: unknown) => void
     onOpenAlbum?: (id: unknown) => void
@@ -174,6 +175,14 @@
   const secondaryPlaylists = $derived<CoverCard[]>(
     secondaryPlaylistBlock ? secondaryPlaylistBlock.items as unknown as CoverCard[] : []
   )
+  const playlistTabs = $derived.by(() => {
+    const tabs = []
+    if (secondaryPlaylistBlock || secondaryPlaylists.length) {
+      tabs.push({ key: 'secondary', title: secondaryPlaylistBlock?.title || '雷达歌单', playlists: secondaryPlaylists })
+    }
+    tabs.push({ key: 'primary', title: playlistBlocks[0]?.title || '推荐歌单', playlists: primaryPlaylists })
+    return tabs
+  })
   const primarySongBlock = $derived(songBlocks[0])
   $effect(() => {
     if (!active) return
@@ -221,13 +230,7 @@
 
 <div class="music-discovery">
   <header class="music-discovery-header">
-    {#if !mobile}
-      <div class="discover-masthead"><h1>发现</h1><span>聆听手记</span></div>
-    {/if}
-    <button class="music-search-field" type="button" onclick={() => onSearch?.()} aria-label="搜索音乐">
-      <Icon name="search" size={18} />
-      <span>搜索歌曲、歌手、歌单</span>
-    </button>
+    <div class="discover-masthead"><h1>{#if mobile}<button class="page-title-trigger" type="button" aria-label="发现，打开快捷菜单" onclick={() => onOpenQuickMenu?.()}>发现</button>{:else}发现{/if}</h1>{#if !mobile}<span>聆听手记</span>{/if}</div>
   </header>
 
   {#if phase === 'failed'}
@@ -239,17 +242,21 @@
     </div>
   {/if}
 
-  <FeaturedContent items={spotlight} loading={exploreLoading} {active} onSelect={(item) => item.open()} />
+  {#if !mobile}
+    <FeaturedContent items={spotlight} loading={exploreLoading} {active} onSelect={(item) => item.open()} />
+  {/if}
   <DiscoveryPlaylists {mobile} {onOpenRecommendation} {onPlayRecommendation} {onOpenLogin} />
-  <div class="discovery-ledger" class:mobile>
-    <NewSongsModule {mobile} title={songPanelTitle} songs={songs} loading={exploreLoading} onPlaySong={(song) => onPlaySong?.(song)} bindSongRow={bindSongRow ?? undefined} onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
-    <RecommendedPlaylistsModule {mobile} limit={6} title={playlistBlocks[0]?.title || '推荐歌单'} label="推荐歌单" playlists={primaryPlaylists} loading={exploreLoading} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
-  </div>
-  <RecommendedPlaylistsModule {mobile} title={secondaryPlaylistBlock?.title || '更多推荐'} label="更多推荐歌单" playlists={secondaryPlaylists} limit={6} onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)} />
-  <div class="discovery-ledger" class:mobile>
-    <NewAlbumsModule {mobile} albums={exploreNewAlbums} loading={exploreLoading} onOpenAlbum={(id) => onOpenAlbum?.(id)} />
-    <ToplistsModule limit={7} toplists={toplists} loading={toplistsLoading} error={toplistsError} onOpenPlaylist={(chart) => onOpenPlaylist?.(chart.id, true, chart)} onRetry={loadToplists} />
-  </div>
+  <NewSongsModule {mobile} title={songPanelTitle} songs={songs} loading={exploreLoading}
+    onPlaySong={(song) => onPlaySong?.(song)}
+    onPlayAll={(list) => { if (list.length) player.playQueue(list as never, 0) }}
+    onRefresh={() => loadExplore(true)}
+    bindSongRow={bindSongRow ?? undefined}
+    onOpenArtist={(id) => onOpenArtist?.(id as SongId)} />
+  <RecommendedPlaylistsModule {mobile} limit={6} label="精选歌单" tabs={playlistTabs} loading={exploreLoading}
+    onOpenPlaylist={(playlist) => onOpenPlaylist?.(playlist.id as SongId, true, playlist)}
+    onPlayPlaylist={(playlist) => { void queuePlaylist(playlist.id, 'play') }} />
+  <NewAlbumsModule {mobile} albums={exploreNewAlbums} loading={exploreLoading} onOpenAlbum={(id) => onOpenAlbum?.(id)} />
+  <ToplistsModule {mobile} limit={6} toplists={toplists} loading={toplistsLoading} error={toplistsError} onOpenPlaylist={(chart) => onOpenPlaylist?.(chart.id, true, chart)} onRetry={loadToplists} />
 </div>
 
 <SongListActions onBindRow={(bind) => { bindSongRow = bind }} onOpenArtist={(id) => { if (typeof id === 'string' || typeof id === 'number') onOpenArtist?.(id) }} onOpenAlbum={onOpenAlbum} />

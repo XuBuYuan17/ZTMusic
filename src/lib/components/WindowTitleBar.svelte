@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { isTauriDesktop } from '../utils/runtime.ts'
   import Icon from './ui/Icon.svelte'
@@ -8,6 +9,41 @@
   const desktop = $derived(preview || tauriDesktop)
   const appWindow = tauriDesktop ? getCurrentWindow() : undefined
   let maximized = $state(false)
+  let pillEl = $state<HTMLDivElement | null>(null)
+  let visible = $state(true)
+  let hovered = false
+  let hideTimer: ReturnType<typeof setTimeout> | null = null
+  const WINDOW_CTRL_HIDE_DELAY = 5000
+
+  function clearHide(): void {
+    if (!hideTimer) return
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+
+  function scheduleHide(): void {
+    clearHide()
+    if (!visible) return
+    hideTimer = setTimeout(() => {
+      hideTimer = null
+      const focused = document.activeElement
+      if (!hovered && !(focused instanceof Node && pillEl?.contains(focused))) visible = false
+    }, WINDOW_CTRL_HIDE_DELAY)
+  }
+
+  function wake(): void {
+    visible = true
+    scheduleHide()
+  }
+
+  function inRevealZone(event: PointerEvent): boolean {
+    return event.clientY <= 64 && event.clientX >= window.innerWidth - 240
+  }
+
+  function focusInsidePill(): boolean {
+    const focused = document.activeElement
+    return focused instanceof Node && Boolean(pillEl?.contains(focused))
+  }
 
   function runWindowAction(action: () => Promise<void>, name: string): void {
     action().catch((error) => console.error(`[window:${name}]`, error))
@@ -49,13 +85,68 @@
     window.addEventListener('mousedown', handleDragStart)
     return () => window.removeEventListener('mousedown', handleDragStart)
   })
+
+  $effect(() => {
+    if (!desktop) return
+    untrack(() => {
+      visible = true
+      scheduleHide()
+    })
+    let wasInZone = false
+    const onMove = (event: PointerEvent) => {
+      if (inRevealZone(event)) {
+        wasInZone = true
+        wake()
+        return
+      }
+      if (wasInZone) {
+        wasInZone = false
+        scheduleHide()
+      }
+    }
+    const onLeave = () => {
+      wasInZone = false
+      scheduleHide()
+    }
+    const onStage = (event: Event) => {
+      const active = Boolean((event as CustomEvent<{ active?: boolean }>).detail?.active)
+      if (active) {
+        clearHide()
+        if (!hovered && !focusInsidePill()) visible = false
+        return
+      }
+      wasInZone = false
+      wake()
+    }
+    window.addEventListener('pointermove', onMove, { passive: true })
+    document.documentElement.addEventListener('pointerleave', onLeave)
+    window.addEventListener('pc-lyrics-stage', onStage)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      document.documentElement.removeEventListener('pointerleave', onLeave)
+      window.removeEventListener('pc-lyrics-stage', onStage)
+      clearHide()
+    }
+  })
 </script>
 
 {#if desktop}
   <div class="global-drag-strip" data-tauri-drag-region aria-hidden="true"></div>
-  <div class="win-ctrl-pill" data-window-chrome data-win-ctrl role="group" aria-label="窗口控制">
+  <div
+    class="win-ctrl-pill"
+    class:is-hidden={!visible}
+    bind:this={pillEl}
+    data-window-chrome
+    data-win-ctrl
+    role="group"
+    aria-label="窗口控制"
+    onpointerenter={() => { hovered = true; wake() }}
+    onpointerleave={() => { hovered = false; scheduleHide() }}
+    onfocusin={() => { wake() }}
+    onfocusout={() => scheduleHide()}
+  >
     <button type="button" aria-label="最小化" title="最小化" onclick={() => { if (appWindow) runWindowAction(() => appWindow.minimize(), 'minimize') }}>
-      <Icon name="minimize" size={17} strokeWidth={2.6} />
+      <Icon name="minimize" size={19} strokeWidth={3} />
     </button>
     <button
       type="button"
@@ -63,10 +154,10 @@
       title={maximized ? '还原' : '最大化'}
       onclick={() => { if (appWindow) runWindowAction(() => appWindow.toggleMaximize(), 'toggle-maximize') }}
     >
-      <Icon name={maximized ? 'restore' : 'maximize'} size={17} strokeWidth={2.4} />
+      <Icon name={maximized ? 'restore' : 'maximize'} size={19} strokeWidth={2.8} />
     </button>
     <button class="close" type="button" aria-label="关闭" title="关闭" onclick={() => { if (appWindow) runWindowAction(() => appWindow.close(), 'close') }}>
-      <Icon name="close" size={17} strokeWidth={2.6} />
+      <Icon name="close" size={19} strokeWidth={3} />
     </button>
   </div>
 {/if}
@@ -90,20 +181,27 @@
     z-index: var(--z-window-chrome);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 0 5px;
+    gap: 2px;
+    padding: 0 6px;
     border: 1px solid var(--floating-chrome-border);
     border-radius: 999px;
     background: var(--floating-chrome-bg);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .14), inset 0 1px 0 rgba(255, 255, 255, .10);
     color: var(--text-secondary);
     user-select: none;
     -webkit-user-select: none;
-    transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+    transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out), background-color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+  }
+
+  .win-ctrl-pill.is-hidden {
+    opacity: 0;
+    transform: translateY(-6px) scale(.96);
+    pointer-events: none;
   }
 
   .win-ctrl-pill button {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     display: grid;
     place-items: center;
     padding: 0;
@@ -142,5 +240,6 @@
   @media (prefers-reduced-motion: reduce) {
     .win-ctrl-pill,
     .win-ctrl-pill button { transition: none; }
+    .win-ctrl-pill.is-hidden { transform: none; }
   }
 </style>

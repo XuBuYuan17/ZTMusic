@@ -1,0 +1,78 @@
+import { intervalState, type LyricNode } from './lyric-timeline.ts'
+import type { LyricRowSpring } from './lyric-spring.ts'
+
+const OPACITY = [1, 0.56, 0.36, 0.25, 0.18]
+const BLUR_DESKTOP = [0, 1, 2, 3.2, 3.2]
+const BLUR_MOBILE = [0, 0.55, 1, 1.35, 1.5]
+
+export function applyRowVisualTargets(
+  rowEls: readonly (HTMLElement | undefined)[],
+  nodes: readonly LyricNode[],
+  activeIndex: number,
+  desktop: boolean,
+  reduce = false,
+): void {
+  const blur = desktop ? BLUR_DESKTOP : BLUR_MOBILE
+  for (let i = 0; i < nodes.length; i++) {
+    const el = rowEls[i]
+    if (!el) continue
+    if (nodes[i]!.kind === 'interval') {
+      el.style.opacity = '1'
+      el.style.setProperty('--ly-blur', '0px')
+      continue
+    }
+    const distance = Math.min(4, Math.abs(i - activeIndex))
+    el.style.opacity = String(reduce ? 1 : OPACITY[distance]!)
+    el.style.setProperty('--ly-blur', reduce ? '0px' : `${blur[distance]!}px`)
+  }
+}
+
+export function renderRowTransforms(
+  rowEls: readonly (HTMLElement | undefined)[],
+  rows: readonly LyricRowSpring[],
+  nodes: readonly LyricNode[],
+  manualOffset: number,
+  cache: string[],
+): void {
+  for (let i = 0; i < nodes.length; i++) {
+    const el = rowEls[i]
+    const row = rows[i]
+    const node = nodes[i]
+    if (!el || !row || !node) continue
+    const transform = node.kind === 'interval'
+      ? `translate3d(0, ${(row.y + row.height / 2 + manualOffset).toFixed(2)}px, 0)`
+      : `translate3d(0, ${(row.y + manualOffset).toFixed(2)}px, 0) scale(${(row.scale * (1 - row.press)).toFixed(4)})`
+    if (cache[i] === transform) continue
+    cache[i] = transform
+    el.style.transform = transform
+  }
+}
+
+export function renderIntervalDots(
+  dotEls: readonly (readonly (HTMLElement | undefined)[] | undefined)[],
+  nodes: readonly LyricNode[],
+  time: number,
+  now: number,
+): void {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]!
+    if (node.kind !== 'interval') continue
+    const dots = dotEls[i]
+    if (!dots) continue
+    const state = intervalState(node, time)
+    for (let j = 0; j < 3; j++) {
+      const el = dots[j]
+      if (!el) continue
+      const lit = Math.max(0, Math.min(1, state.progress * 3 + 0.35 - j))
+      const breathe = 0.5 + 0.5 * Math.sin(now / 1000 * (Math.PI * 2 / 1.8) - j * 0.9)
+      const scale = state.presence * (0.72 + 0.28 * lit) * (1 + 0.07 * lit * breathe)
+      el.style.transform = `translate3d(0, 0, 0) scale(${scale.toFixed(3)})`
+      el.style.opacity = (state.presence * (0.24 + 0.76 * lit)).toFixed(3)
+    }
+  }
+}
+
+export function formatLyricClock(value: number): string {
+  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}

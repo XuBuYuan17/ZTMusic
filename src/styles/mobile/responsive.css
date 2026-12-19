@@ -197,7 +197,6 @@ html.mobile-runtime .user-profile-hero__stats div { background: var(--md-contain
 html.mobile-runtime :is(.profile-home__panel, .profile-home__section) header button { min-height: 48px; color: var(--md-primary); }
 html.mobile-runtime .user-profile-hero :is(.user-profile-hero__level, .user-profile-hero__identity-label) { background: var(--md-container); border: 0; color: var(--md-primary); }
 html.mobile-runtime .user-profile-hero__avatar { border-color: var(--md-surface); box-shadow: none; }
-html.mobile-runtime .music-search-field { min-height: 56px; background: var(--md-container-high); }
 html.mobile-runtime .search-toolbar { padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
 html.mobile-runtime .search-input-wrap { min-height: 48px; background: var(--md-container-high); border: 0; border-radius: var(--radius-sm); }
 html.mobile-runtime .search-input::-webkit-search-cancel-button { -webkit-appearance: none; }
@@ -463,5 +462,3 @@ html.mobile-runtime :is(.m-track-more, .library-card-more) svg circle { fill: cu
 html.mobile-runtime .artist-avatar-wrap { flex: none; }
 html.mobile-runtime .artist-info { flex: 1; width: auto; }
 
-html.mobile-runtime .mobile-page-content .local-list { border: 0; border-radius: 0; background: transparent; }
-html.mobile-runtime .mobile-page-content .local-webdav { padding: 0; border: 0; border-radius: 0; background: transparent; }

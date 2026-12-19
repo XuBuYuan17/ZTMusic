@@ -106,6 +106,9 @@
     border: 1px solid var(--floating-chrome-border, rgba(255, 255, 255, .12));
     border-radius: 999px;
     background: var(--floating-chrome-bg, color-mix(in srgb, var(--bg-elevated, #242424) 68%, transparent));
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    color: var(--text-secondary);
   }
   .ly-dock-btn {
     display: inline-grid;
@@ -116,7 +119,7 @@
     border: 0;
     border-radius: 50%;
     background: transparent;
-    color: var(--text-secondary, rgba(255, 255, 255, .66));
+    color: var(--text-secondary);
     cursor: pointer;
     transition: background-color .16s ease, color .16s ease;
   }
@@ -126,12 +129,17 @@
     font-weight: 500;
     line-height: 1;
   }
-  .ly-dock-btn:hover { background: var(--bg-hover, rgba(255, 255, 255, .08)); color: var(--text, #fff); }
+  .ly-dock-btn:hover { background: var(--bg-hover, rgba(255, 255, 255, .08)); color: var(--text); }
   .ly-dock-btn.active {
-    background: var(--text, #fff);
-    color: var(--bg-elevated, #242424);
+    background: var(--bg-hover);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--floating-chrome-border, rgba(255, 255, 255, .12));
   }
-  .ly-dock-btn.active:hover { background: var(--text, #fff); color: var(--bg-elevated, #242424); }
+  .ly-dock-btn.active:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--floating-chrome-border, rgba(255, 255, 255, .12));
+  }
   .ly-dock-btn:focus-visible { outline: 2px solid var(--text-secondary, #fff); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) {
     .ly-dock, .ly-dock-btn { transition: none; }

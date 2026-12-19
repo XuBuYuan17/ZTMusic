@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { trackScrollTop, restoreScrollTop } from './scroll-viewport.ts'
+import { createScrollMemory, trackScrollTop, restoreScrollTop } from './scroll-viewport.ts'
 
 const frames = new Map<number, FrameRequestCallback>()
 let nextFrame = 0
@@ -58,4 +58,21 @@ assert.equal(element.scrollTop, 0, 'teardown cancels a pending scroll recording'
 trackScrollTop('missing', null)()
 restoreScrollTop('missing', null)()
 assert.equal(frames.size, 0)
-console.log('scroll viewport: captured context, restoration ownership and frame cleanup passed')
+
+const memory = createScrollMemory(2)
+memory.remember('library', 640)
+memory.remember('explore', -10)
+memory.remember('playlist:1', 320)
+assert.equal(memory.recall('library'), 0, 'least recently updated route is evicted')
+assert.equal(memory.recall('explore'), 0, 'negative scroll is clamped to top')
+assert.equal(memory.recall('playlist:1'), 320)
+memory.remember('explore', 90)
+memory.remember('library', 12)
+assert.equal(memory.recall('playlist:1'), 0, 'refreshing a route evicts the oldest remaining key')
+assert.equal(memory.recall('explore'), 90)
+memory.remember('', 50)
+memory.remember('explore', Number.NaN)
+assert.equal(memory.recall('explore'), 90, 'invalid keys/values do not corrupt memory')
+memory.clear()
+assert.equal(memory.recall('explore'), 0)
+console.log('scroll viewport: captured context, restoration ownership, frame cleanup and route memory passed')

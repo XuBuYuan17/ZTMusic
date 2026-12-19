@@ -16,7 +16,7 @@
         "fullscreen": false,
         "decorations": false,
         "devtools": true,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling"
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling --enable-gpu-rasterization --enable-zero-copy"
       }
     ]
   }

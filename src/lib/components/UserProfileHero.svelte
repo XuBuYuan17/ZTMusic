@@ -34,7 +34,7 @@
 
 <section class="user-profile-hero">
   {#if background}
-    <div class="user-profile-hero__background" style={`background-image:url(${coverUrl(background, 1200)})`}></div>
+    <div class="user-profile-hero__background" style={`background-image:url(${coverUrl(background, 320)})`}></div>
   {/if}
   <div class="user-profile-hero__wash"></div>
   <div class="user-profile-hero__content">
@@ -87,7 +87,7 @@
   .user-profile-hero__actions button:not(:disabled):hover { filter: brightness(.94); }
   .user-profile-hero__actions button.active:not(:disabled):hover, .user-profile-hero__actions button.secondary:not(:disabled):hover { filter: none; background: rgba(255,255,255,.18); }
   .user-profile-hero__actions button.artist:not(:disabled):hover { filter: brightness(1.08); }
-  .user-profile-hero__actions button.active, .user-profile-hero__actions button.secondary { color: white; background: rgba(255,255,255,.12); backdrop-filter: blur(18px); }
+  .user-profile-hero__actions button.active, .user-profile-hero__actions button.secondary { color: white; background: rgba(255,255,255,.12); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
   .user-profile-hero__actions button.artist { color: white; background: var(--accent); border-color: color-mix(in srgb, var(--accent) 72%, white); }
   .user-profile-hero__actions button:disabled { opacity: .58; }
   .user-profile-hero__content :global(.user-profile-hero__stats) { grid-column: 1 / -1; }

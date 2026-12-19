@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { fade } from 'svelte/transition'
   import { mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts';
   import { afterLayout } from '../app/after-layout.ts'
@@ -15,7 +16,9 @@
   import IconActionButton from './ui/IconActionButton.svelte'
   import QueueEditFeedback from './QueueEditFeedback.svelte'
   import { queueEdits } from '../stores/queue-edits.svelte.ts'
+  import { router } from '../stores/router.svelte.ts'
   import { openArtistRef } from '../app/nav-refs.ts'
+  import { createQueueDrag } from './queue-drag.ts'
 
   let { show = false, onClose, onOpenArtist = openArtistRef, mobileVisible = false }: {
     show?: boolean
@@ -68,92 +71,25 @@
   }
 
   let queueListEl = $state<HTMLDivElement | null>(null)
-  let dragIndex = $state<number | null>(null)
-  let dragOverIndex = $state<number | null>(null)
+  const drag = createQueueDrag({
+    list: () => queueListEl,
+    queue: () => player.queue,
+    move: (from, to) => { player.moveQueueItem(from, to) },
+    isMobile: () => mobileVisible,
+  })
+  onDestroy(() => drag.destroy())
 
   $effect(() => {
     if (pendingIndex !== null && (player.error || (player.queueIndex === pendingIndex && !player.loading))) pendingIndex = null
   })
 
-  function handleDragStart(e: DragEvent, index: number): void {
-    dragIndex = index
-    e.dataTransfer!.effectAllowed = 'move'
+  function handleQueueItemClick(track: CompactTrack, index: number): void {
+    if (drag.ignoreClick()) return
+    handlePlayTrack(track, index)
   }
 
-  function handleDragOver(e: DragEvent, index: number): void {
-    e.preventDefault()
-    e.dataTransfer!.dropEffect = 'move'
-    if (dragOverIndex !== index) dragOverIndex = index
-  }
-
-  function handleDragLeave(): void {
-    dragOverIndex = null
-  }
-
-  function handleDrop(e: DragEvent, index: number): void {
-    e.preventDefault()
-    const from = dragIndex
-    if (from === null || from === index) { dragIndex = null; dragOverIndex = null; return }
-    player.moveQueueItem(from, index)
-    dragIndex = null
-    dragOverIndex = null
-  }
-
-  function handleDragEnd(): void {
-    dragIndex = null
-    dragOverIndex = null
-  }
-
-  let touchDrag: { pointer: number; queue: readonly CompactTrack[]; y: number } | null = null
-  let scrollFrame = 0
-
-  function beginTouchDrag(event: PointerEvent, index: number): void {
-    if (event.button !== 0 || touchDrag || player.queue.length < 2) return
-    event.stopPropagation()
-    const handle = event.currentTarget as HTMLElement
-    handle.setPointerCapture(event.pointerId)
-    touchDrag = { pointer: event.pointerId, queue: player.queue, y: event.clientY }
-    dragIndex = index
-    dragOverIndex = index
-  }
-
-  function updateTouchDrag(): void {
-    scrollFrame = 0
-    const list = queueListEl
-    if (!touchDrag || !list || touchDrag.queue !== player.queue) return
-    const bounds = list.getBoundingClientRect()
-    const edge = 40
-    const y = touchDrag.y
-    const speed = y < bounds.top + edge ? -Math.min(12, (bounds.top + edge - y) / 4)
-      : y > bounds.bottom - edge ? Math.min(12, (y - bounds.bottom + edge) / 4) : 0
-    const previous = list.scrollTop
-    if (speed) list.scrollTop += speed
-    const hit = document.elementFromPoint(bounds.left + bounds.width / 2, Math.max(bounds.top + 1, Math.min(y, bounds.bottom - 1)))
-      ?.closest<HTMLElement>('[data-queue-index]')
-    if (hit && list.contains(hit)) dragOverIndex = Number(hit.dataset.queueIndex)
-    if (list.scrollTop !== previous) scrollFrame = requestAnimationFrame(updateTouchDrag)
-  }
-
-  function moveTouchDrag(event: PointerEvent): void {
-    if (!touchDrag || event.pointerId !== touchDrag.pointer) return
-    touchDrag.y = event.clientY
-    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateTouchDrag)
-  }
-
-  function finishTouchDrag(event?: PointerEvent, cancelled = false): void {
-    if (!touchDrag || (event && event.pointerId !== touchDrag.pointer)) return
-    const sameQueue = touchDrag.queue === player.queue
-    if (!cancelled && sameQueue && scrollFrame) {
-      cancelAnimationFrame(scrollFrame)
-      updateTouchDrag()
-    }
-    const from = dragIndex
-    const to = dragOverIndex
-    touchDrag = null
-    if (scrollFrame) cancelAnimationFrame(scrollFrame)
-    scrollFrame = 0
-    handleDragEnd()
-    if (!cancelled && sameQueue && from !== null && to !== null && from !== to) player.moveQueueItem(from, to)
+  function backToPlaylist(): void {
+    if (router.returnToPlaylist()) onClose?.()
   }
 
   function moveByKey(event: KeyboardEvent, index: number): void {
@@ -166,7 +102,7 @@
     }
   }
 
-  $effect(() => { if (show) return () => { queueEdits.cancelClear(); if (mobileVisible) finishTouchDrag(undefined, true) } })
+  $effect(() => { if (show) return () => { queueEdits.cancelClear(); drag.cancel() } })
 
   $effect(() => {
     if (show && player.queue.length) {
@@ -180,7 +116,7 @@
 {#if show}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div class="queue-panel-backdrop" class:queue-panel-mobile-visible={mobileVisible} transition:fade={{ duration: mobileVisible && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="button" tabindex="0" aria-label="关闭面板" onclick={onClose} onkeydown={handleBackdropKeyDown}></div>
-  <div class="queue-panel" in:mobileSheet out:mobileSheet use:dialogFocus={() => onClose?.()} use:desktopFeedback role="dialog" aria-modal={mobileVisible ? true : undefined} tabindex="-1" aria-label="播放队列" class:queue-panel-mobile-visible={mobileVisible}>
+  <div class="queue-panel" in:mobileSheet={{ duration: 360 }} out:mobileSheet={{ duration: 260 }} use:dialogFocus={() => onClose?.()} use:desktopFeedback role="dialog" aria-modal={mobileVisible ? true : undefined} tabindex="-1" aria-label="播放队列" class:queue-panel-mobile-visible={mobileVisible}>
     <SheetHandle onClose={() => onClose?.()} />
     <div class="queue-header">
       <div class="queue-heading">
@@ -190,6 +126,11 @@
         {/if}
       </div>
       <div class="queue-header-actions">
+        {#if router.canReturnToPlaylist}
+          <button type="button" class="queue-return-btn" onclick={backToPlaylist} title="返回当前队列所属歌单" aria-label="返回歌单">
+            <Icon name="arrow-left" size={14} /><span>返回歌单</span>
+          </button>
+        {/if}
         <IconActionButton class="queue-close-btn" icon="music" size={18} label="定位当前歌曲" disabled={player.queueIndex < 0} onclick={() => scrollToCurrent(reducedMotion() ? 'auto' : 'smooth')} />
         <button class="queue-clear-btn" onclick={queueEdits.askClear} disabled={player.queue.length === 0}>
           清除
@@ -214,22 +155,14 @@
             class="queue-item"
             class:active={player.queueIndex === i && !(pendingIndex === i && player.loading)}
             class:pending={pendingIndex === i && player.loading}
-            class:drag-over={dragOverIndex === i}
-            class:dragging={dragIndex === i}
-            class:drag-after={mobileVisible && dragIndex !== null && dragIndex < i}
             data-queue-index={i}
-            draggable={!mobileVisible}
             role={mobileVisible ? 'group' : 'button'}
             tabindex={mobileVisible ? -1 : 0}
-            onclick={() => handlePlayTrack(track, i)}
+            onpointerdown={(event) => drag.pointerDown(event, i)}
+            onclick={() => handleQueueItemClick(track, i)}
             onkeydown={(e) => handleItemKeyDown(e, track, i)}
-            ondragstart={(e) => handleDragStart(e, i)}
-            ondragover={(e) => handleDragOver(e, i)}
-            ondragleave={handleDragLeave}
-            ondrop={(e) => handleDrop(e, i)}
-            ondragend={handleDragEnd}
           >
-            {#if mobileVisible}<button class="queue-item-open" type="button" aria-label={`播放 ${track.name}`} aria-busy={pendingIndex === i && player.loading} onclick={(e) => { e.stopPropagation(); handlePlayTrack(track, i) }}></button>{/if}
+            {#if mobileVisible}<button class="queue-item-open" type="button" aria-label={`播放 ${track.name}`} aria-busy={pendingIndex === i && player.loading} onclick={(e) => { e.stopPropagation(); handleQueueItemClick(track, i) }}></button>{/if}
             <div class="queue-item-cover">
               {#if cover}
                 <img
@@ -253,14 +186,10 @@
             <div class="queue-item-duration">
               {formatDuration(track.dt || (track as CompactTrack & { duration?: number }).duration || 0)}
             </div>
-            {#if mobileVisible}
-              <button class="queue-drag-handle" type="button" aria-label={'拖动调整 ' + track.name + ' 的顺序'} disabled={player.queue.length < 2}
-                onclick={event => event.stopPropagation()} onpointerdown={event => beginTouchDrag(event, i)}
-                onpointermove={moveTouchDrag} onpointerup={event => finishTouchDrag(event)} onpointercancel={event => finishTouchDrag(event, true)}
-                onlostpointercapture={event => finishTouchDrag(event, true)} onkeydown={event => moveByKey(event, i)}>
-                <Icon name="menu" size={16} />
-              </button>
-            {/if}
+            <button class="queue-drag-handle" type="button" aria-label={'拖动调整 ' + track.name + ' 的顺序'} title="拖动调整顺序" disabled={player.queue.length < 2}
+              onclick={event => event.stopPropagation()} onkeydown={event => moveByKey(event, i)}>
+              <Icon name="menu" size={16} />
+            </button>
             <button class="queue-item-remove" onclick={(e) => handleRemove(e, i)} aria-label="移除" title="移除">
               <Icon name="trash" size={17} />
             </button>
@@ -298,7 +227,7 @@
 
   /* 队列跟随运行时布局，而非窗口宽度；移动端动效交给 mobileSheet。 */
   :global(html.is-desktop:not(.mobile-runtime)) .queue-panel {
-    padding-top: var(--win-ctrl-safe-top);
+    padding-top: calc(var(--win-ctrl-height) + 4px);
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -322,15 +251,29 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 20px 16px;
+    gap: 8px;
+    padding: 8px 14px 12px 16px;
     border-bottom: 1px solid var(--border);
   }
 
   .queue-header-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
+    min-width: 0;
   }
+
+  .queue-return-btn {
+    display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; margin-right: 2px;
+    border: 1px solid var(--border); border-radius: 999px; background: transparent;
+    color: var(--text-secondary); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer;
+    transition: background-color var(--motion-feedback), color var(--motion-feedback), border-color var(--motion-feedback);
+  }
+  .queue-return-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border-strong); }
+  .queue-return-btn:active { background: var(--bg-active); color: var(--text); }
+  .queue-return-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :global(html.mobile-runtime) .queue-return-btn { width: 40px; height: 40px; padding: 0; margin-right: 0; justify-content: center; }
+  :global(html.mobile-runtime) .queue-return-btn span { display: none; }
 
   .queue-heading { min-width: 0; }
 
@@ -407,29 +350,44 @@
     border-radius: 2px;
   }
 
+  .queue-list:global(.is-reordering) { user-select: none; cursor: grabbing; }
+  .queue-list:global(.is-reordering) .queue-item { cursor: grabbing; }
+
   .queue-item {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 20px;
+    gap: 8px;
+    padding: 9px 14px 9px 16px;
     cursor: grab;
-    transition: background 0.1s, opacity 0.15s;
+    transition: background 0.12s, opacity 0.15s, box-shadow 0.18s ease;
     width: 100%;
     text-align: left;
     border: none;
     position: relative;
+    user-select: none;
   }
-  .queue-item:active { cursor: grabbing; }
-  .queue-item.dragging { opacity: 0.4; }
-  .queue-item.drag-over::before {
-    content: '';
-    position: absolute;
-    top: -1px;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: var(--accent);
+  .queue-item:global(.is-dragging),
+  .queue-item:global(.is-dragging):hover {
+    z-index: 6;
+    cursor: grabbing;
+    background: var(--bg-elevated);
+    border-radius: var(--radius-md);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--border);
+    opacity: 0.98;
   }
+  .queue-item:global(.is-shifting) { will-change: transform; }
+
+  .queue-drag-handle {
+    width: 28px; height: 28px; flex: none; display: inline-grid; place-items: center; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: var(--text-tertiary);
+    cursor: grab; opacity: 0.55; touch-action: none;
+    transition: opacity 0.15s ease, background-color 0.14s ease, color 0.14s ease;
+  }
+  .queue-item:hover .queue-drag-handle, .queue-item:focus-within .queue-drag-handle, .queue-item:global(.is-dragging) .queue-drag-handle { opacity: 1; }
+  .queue-drag-handle:hover { background: var(--bg-hover); color: var(--text); }
+  .queue-drag-handle:disabled { opacity: 0.25; cursor: default; }
+  .queue-drag-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  :global(html.mobile-runtime) .queue-drag-handle { opacity: 1; }
 
   .queue-item:hover {
     background: var(--bg-hover);

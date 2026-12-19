@@ -89,6 +89,13 @@ export function inertiaFromVelocity(velocity: number): number {
   return Math.max(-HAND_INERTIA_LIMIT, Math.min(HAND_INERTIA_LIMIT, velocity * 0.13))
 }
 
+/** 保留拖拽释放速度，同时限制在临界阻尼不回弹的范围内 */
+export function releaseDeckVelocity(value: number, velocity: number, target: number, omega: number): number {
+  const diff = target - value
+  if (!diff || !velocity || Math.sign(diff) !== Math.sign(velocity)) return 0
+  return Math.sign(velocity) * Math.min(Math.abs(velocity), Math.abs(omega * diff) * 0.72)
+}
+
 function stringHash(value: string): number {
   let hash = 2166136261
   for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619)
@@ -124,4 +131,65 @@ export function formatUpdated(timestamp: number | undefined, now = Date.now()): 
 
 export function handPoseTransform(pose: { x: number; y: number; rot: number; scale: number }): string {
   return `translate3d(${pose.x.toFixed(2)}px, ${pose.y.toFixed(2)}px, 0) rotate(${pose.rot.toFixed(2)}deg) scale(${pose.scale.toFixed(4)})`
+}
+
+export interface HandHoverPose {
+  x: number
+  y: number
+  rot: number
+  scale: number
+  br: number
+  op: number
+}
+
+export interface HandEnterRect {
+  left: number
+  top: number
+  width: number
+  height: number
+  opacity?: number
+}
+
+export type HandEnterMap = Record<string, HandEnterRect>
+
+export interface HandCardPhysics {
+  x: number
+  y: number
+  rot: number
+  scale: number
+  op: number
+  br: number
+  dealAt: number
+}
+
+/** 从网格位姿换算成手牌坐标系的初始位姿，用于两种布局之间连续过渡 */
+export function morphPoseForRect(rect: HandEnterRect | undefined, center: { x: number; y: number } | null, base: number): { x: number; y: number; scale: number } | null {
+  if (!rect || !center || !rect.width) return null
+  return { x: rect.left + rect.width / 2 - center.x, y: rect.top + rect.height / 2 - center.y, scale: rect.width / base }
+}
+
+export function buildEnterPhysics(list: readonly HandCardInfo[], rects: HandEnterMap, center: { x: number; y: number } | null, target: number, mobile: boolean, now: number): HandCardPhysics[] {
+  const base = mobile ? HAND_CARD_SIZE.mobile : HAND_CARD_SIZE.desktop
+  return list.map((card, i) => {
+    const rest = getRestingPose(i, target, mobile)
+    const pose = morphPoseForRect(rects[card.id], center, base)
+    return pose ? { ...pose, rot: 0, op: 1, br: 1, dealAt: 0 } : { x: 0, y: rest.y + 64, rot: 0, scale: 0.88, op: 0, br: rest.br, dealAt: now + i * 26 }
+  })
+}
+
+/** 悬停偏移按卡片与中心的实际距离在居中微呼吸与侧边抬升之间平滑过渡，切牌途中不跳变 */
+export function hoverPose(rest: HandPose, hovered: boolean, neighbor = 0): HandHoverPose {
+  const x = rest.x + neighbor * 3
+  if (!hovered) return { x, y: rest.y, rot: rest.rot, scale: rest.scale, br: rest.br, op: rest.op }
+  const edge = rest.absD >= 0.7 ? 0 : 1 - rest.absD / 0.7
+  const centerW = edge * edge * (3 - 2 * edge)
+  const sideW = 1 - centerW
+  return {
+    x,
+    y: rest.y - 9 * sideW,
+    rot: rest.rot * (1 - 0.15 * sideW),
+    scale: rest.scale + 0.015 * centerW + 0.02 * sideW,
+    br: rest.br + Math.max(0, 1.02 - rest.br) * sideW,
+    op: Math.min(1, rest.op + 0.12 * sideW),
+  }
 }

@@ -29,6 +29,8 @@ assert.doesNotMatch(all, /feature-disc|feature-sleeve|feature-record-art|wide-ba
 assert.ok(featured.includes('createMobileSwipe(true)'))
 assert.ok(desktop.includes('touch-action: pan-y'), 'vertical scrolling stays available over the artwork')
 assert.ok(featured.includes('AUTOPLAY_MS = 10_000'), 'the spotlight rotates every ten seconds')
+assert.ok(!/\$effect\(\(\) => \{\s*if \(autoplayRunning\) progressEpoch\+\+/.test(featured), 'autoplay progress reset must not read and write the same state in an effect')
+assert.ok(featured.includes('untrack(() => { playToken++ })'), 'progress reset is untracked to avoid Svelte effect update loops')
 assert.match(featured, /items\.length < 2 \|\| !pageActive \|\| !canAutoplay \|\| !pageVisible \|\| paused \|\| manualPaused/, 'autoplay stops on inactive routes, hidden tabs, touch layouts, reduced motion and pause')
 assert.ok(featured.includes('function startDrag') && desktop.includes('onpointerdown={onDragStart}') && !all.includes('ontouchstart={startSwipe}'), 'pointer drag replaces touch-only swiping so the desktop mouse works')
 assert.ok(desktop.includes('onclickcapture={onBlockClick}'), 'a finished drag must not count as a card click')

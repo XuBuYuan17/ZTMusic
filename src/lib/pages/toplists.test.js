@@ -15,6 +15,7 @@ assert.equal((explore.match(/<ToplistsModule/g) ?? []).length, 1, 'one shared te
 assert.doesNotMatch(module, /\{#if mobile/, 'both layouts use the same chart rows')
 assert.ok(module.includes('aria-label="榜单"'), 'the shared charts section is labelled')
 assert.ok(module.includes('music-toplist-panel'), 'the charts section keeps its class')
+assert.ok(module.includes('class:is-mobile={mobile}'), 'charts receive the shared layout flag')
 assert.ok((module.match(/onOpenPlaylist\?\.\(chart\)/g) ?? []).length, 'cards open the chart playlist')
 assert.ok(explore.includes('onOpenPlaylist={(chart) => onOpenPlaylist?.(chart.id, true, chart)}'), 'the page keeps the original open action with preview')
 
@@ -36,7 +37,8 @@ assert.ok(module.includes('const failed = $derived(Boolean(error) && !toplists.l
 assert.ok(!module.includes('ncm.'), 'the module never fetches by itself')
 
 // ── 4) 截断仍可解释 ──
-assert.ok(module.includes('展开全部 ${toplists.length} 个'), 'truncation states how many charts exist')
+assert.ok(module.includes('全部 ${toplists.length} 个'), 'truncation states how many charts exist')
 assert.ok(module.includes('aria-expanded'), 'the expand state is exposed')
+assert.ok(module.includes('class="charts-row"') && module.includes('chart-pill'), 'charts are compressed into a pill row')
 
 console.log('toplists: both layouts, on-demand loading and isolated failure passed')

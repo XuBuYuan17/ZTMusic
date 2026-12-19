@@ -105,7 +105,7 @@
       add: () => { void openPlaylistPicker('add') }, remove: () => { void openPlaylistPicker('remove') },
       album: openAlbum, artist: openArtist, quality: () => openSecondaryPanel('quality'),
       translation: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation },
-      theme: () => openSecondaryPanel('theme'), comments: () => openSecondaryPanel('comments'),
+      comments: () => openSecondaryPanel('comments'),
       songs: () => openSecondaryPanel('songs'), playlists: () => openSecondaryPanel('playlists'), appearance: toggleTheme,
     },
   }));
@@ -388,14 +388,5 @@
     z-index: 0;
     overflow: hidden;
     pointer-events: none;
-    transition: opacity 280ms ease-out;
-  }
-
-  :global(html.mobile-runtime .ly-fullscreen.surface-transitioning) .am-bg {
-    opacity: .35;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .am-bg { transition: none; }
   }
 </style>

@@ -101,6 +101,12 @@ assert.ok(!/view\.alpha\s*=\s*0f|scaleX\(|scaleY\(|ztmusic:android-reveal/.test(
 assert.ok(!/320L|8000L/.test(activity), 'no artificial startup minimum or legacy reveal watchdog remains')
 assert.match(activity, /3000L/, 'failure watchdog releases the static system launch surface')
 assert.ok(!/overridePendingTransition|windowEnterAnimation|Thread\.sleep|startActivity\(/.test(activity))
+assert.match(activity, /preferredDisplayModeId\s*=\s*bestMode\.modeId/, 'Android unlocks the highest supported refresh mode')
+assert.match(activity, /preferredRefreshRate\s*=\s*bestMode\.refreshRate/)
+assert.match(activity, /supportedModes/, 'refresh mode discovery uses Display.supportedModes')
+assert.match(activity, /Build\.VERSION_CODES\.R/, 'new display API is guarded for older Android versions')
+assert.match(activity, /it\.physicalWidth\s*==\s*currentMode\.physicalWidth\s*&&\s*it\.physicalHeight\s*==\s*currentMode\.physicalHeight/, 'never switch away from the native resolution')
+assert.match(activity, /sameResolutionModes\.maxByOrNull\s*\{\s*it\.refreshRate\s*\}/, 'pick the highest refresh rate within the same resolution')
 
 for (const [directory, color] of [['values', '#ffffff'], ['values-night', '#111113']]) {
   const xml = await read('src-tauri/android/res/' + directory + '/zt_startup.xml')
@@ -143,6 +149,8 @@ try {
   assert.equal(manifest.match(/Theme.ZTMusic.Starting/g).length, 1)
   assert.equal(manifest.match(/android:windowSoftInputMode\s*=/g).length, 1)
   assert.match(manifest, /android:windowSoftInputMode="adjustResize"/)
+  assert.match(manifest, /<application\b[^>]*android:hardwareAccelerated="true"/s, 'application enables hardware acceleration')
+  assert.equal(manifest.match(/android:hardwareAccelerated\s*=/g).length, 2, 'application and MainActivity both enable hardware acceleration')
   assert.match(manifest, /android:label="preserved"/, 'preserve unrelated Activity attributes')
   assert.ok(manifest.includes(alias), 'do not mistake an activity-alias for MainActivity')
   assert.ok(manifest.includes(otherActivity), 'do not modify other Activity elements')
@@ -159,9 +167,15 @@ try {
     .replace('android:label="preserved"', () => "android:label = 'preserved-$&'")
     .replace('android:theme="@style/Theme.ZTMusic.Starting"', "android:theme = '@style/Existing'")
     .replace('android:windowSoftInputMode="adjustResize"', "android:windowSoftInputMode = 'stateHidden | adjustPan'")
+    .replace('android:hardwareAccelerated="true"', "android:hardwareAccelerated = 'false'")
+  const generatedApp = manifest.match(/<application\b[^>]*>/s)[0]
+  const singleQuotedApp = generatedApp.replace(
+    'android:hardwareAccelerated="true"',
+    "android:hardwareAccelerated = 'false'",
+  )
   await writeFile(
     join(project, 'app/src/main/AndroidManifest.xml'),
-    manifest.replace(generatedMain, () => singleQuotedMain),
+    manifest.replace(generatedMain, () => singleQuotedMain).replace(generatedApp, () => singleQuotedApp),
   )
   execFileSync(process.execPath, [fileURLToPath(generator), project])
   const normalizedManifest = await readFile(join(project, 'app/src/main/AndroidManifest.xml'), 'utf8')
@@ -174,6 +188,9 @@ try {
   assert.equal(updatedManifest.match(/android:theme\s*=/g).length, 1, 'replace, rather than duplicate, a single-quoted theme')
   assert.equal(updatedManifest.match(/android:windowSoftInputMode\s*=/g).length, 1)
   assert.match(updatedManifest, /android:windowSoftInputMode="stateHidden\|adjustResize"/, 'trim state flags and replace the adjust mode')
+  assert.equal(updatedManifest.match(/android:hardwareAccelerated\s*=/g).length, 2, 're-running never duplicates the acceleration flag')
+  assert.match(updatedManifest, /<application\b[^>]*android:hardwareAccelerated="true"/s, 'application hardware acceleration is normalized to true')
+  assert.match(updatedManifest, /android:hardwareAccelerated="true"/, 'launcher hardware acceleration is normalized to true')
   assert.match(updatedManifest, /android:label\s*=\s*'preserved-\$&'/, 'preserve replacement-string tokens in unrelated attributes')
   assert.ok(updatedManifest.includes(alias), 'leave an earlier activity-alias unchanged')
   assert.ok(updatedManifest.includes(otherActivity), 'leave an earlier Activity unchanged')

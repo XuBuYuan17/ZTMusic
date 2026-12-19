@@ -9,6 +9,7 @@
   import MobileMiniPlayer from './MobileMiniPlayer.svelte'
   import BiliFavoritePicker from './BiliFavoritePicker.svelte'
   import Icon from './ui/Icon.svelte'
+  import BiliStar from './ui/BiliStar.svelte'
 
   let { onOpenSheet, onToggleQueue, showQueuePanel = false }: {
     onOpenSheet: (origin: Element) => void
@@ -58,7 +59,7 @@
   {showQueuePanel}
   {lyric}
   showLyricTranslation={playerPresentation.showTranslation}
-  morphHidden={playerMorph.active}
+  morphHidden={playerMorph.isOpen}
 >
   {#snippet beforePlay()}
     <span class="desktop-mini-extra desktop-mini-time" aria-label="播放时间">{clock(currentTime)} / {clock(duration)}</span>
@@ -70,10 +71,15 @@
     <button class="desktop-mini-extra desktop-mini-button" type="button" aria-label="下一首" disabled={!player.id} onclick={() => player.next()}>
       <Icon name="next" size={21} fill="currentColor" />
     </button>
-    <button class="desktop-mini-extra desktop-mini-button desktop-mini-like" class:active={like.liked}
+    <button class="desktop-mini-extra desktop-mini-button desktop-mini-like" class:active={like.liked} class:bili-like={like.bili}
+      style={like.bili && like.liked ? 'color: #e84b7b' : undefined}
       type="button" aria-label={like.label} aria-pressed={like.bili ? undefined : like.liked}
       disabled={!player.id || like.busy} onclick={() => void like.toggle()}>
-      <Icon name={like.bili ? 'folder' : like.liked ? 'heart-filled' : 'heart'} size={19} fill={like.liked ? 'currentColor' : 'none'} />
+      {#if like.bili}
+        <BiliStar size={22} filled={like.liked} />
+      {:else}
+        <Icon name={like.liked ? 'heart-filled' : 'heart'} size={19} strokeWidth={1.8} fill={like.liked ? 'currentColor' : 'none'} />
+      {/if}
     </button>
     <div class="desktop-mini-extra desktop-mini-volume" class:open={showVolume}>
       <span class="desktop-mini-volume__shell">

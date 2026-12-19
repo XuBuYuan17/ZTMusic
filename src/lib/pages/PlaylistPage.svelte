@@ -291,6 +291,12 @@
     rememberPlaylistView(key, { search: trackSearch, sort: trackSort, dir: trackSortDir })
   })
 
+  $effect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') router.refreshCurrentLiked() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  })
+
   function setSort(sort: PlaylistSortKey): void {
     if (trackSort === sort) {
       trackSortDir = trackSortDir === 'asc' ? 'desc' : 'asc'
@@ -302,7 +308,7 @@
 
 </script>
 {#key selectedId}
-  <div class="playlist-detail-page" class:is-loading={loading} class:is-ready={!loading && Boolean(playlistDetail)} class:rows-intro={rowsIntro} use:heroScroll={(stuck) => toolbarStuck = stuck}>
+  <div class="playlist-detail-page" class:is-loading={loading} class:is-ready={!loading && Boolean(playlistDetail)} class:rows-intro={rowsIntro} style={`--playlist-hero-color:${heroColor}`} use:heroScroll={(stuck) => toolbarStuck = stuck}>
     <EditorialPage className="playlist-editorial" {mobile}>
       {#if !playlistDetail && displayState !== 'failed'}
         <PlaylistHero {onBack} />

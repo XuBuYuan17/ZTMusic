@@ -27,7 +27,7 @@ html.mobile-runtime {
   --md-container-highest: var(--md-highest-base);
   --md-primary: color-mix(in srgb, var(--accent) 42%, #24181c);
   --md-on-primary: #ffffff;
-  --md-primary-container: color-mix(in srgb, var(--accent) 14%, var(--md-container-base));
+  --md-primary-container: color-mix(in srgb, var(--accent) 18%, var(--md-container-base));
   --md-text: #171719;
   --md-text-secondary: #58585e;
   --md-shadow: 0 3px 12px rgb(33 26 29 / .1);
@@ -158,10 +158,12 @@ html.mobile-runtime .mobile-page-content {
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: auto; touch-action: pan-y;
   overscroll-behavior-y: contain;
   scroll-padding-bottom: calc(var(--mobile-dock-space) + 24px);
+  scrollbar-width: none;
 }
+html.mobile-runtime .mobile-page-content::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 html.mobile-runtime .mobile-page-content__inner {
   position: relative;
@@ -175,7 +177,7 @@ html.mobile-runtime .mobile-page-content__inner {
 html.mobile-runtime .mobile-route-page .fade-in { animation: none !important; }
 
 /* 导航以 main-area 为定位包含块，与外部 fixed 播放条对齐。 */
-html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 2px solid var(--border); background: var(--bg); box-shadow: none; }
+html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter); box-shadow: none; }
 
 /* 导航卡片拉开时底栏去掉顶部描边，和卡片连成同一块表面 */
 html.mobile-runtime .mobile-tab-bar.nav-open { border-top-color: transparent; }
@@ -288,20 +290,6 @@ html.mobile-runtime .player-bar-wrap.sidebar-collapsed {
 
 html.mobile-runtime .player-bar-wrap.queue-open { right: 0; }
 
-html.mobile-runtime .player-bar-wrap::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -12px;
-  height: 12px;
-  pointer-events: none;
-  background: linear-gradient(to top, rgb(0 0 0 / .08), transparent);
-}
-
-html.mobile-runtime[data-theme="dark"] .player-bar-wrap::before {
-  background: linear-gradient(to top, rgb(255 255 255 / .08), transparent);
-}
 
 html.mobile-runtime.mobile-floating-dock {
   --mobile-floating-edge: 8px;
@@ -328,19 +316,23 @@ html.mobile-runtime .player-bar-wrap.floating-dock {
   transition: translate var(--mobile-floating-motion);
 }
 
-html.mobile-runtime .player-bar-wrap.floating-dock::before { display: none; }
-
 html.mobile-runtime .player-bar-wrap.floating-dock > .player-bar.mobile-mini-player {
   height: var(--mobile-floating-height);
   min-height: var(--mobile-floating-height);
   align-items: center;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--dock-glass-border);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  box-shadow: 0 8px 24px rgb(0 0 0 / .22), var(--card-highlight);
+  background: var(--dock-glass-bg);
+  backdrop-filter: var(--dock-glass-filter);
+  -webkit-backdrop-filter: var(--dock-glass-filter);
+  box-shadow: var(--dock-glass-shadow);
   padding-inline: 16px 8px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  html.mobile-runtime .player-bar-wrap.floating-dock > .player-bar.mobile-mini-player,
+  html.mobile-runtime .mobile-tab-bar.floating,
+  html.mobile-runtime .mobile-tab-bar:not(.floating),
+  html.mobile-runtime .player-bar-wrap:not(.floating-dock) > .player-bar.mobile-mini-player { background: var(--bg-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
 html.mobile-runtime .player-bar-wrap.floating-dock .mini-player-open { height: 48px; }
@@ -362,6 +354,37 @@ html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.f
 
 @media (prefers-reduced-motion: reduce) {
   html.mobile-runtime.mobile-floating-dock :is(.player-bar-wrap.floating-dock, .mobile-tab-bar.floating) { transition: none; }
+}
+
+/* 横屏手机：迷你播放器与悬浮导航并排占一行，把纵向空间还给内容。 */
+@media (orientation: landscape) and (max-height: 720px) {
+  html.mobile-runtime.mobile-floating-dock {
+    --mobile-landscape-edge-left: max(var(--mobile-floating-edge), env(safe-area-inset-left));
+    --mobile-landscape-edge-right: max(var(--mobile-floating-edge), env(safe-area-inset-right));
+    --mobile-landscape-row-left: max(var(--mobile-landscape-edge-left), calc((100vw - 860px) / 2));
+    --mobile-landscape-row-right: max(var(--mobile-landscape-edge-right), calc((100vw - 860px) / 2));
+    --mobile-landscape-nav-width: clamp(184px, 34vw, 296px);
+    --mobile-landscape-gap: 8px;
+    --mobile-dock-space-player: var(--mobile-tabs-space);
+  }
+  html.mobile-runtime.mobile-floating-dock .player-bar-wrap.floating-dock {
+    left: var(--mobile-landscape-row-left);
+    right: calc(var(--mobile-landscape-row-right) + var(--mobile-landscape-nav-width) + var(--mobile-landscape-gap));
+    max-width: none;
+    margin: 0;
+    translate: 0 0;
+    transition: right var(--mobile-floating-motion), translate var(--mobile-floating-motion);
+  }
+  html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.floating-dock {
+    right: var(--mobile-landscape-row-right);
+  }
+  html.mobile-runtime.mobile-floating-dock nav.mobile-tab-bar.floating {
+    left: auto;
+    right: var(--mobile-landscape-row-right);
+    width: var(--mobile-landscape-nav-width);
+    max-width: none;
+    margin: 0;
+  }
 }
 
 html.mobile-runtime .player-bar-wrap > .player-bar,
@@ -448,20 +471,16 @@ html.mobile-runtime .profile-home__logged-out { min-height: calc(100dvh - 190px)
 
 /* 共享页面的紧凑控件。 */
 html.mobile-runtime .music-discovery-header {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   min-height: 0;
   padding-bottom: 0;
   border-bottom: 0;
 }
-html.mobile-runtime .music-discovery-header > div { display: none; }
-html.mobile-runtime .music-search-field {
-  width: 100%;
-  min-height: 48px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-}
+html.mobile-runtime .discover-masthead { display: flex; align-items: baseline; flex: none; }
+html.mobile-runtime .discover-masthead h1 { margin: 0; font-size: 26px; line-height: 1.2; }
 html.mobile-runtime .settings-header { display: none; }
 html.mobile-runtime .library-title { display: none; }
 html.mobile-runtime .library-header { justify-content: flex-end; }
@@ -697,15 +716,7 @@ html.mobile-runtime .mobile-large-title { margin: 4px 0 20px; padding-bottom: 12
 html.mobile-runtime .mobile-page-content__inner { padding-top: 12px; }
 html.mobile-runtime .mobile-tab { border-radius: 0; font-weight: 400; }
 html.mobile-runtime .mobile-tab__label { font-size: 11px; }
-html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--border); background: var(--bg); box-shadow: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
-@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
-  html.mobile-runtime .mobile-tab-bar:not(.floating),
-  html.mobile-runtime .player-bar-wrap:not(.floating-dock) > .player-bar.mobile-mini-player {
-    background: color-mix(in srgb, var(--bg) 92%, transparent);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-  }
-}
+html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter); box-shadow: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
 html.mobile-runtime .mini-player-open { height: 62px; border-radius: 0; }
 html.mobile-runtime .mini-player-info strong { font-size: 16px; font-weight: 400; }
 html.mobile-runtime .mini-player-info strong.error { color: var(--danger); }
@@ -816,7 +827,7 @@ html.mobile-runtime .mobile-detail-actions { grid-column: 2 / 4; grid-row: 1; di
 html.mobile-runtime .mobile-detail-actions > .back-button { order: 1; }
 html.mobile-runtime .mobile-detail-actions button:not(.back-button) { width: 48px; height: 48px; display: grid; place-items: center; background: transparent; color: var(--text); }
 html.mobile-runtime .mobile-page-bar h1.mobile-playlist-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr { grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 20px 16px; min-height: 58px; padding: 8px 44px 8px 8px; gap: 1px 10px; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr { grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: 20px 16px; min-height: 58px; padding: 8px 44px 8px 8px; gap: 1px 10px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: 400; line-height: 20px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-artist { grid-column: 2; grid-row: 2; font-size: 12px; line-height: 16px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-cover { grid-row: 1 / 3; }

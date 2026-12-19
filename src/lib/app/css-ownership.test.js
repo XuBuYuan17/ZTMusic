@@ -32,7 +32,8 @@ assert.deepEqual(imports, [
   "./styles/mobile/playlist-layout.css",
   "./styles/mobile/action-panels.css",
   "./styles/mobile/interaction-polish.css",
-  "./styles/mobile/library-appearance.css"
+  "./styles/mobile/library-appearance.css",
+  "./styles/local-music.css"
 ], 'global stylesheet order is a compatibility contract; update ownership notes when deliberately changing it')
 assert.equal(new Set(imports).size, imports.length)
 const responsive = await readFile(new URL('../../styles/mobile/responsive.css', import.meta.url), 'utf8')

@@ -28,6 +28,7 @@ import './styles/mobile/playlist-layout.css'
 import './styles/mobile/action-panels.css'
 import './styles/mobile/interaction-polish.css'
 import './styles/mobile/library-appearance.css'
+import './styles/local-music.css'
 import { mount, unmount } from 'svelte'
 import LaunchAnimation from './lib/components/LaunchAnimation.svelte'
 import { isMobileDevice } from './lib/utils/responsive.ts'
@@ -35,10 +36,12 @@ import { isAndroidRuntime } from './lib/utils/runtime.ts'
 import { announceAndroidFrame, prepareAndroidStartup } from './lib/app/android-startup.ts'
 import { installNativeShell } from './lib/app/native-shell.ts'
 import { installMobileResumeGuard } from './lib/app/mobile-resume.ts'
+import { installIdleHibernation } from './lib/app/idle-hibernation.ts'
 import { installHapticFeedback } from './lib/utils/haptics.ts'
 
 installNativeShell()
 installMobileResumeGuard()
+installIdleHibernation()
 // 触感反馈全局装一次：PC 与移动布局、网页与桌面端共用
 installHapticFeedback()
 if (isAndroidRuntime()) prepareAndroidStartup()

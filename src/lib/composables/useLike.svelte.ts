@@ -6,6 +6,7 @@ import { auth } from '../stores/auth.svelte.ts'
 import { ncm } from '../api/client.ts'
 import { readLikeCheck } from '../utils/like-check.ts'
 import { notifyLikeChange } from '../services/likes.ts'
+import { BILI_LIBRARY_CHANGE, loadBiliMembership } from '../player/bilibili-library.ts'
 
 interface LikeState { liked: boolean; busy: boolean; known: boolean; mutating?: boolean }
 const empty: LikeState = { liked: false, busy: false, known: false }
@@ -93,14 +94,40 @@ export function useTrackLike(getId: () => SongId | null | undefined, enabled: ()
 export function useLike(onMessage?: (text: string) => void) {
   let biliTarget = $state<{ bvid: string; title: string } | null>(null)
   const bili = $derived(player.currentTrack?.source === 'bilibili')
+  const bvid = $derived(bili && player.id != null ? String(player.id) : '')
   const shared = useTrackLike(() => player.id, () => !bili, onMessage)
+  let biliLiked = $state(false)
+  let biliToken = 0
+  async function refreshBili(target: string): Promise<void> {
+    const token = ++biliToken
+    try {
+      const result = await loadBiliMembership(target)
+      if (token !== biliToken) return
+      biliLiked = result.status === 'ok' && result.value.some(folder => folder.selected)
+    } catch {
+      if (token === biliToken) biliLiked = false
+    }
+  }
+  $effect(() => {
+    const target = bvid
+    if (!target) { biliToken++; biliLiked = false; return }
+    untrack(() => { void refreshBili(target) })
+  })
+  $effect(() => {
+    if (typeof window === 'undefined') return
+    const onChange = () => {
+      if (player.currentTrack?.source === 'bilibili' && player.id != null) void refreshBili(String(player.id))
+    }
+    window.addEventListener(BILI_LIBRARY_CHANGE, onChange)
+    return () => window.removeEventListener(BILI_LIBRARY_CHANGE, onChange)
+  })
   async function toggle() {
     if (!player.id) return
     if (bili) { biliTarget = { bvid: String(player.id), title: player.title }; return }
     await shared.toggle()
   }
   return {
-    get liked() { return shared.liked },
+    get liked() { return bili ? biliLiked : shared.liked },
     get busy() { return shared.busy },
     get mutating() { return shared.mutating },
     get bili() { return bili },

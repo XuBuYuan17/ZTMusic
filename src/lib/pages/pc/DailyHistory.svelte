@@ -307,14 +307,20 @@
   .daily-page--mobile { width: auto; margin: -16px calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-right))) 0 calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-left))); padding-bottom: 12px; }
   .daily-page--mobile .daily-tracks { padding: 14px max(var(--mobile-content-gutter), env(safe-area-inset-left)) 0 max(var(--mobile-content-gutter), env(safe-area-inset-right)); }
 
-  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody tr) { grid-template-columns: 44px minmax(0, 1fr) auto 36px; grid-template-rows: 20px 16px; gap: 2px 16px; min-height: 64px; height: auto; padding: 10px 6px; align-items: center; border-radius: var(--radius-md); }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody tr) { grid-template-columns: 48px minmax(0, 1fr) 36px; grid-template-rows: 22px 18px; gap: 1px 12px; min-height: 64px; height: auto; padding: 10px 0; align-items: center; border-radius: var(--radius-md); }
   :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody tr::after) { content: none; }
-  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-cover) { grid-column: 1; grid-row: 1 / 3; width: 44px; }
-  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-title) { grid-column: 2; grid-row: 1; font-size: 15px; line-height: 20px; }
-  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist) { grid-column: 2; grid-row: 2; display: flex; align-items: center; color: var(--text-secondary); font-size: 12px; line-height: 16px; }
-  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-album) { display: none; }
-  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-dur) { display: block; grid-column: 3; grid-row: 1 / 3; align-self: center; min-width: max-content; color: var(--text-secondary); text-align: right; white-space: nowrap; }
-  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-more) { display: grid; grid-column: 4; grid-row: 1 / 3; align-self: center; width: 36px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-cover) { grid-column: 1; grid-row: 1 / 3; width: 48px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-title) { grid-column: 2; grid-row: 1; font-size: 16px; font-weight: 500; line-height: 22px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist) { grid-column: 2; grid-row: 2; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 12px; line-height: 18px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist .artist-links) { display: inline; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist .artist-link) { color: inherit; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist .artist-sep) { margin: 0 3px; color: var(--text-tertiary); }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist[data-album]:not([data-album=""])::after) { content: ' – ' attr(data-album); color: var(--text-secondary); }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody :is(td.col-album, td.col-dur)) { display: none; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-more) { display: grid; grid-column: 3; grid-row: 1 / 3; align-self: center; justify-self: end; width: 36px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist .song-row-quality) { display: inline-flex; align-items: center; height: 16px; margin-right: 5px; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--radius-xs); font-size: 9px; font-style: normal; font-weight: 700; line-height: 1; vertical-align: 1px; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist .song-row-quality[data-quality="Hi-Res"]) { border-color: rgb(245 158 11 / .42); background: rgb(245 158 11 / .14); color: #b45309; }
+  :global(html.mobile-runtime body .mobile-page-content .daily-page .playlist-track-table tbody td.col-artist .song-row-quality[data-quality="FLAC"]) { border-color: color-mix(in srgb, var(--md-primary) 42%, transparent); background: color-mix(in srgb, var(--md-primary) 12%, transparent); color: var(--md-primary); }
   :global(html.mobile-runtime body .mobile-page-content .daily-page .daily-empty) { border: 0; border-radius: 0; background: transparent; }
 
   @media (max-width: 900px) { .daily-page:not(.daily-page--mobile) { --daily-gutter: 16px; } }

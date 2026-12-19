@@ -107,7 +107,7 @@
     </span>
   </td>
   <td class="col-title"><button class="song-row-play" type="button" onclick={(event) => { event.stopPropagation(); handleClick() }} aria-label={`播放：${row.name}${current ? playing ? '，正在播放' : '，当前歌曲已暂停' : ''}`}>{#if current}<span class="playing-bars" class:is-playing={playing} aria-hidden="true"><i></i><i></i><i></i></span>{/if}{row.name}</button></td>
-  <td class="col-artist"><div class="artist-links">
+  <td class="col-artist" data-album={row.album?.name ?? ''}>{#if row.quality}<em class="song-row-quality" data-quality={row.quality}>{row.quality}</em>{/if}<div class="artist-links">
     {#if row.artists.length}
       {#each row.artists as artist, artistIndex ((artist.id ?? artist.name) + ':' + artistIndex)}
         {#if artistIndex > 0}<span class="artist-sep">/</span>{/if}
@@ -136,6 +136,7 @@
 
 <style>
   .song-row-play { display: block; width: 100%; min-width: 0; overflow: hidden; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: left; text-overflow: ellipsis; white-space: inherit; }
+  .song-row-quality { display: none; }
   .song-row-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
   .playing-bars { display: inline-flex; align-items: center; gap: 2px; width: 13px; height: 13px; margin-right: 6px; vertical-align: -1px; color: var(--accent); }
   .playing-bars i { width: 3px; height: 9px; border-radius: 2px; background: currentColor; transform-origin: center; }

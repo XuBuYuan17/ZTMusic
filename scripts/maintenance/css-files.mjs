@@ -23,4 +23,5 @@ export const GLOBAL_CSS_FILES = [
   'src/styles/mobile/library-appearance.css',
   'src/styles/product-polish.css',
   'src/styles/desktop-system.css',
+  'src/styles/local-music.css',
 ]

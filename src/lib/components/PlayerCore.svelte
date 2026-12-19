@@ -97,7 +97,7 @@
     </div>
     <div class:ly-left-controls={desktop} class:am-bottom-controls={!desktop} inert={!desktop && lyricsMode} aria-hidden={!desktop && lyricsMode}>
       <div class:morph-in={desktop} class:am-bottom-progress={!desktop} style="--s:0.2;--d:0.55">
-        <ProgressBar variant={desktop ? 'desktop' : 'mobile'} currentTime={initialTrack && !player.id ? 0 : player.currentTime} {duration} remaining trackKey={trackIdentity(player.currentTrack) ?? String(player.id)} disabled={!player.id} qualityLabel={desktop ? qualityLabel : ''} onseek={(t) => player.seek(t)} />
+        <ProgressBar variant={desktop ? 'desktop' : 'mobile'} currentTime={initialTrack && !player.id ? 0 : player.currentTime} {duration} playing={player.playing} remaining trackKey={trackIdentity(player.currentTrack) ?? String(player.id)} disabled={!player.id} qualityLabel={desktop ? qualityLabel : ''} onseek={(t) => player.seek(t)} />
       </div>
       <div class:morph-in={desktop} class:surface-mobile-group={!desktop} style="--s:0.2;--d:0.55">
         <PlaybackControls variant={desktop ? 'lyrics' : 'mobile'} mode={player.mode} playing={player.playing} disabled={!player.id}

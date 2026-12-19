@@ -1,1 +1,88 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#29344f"/><circle cx="200" cy="200" r="175" fill="#39486c"/><g fill="none" stroke="#c3bfda" opacity=".8"><circle cx="200" cy="200" r="128" stroke-width="3"/><circle cx="200" cy="200" r="78" stroke-width="3"/><circle cx="200" cy="200" r="28" stroke-width="3"/><path d="M200 200 303 97" stroke-width="7"/></g><circle cx="144" cy="232" r="11" fill="#edb9a9"/><circle cx="278" cy="188" r="7" fill="#edb9a9"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <radialGradient id="bg" cx=".5" cy=".36" r=".86">
+      <stop offset="0" stop-color="#3d3a76"/>
+      <stop offset=".34" stop-color="#24234c"/>
+      <stop offset=".66" stop-color="#12122a"/>
+      <stop offset="1" stop-color="#070711"/>
+    </radialGradient>
+    <radialGradient id="aurora" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#b2acff" stop-opacity=".46"/>
+      <stop offset=".5" stop-color="#7771d8" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#7771d8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbGlow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#f1efff" stop-opacity=".8"/>
+      <stop offset=".38" stop-color="#b4adff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#8a82e8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orb" cx=".36" cy=".3" r=".8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".32" stop-color="#dcd7ff"/>
+      <stop offset=".72" stop-color="#9188e6"/>
+      <stop offset="1" stop-color="#4e479b"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="400" y1="354" x2="666" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#dcd8ff" stop-opacity=".42"/>
+      <stop offset=".52" stop-color="#aaa3ff" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#8d85ec" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d9d5ff" stop-opacity="0"/>
+      <stop offset=".3" stop-color="#cfcaff" stop-opacity=".32"/>
+      <stop offset=".7" stop-color="#cfcaff" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#d9d5ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset=".62" stop-color="#070711" stop-opacity="0"/>
+      <stop offset=".84" stop-color="#070711" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#070711" stop-opacity=".92"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#bg)"/>
+  <circle cx="400" cy="354" r="410" fill="url(#aurora)"/>
+  <g fill="#e9e6ff" opacity=".55">
+    <circle cx="108" cy="118" r="2"/>
+    <circle cx="216" cy="74" r="1.4"/>
+    <circle cx="654" cy="96" r="1.8"/>
+    <circle cx="734" cy="192" r="1.2"/>
+    <circle cx="76" cy="284" r="1.1"/>
+    <circle cx="690" cy="316" r="1.3"/>
+    <circle cx="158" cy="360" r=".9"/>
+  </g>
+  <g stroke="#ece9ff" stroke-linecap="round" opacity=".36">
+    <path d="M310 104v16M302 112h16" stroke-width="1.3"/>
+    <path d="M590 248v12M584 254h12" stroke-width="1.1"/>
+  </g>
+  <circle cx="400" cy="354" r="296" fill="url(#orbGlow)" opacity=".62"/>
+  <g fill="none">
+    <circle cx="400" cy="354" r="122" stroke="#d6d1ff" stroke-opacity=".34" stroke-width="1.8"/>
+    <circle cx="400" cy="354" r="190" stroke="#c8c2ff" stroke-opacity=".22" stroke-width="1.5"/>
+    <circle cx="400" cy="354" r="258" stroke="#bbb4ff" stroke-opacity=".13" stroke-width="1.3"/>
+    <circle cx="400" cy="354" r="326" stroke="#aea6ff" stroke-opacity=".1" stroke-width="1.1" stroke-dasharray="2 10"/>
+    <ellipse cx="400" cy="390" rx="330" ry="138" transform="rotate(-19 400 390)" stroke="url(#orbit)" stroke-width="1.6"/>
+    <ellipse cx="400" cy="390" rx="330" ry="138" transform="rotate(23 400 390)" stroke="#c6c0ff" stroke-opacity=".12" stroke-width="1.2"/>
+  </g>
+  <path d="M400 354 606 107A320 320 0 0 1 717 307Z" fill="url(#beam)"/>
+  <path d="M400 354 606 107" fill="none" stroke="#e9e6ff" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>
+  <circle cx="400" cy="354" r="138" fill="url(#orbGlow)"/>
+  <circle cx="400" cy="354" r="72" fill="url(#orb)"/>
+  <circle cx="400" cy="354" r="72" fill="none" stroke="#f6f4ff" stroke-opacity=".6" stroke-width="1.6"/>
+  <g fill="none" stroke="#37306f" stroke-opacity=".3">
+    <circle cx="400" cy="354" r="56" stroke-width="1.2"/>
+    <circle cx="400" cy="354" r="42" stroke-width="1.1"/>
+    <circle cx="400" cy="354" r="28" stroke-width="1"/>
+  </g>
+  <circle cx="400" cy="354" r="9" fill="#ffffff"/>
+  <circle cx="400" cy="354" r="20" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.6"/>
+  <g>
+    <circle cx="280" cy="404" r="7" fill="#f0b6a2"/>
+    <circle cx="280" cy="404" r="15" fill="none" stroke="#f0b6a2" stroke-opacity=".34"/>
+    <circle cx="546" cy="286" r="5.5" fill="#d8d4ff"/>
+    <circle cx="546" cy="286" r="12" fill="none" stroke="#d8d4ff" stroke-opacity=".3"/>
+    <circle cx="616" cy="420" r="4.2" fill="#b8b1ff" opacity=".9"/>
+    <circle cx="222" cy="270" r="3.8" fill="#cfc9ff" opacity=".8"/>
+  </g>
+  <path d="M238 568c56 26 118 38 188 34 74-4 140-22 196-52" fill="none" stroke="#cfc9ff" stroke-opacity=".14" stroke-width="1.2"/>
+  <rect width="800" height="1000" fill="url(#shade)"/>
+</svg>

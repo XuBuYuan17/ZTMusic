@@ -522,7 +522,7 @@ html.mobile-runtime .mobile-tabs {
   }
 
   html.mobile-runtime .player-bar-wrap.queue-open {
-    right: 10px;
+    right: 0;
   }
 
   html.mobile-runtime .player-bar-wrap:hover .player-bar,

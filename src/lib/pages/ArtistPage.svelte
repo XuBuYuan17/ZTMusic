@@ -185,7 +185,7 @@
     </div>
   {:else if artist}
     <div class="artist-hero" class:editorial-hero={!$responsive.isMobile}>
-      <div class="artist-hero-bg" style="background-image:url({coverRectUrl(artist.cover || avatarSource, $responsive.isMobile ? 640 : 1000, $responsive.isMobile ? 360 : 500)})"></div>
+      <div class="artist-hero-bg" style="background-image:url({coverRectUrl(artist.cover || avatarSource, 160, 90)})"></div>
       <div class="artist-hero-grain"></div>
       <div class="artist-hero-mask"></div>
       {#if onBack}<div class="editorial-back"><BackButton tone="overlay" label="返回" onclick={onBack} /></div>{/if}
@@ -329,13 +329,13 @@
   .artist-info h1 { font-size: clamp(46px, 8vw, 88px); line-height: 0.92; margin: 0 0 14px; letter-spacing: 0; color: #fff; max-width: 980px; }
   .artist-alias { color: rgba(255,255,255,0.74); font-size: 15px; margin-bottom: 12px; }
   .artist-meta { display: flex; flex-wrap: wrap; gap: 8px; color: rgba(255,255,255,0.82); font-size: 13px; margin-bottom: 22px; }
-  .artist-meta span { padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(16px); }
+  .artist-meta span { padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   .artist-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
   .artist-work-count { color: rgba(255,255,255,0.68); font-size: 12px; font-weight: 700; }
   .artist-play-all, .artist-section-action, .artist-follow-btn { display: inline-flex; align-items: center; gap: 7px; border: none; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; padding: 9px 18px; cursor: pointer; transition: background .15s, color .15s; }
   .artist-play-all:hover, .artist-section-action:hover { background: var(--accent-hover); }
   .artist-play-all:disabled { opacity: .5; cursor: default; }
-  .artist-follow-btn { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); }
+  .artist-follow-btn { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   .artist-follow-btn:hover { background: rgba(255,255,255,0.22); }
   .artist-follow-btn.active { background: #fff; color: #111; }
   .artist-section-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -378,7 +378,7 @@
   :global(html:not(.mobile-runtime)) .artist-page .artist-info h1 { margin: 0 0 8px; color: var(--hero-text); font-size: clamp(28px, 3.6vw, 44px); line-height: 1.12; letter-spacing: 0; }
   :global(html:not(.mobile-runtime)) .artist-page .artist-alias { margin: 0 0 10px; color: var(--hero-text-secondary); font-size: 14px; }
   :global(html:not(.mobile-runtime)) .artist-page .artist-meta { margin: 0; gap: 8px 12px; color: var(--hero-text-secondary); font-size: 13px; }
-  :global(html:not(.mobile-runtime)) .artist-page .artist-meta span { padding: 0; border: 0; background: transparent; backdrop-filter: none; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-meta span { padding: 0; border: 0; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
   :global(html:not(.mobile-runtime)) .artist-page .artist-actions { position: relative; grid-column: 2; grid-row: 2; align-self: start; z-index: 2; gap: 10px; margin-top: 0; }
   :global(html:not(.mobile-runtime)) .artist-page .artist-actions :is(.artist-play-all, .artist-follow-btn) { min-height: 38px; height: 38px; padding: 0 18px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 500; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
   :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-play-all { padding: 0 22px; background: var(--accent); color: #fff; font-weight: 700; }

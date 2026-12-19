@@ -290,9 +290,9 @@
     --account-stat-hover: rgba(15, 18, 25, .04);
     --aura-1: rgba(46, 139, 139, .20);
     --aura-2: rgba(79, 179, 179, .14);
-    border-color: rgba(15, 18, 25, .08);
-    background: rgba(255, 255, 255, .82);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 20px 44px rgba(15, 18, 28, .10);
+    border-color: rgba(15, 18, 25, .09);
+    background: rgba(246, 248, 252, .76);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .62), 0 18px 40px rgba(15, 18, 28, .09);
   }
   :global([data-theme="light"]) .account-card--bili {
     --aura-1: rgba(251, 114, 153, .20);

@@ -566,6 +566,7 @@ class PlayerState {
   _handleMediaButton(action: string): void {
     if (action === 'play') { this.play() }
     else if (action === 'pause') { this.pause() }
+    else if (action === 'toggle') { this.togglePlay() }
     else if (action === 'next') { this.next() }
     else if (action === 'prev') { this.prev() }
   }

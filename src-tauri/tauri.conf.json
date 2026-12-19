@@ -23,7 +23,8 @@
         "fullscreen": false,
         "decorations": false,
         "devtools": false,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling"
+        "dragDropEnabled": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling --enable-gpu-rasterization --enable-zero-copy"
       }
     ],
     "security": {

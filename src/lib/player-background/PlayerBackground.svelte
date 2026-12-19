@@ -86,16 +86,16 @@
 
   /* Living liquid field: three oversized saturated blobs drifting on slow orbits. */
   .liquid { background:#070709; }
-  .liquid-blob { position:absolute; border-radius:50%; pointer-events:none; filter:blur(125px); opacity:.42; will-change:transform; }
-  .liquid-blob--a { top:-16%; left:-12%; width:min(640px, 74vw); height:min(640px, 74vw); background:rgb(var(--l0)); animation:liquid-orbit-a 18s ease-in-out infinite; }
-  .liquid-blob--b { right:-12%; bottom:-18%; width:min(700px, 80vw); height:min(700px, 80vw); background:rgb(var(--l1)); opacity:.36; animation:liquid-orbit-b 22s ease-in-out infinite; }
-  .liquid-blob--c { top:24%; left:32%; width:min(540px, 62vw); height:min(540px, 62vw); background:rgb(var(--l2)); opacity:.34; animation:liquid-orbit-c 26s ease-in-out infinite; }
+  .liquid-blob { position:absolute; border-radius:50%; pointer-events:none; background:radial-gradient(circle, rgba(var(--l0), 1) 0%, rgba(var(--l0), .72) 34%, rgba(var(--l0), 0) 72%); opacity:.42; will-change:transform; }
+  .liquid-blob--a { top:-16%; left:-12%; width:min(640px, 74vw); height:min(640px, 74vw); background-image:radial-gradient(circle, rgba(var(--l0), 1) 0%, rgba(var(--l0), .72) 34%, rgba(var(--l0), 0) 72%); animation:liquid-orbit-a 18s ease-in-out infinite; }
+  .liquid-blob--b { right:-12%; bottom:-18%; width:min(700px, 80vw); height:min(700px, 80vw); background-image:radial-gradient(circle, rgba(var(--l1), 1) 0%, rgba(var(--l1), .68) 34%, rgba(var(--l1), 0) 72%); opacity:.36; animation:liquid-orbit-b 22s ease-in-out infinite; }
+  .liquid-blob--c { top:24%; left:32%; width:min(540px, 62vw); height:min(540px, 62vw); background-image:radial-gradient(circle, rgba(var(--l2), 1) 0%, rgba(var(--l2), .66) 34%, rgba(var(--l2), 0) 72%); opacity:.34; animation:liquid-orbit-c 26s ease-in-out infinite; }
   .liquid-grain { position:absolute; inset:0; pointer-events:none; opacity:.04; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size:180px 180px; }
   .liquid .ambient-veil { background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,.08) 0%,rgba(5,5,8,.52) 100%),linear-gradient(180deg,rgba(0,0,0,.14),transparent 34%,rgba(0,0,0,.24)); }
   @keyframes liquid-orbit-a { 0%,100% { transform:translate(0%,0%) scale(1) rotate(0deg); } 33% { transform:translate(10%,-8%) scale(1.14) rotate(8deg); } 66% { transform:translate(-6%,9%) scale(.96) rotate(-6deg); } }
   @keyframes liquid-orbit-b { 0%,100% { transform:translate(0%,0%) scale(1.06) rotate(0deg); } 40% { transform:translate(-11%,7%) scale(.94) rotate(-10deg); } 75% { transform:translate(7%,-9%) scale(1.12) rotate(6deg); } }
   @keyframes liquid-orbit-c { 0%,100% { transform:translate(0%,0%) scale(1); } 50% { transform:translate(6%,10%) scale(1.18); } }
-  .paused .liquid-blob, .ambient-layer:not(.active) .liquid-blob, :global(.surface-transitioning) .liquid-blob, :global([data-player-mode-moving]) .liquid-blob { animation-play-state:paused !important; }
+  .paused .liquid-blob, .ambient-layer:not(.active) .liquid-blob, :global([data-player-mode-moving]) .liquid-blob { animation-play-state:paused !important; }
 
   /* Rasterize broad gradients once per palette. The overlapping fields move in
      different directions on the compositor; no animated gradient stops or blur. */
@@ -139,18 +139,25 @@
      never jumps between white and black, while preserving invert(1) text contrast. */
   :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-background,
   :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-layer { background:transparent; }
-  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-layer.active { opacity:.34; }
+  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-layer.active { opacity:.52; }
   :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen) .ambient-veil {
-    background:radial-gradient(circle at 50% 44%,rgba(255,255,255,0) 18%,rgba(255,255,255,.46) 100%);
+    background:radial-gradient(ellipse at 50% 40%,rgba(248,250,255,.44) 0%,rgba(248,250,255,.1) 48%,rgba(20,32,54,.14) 100%),
+      linear-gradient(180deg,rgba(255,255,255,.2) 0%,rgba(255,255,255,0) 30%,rgba(20,32,54,.12) 100%);
   }
-  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen .vinyl-theme) .ambient-sheen { opacity:.45; }
+  :global(html.mobile-runtime[data-theme="light"] .ly-fullscreen .vinyl-theme) .ambient-sheen { opacity:.4; }
 
   [data-ambient-motion="full"] .field-a { animation-duration:11s; }
   [data-ambient-motion="full"] .field-b { animation-duration:14s; }
   [data-ambient-motion="full"] .field-c { animation-duration:17s; }
   [data-ambient-motion="full"] .ambient-sheen { animation-duration:18s; }
-  .paused .ambient-field,.ambient-layer:not(.active) .ambient-field,:global(.surface-transitioning) .ambient-field,:global([data-player-mode-moving]) .ambient-field,
-  .paused .ambient-sheen,.ambient-layer:not(.active) .ambient-sheen,:global(.surface-transitioning) .ambient-sheen,:global([data-player-mode-moving]) .ambient-sheen { animation-play-state:paused !important; }
+  .paused .ambient-field,.ambient-layer:not(.active) .ambient-field,:global([data-player-mode-moving]) .ambient-field,
+  .paused .ambient-sheen,.ambient-layer:not(.active) .ambient-sheen,:global([data-player-mode-moving]) .ambient-sheen { animation-play-state:paused !important; }
+  /* Android Chrome keeps paused gradient animations on compositor layers, and
+     the clipped mobile sheet flickers between frames while they remain active.
+     Drop the animations for the sheet transition instead of only pausing them. */
+  :global(.surface-transitioning) .ambient-field,
+  :global(.surface-transitioning) .ambient-sheen,
+  :global(.surface-transitioning) .liquid-blob { animation: none !important; }
   @keyframes flow-a {
     0% {transform:translate(-13%,-9%) rotate(-7deg) scale(1.06)}
     48% {transform:translate(2%,12%) rotate(2deg) scale(1.15)}

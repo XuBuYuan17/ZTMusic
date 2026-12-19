@@ -1,7 +1,8 @@
 <script lang="ts">
   import { getBooleanSetting, setBooleanSetting } from '../utils/settings.ts'
   import { untrack } from 'svelte'
-  let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', trackKey = '', qualityLabel = '', onseek }: {
+  import { interpolatePlaybackTime, progressPercent } from '../player/progress-motion.ts'
+  let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', trackKey = '', qualityLabel = '', playing = false, onseek }: {
     currentTime?: number
     duration?: number
     disabled?: boolean
@@ -9,6 +10,7 @@
     variant?: 'desktop' | 'mobile'
     trackKey?: string
     qualityLabel?: string
+    playing?: boolean
     onseek?: (time: number) => void
   } = $props()
 
@@ -19,15 +21,82 @@
   }
   let mobile = $derived(variant === 'mobile')
   let trackEl = $state<HTMLDivElement | null>(null)
+  let fillEl = $state<HTMLElement | null>(null)
+  let thumbTrackEl = $state<HTMLElement | null>(null)
   let pointer = $state<number | null>(null)
   let dragPct = $state(0)
   let dragging = $derived(pointer !== null)
   let available = $derived(!disabled && Number.isFinite(duration) && duration > 0)
   let time = $derived(Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0)
-  let progressPct = $derived(available ? Math.max(0, Math.min(100, time / duration * 100)) : 0)
-  let displayPct = $derived(dragging ? dragPct : progressPct)
-  let displayTime = $derived(dragging ? dragPct / 100 * duration : time)
+  let clockTime = $state(untrack(() => Math.max(0, Number.isFinite(currentTime) ? Math.floor(currentTime) : 0)))
+  let displayTime = $derived(dragging ? dragPct / 100 * duration : clockTime)
+  let reduced = $state(false)
+  let baseTime = 0
+  let baseAt = 0
+  let latestTime = 0
   let pendingSeek: number | null = null
+
+  function applyProgress(percent: number): void {
+    const ratio = Math.max(0, Math.min(1, percent / 100))
+    if (fillEl) fillEl.style.transform = `scaleX(${ratio})`
+    if (thumbTrackEl) thumbTrackEl.style.transform = `translate3d(${ratio * 100}%, 0, 0)`
+  }
+  $effect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => { reduced = media.matches }
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  })
+  $effect(() => {
+    const next = time
+    latestTime = next
+    if (dragging) { applyProgress(dragPct); return }
+    baseTime = next
+    baseAt = performance.now()
+    if (!playing || reduced) {
+      clockTime = next
+      applyProgress(available ? progressPercent(next, duration) : 0)
+    }
+  })
+  $effect(() => {
+    if (typeof window === 'undefined' || reduced || !available || !playing || dragging) return
+    let frame = 0
+    let lastSecond = -1
+    const render = () => {
+      const next = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
+      applyProgress(progressPercent(next, duration))
+      const second = Math.floor(next)
+      if (second !== lastSecond) { lastSecond = second; clockTime = second }
+    }
+    const loop = () => {
+      frame = 0
+      if (typeof document !== 'undefined' && document.hidden) return
+      render()
+      frame = requestAnimationFrame(loop)
+    }
+    const start = () => { if (!frame && !(typeof document !== 'undefined' && document.hidden)) frame = requestAnimationFrame(loop) }
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        if (frame) { cancelAnimationFrame(frame); frame = 0 }
+      } else {
+        const resumed = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
+        baseTime = resumed
+        baseAt = performance.now()
+        latestTime = resumed
+        clockTime = Math.floor(resumed)
+        applyProgress(progressPercent(resumed, duration))
+        start()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    start()
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  })
 
   function cancelPending(): void {
     pendingSeek = null
@@ -103,9 +172,11 @@
     onpointerup={(event) => finish(event, true)} onpointercancel={(event) => finish(event, false)}
     onlostpointercapture={(event) => finish(event, false)} onkeydown={onKeydown}>
     <div class:pb-rail={!mobile} class:am-progress-track={mobile}>
-      <div class:pb-fill={!mobile} class:am-progress-fill={mobile} style="width:{displayPct}%"></div>
+      <div class:pb-fill={!mobile} class:am-progress-fill={mobile} bind:this={fillEl}></div>
     </div>
-    <div class:pb-thumb={!mobile} class:am-progress-thumb={mobile} hidden={!mobile && displayPct <= 0} style="left:{displayPct}%"></div>
+    <span class="pb-thumb-track" bind:this={thumbTrackEl} aria-hidden="true">
+      <span class:pb-thumb={!mobile} class:am-progress-thumb={mobile} hidden={!mobile && !dragging && !(time > 0)}></span>
+    </span>
   </div>
   {#if mobile}
     <div class="am-progress-time">
@@ -167,18 +238,25 @@
     background: rgba(255, 255, 255, .30);
   }
   .pb-fill {
+    width: 100%;
     height: 100%;
     background: rgba(255, 255, 255, .94);
     border-radius: inherit;
-    transition: width 0.1s linear;
+    transform: scaleX(0);
+    transform-origin: left center;
+    will-change: transform;
   }
-  .pb-track.dragging .pb-fill {
-    transition: none;
+  .pb-thumb-track {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    will-change: transform;
   }
   .pb-thumb {
     display: block;
     position: absolute;
     top: 50%;
+    left: 0;
     width: 14px;
     height: 14px;
     border-radius: 50%;
@@ -255,22 +333,26 @@
   }
 
   .am-progress-fill {
+    width: 100%;
     height: 100%;
     background: #fff;
     border-radius: inherit;
-    transition: width 0.1s linear;
+    transform: scaleX(0);
+    transform-origin: left center;
+    will-change: transform;
   }
 
   .am-progress-thumb {
     position: absolute;
     top: 50%;
+    left: 0;
     width: 18px;
     height: 18px;
     background: white;
     border-radius: 50%;
-    transform: translate(-50%, -50%) scale(0.62);
+    transform: translate3d(-50%, -50%, 0) scale(0.62);
     opacity: 0;
-    transition: all var(--dur-base) var(--ease-spring);
+    transition: opacity .18s ease, transform .26s var(--ease-spring);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   }
 
@@ -278,7 +360,7 @@
   .am-progress-bar:active .am-progress-thumb,
   .am-progress-bar:focus-visible .am-progress-thumb {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate3d(-50%, -50%, 0) scale(1);
   }
 
   .am-progress-bar:active .am-progress-fill {
@@ -295,4 +377,5 @@
     color: rgba(255, 255, 255, 0.72);
   }
   .am-progress-bar.dragging .am-progress-fill { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .am-progress-thumb { transition: none; } }
 </style>

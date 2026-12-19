@@ -20,6 +20,7 @@
     backdropClass = 'mobile-choice-backdrop',
     bottomPanel = true,
     desktopCentered = false,
+    motionDuration,
     onClose,
     onDismiss,
     onOutroEnd,
@@ -34,6 +35,7 @@
     backdropClass?: string
     bottomPanel?: boolean
     desktopCentered?: boolean
+    motionDuration?: number
     onClose: () => void
     onDismiss?: () => void
     onOutroEnd?: (event: Event) => void
@@ -55,7 +57,7 @@
   <div class="sheet-host" use:portal>
     <button class={backdropClass} type="button" aria-label={closeLabel} onclick={onDismiss ?? onClose} transition:fade={{ duration: reducedMotion() ? 0 : mobileSheetTiming.backdrop }}></button>
     <div class={panelClass} data-bottom-panel={bottomPanel ? '' : undefined} role="dialog" aria-modal="true" aria-label={title} tabindex="-1"
-      use:attachPanel use:dialogFocus={() => (onDismiss ?? onClose)()} in:mobileSheet={{ desktopCentered }} out:mobileSheet={{ desktopCentered }} onoutroend={onOutroEnd}>
+      use:attachPanel use:dialogFocus={() => (onDismiss ?? onClose)()} in:mobileSheet={{ desktopCentered, duration: motionDuration }} out:mobileSheet={{ desktopCentered, duration: motionDuration }} onoutroend={onOutroEnd}>
       <SheetHandle label={closeLabel} {onClose} />
       {@render header?.()}
       {@render children?.()}

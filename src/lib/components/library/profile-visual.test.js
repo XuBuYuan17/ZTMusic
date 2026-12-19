@@ -36,6 +36,12 @@ assert.match(card, /\.account-card__divider\s*\{[^}]*display: block;[^}]*height:
 assert.match(card, /\.account-card__divider\s*\{ height: 84px; \}/)
 assert.match(card, /\.account-card__content :global\(\.account-card__stats\)\s*\{[^}]*display: grid;[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/)
 assert.match(card, /\.account-card__content :global\(\.account-card__stats dd\)\s*\{[^}]*font-size: 20px;[^}]*font-weight: 700;/)
+const guestHero = await read('./LibraryGuestHero.svelte')
+assert.ok(library.includes('<LibraryGuestHero') && library.includes('biliLoggedIn'), 'guest library renders the shared welcome hero and Bilibili-only state')
+assert.match(guestHero, /class:library-welcome--bili=\{biliOnly\}/)
+assert.match(guestHero, /biliProfile\.name/)
+assert.match(guestHero, /<ProfileAvatar/)
+assert.match(guestHero, /登录后同步你的歌单/)
 console.log('library profile: artifact card structure and responsive checks passed')
 
 const hero = await read('../UserProfileHero.svelte')

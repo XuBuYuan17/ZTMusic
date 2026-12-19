@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { fly } from 'svelte/transition'
   import type { Snippet } from 'svelte'
   import type { DisplayLyricLine } from '../services/lyrics-loader.ts'
@@ -11,6 +11,7 @@
   import LoadingIndicator from './LoadingIndicator.svelte'
   import { engine } from '../player/engine.ts'
   import { miniTrackPreview } from '../player/mini-track-preview.ts'
+  import { interpolatePlaybackTime, progressPercent } from '../player/progress-motion.ts'
 
   let { controller, onOpenSheet, onToggleQueue, showQueuePanel = false, desktop = false, morphHidden = false, lyric, showLyricTranslation = false, beforePlay, afterPlay }: {
     controller: PlayerGestureController
@@ -50,19 +51,101 @@
   $effect(() => { cover; coverFailed = false })
   let artist = $derived(player.artist || (player.currentTrack ?? initialTrack)?.ar.map(item => item.name).filter(Boolean).join(' / ') || '')
   let duration = $derived(player.duration || (initialTrack?.dt || 0) / 1000)
-  let seekTime = $derived(Number.isFinite(player.currentTime) ? Math.max(0, Math.min(duration || 0, player.currentTime)) : 0)
-  let progressPct = $derived(duration > 0 ? Math.max(0, Math.min(100, seekTime / duration * 100)) : 0)
   let seekEl = $state<HTMLDivElement | null>(null)
+  let fillEl = $state<HTMLElement | null>(null)
+  let thumbTrackEl = $state<HTMLElement | null>(null)
   let seekPointer = $state<number | null>(null)
+  let clockTime = $state(untrack(() => Math.max(0, Number.isFinite(player.currentTime) ? Math.floor(player.currentTime) : 0)))
+  let reduced = $state(false)
+  let baseTime = 0
+  let baseAt = 0
+  let latestTime = 0
+
+  function applySeek(percent: number): void {
+    const ratio = Math.max(0, Math.min(1, percent / 100))
+    if (fillEl) fillEl.style.transform = `scaleX(${ratio})`
+    if (thumbTrackEl) thumbTrackEl.style.transform = `translate3d(${ratio * 100}%, 0, 0)`
+  }
+  function currentSeekTime(): number {
+    return Number.isFinite(player.currentTime) ? Math.max(0, Math.min(duration || 0, player.currentTime)) : 0
+  }
+  $effect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => { reduced = media.matches }
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  })
+  $effect(() => {
+    const next = currentSeekTime()
+    latestTime = next
+    if (seekPointer !== null) return
+    baseTime = next
+    baseAt = performance.now()
+    if (!player.playing || reduced) {
+      clockTime = Math.floor(next)
+      applySeek(progressPercent(next, duration))
+    }
+  })
+  $effect(() => {
+    if (morphHidden) return
+    if (typeof window === 'undefined' || reduced || !player.playing || !Number.isFinite(duration) || duration <= 0 || seekPointer !== null) return
+    let frame = 0
+    let lastSecond = -1
+    const render = () => {
+      const next = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
+      applySeek(progressPercent(next, duration))
+      const second = Math.floor(next)
+      if (second !== lastSecond) { lastSecond = second; clockTime = second }
+    }
+    const loop = () => {
+      frame = 0
+      if (typeof document !== 'undefined' && document.hidden) return
+      render()
+      frame = requestAnimationFrame(loop)
+    }
+    const start = () => { if (!frame && !(typeof document !== 'undefined' && document.hidden)) frame = requestAnimationFrame(loop) }
+    if (desktop && !(typeof document !== 'undefined' && document.hidden)) {
+      const resumed = untrack(() => currentSeekTime())
+      baseTime = resumed
+      baseAt = performance.now()
+      latestTime = resumed
+      clockTime = Math.floor(resumed)
+      applySeek(progressPercent(resumed, duration))
+    }
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        if (frame) { cancelAnimationFrame(frame); frame = 0 }
+      } else {
+        const resumed = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
+        baseTime = resumed
+        baseAt = performance.now()
+        latestTime = resumed
+        clockTime = Math.floor(resumed)
+        applySeek(progressPercent(resumed, duration))
+        start()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    start()
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  })
 
   function seekAt(clientX: number): void {
-    if (!seekEl || duration <= 0) return
+    if (!seekEl || !Number.isFinite(duration) || duration <= 0) return
     const rect = seekEl.getBoundingClientRect()
     if (rect.width <= 0) return
-    player.seek(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * duration)
+    const next = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * duration
+    player.seek(next)
+    applySeek(progressPercent(next, duration))
+    clockTime = Math.floor(next)
   }
   function seekDown(event: PointerEvent & { currentTarget: HTMLDivElement }): void {
-    if (duration <= 0 || event.button !== 0 || !event.isPrimary) return
+    if (!Number.isFinite(duration) || duration <= 0 || event.button !== 0 || !event.isPrimary) return
     event.preventDefault()
     event.stopPropagation()
     event.currentTarget.focus({ preventScroll: true })
@@ -83,7 +166,8 @@
     seekPointer = null
   }
   function seekKey(event: KeyboardEvent): void {
-    if (duration <= 0) return
+    if (!Number.isFinite(duration) || duration <= 0) return
+    const seekTime = currentSeekTime()
     let next: number
     if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = seekTime - 5
     else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = seekTime + 5
@@ -131,15 +215,15 @@
   }
 </script>
 
-<div class="player-bar mini-player-surface" class:mobile-mini-player={!desktop} class:desktop-mini-player={desktop} class:morph-hidden={morphHidden} role="group" aria-label="迷你播放器" aria-busy={playbackLoading}>
+<div class="player-bar mini-player-surface" class:mobile-mini-player={!desktop} class:desktop-mini-player={desktop} role="group" aria-label="迷你播放器" aria-busy={playbackLoading}>
   <div class="mini-player-seek" class:dragging={seekPointer !== null}
     role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax={Math.floor(Math.max(0, duration))}
-    aria-valuenow={Math.floor(seekTime)} aria-disabled={duration <= 0} tabindex={duration > 0 ? 0 : -1}
+    aria-valuenow={Math.floor(clockTime)} aria-disabled={duration <= 0} tabindex={duration > 0 ? 0 : -1}
     bind:this={seekEl} onpointerdown={seekDown} onpointermove={seekMove}
     onpointerup={(event) => seekUp(event, true)} onpointercancel={(event) => seekUp(event, false)}
     onlostpointercapture={(event) => seekUp(event, false)} onkeydown={seekKey}>
-    <span class="mini-player-seek__fill" style={`width:${progressPct}%`}></span>
-    {#if duration > 0}<span class="mini-player-seek__thumb" style={`left:${progressPct}%`}></span>{/if}
+    <span class="mini-player-seek__fill" bind:this={fillEl}></span>
+    {#if duration > 0}<span class="mini-player-seek__thumb-track" bind:this={thumbTrackEl}><span class="mini-player-seek__thumb"></span></span>{/if}
   </div>
   <button class="mini-player-open" class:dragging={draggingTrack} class:switching={switchingTrack} style={`--mini-track-x:${swipeX}px; --mini-preview-opacity:${previewProgress}; --mini-preview-x:${(previewDirection === 1 ? 1 : -1) * (1 - previewProgress) * 28}px; --mini-current-opacity:${Math.max(0, 1 - previewProgress * 2)}`} type="button" aria-label={`打开播放器：${title}`} disabled={!player.id && !initialTrack}
     onclick={open} use:playerSurfaceGesture={{ controller, opening: true, blocked: () => switchingTrack || (!player.id && !initialTrack),
@@ -196,18 +280,18 @@
     inset: 0 0 auto 0;
     z-index: 3;
     height: 2.5px;
-    background: color-mix(in srgb, var(--text) 10%, transparent);
+    background: rgba(128, 128, 128, .18);
     cursor: pointer;
     touch-action: none;
     transition: height 160ms var(--ease-out);
   }
   .mini-player-seek:hover, .mini-player-seek:focus-visible, .mini-player-seek.dragging { height: 6px; }
   .mini-player-seek:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .mini-player-seek__fill { display: block; height: 100%; border-radius: 0 999px 999px 0; background: var(--accent); transition: width 100ms linear; }
-  .mini-player-seek.dragging .mini-player-seek__fill { transition: none; }
+  .mini-player-seek__fill { display: block; width: 100%; height: 100%; border-radius: 0 999px 999px 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; will-change: transform; }
+  .mini-player-seek__thumb-track { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
   .mini-player-seek__thumb {
-    position: absolute; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
-    transform: translate(-50%, -50%); opacity: 0; pointer-events: none; transition: opacity 140ms ease;
+    position: absolute; left: 0; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    transform: translate3d(-50%, -50%, 0); opacity: 0; pointer-events: none; transition: opacity 140ms ease;
   }
   .mini-player-seek:hover .mini-player-seek__thumb, .mini-player-seek:focus-visible .mini-player-seek__thumb, .mini-player-seek.dragging .mini-player-seek__thumb { opacity: 1; }
   .mini-player-open { position: relative; overflow: hidden; }
@@ -224,8 +308,8 @@
   .mini-player-preview__copy strong { font-size: 13px; line-height: 1.2; }
   .mini-player-preview__copy span { color: var(--text-secondary); font-size: 11px; }
   .mini-player-surface .mini-player-info .mini-player-artist { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
-  :global(html.mobile-runtime) :is(.mini-player-play, .mini-player-queue) { border-radius: 50%; transition: scale 180ms ease-out, background-color 180ms ease-out; }
-  :global(html.mobile-runtime) :is(.mini-player-play, .mini-player-queue):global([data-mobile-pressed="control"]) { scale: .92; background: color-mix(in srgb, var(--text) 10%, transparent); transition-duration: 80ms; }
-  @media (prefers-reduced-motion: reduce) { :global(html.mobile-runtime) :is(.mini-player-play, .mini-player-queue):global([data-mobile-pressed="control"]) { scale: 1; } }
+  :global(html.mobile-runtime) :is(.mini-player-play, .mini-player-queue) { border-radius: 50%; transition: transform 180ms ease-out, background-color 180ms ease-out; }
+  :global(html.mobile-runtime) :is(.mini-player-play, .mini-player-queue):global([data-mobile-pressed="control"]) { transform: scale(.92); background: rgba(128, 128, 128, .16); transition-duration: 80ms; }
+  @media (prefers-reduced-motion: reduce) { :global(html.mobile-runtime) :is(.mini-player-play, .mini-player-queue):global([data-mobile-pressed="control"]) { transform: none; } }
   @media (prefers-reduced-motion: reduce) { .mini-player-current { transition: none; } }
 </style>

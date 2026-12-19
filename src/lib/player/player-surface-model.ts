@@ -24,7 +24,7 @@ export type SurfaceMenuItem = {
   checked?: boolean
   group?: string
 }
-type MenuAction = 'like' | 'dislike' | 'queue' | 'share' | 'add' | 'remove' | 'album' | 'artist' | 'quality' | 'translation' | 'theme' | 'comments' | 'songs' | 'playlists' | 'appearance'
+type MenuAction = 'like' | 'dislike' | 'queue' | 'share' | 'add' | 'remove' | 'album' | 'artist' | 'quality' | 'translation' | 'comments' | 'songs' | 'playlists' | 'appearance'
 type MenuOptions = {
   layout: 'desktop' | 'mobile'
   nested: boolean
@@ -49,7 +49,7 @@ export function buildSurfaceMenu(o: MenuOptions): SurfaceMenuItem[] {
     ({ label, icon, action: o.actions[key], ...extra })
   const context = { disabled: !o.hasTrack, keepOpen: mobile && o.nested }
   const entries: Record<MenuAction, SurfaceMenuItem> = {
-    like: item('like', o.biliFavorite ? '管理 B 站收藏' : o.liked ? '取消收藏' : '收藏', o.biliFavorite ? 'folder' : o.liked ? 'heart-filled' : 'heart', { disabled: !o.hasTrack || o.likeBusy, group: mobile ? '播放与收藏' : undefined }),
+    like: item('like', o.biliFavorite ? '管理 B 站收藏' : o.liked ? '取消收藏' : '收藏', o.biliFavorite ? (o.liked ? 'star' : 'star-outline') : o.liked ? 'heart-filled' : 'heart', { disabled: !o.hasTrack || o.likeBusy, group: mobile ? '播放与收藏' : undefined }),
     dislike: item('dislike', o.disliked ? '撤销不喜欢' : '不喜欢（仅本机推荐）', 'heart-off', { disabled: !o.hasTrack }),
     queue: item('queue', '播放队列', mobile ? 'queue-music' : 'list', { disabled: !o.hasTrack }),
     share: item('share', '分享', 'share', { disabled: !o.hasTrack || o.shareBusy, keepOpen: !mobile }),
@@ -59,14 +59,14 @@ export function buildSurfaceMenu(o: MenuOptions): SurfaceMenuItem[] {
     artist: item('artist', '歌手', 'user', { disabled: !o.hasArtist }),
     quality: item('quality', '音源与词源', mobile ? 'audio-quality' : 'settings', { disabled: !o.hasTrack, keepOpen: !mobile || o.nested, group: mobile ? '播放与外观' : undefined }),
     translation: item('translation', '显示译文', 'lyrics', { keepOpen: true, checked: o.showTranslation }),
-    theme: item('theme', '播放器主题', 'palette', { keepOpen: !mobile || o.nested }),
     comments: item('comments', '热评', 'messages', context),
     songs: item('songs', '相似歌曲', 'music', context),
     playlists: item('playlists', '相似歌单', mobile ? 'library-music' : 'list', context),
     appearance: item('appearance', '切换应用外观', 'moon'),
   }
   const order: MenuAction[] = mobile
-    ? ['like', 'dislike', 'add', 'remove', 'queue', 'share', 'album', 'artist', 'comments', 'songs', 'playlists', 'quality', 'translation', 'theme', 'appearance']
-    : ['like', 'dislike', 'queue', 'share', 'add', 'remove', 'album', 'artist', 'quality', 'translation', 'theme', 'comments', 'songs', 'playlists']
-  return order.filter(key => (key !== 'translation' || o.hasTranslation) && (!o.biliFavorite || (key !== 'add' && key !== 'remove')) && !!o.actions[key]).map(key => entries[key])
+    ? ['like', 'dislike', 'add', 'remove', 'queue', 'share', 'album', 'artist', 'comments', 'songs', 'playlists', 'quality', 'translation', 'appearance']
+    : ['like', 'dislike', 'queue', 'share', 'add', 'remove', 'album', 'artist', 'quality', 'translation', 'comments', 'songs', 'playlists']
+  const biliHidden: MenuAction[] = ['add', 'remove', 'album', 'artist', 'comments', 'playlists']
+  return order.filter(key => (key !== 'translation' || o.hasTranslation) && (!o.biliFavorite || !biliHidden.includes(key)) && !!o.actions[key]).map(key => entries[key])
 }

@@ -135,6 +135,7 @@ nav.getBoundingClientRect = () => ({
   top: nav.rect.top + (classes.has('mobile-player-expanded') ? 72 : 0),
 })
 const artwork = new Node({ left: 24, top: 120, width: 320, height: 320 })
+const dismiss = new Node({ left: 147, top: 0, width: 96, height: 48 })
 const backdrop = new Node()
 const background = new Node()
 const content = new Node()
@@ -145,6 +146,7 @@ root.nodes = new Map([
   ['.ly-container', container],
   ['.apple-music-player', player],
   ['.am-flying-cover', artwork],
+  ['.m-player-dismiss', dismiss],
   ['.m-player-backdrop', backdrop],
   ['.am-bg', background],
   ['.content', content],
@@ -185,9 +187,15 @@ await new Promise(resolve => setImmediate(resolve))
 const sheetAnimation = active(container)
 const coverAnimation = active(artwork)
 const navAnimation = active(nav)
+const dismissAnimation = active(dismiss)
 assert.ok(sheetAnimation && coverAnimation && navAnimation, 'sheet, real artwork and navigation share one WAAPI timeline')
-assert.equal(sheetAnimation.frames[0].clipPath, 'inset(700px 16px 80px 16px round 0px)')
-assert.equal(sheetAnimation.frames.at(-1).clipPath, 'inset(0px 0px 0px 0px round 0px)')
+assert.ok(dismissAnimation, 'dismiss handle shares the sheet WAAPI timeline')
+assert.equal(dismissAnimation.frames[0].transform, 'translateY(700px)', 'handle starts at the collapsed sheet top edge')
+assert.equal(dismissAnimation.frames[0].opacity, 0, 'handle is gone at the collapsed endpoint')
+assert.equal(dismissAnimation.frames.at(-1).transform, 'translateY(0px)', 'handle rides the expanded surface top')
+assert.equal(sheetAnimation.frames[0].clipPath, 'inset(700px 16px 80px 16px round 28px 28px 0px 0px)')
+assert.ok(sheetAnimation.frames[1].clipPath.includes('round 28px 28px 0px 0px'), 'pull-up surface keeps large top corners until it settles')
+assert.equal(sheetAnimation.frames.at(-1).clipPath, 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)')
 assert.equal(sheetAnimation.options.duration, 300, 'sheet transition keeps the legacy 300ms duration')
 assert.equal(sheetAnimation.options.easing, 'cubic-bezier(.2,.78,.15,1)', 'tap transition keeps the legacy easing curve')
 assert.match(coverAnimation.frames[0].transform, /translate\(0px, 590px\) scale\(0\.1375, 0\.1375\)/)
@@ -206,6 +214,7 @@ processFrame(16)
 assert.equal(active(container).currentTime, 150, 'drag and spring progress seek the sheet timeline')
 assert.equal(active(artwork).currentTime, 150, 'the real cover stays locked to sheet progress')
 assert.equal(active(nav).currentTime, 150)
+assert.equal(active(dismiss).currentTime, 150, 'dismiss handle follows drag and close progress')
 
 const openingRun = surface.runs[0]
 surface.controller.close()
@@ -288,7 +297,7 @@ const integratedSurface = createSurface()
 integratedSurface.controller.open()
 await new Promise(resolve => setImmediate(resolve))
 assert.equal(container.children.length, 0, 'integrated navigation does not need a duplicate mini ghost')
-assert.equal(active(container).frames[0].clipPath, 'inset(760px 4px 24px 4px round 0px)')
+assert.equal(active(container).frames[0].clipPath, 'inset(760px 4px 24px 4px round 28px 28px 0px 0px)')
 assert.equal(active(nav).frames.at(-1).transform, 'translateY(84px)')
 assert.match(active(artwork).frames[0].transform, /translate\(130px, 656px\) scale\(0\.1125, 0\.1125\)/)
 assert.equal(integratedCover.style.getPropertyValue('visibility'), 'hidden', 'the dock artwork is hidden while the real cover takes over')

@@ -2,6 +2,7 @@
   import { player } from '../stores/player.svelte.ts'
   import Icon from './ui/Icon.svelte'
 
+  let { onOpenChange }: { onOpenChange?: (open: boolean) => void } = $props()
   let open = $state(false)
   let dragging = $state(false)
   let lastVolume = .8
@@ -12,6 +13,7 @@
   const iconOnFill = $derived(open && percent >= 19)
 
   $effect(() => { if (volume > 0) lastVolume = volume })
+  $effect(() => { onOpenChange?.(open) })
 
   function setFromClientX(clientX: number): void {
     if (!trackRect || trackRect.width <= 0) return
@@ -78,7 +80,7 @@
     aria-label={open ? (volume > 0 ? '静音' : '取消静音') : '展开音量调节'} aria-expanded={open}
     title={open ? (volume > 0 ? '静音' : '取消静音') : '调节音量'}
     onclick={(event) => { event.stopPropagation(); toggleOpen() }}>
-    <Icon name={volume > 0 ? 'volume-full' : 'volume-off'} size={24} strokeWidth={2.4} />
+    <Icon name={volume > 0 ? 'volume-full' : 'volume-off'} size={24} strokeWidth={2.6} />
   </button>
   {#if open}
     <div class="ly-volume-pop" role="dialog" aria-label="音量">

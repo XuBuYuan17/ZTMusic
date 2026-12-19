@@ -120,7 +120,7 @@
             <button class="m-settings-row m-settings-entry" type="button" onclick={() => onNavigate?.(settingsView('dock'))}>
               <span class="m-entry-icon"><Icon name="grid" fill="none" size={21} /></span>
               <strong>底栏样式</strong>
-              <span class="m-row-value">布局、导航图标与数量</span>
+              <span class="m-row-value">布局与导航</span>
             </button>
           {/if}
         {/each}
@@ -189,7 +189,10 @@
                 class:active={accentTheme === option.value}
                 title={option.label}
                 onclick={() => onSetAccentTheme?.(option.value)}
-              ><span style={`--accent-preview:${option.preview}`}></span></button>
+              >
+                <span class="m-accent-swatch" style={`--accent-preview:${option.preview}`} aria-hidden="true"></span>
+                <span class="m-accent-name">{option.label}</span>
+              </button>
             {/each}
           </div>
         </div>
@@ -293,7 +296,8 @@
   .m-settings { --settings-group: #fff; display: grid; gap: 24px; max-width: 840px; margin-inline: auto; padding-bottom: 24px; }
   :global(html[data-theme="dark"]) .m-settings { --settings-group: #1c1c1e; }
   :global(html:not(.mobile-runtime)) .m-settings { --md-primary: var(--accent); --md-primary-container: color-mix(in srgb, var(--accent) 12%, var(--settings-group)); --md-surface: var(--settings-group); }
-  .m-settings-title { margin: 0; font-size: 2.125rem; line-height: 1.2; }
+  .m-settings-title { position: relative; margin: 0; padding-left: 14px; font-size: 2.125rem; line-height: 1.2; }
+  .m-settings-title::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 999px; background: var(--md-primary); }
   .m-settings-back { color: var(--md-primary); }
   .m-settings-back > :global(svg) { color: inherit; opacity: 1; }
   .m-settings-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -3px; }
@@ -322,11 +326,17 @@
   .m-text-action { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--md-primary); background: var(--md-primary-container); font: inherit; font-size: .875rem; font-weight: 500; }
   .m-settings-subhead { position: relative; padding: 16px 16px 6px; color: var(--text-secondary); font-size: .75rem; font-weight: 500; letter-spacing: .02em; }
   .m-settings-subhead::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--border); z-index: 1; pointer-events: none; }
-  .m-settings-row--palette, .m-settings-row--wallpaper { flex-wrap: wrap; gap: 10px; }
-  .m-accent-picker { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 4px; width: 100%; }
-  .m-accent-picker button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 50%; background: transparent; }
-  .m-accent-picker button span { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-preview); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
-  .m-accent-picker button.active { border-color: var(--md-primary); }
+  .m-settings-row--wallpaper { flex-wrap: wrap; gap: 10px; }
+  .m-settings-row--palette { display: grid; gap: 10px; }
+
+  .m-settings-row--palette .m-settings-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .m-accent-picker { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 8px; width: 100%; }
+  .m-accent-picker button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 7px; border: 1px solid transparent; border-radius: 999px; background: var(--bg-hover); color: var(--text-secondary); font: inherit; font-size: .8125rem; line-height: 1; cursor: pointer; transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease; }
+  .m-accent-picker button:hover { color: var(--text); border-color: var(--border); }
+  .m-accent-picker button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+  .m-accent-picker button.active { border-color: var(--md-primary); background: var(--md-primary-container); color: var(--text); }
+  .m-accent-swatch { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-preview); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
+  .m-accent-name { white-space: nowrap; }
   .m-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; justify-content: flex-end; }
   .m-file-input { display: none; }
   .m-text-action.muted { background: transparent; color: var(--danger); }

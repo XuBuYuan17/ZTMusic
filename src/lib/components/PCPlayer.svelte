@@ -24,8 +24,8 @@
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import MoreButton from './ui/MoreButton.svelte';
-  import BackButton from './ui/BackButton.svelte';
   import { playerMorph } from '../stores/player-morph.svelte.ts';
+  import { createHoverReveal } from '../utils/hover-reveal.ts';
   import { openArtistRef } from '../app/nav-refs.ts';
 
   type MenuView = 'main' | 'add' | 'remove';
@@ -49,6 +49,61 @@
   let album = $derived(trackInfo.album);
   let firstArtist = $derived(trackInfo.firstArtist);
   const panelState = useSurfacePanelState();
+  let volumeRailEl = $state<HTMLElement | null>(null);
+  let volumeVisible = $state(false);
+  let volumeOpen = $state(false);
+  let volumeHovered = false;
+  let volumeHideTimer: ReturnType<typeof setTimeout> | null = null;
+  const volumeReveal = createHoverReveal();
+
+  function clearVolumeHide(): void {
+    if (!volumeHideTimer) return;
+    clearTimeout(volumeHideTimer);
+    volumeHideTimer = null;
+  }
+  function scheduleVolumeHide(): void {
+    clearVolumeHide();
+    if (!volumeVisible) return;
+    volumeHideTimer = setTimeout(() => {
+      volumeHideTimer = null;
+      const focused = document.activeElement;
+      if (!volumeHovered && !volumeOpen && !(focused instanceof Node && volumeRailEl?.contains(focused))) {
+        volumeVisible = false;
+        volumeReveal.reset();
+      }
+    }, 2600);
+  }
+  function wakeVolume(): void {
+    volumeVisible = true;
+    scheduleVolumeHide();
+  }
+  function handleVolumeOpen(next: boolean): void {
+    volumeOpen = next;
+    if (next) wakeVolume();
+    else scheduleVolumeHide();
+  }
+  function volumeInZone(event: PointerEvent): boolean {
+    const rect = volumeRailEl?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return false;
+    return event.clientX >= rect.left - 72 && event.clientX <= rect.right + 48 &&
+      event.clientY >= rect.top - 64 && event.clientY <= rect.bottom + 48;
+  }
+  $effect(() => {
+    volumeVisible = false;
+    volumeReveal.reset();
+    const onMove = (event: PointerEvent) => {
+      const inside = volumeInZone(event);
+      if (!inside) { volumeReveal.reset(); return; }
+      if (volumeVisible) return;
+      if (volumeReveal.move(true, event.clientX, event.clientY)) wakeVolume();
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      clearVolumeHide();
+    };
+  });
+
   let showLyricTools = $state(false);
   let menuView = $state<MenuView>('main');
   let fitScale = $state(1);
@@ -186,7 +241,7 @@
       add: () => openMenuView('add'), remove: () => openMenuView('remove'),
       album: openAlbum, artist: openArtist, quality: () => openSecondaryPanel('quality'),
       translation: () => { playerPresentation.showTranslation = !playerPresentation.showTranslation },
-      theme: () => openSecondaryPanel('theme'), comments: () => openContextPanel('comments'),
+      comments: () => openContextPanel('comments'),
       songs: () => openContextPanel('songs'), playlists: () => openContextPanel('playlists'),
     },
   }));
@@ -195,12 +250,16 @@
 
 <!-- PC Layout: Two Columns -->
 <div class="ly-pc-player" style:--pc-scale={fitScale}>
-  <div class="ly-back-rail morph-in" style="--s:0.2;--d:0.55">
-    <div class="ly-back-pill" data-no-window-drag>
-      <BackButton variant="capsule" label="收起" tone="overlay" onclick={() => onClose?.()} />
-    </div>
+  <div class="ly-back-rail morph-in" role="group" aria-label="音量" class:visible={volumeVisible} style="--s:0.2;--d:0.55" bind:this={volumeRailEl}
+    onpointerenter={() => { volumeHovered = true; wakeVolume() }}
+    onpointerleave={() => { volumeHovered = false; scheduleVolumeHide() }}
+    onfocusin={() => wakeVolume()}
+    onfocusout={(event) => {
+      const next = event.relatedTarget;
+      if (!(next instanceof Node) || !volumeRailEl?.contains(next)) scheduleVolumeHide();
+    }}>
     <div class="ly-back-pill ly-volume-pill" data-no-window-drag>
-      <LyricsVolumeControl />
+      <LyricsVolumeControl onOpenChange={handleVolumeOpen} />
     </div>
   </div>
 

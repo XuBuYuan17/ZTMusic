@@ -79,6 +79,8 @@ export function pageMotion(node: HTMLElement, value: { identity: string; directi
     if (next.identity === identity) return
     identity = next.identity
     if (document.documentElement.classList.contains('mobile-runtime')) { animation.cancel(); return }
+    // 侧边栏切页是同级瞬切：不做透明度淡入，避免内容已就绪却看起来仍在加载
+    if (next.direction === 'soft') { animation.cancel(); return }
     // 有待飞入的封面时不横移，否则目标 rect 会被 16px 带偏
     const x = freshOrigin() ? 0 : next.direction === 'back' ? -16 : next.direction === 'forward' ? 16 : 0
     animation.run(node, [{ opacity: .3, transform: `translate(${reducedMotion() ? 0 : x}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: reducedMotion() ? 100 : motion.page, easing: 'cubic-bezier(.2,.8,.2,1)' })
@@ -92,7 +94,7 @@ export function desktopFeedback(node: HTMLElement) {
   let active: HTMLElement | null = null
   let pointer: number | null = null
   const animation = replaceAnimation()
-  const targetSelector = 'button:not([disabled]):not(.artist-link):not(.artist-name), [data-motion="card"]'
+  const targetSelector = 'button:not([disabled]):not(.artist-link):not(.artist-name):not(.nav-item), [data-motion="card"]'
   function down(event: PointerEvent) {
     if (handledPresses.has(event)) return
     if (pointer !== null || !event.isPrimary || event.button !== 0 || reducedMotion() || document.documentElement.classList.contains('mobile-runtime')) return

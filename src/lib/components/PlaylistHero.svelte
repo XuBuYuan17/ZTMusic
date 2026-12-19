@@ -9,6 +9,7 @@
   import { heroCreatorName, heroMetaText, heroPlayback } from './playlist-hero-content.ts'
   import Icon from './ui/Icon.svelte'
   import BackButton from './ui/BackButton.svelte'
+  import LikedCoverFalls from './LikedCoverFalls.svelte'
 
   interface HeroDetail {
     id?: SongId
@@ -27,6 +28,7 @@
     loadingMore = false,
     heroColor = '#141414',
     detailType = '歌单',
+    coverTiles = [],
     coverIsBundled = false,
     showPlayingRecord = true,
     totalCount = 0,
@@ -90,6 +92,7 @@
     apply(options)
     return { update: apply, destroy() { action?.destroy() } }
   }
+  const likedTiles = $derived(coverTiles.filter(Boolean))
   const creator = $derived(rec(detail?.creator))
   const playlistTrackIds = $derived((detail?.trackIds?.length ? detail.trackIds : detail?.tracks || []).map(trackIdOf).filter((id): id is SongId => id !== null))
   const containsCurrentTrack = $derived(player.id != null && player.id !== 0 && playlistTrackIds.some(id => String(id) === String(player.id)))
@@ -123,6 +126,7 @@
   ])
   const creatorName = $derived(heroCreatorName(detail?.creator))
   const metaSummary = $derived(heroMetaText({ creatorName: '', totalCount, loading, totalDuration, loadingMore }).replace(/^ · /, ''))
+  const likedCountLabel = $derived(totalCount > 0 ? `${totalCount} 首歌曲` : metaSummary)
   let descriptionExpanded = $state(false)
   let coverFailed = $state(false)
   $effect(() => { detail; descriptionExpanded = false; coverFailed = false })
@@ -158,7 +162,7 @@
   <section class="editorial-hero playlist-detail-hero" class:editorial-hero--compact={$responsive.isMobile} class:is-syncing={loading} style={`--playlist-hero-color:${heroColor}`} aria-label={detail.name}>
     <div class="editorial-poster" aria-hidden="true">
       {#if cover && !coverFailed}
-        <img class="editorial-hero-bg active" src={resolvedCover($responsive.isMobile ? 480 : 720)} alt="" referrerpolicy="no-referrer" />
+        <img class="editorial-hero-bg active" src={resolvedCover(96)} alt="" referrerpolicy="no-referrer" />
       {:else}
         <div class="playlist-hero-fallback"><Icon name="music" size={220} strokeWidth={1} /></div>
       {/if}
@@ -167,14 +171,27 @@
     <div class="editorial-back"><BackButton tone="overlay" label="返回" onclick={() => onBack?.()} /></div>
 
     <div class="editorial-inner">
-      <div class="editorial-cover">
-        <div class="playlist-cover-open">
-          {#if cover && !coverFailed}
-            <img class="playlist-cover editorial-cover-img active" use:loadCover={{ source: cover, size: $responsive.isMobile ? 480 : 720, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover onerror={() => coverFailed = true} />
-          {:else}
-            <span class="playlist-cover playlist-cover--empty"><Icon name="music" size={160} strokeWidth={1} /></span>
-          {/if}
-        </div>
+      <div class="editorial-cover" class:is-liked={likedTiles.length > 0}>
+        {#if likedTiles.length > 0}
+          <div class="playlist-liked-mosaic" aria-hidden="true"><LikedCoverFalls covers={likedTiles} threeColumns /></div>
+          <button type="button" class="playlist-liked-open" aria-label={`播放 ${detail.name}`} onclick={toggleHeroPlayback}>
+            <span class="playlist-liked-info">
+              <strong>{detail.name}</strong>
+              <small>{likedCountLabel}</small>
+            </span>
+          </button>
+          <button type="button" class="playlist-liked-play" aria-label={playback.pressed ? '暂停播放' : '播放我喜欢的音乐'} aria-pressed={playback.pressed} onclick={toggleHeroPlayback} disabled={playback.disabled}>
+            <Icon name={playback.icon} size={18} fill="currentColor" />
+          </button>
+        {:else}
+          <div class="playlist-cover-open">
+            {#if cover && !coverFailed}
+              <img class="playlist-cover editorial-cover-img active" use:loadCover={{ source: cover, size: $responsive.isMobile ? 480 : 720, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover onerror={() => coverFailed = true} />
+            {:else}
+              <span class="playlist-cover playlist-cover--empty"><Icon name="music" size={160} strokeWidth={1} /></span>
+            {/if}
+          </div>
+        {/if}
       </div>
 
       <div class="editorial-info">
@@ -248,6 +265,31 @@
 
   .playlist-cover--empty :global(svg) { width: 42%; height: auto; }
 
+  .editorial-cover.is-liked::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    background: linear-gradient(to top, rgb(0 0 0 / .94) 0%, rgb(0 0 0 / .52) 11%, rgb(0 0 0 / .12) 19%, transparent 27%);
+    pointer-events: none;
+  }
+  .playlist-liked-mosaic { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; background: var(--bg-layer); }
+  .playlist-liked-mosaic :global(.liked-falls-badge) { display: none; }
+  .playlist-liked-open { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; padding: 0; border: 0; background: transparent; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+  .playlist-liked-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .playlist-liked-info { position: absolute; inset: auto 0 0 0; display: grid; gap: 2px; padding: 16px 62px 16px 16px; }
+  .playlist-liked-info strong { overflow: hidden; font-size: clamp(18px, 1.9vw, 24px); font-weight: 700; line-height: 1.25; text-overflow: ellipsis; text-shadow: 0 1px 3px rgb(0 0 0 / .45); white-space: nowrap; }
+  .playlist-liked-info small { color: rgb(255 255 255 / .86); font-size: 12px; }
+  .playlist-liked-play { position: absolute; right: 14px; bottom: 14px; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid rgb(255 255 255 / .25); border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent), var(--card-highlight); transition: scale 150ms ease, background-color 150ms ease; }
+  .playlist-liked-play:hover { scale: 1.06; background: var(--accent-hover); }
+  .playlist-liked-play:disabled { opacity: .65; cursor: default; scale: 1; }
+  .playlist-liked-play:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  :global(html.mobile-runtime) .playlist-liked-info { padding: 10px 44px 10px 10px; }
+  :global(html.mobile-runtime) .playlist-liked-info strong { font-size: 15px; }
+  :global(html.mobile-runtime) .playlist-liked-info small { font-size: 11px; }
+  :global(html.mobile-runtime) .playlist-liked-play { right: 8px; bottom: 8px; width: 32px; height: 32px; }
+
   .playlist-desc {
     max-width: min(620px, 100%);
     margin-top: 8px;
@@ -285,7 +327,7 @@
 
   .playlist-favorite-btn[aria-pressed="true"] { color: var(--accent); background: rgba(250, 35, 59, .14); }
   .playlist-favorite-btn:disabled { opacity: .4; cursor: default; }
-  .playlist-more-btn :global(svg) { rotate: 90deg; }
+  .playlist-more-btn :global(svg) { transform: rotate(90deg); }
 
   :global(html:not(.mobile-runtime)) .playlist-favorite-btn,
   :global(html:not(.mobile-runtime)) .playlist-more-btn { display: grid; }

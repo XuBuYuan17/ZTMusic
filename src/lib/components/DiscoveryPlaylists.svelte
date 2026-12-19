@@ -15,21 +15,16 @@
     onOpenLogin?: () => void
   } = $props()
 
-  const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const
-  const now = new Date()
-  const todayLabel = `${String(now.getDate()).padStart(2, '0')} ${MONTHS[now.getMonth()]}`
-  const cardMeta: Record<DiscoveryPlaylistKey, { kicker: string; icon: string; badge: string; glow: string }> = {
-    daily: { kicker: 'DAILY MIX', icon: 'daily', badge: '', glow: 'rgba(233, 184, 117, 0.34)' },
-    heart: { kicker: 'HEARTBEAT', icon: 'heart-filled', badge: '心动', glow: 'rgba(207, 133, 111, 0.34)' },
-    roaming: { kicker: 'DISCOVERY', icon: 'disc', badge: '电台', glow: 'rgba(109, 149, 144, 0.38)' },
-    radar: { kicker: 'PERSONAL RADAR', icon: 'radar', badge: '雷达', glow: 'rgba(150, 148, 210, 0.34)' },
+  const cardMeta: Record<DiscoveryPlaylistKey, { kicker: string; glow: string }> = {
+    daily: { kicker: 'DAILY MIX', glow: 'rgba(233, 184, 117, 0.34)' },
+    heart: { kicker: 'HEARTBEAT', glow: 'rgba(207, 133, 111, 0.34)' },
+    roaming: { kicker: 'DISCOVERY', glow: 'rgba(109, 149, 144, 0.38)' },
+    radar: { kicker: 'PERSONAL RADAR', glow: 'rgba(150, 148, 210, 0.34)' },
   }
 
   let message = $state('')
   let playingKey = $state<DiscoveryPlaylistKey | null>(null)
   let playPending = $state<DiscoveryPlaylistKey | null>(null)
-  let grid = $state<HTMLElement | null>(null)
-  let dotIndex = $state(0)
   let lastDiscoveryKind: string | null = null
 
   const activeKey = $derived(!player.playing ? null : playingKey ?? discoveryPlayback.kind)
@@ -53,6 +48,10 @@
 
   function cover(key: DiscoveryPlaylistKey, fallback: string): string {
     return coverUrl(router.recommendationCovers[key], 360) || fallback
+  }
+
+  function blurCover(key: DiscoveryPlaylistKey, fallback: string): string {
+    return coverUrl(router.recommendationCovers[key], 80) || fallback
   }
 
   function coverFailed(event: Event, fallback: string): void {
@@ -85,42 +84,20 @@
     }
   }
 
-  function syncDots(): void {
-    const node = grid
-    if (!node) return
-    const first = node.querySelector<HTMLElement>('.editorial-card')
-    if (!first) return
-    const step = first.offsetWidth + 14
-    if (step <= 0) return
-    const max = node.scrollWidth - node.clientWidth
-    const index = max > 0 && node.scrollLeft >= max - 2
-      ? discoveryPlaylists.length - 1
-      : Math.round(node.scrollLeft / step)
-    dotIndex = Math.max(0, Math.min(discoveryPlaylists.length - 1, index))
-  }
 </script>
 
-{#if auth.isLoggedIn}
   <section class="music-discovery-section discovery-hub" class:mobile aria-label="专属歌单">
     <div class="music-section-head"><h2>专属歌单</h2></div>
-    <div class="discovery-hub__grid" bind:this={grid} onscroll={syncDots}>
+    <div class="discovery-hub__grid">
       {#each discoveryPlaylists as playlist (playlist.key)}
         {@const meta = cardMeta[playlist.key]}
         <article class="editorial-card" class:is-playing={isPlaying(playlist.key)} style={`--card-glow:${meta.glow}`} data-discovery={playlist.key}>
           <button type="button" class="editorial-card__open" data-motion="card" data-discovery={playlist.key}
             aria-label={`打开${playlist.name}`} onclick={() => open(playlist.key)}>
             <img class="card-art-main" src={cover(playlist.key, playlist.coverImgUrl)} alt="" loading="eager" referrerpolicy="no-referrer" onerror={(event) => coverFailed(event, playlist.coverImgUrl)} />
-            <img class="card-art-blur" src={cover(playlist.key, playlist.coverImgUrl)} alt="" aria-hidden="true" loading="eager" referrerpolicy="no-referrer" onerror={(event) => coverFailed(event, playlist.coverImgUrl)} />
+            <img class="card-art-blur" src={blurCover(playlist.key, playlist.coverImgUrl)} alt="" aria-hidden="true" loading="eager" referrerpolicy="no-referrer" onerror={(event) => coverFailed(event, playlist.coverImgUrl)} />
             <span class="card-bottom-scrim" aria-hidden="true"></span>
             <span class="card-specular" aria-hidden="true"></span>
-            <span class="card-top-badge" class:is-today={playlist.key === 'daily'}>
-              {#if playlist.key === 'daily'}
-                <span>{todayLabel}</span>
-              {:else}
-                <Icon name={meta.icon} size={11} strokeWidth={2.2} />
-                <span>{meta.badge}</span>
-              {/if}
-            </span>
             <span class="card-footer">
               <span class="card-text-group">
                 <span class="card-kicker">{meta.kicker}</span>
@@ -129,27 +106,21 @@
               </span>
             </span>
           </button>
-          <button type="button" class="editorial-play" aria-label={`${isPlaying(playlist.key) ? '暂停' : '播放'} ${playlist.name}`}
-            aria-pressed={isPlaying(playlist.key)} aria-busy={playPending === playlist.key} onclick={(event) => void togglePlay(event, playlist.key)}>
-            {#if isPlaying(playlist.key)}
-              <span class="eq-wave" aria-hidden="true"><span></span><span></span><span></span></span>
-            {:else}
-              <Icon name="play" size={14} fill="currentColor" />
-            {/if}
-          </button>
+          {#if !mobile}
+            <button type="button" class="editorial-play" aria-label={`${isPlaying(playlist.key) ? '暂停' : '播放'} ${playlist.name}`}
+              aria-pressed={isPlaying(playlist.key)} aria-busy={playPending === playlist.key} onclick={(event) => void togglePlay(event, playlist.key)}>
+              {#if isPlaying(playlist.key)}
+                <span class="eq-wave" aria-hidden="true"><span></span><span></span><span></span></span>
+              {:else}
+                <Icon name="play" size={14} fill="currentColor" />
+              {/if}
+            </button>
+          {/if}
         </article>
       {/each}
     </div>
-    {#if discoveryPlaylists.length > 1}
-      <div class="editorial-dots" aria-hidden="true">
-        {#each discoveryPlaylists as playlist, index (playlist.key)}
-          <span class="ms-dot" class:active={index === dotIndex}></span>
-        {/each}
-      </div>
-    {/if}
     {#if message}<p class="discovery-hub__message" role="status">{message}</p>{/if}
   </section>
-{/if}
 
 <style>
   .discovery-hub { --hub-gutter: var(--mobile-content-gutter, 16px); }
@@ -158,7 +129,7 @@
   .editorial-card {
     position: relative;
     aspect-ratio: 4 / 5;
-    border-radius: var(--radius-editorial);
+    border-radius: var(--radius-md);
     overflow: hidden;
     background: #16161b;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -188,13 +159,14 @@
   .card-art-main,
   .card-art-blur {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    left: -2px;
+    top: -2px;
+    width: calc(100% + 4px);
+    height: calc(100% + 4px);
     object-fit: cover;
     object-position: center 22%;
   }
-  .card-art-main { z-index: 1; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+  .card-art-main { z-index: 1; border-radius: inherit; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
   .card-art-blur {
     z-index: 2;
     pointer-events: none;
@@ -207,7 +179,7 @@
 
   .card-bottom-scrim {
     position: absolute;
-    inset: 0;
+    inset: -2px;
     z-index: 3;
     pointer-events: none;
     background: linear-gradient(to bottom, rgba(0, 0, 0, 0.16) 0%, transparent 28%, transparent 48%, rgba(12, 12, 16, 0.58) 72%, rgba(12, 12, 16, 0.86) 100%);
@@ -221,30 +193,6 @@
     border-radius: inherit;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
-
-  .card-top-badge {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    z-index: 5;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 24px;
-    padding: 0 9px;
-    border-radius: 999px;
-    background: rgba(16, 16, 22, 0.52);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    color: rgba(255, 255, 255, 0.94);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-  }
-  .card-top-badge.is-today { background: var(--accent); border-color: rgba(255, 255, 255, 0.26); }
 
   .card-footer {
     position: absolute;
@@ -320,9 +268,6 @@
   .eq-wave span:nth-child(3) { height: 8px; animation-delay: 0.36s; }
   @keyframes eqWave { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
 
-  .editorial-dots { display: none; align-items: center; justify-content: center; gap: 5px; margin-top: -2px; }
-  .ms-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--border-strong); transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease; }
-  .ms-dot.active { width: 18px; background: var(--text); }
 
   .discovery-hub__message { margin: 0; color: var(--text-secondary); font-size: 12px; }
 
@@ -333,30 +278,26 @@
   }
   .editorial-card:active { transform: scale(0.985); }
 
-  @media (max-width: 768px) {
-    .discovery-hub__grid {
-      display: flex;
-      gap: 14px;
-      overflow-x: auto;
-      padding: 4px var(--hub-gutter) 14px;
-      margin: 0 calc(-1 * var(--hub-gutter));
-      scroll-snap-type: x mandatory;
-      scroll-padding-left: var(--hub-gutter);
-      scrollbar-width: none;
-      -webkit-overflow-scrolling: touch;
-    }
-    .discovery-hub__grid::-webkit-scrollbar { display: none; }
-    .editorial-card { flex: 0 0 196px; scroll-snap-align: start; border-radius: var(--radius-lg); }
-    .editorial-card:hover, .editorial-card:active { transform: none; box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28); }
-    .editorial-card:hover .card-art-main { transform: none; }
-    .card-footer { left: 13px; right: 52px; bottom: 13px; }
-    .card-title { font-size: 16px; }
-    .editorial-play { right: 12px; bottom: 12px; width: 32px; height: 32px; opacity: 0.92; transform: none; }
-    .editorial-dots { display: flex; }
+  .discovery-hub.mobile .discovery-hub__grid {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 2px var(--hub-gutter) 10px;
+    margin: 0 calc(-1 * var(--hub-gutter));
+    scroll-snap-type: x mandatory;
+    scroll-padding-left: var(--hub-gutter);
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
   }
+  .discovery-hub.mobile .discovery-hub__grid::-webkit-scrollbar { display: none; }
+  .discovery-hub.mobile .editorial-card { flex: 0 0 176px; scroll-snap-align: start; box-shadow: none; }
+  .discovery-hub.mobile .editorial-card:hover, .discovery-hub.mobile .editorial-card:active { transform: none; box-shadow: none; }
+  .discovery-hub.mobile .editorial-card:hover .card-art-main { transform: none; }
+  .discovery-hub.mobile .card-footer { left: 13px; right: 13px; bottom: 13px; }
+  .discovery-hub.mobile .card-title { font-size: 15px; }
 
   @media (prefers-reduced-motion: reduce) {
-    .editorial-card, .card-art-main, .editorial-play, .ms-dot { transition: none; }
+    .editorial-card, .card-art-main, .editorial-play { transition: none; }
     .editorial-card:hover, .editorial-card:active { transform: none; }
     .editorial-card:hover .card-art-main { transform: none; }
     .eq-wave span { animation: none; }

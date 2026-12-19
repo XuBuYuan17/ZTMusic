@@ -33,40 +33,34 @@
   } = $props()
 
   let showLogoutConfirm = $state(false)
-  // 高亮块跟着选中项走：位置和高度都是量出来的，展开/收起/切页都会重算
+  // 高亮块跟着选中项走：用布局偏移而非视觉矩形，避开按钮按压缩放导致的尺寸误差
   let navEl = $state<HTMLElement | null>(null)
   let pill = $state({ top: 0, scale: 1, ready: false })
   const PILL_BASE_HEIGHT = 44
-  let pillFrame = 0
 
   function syncPill(): void {
     const el = navEl?.querySelector<HTMLElement>('.nav-item.active')
-    if (!navEl || !el) { pill = { ...pill, ready: false }; return }
-    const navRect = navEl.getBoundingClientRect()
-    const rect = el.getBoundingClientRect()
-    pill = {
-      top: rect.top - navRect.top + navEl.scrollTop,
-      scale: rect.height / PILL_BASE_HEIGHT,
-      ready: true,
+    if (!navEl || !el) {
+      if (pill.ready) pill = { ...pill, ready: false }
+      return
     }
-  }
-
-  function schedulePill(): void {
-    if (typeof requestAnimationFrame !== 'function') { syncPill(); return }
-    cancelAnimationFrame(pillFrame)
-    pillFrame = requestAnimationFrame(syncPill)
+    const top = el.offsetTop
+    const scale = el.offsetHeight / PILL_BASE_HEIGHT
+    if (pill.ready && pill.top === top && pill.scale === scale) return
+    pill = { top, scale, ready: true }
   }
 
   $effect(() => {
-    activeView; collapsed; inDrawer
-    void tick().then(schedulePill)
-    if (!navEl || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(schedulePill)
-    observer.observe(navEl)
-    return () => {
-      observer.disconnect()
-      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pillFrame)
-    }
+    activeView
+    collapsed
+    inDrawer
+    // tick 后 DOM 已带上新的 active 类，立即落位让高亮块与选中项同一帧起步
+    void tick().then(syncPill)
+    const node = navEl
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => { void tick().then(syncPill) })
+    observer.observe(node)
+    return () => observer.disconnect()
   })
 
   function nav(id: string): void {
@@ -117,7 +111,7 @@
 
     <button class="nav-item" class:active={activeView === 'library'} aria-current={activeView === 'library' ? 'page' : undefined} title="资料库" onclick={() => nav('library')}>
       <span class="nav-icon">
-        <Icon name="home" size={22} strokeWidth={1.7}/>
+        <Icon name="home" size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">
         <span class="nav-title">资料库</span>
@@ -126,35 +120,35 @@
 
     <button class="nav-item" class:active={activeView === 'explore'} aria-current={activeView === 'explore' ? 'page' : undefined} title="发现" onclick={() => nav('explore')}>
       <span class="nav-icon">
-        <Icon name="compass" size={22} strokeWidth={1.7}/>
+        <Icon name="compass" size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">发现</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'search'} aria-current={activeView === 'search' ? 'page' : undefined} title="搜索" onclick={() => nav('search')}>
       <span class="nav-icon">
-        <Icon name="search" size={22} strokeWidth={1.7}/>
+        <Icon name="search" size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">搜索</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'recent'} aria-current={activeView === 'recent' ? 'page' : undefined} title="最近播放" onclick={() => nav('recent')}>
       <span class="nav-icon">
-        <Icon name="history" size={22} strokeWidth={1.7}/>
+        <Icon name="history" size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">最近播放</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'localMusic'} aria-current={activeView === 'localMusic' ? 'page' : undefined} title="本地音乐" onclick={() => nav('localMusic')}>
       <span class="nav-icon">
-        <Icon name="music" size={22} strokeWidth={1.7}/>
+        <Icon name="music" size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">本地音乐</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'messages'} aria-current={activeView === 'messages' ? 'page' : undefined} title="通知" onclick={() => nav('messages')}>
       <span class="nav-icon">
-        <Icon name="messages" size={22} strokeWidth={1.7}/>
+        <Icon name="messages" size={22} strokeWidth={1.9}/>
         {#if notificationUnread > 0}<span class="nav-badge" aria-label={`${notificationUnread} 条未读通知`}>{notificationUnread > 99 ? '99+' : notificationUnread}</span>{/if}
       </span>
       <span class="nav-label">
@@ -167,21 +161,21 @@
 
     <button class="nav-item" onclick={(event) => onToggleTheme?.(event)} title="切换主题">
       <span class="nav-icon">
-        <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={22} strokeWidth={1.7}/>
+        <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">切换主题</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'settings' || activeView.startsWith('settings-')} onclick={() => nav('settings')} title="设置">
       <span class="nav-icon">
-        <Icon name="settings" size={22} strokeWidth={1.7}/>
+        <Icon name="settings" size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">设置</span>
     </button>
 
     <button class="nav-item" class:active={activeView === 'about'} onclick={() => nav('about')} title="关于">
       <span class="nav-icon">
-        <Icon name="about" size={22} strokeWidth={1.7}/>
+        <Icon name="about" size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">关于</span>
     </button>
@@ -189,7 +183,7 @@
     {#if auth.isLoggedIn}
     <button class="nav-item" onclick={() => showLogoutConfirm = true} title="退出登录">
       <span class="nav-icon" style="color:var(--accent);">
-        <Icon name="logout" size={22} strokeWidth={1.7}/>
+        <Icon name="logout" size={22} strokeWidth={1.9}/>
       </span>
       <span class="nav-label">退出登录</span>
     </button>

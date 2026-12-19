@@ -25,8 +25,10 @@
   import Icon from '../../components/ui/Icon.svelte'
   import PageHeading from '../../components/ui/PageHeading.svelte'
   import PlaylistActionSheet, { queuePlaylist, sharePlaylist, playlistPortal, type PlaylistAction } from '../../components/PlaylistActionSheet.svelte'
+  import { queueOrigin } from '../../app/queue-origin.svelte.ts'
   import LikedCoverFalls from '../../components/LikedCoverFalls.svelte'
   import LibraryAccountCard from '../../components/LibraryAccountCard.svelte'
+  import LibraryGuestHero from '../../components/library/LibraryGuestHero.svelte'
   import RecentTracksModule from '../../components/RecentTracksModule.svelte'
   import { BILI_LIBRARY_CHANGE, biliCover, loadBiliFolders, loadBiliProfile, visibleBiliFolders, type BiliFolder, type BiliProfile } from '../../player/bilibili-library.ts'
   import BiliFolderActions from '../../components/BiliFolderActions.svelte'
@@ -38,6 +40,7 @@
   import { reducedMotion, flyReturnCover } from '../../app/desktop-motion.ts'
   import { mobileLongPress } from '../../app/mobile-interaction.ts'
   import { readPlaylistGroups, PLAYLIST_GROUPS_CHANGE, type PlaylistGroup } from '../../services/playlist-groups.ts'
+  import { LIKE_CHANGE } from '../../services/likes.ts'
   import { loadLibraryPlaylists } from '../../services/library-playlists.ts'
   import { createLibraryInsights } from '../../composables/useLibraryInsights.svelte.ts'
   import { player } from '../../stores/player.svelte.ts'
@@ -76,7 +79,7 @@
   let _requestId = 0
   let ownerScope = initialScope
   const returning = $derived(router.routeTransition === 'back' && router.previousView === 'playlist' && libraryReturn?.userId === auth.user?.userId ? libraryReturn : null)
-  // 唱片柜视图：browse 扇形 / list 列表 / grid 网格，PC 默认四列网格
+  // 唱片柜视图：browse 手牌 / grid 网格，PC 默认网格
   let cabinetMode = $state<CabinetMode>($responsive.isMobile ? 'browse' : 'grid')
   let cabinetFocus = $state(0)
   let groupFilter = $state('all')
@@ -254,6 +257,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   }))
   const showBiliCards = $derived(groupFilter === 'all' || groupFilter === 'bili')
   const biliConnected = $derived(biliState === 'ready')
+  const biliLoggedIn = $derived(!auth.isLoggedIn && biliAvailable && biliProfileState === 'ready' && !!biliProfile)
   const neteaseApiDetail = $derived(
     sourceStatus.neteaseState === 'checking' ? '检测中…'
       : sourceStatus.neteaseState === 'ok' && sourceStatus.neteaseLatency != null ? `${sourceStatus.neteaseLatency}ms`
@@ -314,8 +318,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   }
 
   function playCabinetCard(card: CabinetCard): void {
-    if (card.kind === 'bili') return
-    void queuePlaylist(card.id, 'play')
+    if (card.kind !== 'bili') { queueOrigin.rememberPlaylist(card.id); void queuePlaylist(card.id, 'play') }
   }
 
   function manageCabinetCard(card: CabinetCard, event: MouseEvent | KeyboardEvent): void {
@@ -341,7 +344,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       if (index >= 0) cabinetFocus = index
     }
     if (returning.group === 'stack' || returning.group === 'browse') cabinetMode = 'browse'
-    else if (returning.group === 'list' || returning.group === 'grid') cabinetMode = returning.group
+    else if (returning.group === 'grid' || returning.group === 'list') cabinetMode = 'grid'
     returnRestored = true
   })
 
@@ -380,7 +383,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     if (!id || likedBusy) return
     likedBusy = true
     try {
-      const res = await ncm.playlistTracks(id as SongId, 200, 0)
+      const res = await ncm.playlistTracks(id as SongId, 200, 0, { refresh: true })
       const r = rec(res)
       const songs = Array.isArray(r?.songs) ? r.songs : []
       const normalized = songs.map(normalizeSong).filter((song): song is NonNullable<typeof song> => song !== null)
@@ -421,7 +424,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     const id = liked?.id
     if (!id) { likedCovers = []; return }
     try {
-      const res = await ncm.playlistTracks(id as SongId, 24, 0)
+      const res = await ncm.playlistTracks(id as SongId, 24, 0, { refresh: true })
       if (rid !== _requestId || scope !== libraryScope()) return
       const r = rec(res)
       const songs = Array.isArray(r?.songs) ? r.songs : []
@@ -589,10 +592,15 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     void loadInsights()
     // 歌单在别处被改名 / 删除 / 取消收藏时跟着刷新。不监听的话这份列表会一直拿着旧名字
     const reload = () => { void load() }
+    const onVisible = () => { if (document.visibilityState === 'visible' && auth.isLoggedIn) void load() }
     window.addEventListener(PLAYLIST_CHANGE, reload)
+    window.addEventListener(LIKE_CHANGE, reload)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       _requestId++
       window.removeEventListener(PLAYLIST_CHANGE, reload)
+      window.removeEventListener(LIKE_CHANGE, reload)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   })
 </script>
@@ -627,13 +635,17 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     <div class="library-unified">
       {@render libraryHeading()}
 
-      <div class="library-guest-login">
-        <div><h2>登录后同步你的歌单</h2><p>网易云歌单和「我喜欢的音乐」，登录一次就都在这里</p></div>
-        <div class="library-guest-actions">
-          <button class="library-login-btn" type="button" onclick={onOpenLogin}>登录网易云</button>
-          {#if biliAvailable}<button class="library-guest-ghost" type="button" onclick={() => onNavigate?.('settings-sources')}>{biliState === 'ready' ? '管理 B 站账号' : '连接 B 站'}</button>{/if}
-        </div>
-      </div>
+      <LibraryGuestHero
+        biliOnly={biliLoggedIn}
+        {biliProfile}
+        {biliAvailable}
+        {biliConnected}
+        following={biliCard.following}
+        fans={biliCard.fans}
+        folders={biliCard.folders}
+        onOpenLogin={onOpenLogin}
+        onOpenSources={() => onNavigate?.('settings-sources')}
+      />
 
       <div class="library-guest-content">
         <div class="library-guest-recent"><RecentTracksModule limit={$responsive.isMobile ? 3 : 4} onOpenAll={() => onNavigate?.('recent')} /></div>

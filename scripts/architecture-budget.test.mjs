@@ -25,7 +25,6 @@ const LEGACY_BIG_FILES = {
   'src/lib/stores/router.svelte.ts': 837,
   'src/lib/components/AppleMusicPlayer.svelte': 820,
   'src/lib/components/messages/ChatDialog.svelte': 794,
-  'src/lib/pages/SearchPage.svelte': 640,
   'src/lib/components/SongContextMenu.svelte': 636,
   'src/lib/player/url-resolver.ts': 596,
   'src/lib/components/PlaylistHero.svelte': 584,
@@ -42,7 +41,6 @@ const LEGACY_BIG_FILES = {
   'src/lib/components/SongList.svelte': 436,
   'src/lib/components/SourcePluginSettings.svelte': 435,
   'src/lib/db/cache.ts': 422,
-  'src/lib/pages/LocalMusicPage.svelte': 397,
 }
 /** 手写底部面板的剩余数量（迁移到 ui/MobileSheet.svelte 后递减，外壳本身不算） */
 const MAX_HAND_ROLLED_SHEETS = 0

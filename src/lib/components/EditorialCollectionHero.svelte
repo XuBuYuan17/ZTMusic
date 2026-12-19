@@ -36,13 +36,18 @@
     if (!source) return ''
     return /^https?:\/\//i.test(source) ? coverUrl(source, 720) : source
   })
+  const posterBlurUrl = $derived.by(() => {
+    const source = posterSource.trim()
+    if (!source) return ''
+    return /^https?:\/\//i.test(source) ? coverUrl(source, 96) : source
+  })
 </script>
 
 <section class="editorial-hero collection-hero" class:editorial-hero--compact={compact} class:has-art={Boolean(posterUrl)} class:collection-hero--liked={tone === 'liked'} class:collection-hero--recent={tone === 'recent'} class:collection-hero--cloud={tone === 'cloud'} class:collection-hero--playlist={tone === 'playlist'} aria-label={title}>
   <div class="editorial-poster" aria-hidden="true">
     {#if posterUrl}
       {#key posterUrl}
-        <img class="editorial-hero-bg active" src={posterUrl} alt="" referrerpolicy="no-referrer" fetchpriority="high" />
+        <img class="editorial-hero-bg active" src={posterBlurUrl} alt="" referrerpolicy="no-referrer" />
       {/key}
     {:else}
       <div class="collection-hero__fallback" class:collection-hero__fallback--liked={tone === 'liked'} class:collection-hero__fallback--recent={tone === 'recent'} class:collection-hero__fallback--cloud={tone === 'cloud'} class:collection-hero__fallback--playlist={tone === 'playlist'}>

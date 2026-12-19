@@ -69,7 +69,7 @@
     error = ''
     try {
       const [profileData, homeData] = await Promise.all([
-        loadUserProfileData(ncm, uid, { isOwn: true, fallbackUser: auth.user }),
+        loadUserProfileData(ncm, uid, { isOwn: true, fallbackUser: auth.user, refresh: true }),
         loadHomeData(ncm, auth.user),
       ])
       // 账号可能在请求期间切换：rid 没变也要按 owner 丢弃过期结果
@@ -107,14 +107,19 @@
     onOpenDaily: () => onNavigate?.('dailyHistory'),
   }))
 
-  $effect(() => { if (auth.isLoggedIn) untrack(load) })
+  $effect(() => {
+    if (auth.isLoggedIn) untrack(load)
+    const onVisible = () => { if (document.visibilityState === 'visible' && auth.isLoggedIn) void load() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  })
   $effect(() => {
     const uid = auth.user?.userId
     const playlistId = profile?.likedPlaylist?.id
     let cancelled = false
     likedCovers = []
     if (auth.isLoggedIn && uid && profileOwner === uid && (typeof playlistId === 'string' || typeof playlistId === 'number') && playlistId) {
-      void ncm.playlistTracks(playlistId, 8, 0).then(result => {
+      void ncm.playlistTracks(playlistId, 8, 0, { refresh: true }).then(result => {
         if (cancelled || auth.user?.userId !== uid) return
         const songs = (result as { songs?: Array<{ al?: { picUrl?: unknown }; album?: { picUrl?: unknown } }> })?.songs
         likedCovers = (Array.isArray(songs) ? songs : []).map(song => song.al?.picUrl ?? song.album?.picUrl).filter((url): url is string => typeof url === 'string' && !!url)

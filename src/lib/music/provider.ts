@@ -32,7 +32,7 @@ export interface MusicProvider {
   getMatchedStream(id: SongId, signal?: AbortSignal): Promise<PlayStream>
   getLegacyStream(id: SongId, bitrate?: number, signal?: AbortSignal): Promise<PlayStream>
   getTracks(ids: SongId[]): Promise<Song[]>
-  getPlaylist(id: SongId): Promise<PlaylistDetail | null>
+  getPlaylist(id: SongId, options?: { refresh?: boolean }): Promise<PlaylistDetail | null>
   getAlbum(id: SongId): Promise<AlbumDetail>
   getArtist(id: SongId, onProgress?: (partial: Partial<ArtistDetail>) => void): Promise<ArtistDetail>
 }

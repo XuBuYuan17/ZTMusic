@@ -19,7 +19,7 @@ assert.ok(!/^\{#if mobile\}$/m.test(source), 'the page no longer branches the wh
 assert.equal((source.match(/<FeaturedContent/g) ?? []).length, 1, 'one featured module')
 assert.equal((source.match(/<NewSongsModule/g) ?? []).length, 1, 'one songs module')
 assert.equal((source.match(/<NewAlbumsModule/g) ?? []).length, 1, 'one albums module')
-assert.equal((source.match(/<RecommendedPlaylistsModule/g) ?? []).length, 2, 'primary and secondary playlists')
+assert.equal((source.match(/<RecommendedPlaylistsModule/g) ?? []).length, 1, 'merged primary and secondary playlist tabs')
 assert.equal((source.match(/<ToplistsModule/g) ?? []).length, 1, 'one toplist module')
 assert.equal((source.match(/<DiscoveryPlaylists/g) ?? []).length, 1, 'one login recommendations module')
 
@@ -27,9 +27,10 @@ for (const tag of ['<RecommendedPlaylistsModule {mobile}', '<DiscoveryPlaylists 
   assert.ok(source.includes(tag), `${tag} receives the layout flag`)
 }
 assert.ok(source.includes('<FeaturedContent items={spotlight}'), 'the featured module consumes the same items in both layouts')
+assert.match(source, /\{#if !mobile\}\s*<FeaturedContent/, 'mobile skips the top banner')
 
 // ── 3) 数据都在页面里，模块不重复请求 ──
-for (const state of ['items={spotlight}', 'songs=', 'toplists=', 'albums={exploreNewAlbums}', 'playlists={primaryPlaylists}', 'playlists={secondaryPlaylists}']) {
+for (const state of ['items={spotlight}', 'songs=', 'toplists=', 'albums={exploreNewAlbums}', 'tabs={playlistTabs}', 'primaryPlaylists', 'secondaryPlaylists']) {
   assert.ok(source.includes(state), `page passes ${state}`)
 }
 for (const file of ['NewSongsModule.svelte', 'NewAlbumsModule.svelte', 'RecommendedPlaylistsModule.svelte', 'ToplistsModule.svelte']) {

@@ -53,7 +53,8 @@ const pcPlayer = await readFile(new URL('src/lib/components/PCPlayer.svelte',ROO
 const sharedBack = await readFile(new URL('src/lib/components/ui/BackButton.svelte',ROOT),'utf8')
 assert.ok(moreButton.includes('name="more"') && moreButton.includes('bind:this={element}'))
 for(const consumer of [songMore,playerMore,pcPlayer]) assert.ok(consumer.includes('<MoreButton'), 'same more button on list and player')
-assert.ok(pcPlayer.includes('<BackButton variant="capsule"') && sharedBack.includes('class="ly-back-capsule"'))
+assert.ok(!pcPlayer.includes('<BackButton') && sharedBack.includes('class="back-button"'), 'PC lyrics close lives on the top-center handle rather than a duplicate back pill')
+assert.ok(pcPlayer.includes('createHoverReveal') && pcPlayer.includes('scheduleVolumeHide'), 'PC lyrics volume pill reveals on approach and auto-hides after idle')
 assert.ok(appCss.includes('--control-touch: 44px') && appCss.includes('--motion-press: 120ms'))
 assert.ok(moreButton.includes('prefers-reduced-motion: no-preference') && moreButton.includes('.zt-more-glyph'))
 

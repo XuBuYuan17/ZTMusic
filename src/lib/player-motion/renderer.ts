@@ -4,12 +4,14 @@ import type { PlayerSurfaceController } from './controller.ts'
 import type { SurfaceRect } from './geometry.ts'
 
 const SHEET_DURATION = 300
-const FULL_CLIP = 'inset(0px 0px 0px 0px round 0px)'
+const SHEET_CORNER = 28
+const FULL_CLIP = 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)'
 
 export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurfaceController) {
   const sheet = root.querySelector<HTMLElement>('.ly-container')!
   const player = root.querySelector<HTMLElement>('.apple-music-player')!
   const cover = root.querySelector<HTMLElement>('.am-flying-cover')
+  const dismiss = root.querySelector<HTMLElement>('.m-player-dismiss')
   const backdrop = root.querySelector<HTMLElement>('.m-player-backdrop')
   const background = root.querySelector<HTMLElement>('.am-bg')
   const nav = document.querySelector<HTMLElement>('.mobile-tab-bar')
@@ -23,6 +25,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let miniSource: SurfaceRect | undefined
   let coverSource: SurfaceRect | undefined
   let coverTarget: SurfaceRect | undefined
+  let dismissTravel = 0
   let navBaseTransform = 'none'
   let navTravel = 0
   let ghost: HTMLElement | undefined
@@ -113,6 +116,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     coverTarget = to?.width && to.height
       ? { left: to.left, top: to.top, width: to.width, height: to.height }
       : undefined
+    dismissTravel = Math.max(0, source.top - (dismiss?.getBoundingClientRect().top ?? 0))
 
     if (wasExpanded) classes.add('mobile-player-expanded')
     if (nav) {
@@ -156,7 +160,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       background: 'transparent',
       border: '0',
       boxShadow: 'none',
-      borderRadius: '0',
       visibility: 'visible',
       zIndex: '20',
       pointerEvents: 'none',
@@ -171,12 +174,14 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const right = Math.max(0, viewport.width - source.left - source.width)
     const bottom = Math.max(0, viewport.height - source.top - source.height)
     const left = Math.max(0, source.left)
-    return 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round 0px)'
+    const corner = Math.min(SHEET_CORNER, source.height / 2)
+    return 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round ' + corner + 'px ' + corner + 'px 0px 0px)'
   }
 
   function buildTimeline() {
     addAnimation(sheet, [
       { clipPath: miniClip() },
+      { clipPath: 'inset(0px 0px 0px 0px round ' + SHEET_CORNER + 'px ' + SHEET_CORNER + 'px 0px 0px)', offset: .86 },
       { clipPath: FULL_CLIP },
     ])
 
@@ -196,6 +201,13 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       { opacity: 1 },
       { opacity: 0, offset: .18 },
       { opacity: 0 },
+    ])
+
+    // The dismiss handle rides the clipped top edge as the sheet falls, then fades out.
+    if (dismiss) addAnimation(dismiss, [
+      { transform: 'translateY(' + dismissTravel + 'px)', opacity: 0 },
+      { transform: 'translateY(0px)', opacity: 1, offset: .86 },
+      { transform: 'translateY(0px)', opacity: 1 },
     ])
 
     if (nav) {
@@ -242,10 +254,26 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     if (hadCapture) player.dispatchEvent(new Event('mobile-player-resume'))
   }
 
+  function freezeAmbientBackground() {
+    if (!document.documentElement.classList.contains('mobile-runtime')) return
+    const background = root.querySelector<HTMLElement>('.ambient-background')
+    if (!background || background.dataset.transitionFrozen === 'true') return
+    background.dataset.transitionFrozen = 'true'
+    for (const node of background.querySelectorAll<HTMLElement>('.ambient-field, .ambient-sheen, .liquid-blob')) {
+      const transform = getComputedStyle(node).transform
+      node.style.setProperty('animation', 'none', 'important')
+      if (transform && transform !== 'none') node.style.setProperty('transform', transform, 'important')
+    }
+  }
+
   function capture() {
     if (captured) return
     captured = true
     timelineEasing = controller.phase === 'dragging' ? 'linear' : 'cubic-bezier(.2,.78,.15,1)'
+    // Snapshot the ambient field poses before disabling their animations. Removing
+    // CSS animations only for the transition makes Android Chrome jump to the base
+    // pose at both transition boundaries, which reads as a dark flash.
+    freezeAmbientBackground()
     root.classList.add('surface-transitioning')
     player.dispatchEvent(new Event('mobile-player-suspend'))
 

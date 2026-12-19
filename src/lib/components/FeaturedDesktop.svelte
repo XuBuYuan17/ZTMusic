@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends { title: string; pic?: string; meta?: string; action: string }">
-  import { normalizeImageUrl } from '../utils/image.ts'
+  import { coverUrl, normalizeImageUrl } from '../utils/image.ts'
   import Icon from './ui/Icon.svelte'
 
   let {
@@ -9,7 +9,7 @@
     paused = false,
     manualPaused = false,
     autoplayRunning = false,
-    progressEpoch = 0,
+    playToken = 0,
     onSelectIndex,
     onTogglePause,
     onPlay,
@@ -26,7 +26,7 @@
     paused?: boolean
     manualPaused?: boolean
     autoplayRunning?: boolean
-    progressEpoch?: number
+    playToken?: number
     onSelectIndex?: (index: number) => void
     onTogglePause?: () => void
     onPlay?: (item: T) => void
@@ -44,12 +44,18 @@
   const hasCover = $derived(Boolean(source) && failedSource !== source)
   let squareSource = $state('')
   const squareMode = $derived(Boolean(source) && squareSource === source && hasCover)
+  const blurSource = $derived(source ? coverUrl(source, 96) : '')
 
   function hideBrokenImage({ currentTarget }: Event) {
     if (currentTarget instanceof HTMLImageElement) {
       currentTarget.style.visibility = 'hidden'
       failedSource = source
     }
+  }
+
+  function backdropFailed({ currentTarget }: Event) {
+    if (!(currentTarget instanceof HTMLImageElement)) return
+    if (source && currentTarget.getAttribute('src') !== source) currentTarget.src = source
   }
 
   function animateLoadedCover(image: HTMLImageElement, coverSource: string) {
@@ -90,7 +96,11 @@
   >
     {#if hasCover}
       <span class="feature-backdrop" aria-hidden="true">
-        {@render cover()}
+        {#if squareMode && blurSource}
+          <img src={blurSource} alt="" draggable="false" referrerpolicy="no-referrer" onerror={backdropFailed} />
+        {:else}
+          {@render cover()}
+        {/if}
         <span class="feature-scrim banner-scrim"></span>
       </span>
     {/if}
@@ -129,7 +139,7 @@
           {#each items as option, index (index)}
             <button type="button" class="pc-dot" class:active={index === selected} aria-label={`第 ${index + 1} 项：${option.title}`} aria-current={index === selected ? 'true' : undefined} onclick={(event) => { event.stopPropagation(); onSelectIndex?.(index) }}>
               {#if index === selected}
-                {#key `${selected}-${progressEpoch}`}
+                {#key `${selected}-${playToken}`}
                   <span class="pc-dot-fill" style:animation-play-state={autoplayRunning ? 'running' : 'paused'}></span>
                 {/key}
               {/if}

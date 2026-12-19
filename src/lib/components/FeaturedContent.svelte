@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends { title: string; pic?: string; meta?: string; action: string }">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { createMobileSwipe } from '../app/mobile-interaction.ts'
   import FeaturedDesktop from './FeaturedDesktop.svelte'
   import FeaturedMobile from './FeaturedMobile.svelte'
@@ -22,7 +22,8 @@
   let pageVisible = $state(true)
   let canAutoplay = $state(false)
   let dragged = false
-  let progressEpoch = $state(0)
+  let playToken = $state(0)
+  let autoplayWasRunning = false
   const autoplayRunning = $derived(items.length > 1 && pageActive && canAutoplay && pageVisible && !paused && !manualPaused)
 
   function play(option: T): void {
@@ -58,8 +59,11 @@
     return () => clearInterval(timer)
   })
 
+  // 继续轮播时重置进度条；untrack 确保读取/写入 playToken 不会自触发死循环
   $effect(() => {
-    if (autoplayRunning) progressEpoch++
+    const running = autoplayRunning
+    if (running && !autoplayWasRunning) untrack(() => { playToken++ })
+    autoplayWasRunning = running
   })
 
   // PC 鼠标也能横向拖拽翻页：用 pointer 事件统一鼠标与触摸
@@ -104,7 +108,7 @@
       {paused}
       {manualPaused}
       {autoplayRunning}
-      {progressEpoch}
+      {playToken}
       onSelectIndex={select}
       onTogglePause={() => { manualPaused = !manualPaused; paused = false }}
       onPlay={play}

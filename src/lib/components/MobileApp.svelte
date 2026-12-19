@@ -8,6 +8,7 @@
   import { setScrollViewport } from '../app/scroll-viewport.ts'
   import { createPageChromeHost, setPageChromeHost } from '../app/page-chrome.svelte.ts'
   import { settingsBackGesture } from '../app/settings-back-gesture.ts'
+  import { mobilePageSwipe } from '../app/mobile-page-swipe.ts'
   import type { SongId } from '../types/music.ts'
   import { router } from '../stores/router.svelte.ts'
   import { mobileDock } from '../stores/mobile-dock.svelte.ts'
@@ -16,8 +17,7 @@
   import Icon from './ui/Icon.svelte'
   import BackButton from './ui/BackButton.svelte'
   import MobilePageBar from './layout/MobilePageBar.svelte'
-  import { playerSurfaceGesture } from '../player-motion/gesture.ts'
-  import { mobileNavSheet } from '../app/mobile-nav-sheet.svelte.ts'
+  import MobileQuickMenu from './MobileQuickMenu.svelte'
 
   import ExplorePage from '../pages/pc/Explore.svelte'
   import LibraryPage from '../pages/pc/Library.svelte'
@@ -32,11 +32,11 @@
     activeView = 'explore', theme = 'dark', onNavigate, onOpenPlaylist, onOpenAlbum,
     onOpenArtist, onOpenLogin, onSetTheme,
     accentTheme = 'red', onSetAccentTheme, onBack, onOpenMenu,
-    targetUser = null, onUnreadChange, onReady,
+    targetUser = null, unread = 0, onUnreadChange, onReady,
   }: {
     activeView?: string
     onReady?: () => void
-    theme?: string
+    theme?: string; unread?: number
     onNavigate?: (view: string, extra?: number | null, preserveSource?: boolean) => void
     onOpenPlaylist?: (id: SongId, push?: boolean, preview?: unknown) => void
     onOpenAlbum?: (id: unknown) => void
@@ -63,7 +63,10 @@
   // 只有「还能返回」的页面才启用边缘返回：主视图没有上一页
   const canEdgeBack = $derived(!primaryViews.includes(activeView) || router.routeStack.length > 0)
   let selectedTab = $state(untrack(() => DOCK_TABS.some(tab => tab.id === activeView) ? activeView : [...router.routeStack].map(route => route.view === 'home' ? 'library' : route.view).reverse().find(view => DOCK_TABS.some(tab => tab.id === view)) ?? 'explore'))
-  let scrollTop = $state(0)
+  let quickMenuOpen = $state(false)
+  function openQuickMenu(): void { quickMenuOpen = true }
+  let scrollTop = 0
+  let barCollapsed = $state(false)
   let chromeHidden = $state(false)
   let chromeScrollAnchor = 0
   $effect(() => { if (DOCK_TABS.some(tab => tab.id === activeView)) selectedTab = activeView })
@@ -186,7 +189,7 @@
       tick().then(() => {
         if (cancelled) return
         scroller.scrollTop = position
-        scrollTop = position
+        scrollTop = position; barCollapsed = position > 64
         showChrome()
         const page = [...scroller.querySelectorAll<HTMLElement>('[data-route-key]')].find(node => node.dataset.routeKey === key)
         const oldTabIndex = dockItems.findIndex(item => item.id === oldKey)
@@ -221,10 +224,14 @@
     rememberScroll()
     onNavigate?.(view, extra, !primaryViews.includes(view))
   }
+  const dockSwipeIndex = () => dockItems.findIndex(item => item.id === activeView)
+  const canSwipeDock = (direction: 1 | -1) => { const index = dockSwipeIndex(); return index >= 0 && Boolean(dockItems[index + direction]) }
+  const swipeDock = (direction: 1 | -1) => { const target = dockItems[dockSwipeIndex() + direction]; if (target) handleNav(target.id) }
+  const pageSwipe = { enabled: () => dockSwipeIndex() >= 0, canSwipe: canSwipeDock, onSwipe: swipeDock, ignoreEdge: () => canEdgeBack }
   function handleContentScroll(): void {
     const top = contentEl?.scrollTop ?? 0
     if (top === scrollTop) return
-    scrollTop = top
+    scrollTop = top; barCollapsed = top > 64
     if (!chromeCanHide) { showChrome(); return }
     if (top <= 8) { showChrome(); return }
     if (chromeHidden) {
@@ -285,17 +292,16 @@
 
 <div class="mobile-app" use:mobileEdgeBack={{ enabled: () => canEdgeBack && settingsCategory(activeView) === null, onBack: () => { requestBack() } }} class:settings-view={activeView === 'settings' || settingsCategory(activeView) !== null} class:secondary={!isPrimaryView} bind:this={rootEl} use:mobileViewport>
   {#if !isPrimaryView && !coverHeaderless && !settingsCategory(activeView)}
-  <MobilePageBar title={activeChrome?.title || titles[activeView] || '哲听'} collapsed={scrollTop > 64}
+  <MobilePageBar title={activeChrome?.title || titles[activeView] || '哲听'} collapsed={barCollapsed}
     hiddenTitle={activeView === 'playlist' || activeView === 'album' || activeView === 'recommendation'}
     actions={pageBarActions} onBack={() => (activeChrome?.back ?? onBack)?.()} />
   {/if}
 
-  <main class="mobile-page-content" id="main-content" bind:this={contentEl} onscroll={handleContentScroll} use:settingsBackGesture={{ enabled: () => settingsCategory(activeView) !== null, back: router.goSettingsHome }}>
+  <main class="mobile-page-content" id="main-content" bind:this={contentEl} onscroll={handleContentScroll} use:settingsBackGesture={{ enabled: () => settingsCategory(activeView) !== null, back: router.goSettingsHome }} use:mobilePageSwipe={pageSwipe}>
     <div class="mobile-page-content__inner" class:primary-content={isPrimaryView || coverHeaderless}>
       {#if activeView === 'explore' || mountedViews.includes('explore')}
         <div class="mobile-shared-page mobile-route-page" data-route-key="explore" class:mobile-route-outgoing={leavingKey === 'explore'} class:playlist-source-outgoing={playlistSourceKey === 'explore'} style:display={activeView === 'explore' ? 'block' : 'none'} inert={activeView !== 'explore'} aria-hidden={activeView !== 'explore'}>
-          <h1 class="mobile-large-title">{titles.explore}</h1>
-          <ExplorePage mobile active={activeView === 'explore'} onOpenRecommendation={(key) => openFromCurrentView(router.goRecommendation, key)} onPlayRecommendation={(key) => router.playDiscovery(key)} {onOpenLogin} onSearch={() => handleNav('search')} onBannerClick={(banner) => openFromCurrentView(router.handleBannerClick, banner)}
+          <ExplorePage mobile active={activeView === 'explore'} onOpenRecommendation={(key) => openFromCurrentView(router.goRecommendation, key)} onPlayRecommendation={(key) => router.playDiscovery(key)} {onOpenLogin} onOpenQuickMenu={openQuickMenu} onBannerClick={(banner) => openFromCurrentView(router.handleBannerClick, banner)}
             onOpenPlaylist={(id, push, preview) => openFromCurrentView(onOpenPlaylist, id as SongId, push, preview)}
             onOpenAlbum={(id) => openFromCurrentView(onOpenAlbum, id)} onPlaySong={router.playExploreSong as (track: unknown) => void}
             onOpenArtist={(id) => openFromCurrentView(onOpenArtist, id)} />
@@ -304,8 +310,8 @@
 
       {#if activeView === 'library' || mountedViews.includes('library')}
         <div class="mobile-shared-page mobile-route-page" data-route-key="library" class:mobile-route-outgoing={leavingKey === 'library'} class:playlist-source-outgoing={playlistSourceKey === 'library'} style:display={activeView === 'library' ? 'block' : 'none'} inert={activeView !== 'library'} aria-hidden={activeView !== 'library'}>
-          <div class="library-mobile-header">
-            <h1 class="mobile-large-title">{titles.library}</h1>
+          <div class="mobile-page-header">
+            <h1 class="mobile-large-title"><button class="page-title-trigger" type="button" aria-label={`${titles.library}，打开快捷菜单`} onclick={openQuickMenu}>{titles.library}</button></h1>
           </div>
           <LibraryPage onOpenLogin={onOpenLogin}
             onOpenPlaylist={(id, push, preview) => openFromCurrentView(onOpenPlaylist, id, push, preview)} onNavigate={handleNav} />
@@ -314,7 +320,9 @@
 
       {#if activeView === 'search' || mountedViews.includes('search')}
         <div class="mobile-shared-page mobile-route-page" data-route-key="search" class:mobile-route-outgoing={leavingKey === 'search'} class:playlist-source-outgoing={playlistSourceKey === 'search'} style:display={activeView === 'search' ? 'block' : 'none'} inert={activeView !== 'search'} aria-hidden={activeView !== 'search'}>
-          <h1 class="mobile-large-title">{titles.search}</h1>
+          <div class="mobile-page-header">
+            <h1 class="mobile-large-title"><button class="page-title-trigger" type="button" aria-label={`${titles.search}，打开快捷菜单`} onclick={openQuickMenu}>{titles.search}</button></h1>
+          </div>
           <SearchPage active={activeView === 'search'} onOpenArtist={(id) => openFromCurrentView(onOpenArtist, id)} onOpenAlbum={(id) => openFromCurrentView(onOpenAlbum, id)}
             onOpenPlaylist={(id, push, preview) => openFromCurrentView(onOpenPlaylist, id, push, preview)} />
         </div>
@@ -322,7 +330,7 @@
 
       {#if activeView === 'settings'}
         <div class="mobile-shared-page mobile-route-page" data-route-key="settings" class:mobile-route-outgoing={leavingKey === 'settings'} class:playlist-source-outgoing={playlistSourceKey === 'settings'} style:display={activeView === 'settings' ? 'block' : 'none'} inert={activeView !== 'settings'} aria-hidden={activeView !== 'settings'}>
-          <div class="settings-title-row"><h1 class="mobile-large-title">{titles.settings}</h1></div>
+          <div class="settings-title-row"><h1 class="mobile-large-title"><button class="page-title-trigger" type="button" aria-label={`${titles.settings}，打开快捷菜单`} onclick={openQuickMenu}>{titles.settings}</button></h1></div>
           {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} onNavigate={handleNav} />{/await}
         </div>
       {/if}
@@ -370,8 +378,7 @@
   </main>
 
   <nav class="mobile-tab-bar" class:floating={mobileDock.config.layout === 'floating'} class:icons-only={!mobileDock.config.labels}
-    style:--dock-count={dockItems.length} style:--dock-active={Math.max(0, activeDockIndex)} aria-label="主导航" use:swipeChrome
-    use:playerSurfaceGesture={{ controller: mobileNavSheet.controller, opening: true, blocked: () => mobileNavSheet.open }}>
+    style:--dock-count={dockItems.length} style:--dock-active={Math.max(0, activeDockIndex)} aria-label="主导航" use:swipeChrome>
     {#if chromeCanHide}
       <span class="dock-selection-track" aria-hidden="true">
         <span class="dock-selection" class:unselected={activeDockIndex < 0}></span>
@@ -379,6 +386,7 @@
     {/if}
     {#each dockItems as item (item.id)}{@render dockTab(item)}{/each}
   </nav>
+  <MobileQuickMenu open={quickMenuOpen} activeView={activeView} {theme} {unread} onClose={() => (quickMenuOpen = false)} onNavigate={(view) => handleNav(view)} onOpenLogin={onOpenLogin} onToggleTheme={() => onSetTheme?.(theme === 'dark' ? 'light' : 'dark')} />
 </div>
 
 <style>
@@ -389,9 +397,11 @@
   .settings-view.secondary :global(.mobile-page-content) { touch-action: pan-y; }
   :global(html.mobile-runtime) .primary-content { padding-top: calc(16px + env(safe-area-inset-top)); }
   .settings-title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
-  .library-mobile-header { max-width: 560px; margin: 0 auto 16px; padding-block: 4px 10px; border-bottom: 1px solid var(--border); }
-  .library-mobile-header :global(.mobile-large-title) { margin: 0; padding: 0; border: 0; font-size: 30px; }
-  .settings-title-row :global(.mobile-large-title) { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .mobile-page-header { max-width: 560px; margin: 0 auto 16px; padding-block: 4px 10px; border-bottom: 1px solid var(--border); }
+  .mobile-page-header :global(.mobile-large-title) { position: relative; margin: 0; padding: 0 0 0 14px; border: 0; font-size: 30px; }
+  .settings-title-row :global(.mobile-large-title) { position: relative; flex: 1; min-width: 0; margin: 0; padding: 0 0 0 14px; border: 0; }
+  .page-title-trigger { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; }
+  .mobile-page-header :global(.mobile-large-title)::before, .settings-title-row :global(.mobile-large-title)::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 999px; background: var(--md-primary); }
   .cover-page-controls { position: absolute; z-index: 20; top: 16px; right: max(var(--mobile-content-gutter), env(safe-area-inset-right)); pointer-events: none; }
   .cover-page-controls :global(.back-button) { pointer-events: auto; }
   .settings-view :global(.mobile-page-content) { background: var(--settings-page); }
@@ -410,7 +420,7 @@
   .dock-selection-track { position: absolute; inset: 4px var(--floating-dock-pad-inline); pointer-events: none; }
   .dock-selection {
     display: block; width: calc(100% / var(--dock-count)); height: 100%;
-    border-radius: 999px; background: var(--md-primary-container);
+    border-radius: 999px; background: var(--md-primary-container); box-shadow: inset 0 0 0 1px var(--accent-bg-hover);
     transform: translateX(calc(var(--dock-active) * 100%));
     transition: transform 320ms cubic-bezier(.22, .72, .24, 1), opacity 160ms ease;
   }
@@ -419,9 +429,9 @@
   :global(html.mobile-runtime) .mobile-tab-bar.floating {
     --floating-dock-pad-inline: 4px;
     width: auto; height: var(--mobile-floating-height); display: flex; align-items: center; gap: 0; padding: 4px var(--floating-dock-pad-inline);
-    border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface);
-    background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
-    box-shadow: 0 4px 18px rgb(0 0 0 / .14); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--dock-glass-border); border-radius: 999px; background: var(--bg-surface);
+    background: var(--dock-glass-bg);
+    box-shadow: var(--dock-glass-shadow); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter);
     touch-action: none;
   }
   :global(html.mobile-runtime) .mobile-tab-bar.floating .mobile-tab { flex: 1 1 0; min-width: 44px; height: 50px; gap: 2px; border-radius: 999px; }

@@ -399,9 +399,6 @@
     max-height: calc(min(30vh, 260px) - 112px);
   }
 
-  .player-bar-wrap.queue-open {
-    right: 10px !important;
-  }
 }
 
 

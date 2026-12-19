@@ -22,6 +22,13 @@ let manifest = await readFile(manifestPath, 'utf8')
 if (!manifest.includes('android.permission.CAMERA')) {
   manifest = manifest.replace(/<application\b/, '<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application')
 }
+const application = manifest.match(/<application(?=\s|>)[^>]*>/s)?.[0]
+if (!application) throw new Error('Generated application element was not found')
+if (application.endsWith('/>')) throw new Error('Self-closing application element cannot hold Android components')
+const normalizedApplication = application
+  .replace(/\s+android:hardwareAccelerated\s*=\s*(["']).*?\1/s, '')
+  .replace(/>$/, '\n        android:hardwareAccelerated="true">')
+manifest = manifest.replace(application, () => normalizedApplication)
 const launcher = manifest.match(/<activity(?=\s|>)[^>]*>/gs)
   ?.find(activity => /\bandroid:name\s*=\s*(["'])\.MainActivity\1/.test(activity))
 if (!launcher) throw new Error('Generated MainActivity launcher was not found')
@@ -33,7 +40,8 @@ const softInputMode = [
 const themed = launcher
   .replace(/\s+android:theme\s*=\s*(["']).*?\1/s, '')
   .replace(/\s+android:windowSoftInputMode\s*=\s*(["']).*?\1/s, '')
-  .replace(/>$/, `\n            android:theme="@style/Theme.ZTMusic.Starting"\n            android:windowSoftInputMode="${softInputMode}">`)
+  .replace(/\s+android:hardwareAccelerated\s*=\s*(["']).*?\1/s, '')
+  .replace(/>$/, `\n            android:theme="@style/Theme.ZTMusic.Starting"\n            android:windowSoftInputMode="${softInputMode}"\n            android:hardwareAccelerated="true">`)
 manifest = manifest.replace(launcher, () => themed)
 await writeFile(manifestPath, manifest)
 if (!gradle.includes('androidx.core:core-splashscreen:')) {

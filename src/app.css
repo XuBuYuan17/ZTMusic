@@ -88,13 +88,17 @@ html.is-desktop .skip-link:focus {
   --radius-editorial: 18px;
   --radius-xl: 20px;
   --radius-poster: 22px;
+  --dock-glass-bg: rgba(245,245,247,.72);
+  --dock-glass-border: rgba(255,255,255,.62);
+  --dock-glass-shadow: 0 10px 30px rgba(15,23,42,.14), inset 0 1px 0 rgba(255,255,255,.72);
+  --dock-glass-filter: blur(24px) saturate(160%);
 
-  --bg: #dcdde3;
-  --bg-surface: #eef0f3;
-  --bg-layer: #e4e6ea;
-  --bg-hover: rgba(0,0,0,0.055);
-  --bg-active: rgba(0,0,0,0.08);
-  --bg-elevated: #f7f8fa;
+  --bg: #d2d6df;
+  --bg-surface: #e7eaf0;
+  --bg-layer: #dde1e9;
+  --bg-hover: rgba(15,23,42,0.06);
+  --bg-active: rgba(15,23,42,0.085);
+  --bg-elevated: #f1f3f7;
 
   --acrylic-bg: rgba(238,240,244,0.66);
   --acrylic-border: rgba(0,0,0,0.08);
@@ -156,6 +160,10 @@ html.is-desktop .skip-link:focus {
   --bg-hover: rgba(255,255,255,0.06);
   --bg-active: rgba(255,255,255,0.1);
   --bg-elevated: #242424;
+
+  --dock-glass-bg: rgba(30,30,34,.70);
+  --dock-glass-border: rgba(255,255,255,.14);
+  --dock-glass-shadow: 0 10px 30px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.12);
 
   --acrylic-bg: rgba(20,20,20,0.7);
   --acrylic-border: rgba(255,255,255,0.06);

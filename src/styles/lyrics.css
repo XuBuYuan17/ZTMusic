@@ -6,7 +6,7 @@
   background: #111;
   overflow: hidden;
   pointer-events: none;
-  will-change: transform, opacity, clip-path;
+  will-change: transform, opacity;
   opacity: 0;
   transform: translate3d(0, 18px, 0) scale(0.985);
   transform-origin: var(--ly-origin-x, 50vw) var(--ly-origin-y, 100vh);

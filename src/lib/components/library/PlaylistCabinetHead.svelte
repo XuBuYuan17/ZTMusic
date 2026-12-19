@@ -41,7 +41,6 @@
     {#if total > 1}
     <div class="cab-modes" role="group" aria-label="歌单视图">
       <button type="button" class:active={mode === 'browse'} title="唱片架手牌" aria-label="唱片架手牌" aria-pressed={mode === 'browse'} onclick={() => onMode('browse')}><Icon name="list" size={16} /></button>
-      <button type="button" class:active={mode === 'list'} title="列表" aria-label="列表" aria-pressed={mode === 'list'} onclick={() => onMode('list')}><Icon name="menu" size={16} /></button>
       <button type="button" class:active={mode === 'grid'} title="网格" aria-label="网格" aria-pressed={mode === 'grid'} onclick={() => onMode('grid')}><Icon name="grid" size={16} /></button>
     </div>
     {/if}

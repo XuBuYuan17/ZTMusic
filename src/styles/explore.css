@@ -105,45 +105,7 @@
 
 .music-discovery :is(button, input) { font-family: inherit; }
 
-.music-discovery .music-search-field {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(100%, 320px);
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  text-align: left;
-}
-
-.music-discovery .music-search-field:hover { border-color: var(--border-strong); color: var(--text); }
-.music-discovery .music-search-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.music-search-field span { overflow: hidden; font-size: var(--discover-item-size); text-overflow: ellipsis; white-space: nowrap; }
-
 .music-discovery-section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--discover-content-gap); min-width: 0; align-content: start; }
-/* 每个模块的内容各自一张白卡（--bg-elevated + --border + --radius-lg），
-   标题留在卡外：它是这一块的标签，不该被一块底板框住 */
-.music-discovery .music-discovery-body {
-  display: grid;
-  gap: var(--discover-content-gap);
-  align-content: space-between;
-  min-width: 0;
-  padding: 12px 14px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg-elevated);
-}
-/* 手机：页面本身已经有留白，卡片内收一档，封面能大一点 */
-html.mobile-runtime .music-discovery .music-discovery-body { padding: 10px 12px 12px; }
-/* 曲目列表已经在模块卡里面了，内层不再套第二层边框（选择器特意压过 SongList 里那条 :has 规则） */
-.music-discovery .music-discovery-body .playlist-track-surface:has(.song-list--rows) {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
 .music-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--discover-content-gap); min-height: 32px; }
 .music-discovery .music-section-head h2 {
   min-width: 0;
@@ -154,97 +116,32 @@ html.mobile-runtime .music-discovery .music-discovery-body { padding: 10px 12px 
   line-height: 1.3;
 }
 
-.discovery-ledger { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--discover-section-space); align-items: start; }
-.discovery-ledger:empty { display: none; }
-
-@container discover (min-width: 600px) {
-  .discovery-ledger:not(.mobile) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--discover-grid-gap); }
-  /* 两列都是白卡之后，两块拉成同高，底边才对得齐 */
-  .discovery-ledger:not(.mobile) > :global(*) { align-self: stretch; }
-}
-
-.music-cover-card {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  color: var(--text);
-  text-align: left;
-}
-
-.music-cover-card img,
-.music-cover-card .music-cover-placeholder {
-  width: 100%;
-  aspect-ratio: 1;
-  height: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  object-fit: cover;
-  margin-bottom: 8px;
-  box-shadow: none;
-  transition: transform 200ms var(--ease-out), border-color 200ms var(--ease-out);
-}
-
-/* 封面自己会抬起（PlaylistMaterial），这里再叠一层缩放就太跳了，只留边框反馈 */
-.music-cover-card:hover img,
-.music-cover-card:hover .music-cover-placeholder {
-  border-color: var(--border-strong);
-}
-
-.music-cover-card strong,
-.music-cover-card em {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.music-cover-card strong {
-  display: -webkit-box;
-  line-clamp: 2;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  min-height: 2.6em;
-  color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.3;
-  font-weight: 500;
-  white-space: normal;
-  transition: color 180ms var(--ease-out);
-}
-
-.music-cover-card:hover strong {
-  color: var(--accent);
-}
-
-.music-cover-card em {
-  margin-top: 2px;
-  color: var(--text-tertiary);
-  font-size: 12px;
-  font-style: normal;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.music-cover-placeholder {
+/* 减负区统一的纯净 1:1 卡片网格：PC 6 列 / 移动定宽横滑 */
+.music-discovery .clean-grid-6 {
   display: grid;
-  place-items: center;
-  background: var(--bg-layer);
-  color: var(--text-tertiary);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 18px;
+  min-width: 0;
+  animation: clean-grid-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-
-.music-discovery .music-cover-card { display: flex; flex-direction: column; align-items: stretch; }
-.music-discovery .music-cover-card :is(img, .music-cover-placeholder) { display: block; margin-bottom: 6px; }
-.music-discovery .music-cover-card .music-cover-placeholder { display: grid; }
-.music-discovery .music-cover-card strong { min-height: 2.4em; font-size: var(--discover-item-size); font-weight: 500; line-height: 1.35; }
-.music-discovery .music-cover-card em { font-size: var(--discover-meta-size); }
-.music-discovery .music-cover-card:hover strong { color: var(--accent); }
-.music-discovery .music-cover-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.music-discovery .clean-grid-6 > * { min-width: 0; }
+.music-discovery .clean-grid-6.is-mobile {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--mobile-content-gutter, 18px));
+  padding: 2px var(--mobile-content-gutter, 18px) 8px;
+  scroll-padding-left: var(--mobile-content-gutter, 18px);
+  -webkit-overflow-scrolling: touch;
+}
+.music-discovery .clean-grid-6.is-mobile::-webkit-scrollbar { display: none; }
+.music-discovery .clean-grid-6.is-mobile > * { flex: 0 0 176px; width: 176px; scroll-snap-align: start; }
 
 html.mobile-runtime .music-discovery { padding: 0 0 18px; }
-html.mobile-runtime .music-discovery-header { padding-bottom: 0; border-bottom: 0; }
-html.mobile-runtime .music-discovery .music-search-field { width: 100%; min-height: 44px; padding-inline: 14px; }
 
+@keyframes clean-grid-in { from { opacity: 0; transform: translateY(8px) scale(0.99); } }
 /* Fade in animation */
 .fade-in {
   animation: fadeIn 0.35s var(--ease-out) both;
@@ -260,46 +157,6 @@ html.mobile-runtime .music-discovery .music-search-field { width: 100%; min-heig
   }
 }
 
-.music-preview-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: none;
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: var(--discover-meta-size);
-  font-weight: 500;
-}
-/* 手机上「展开全部」是常用按钮，触摸目标给到 44px */
-html.mobile-runtime .music-preview-more { min-height: 44px; padding-inline: 12px; }
-
-.music-preview-more::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  rotate: 45deg;
-}
-.music-preview-more[aria-expanded="true"]::after { rotate: 225deg; }
-.music-preview-more:hover { color: var(--accent); background: var(--bg-hover); }
-.music-preview-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .music-discovery :is(.music-search-field, .music-preview-more) {
-    transition: background-color var(--discover-fast) var(--discover-ease), border-color var(--discover-fast) var(--discover-ease), color var(--discover-fast) var(--discover-ease);
-  }
-  .music-preview-more::after { transition: rotate var(--discover-fast) var(--discover-ease); }
-  .music-discovery .discover-extra { animation: discover-preview-in var(--discover-enter) var(--discover-ease) both; }
-  @keyframes discover-preview-in {
-    from { opacity: 0; translate: 0 5px; }
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .music-discovery .music-cover-card :is(img, .music-cover-placeholder),
-  .music-discovery .music-cover-card strong { transition: none; transform: none; }
+  .music-discovery .clean-grid-6 { animation: none; transform: none; }
 }

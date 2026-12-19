@@ -72,7 +72,7 @@ export interface NeteaseApi {
   songUrlMatch(id: SongId, signal?: AbortSignal): Promise<unknown>
   songUrlOld(id: SongId, bitrate: number, signal?: AbortSignal): Promise<unknown>
   songDetail(ids: SongId[]): Promise<unknown>
-  playlistDetail(id: SongId): Promise<unknown>
+  playlistDetail(id: SongId, options?: { refresh?: boolean }): Promise<unknown>
   album(id: SongId): Promise<unknown>
   artistDetail(id: SongId): Promise<unknown>
   artistSongs(id: SongId, limit: number): Promise<unknown>
@@ -272,8 +272,8 @@ export function createNeteaseProvider(api: NeteaseApi = ncm as NeteaseApi): Musi
       return asArray<unknown>(response.songs).map(mapSong).filter(isSong)
     },
 
-    async getPlaylist(id: SongId): Promise<PlaylistDetail | null> {
-      const response = checkedResponse(await api.playlistDetail(id))
+    async getPlaylist(id: SongId, options?: { refresh?: boolean }): Promise<PlaylistDetail | null> {
+      const response = checkedResponse(await api.playlistDetail(id, options))
       const playlist = asRecord(response.playlist)
       if (!playlist.id) return null
       const coverUrl = asString(playlist.coverImgUrl) || asString(playlist.picUrl)
