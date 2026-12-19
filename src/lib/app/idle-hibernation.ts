@@ -55,41 +55,34 @@ interface OcclusionWindow {
 }
 
 /**
- * 最小化时窗口不再呈现，但 WebView2 仍按刷新率合成整屏。失焦后查一次原生最小化
- * 状态来补上 visibilitychange 漏掉的那一段；恢复焦点即解除。
+ * 最小化时窗口不再呈现，但 WebView2 仍按刷新率合成整屏，而 visibilitychange 根本
+ * 不会触发。焦点事件负责即时响应，1 秒轮询负责兜底——外部 ShowWindow/Win+D 一类的
+ * 最小化不一定按预期顺序送焦点事件，只靠事件会漏。
  */
-export function installWindowOcclusion(win: OcclusionWindow, delayMs = 150): () => void {
+export function installWindowOcclusion(win: OcclusionWindow, pollMs = 1000): () => void {
   let disposed = false
   let unlisten: (() => void) | null = null
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let interval: ReturnType<typeof setInterval> | null = null
   const mark = (value: boolean) => {
-    if (disposed) return
+    if (disposed || occluded === value) return
     occluded = value
     apply()
   }
-  const probe = (retry: number) => {
-    void win.isMinimized().then(value => {
-      mark(value)
-      // 系统可能还没写完最小化状态，补一次延迟复查，避免漏掉 Win+D / 任务栏最小化
-      if (!value && retry > 0) {
-        if (timer !== null) clearTimeout(timer)
-        timer = setTimeout(() => { timer = null; probe(retry - 1) }, delayMs * 4)
-      }
-    }).catch(() => {})
+  const probe = () => {
+    void win.isMinimized().then(value => mark(value)).catch(() => {})
   }
   void win.onFocusChanged(({ payload }) => {
-    if (timer !== null) { clearTimeout(timer); timer = null }
-    if (payload) { mark(false); return }
-    // 失焦不等于最小化（切到别的窗口仍在呈现），等系统完成状态切换再判定
-    timer = setTimeout(() => { timer = null; probe(1) }, delayMs)
+    // 失焦不等于最小化（切到别的窗口仍在呈现），交给轮询判定
+    if (payload) mark(false)
   }).then(fn => {
     if (disposed) fn()
     else unlisten = fn
   }).catch(() => {})
-  probe(0)
+  probe()
+  interval = setInterval(probe, pollMs)
   return () => {
     disposed = true
-    if (timer !== null) clearTimeout(timer)
+    if (interval !== null) clearInterval(interval)
     unlisten?.()
     occluded = false
     apply()

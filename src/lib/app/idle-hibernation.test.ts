@@ -67,17 +67,22 @@ const win = {
   },
   isMinimized() { return Promise.resolve(win.minimized) },
 }
-const detach = installWindowOcclusion(win, 0)
-await new Promise(resolve => setTimeout(resolve, 0))
-assert.equal(classes.has('is-idle'), false, 'a focused window is not occluded')
+const detach = installWindowOcclusion(win, 20)
+await new Promise(resolve => setTimeout(resolve, 60))
+assert.equal(classes.has('is-idle'), false, 'a non-minimized window is not occluded')
 win.minimized = true
-win.handler?.({ payload: false })
-await new Promise(resolve => setTimeout(resolve, 10))
-assert.equal(classes.has('is-idle'), true, 'blur plus native minimize hibernates without visibilitychange')
+await new Promise(resolve => setTimeout(resolve, 80))
+assert.equal(classes.has('is-idle'), true, 'polling catches minimize that never fired visibilitychange')
+win.minimized = false
+await new Promise(resolve => setTimeout(resolve, 80))
+assert.equal(classes.has('is-idle'), false, 'restoring the window clears idle')
+win.minimized = true
+await new Promise(resolve => setTimeout(resolve, 80))
 win.handler?.({ payload: true })
-await new Promise(resolve => setTimeout(resolve, 10))
-assert.equal(classes.has('is-idle'), false, 'regaining focus wakes the gate')
+assert.equal(classes.has('is-idle'), false, 'regaining focus wakes the gate without waiting for a poll')
 detach()
+await new Promise(resolve => setTimeout(resolve, 80))
+assert.equal(classes.has('is-idle'), false, 'detach stops polling and clears occlusion')
 
 cleanup()
 assert.equal(listeners.size, 0, 'visibility listener is removed on cleanup')
