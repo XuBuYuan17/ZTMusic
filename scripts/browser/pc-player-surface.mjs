@@ -20,7 +20,7 @@ try {
       for (let i = 0; i < 8; i++) {
         await new Promise(resolve => requestAnimationFrame(resolve))
         const open = window.mobileFixture.pcMorph.phase === 'open'
-        const node = document.querySelector(open ? '.player-morph .ly-cover-wrap' : '.player-morph .pm-fcover')
+        const node = document.querySelector(open ? '.player-morph .ly-cover-wrap' : '.player-morph .pm-flip-flyer')
         if (!node) continue
         const box = node.getBoundingClientRect()
         if (box.width > 0) observations.push({ width: box.width, height: box.height })

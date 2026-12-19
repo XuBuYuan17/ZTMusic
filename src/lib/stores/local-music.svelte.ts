@@ -1,11 +1,11 @@
 import type { SongId, TrackSource } from '../types/music.ts'
 import { createLocalTrackId, isSupportedAudioFile, readLocalMetadata } from '../local-music/metadata.ts'
 import { clearLocalTracks, listLocalTracks, removeLocalTrack, saveLocalTrack } from '../local-music/storage.ts'
-import { getStoredWebDavSettings, getWebDavPassword, listWebDavTracks, saveWebDavSettings } from '../local-music/webdav.ts'
+import { getStoredWebDavSettings, getWebDavHistory, getWebDavPassword, listWebDavTracks, type WebDavHistoryEntry } from '../local-music/webdav.ts'
 
 const MAX_FILE_SIZE = 1024 * 1024 * 1024
 
-interface LocalTrack {
+export interface LocalTrack {
   id: SongId
   localId?: SongId
   webdavId?: SongId
@@ -89,6 +89,9 @@ class LocalMusicState {
   webdavPassword = $state('')
   webdavConnected = $state(false)
   webdavLoading = $state(false)
+  webdavTesting = $state(false)
+  webdavHistory = $state<WebDavHistoryEntry[]>([])
+  scanning = $state(false)
   #initPromise: Promise<unknown> | null = null
 
   get totalSize(): number { return this.tracks.reduce((sum, track) => sum + (track.fileSize || 0), 0) }
@@ -106,6 +109,7 @@ class LocalMusicState {
     this.webdavUrl = webdav.url
     this.webdavUsername = webdav.username
     this.webdavPassword = getWebDavPassword() as string
+    this.webdavHistory = getWebDavHistory()
     this.#initPromise = listLocalTracks()
       .then((rows) => { this.tracks = rows as unknown as LocalTrack[] })
       .catch((error) => { this.error = error?.message || '本地曲库读取失败' })
@@ -182,20 +186,20 @@ class LocalMusicState {
     this.message = '本地曲库已清空'
   }
 
-  async connectWebDav(): Promise<LocalTrack[]> {
+  async connectWebDav(): Promise<boolean> {
     this.error = ''
     this.message = ''
     this.webdavLoading = true
     try {
-      const settings = saveWebDavSettings({
+      const tracks = await listWebDavTracks({
         url: this.webdavUrl,
         username: this.webdavUsername,
         password: this.webdavPassword,
-      }) as StoredWebDavSettings
-      const tracks = await listWebDavTracks({
-        ...settings,
-        password: this.webdavPassword,
       }) as LocalTrack[]
+      const settings = getStoredWebDavSettings() as StoredWebDavSettings
+      this.webdavUrl = settings.url
+      this.webdavUsername = settings.username
+      this.webdavHistory = getWebDavHistory()
       this.tracks = [
         ...this.localTracks,
         ...tracks.map((track) => ({
@@ -205,12 +209,48 @@ class LocalMusicState {
       ]
       this.webdavConnected = true
       this.message = tracks.length ? `已连接 WebDAV，发现 ${tracks.length} 首歌曲` : 'WebDAV 已连接，但当前目录没有音频文件'
-      return tracks
+      return true
     } catch (error) {
       this.error = pickErrorMessage(error, 'WebDAV 连接失败')
-      return []
+      return false
     } finally {
       this.webdavLoading = false
+    }
+  }
+
+  async testWebDav(): Promise<boolean> {
+    this.error = ''
+    this.message = ''
+    this.webdavTesting = true
+    try {
+      const tracks = await listWebDavTracks({
+        url: this.webdavUrl,
+        username: this.webdavUsername,
+        password: this.webdavPassword,
+      }, false)
+      this.message = tracks.length ? `连接成功，发现 ${tracks.length} 首歌曲` : '连接成功，但当前目录没有音频文件'
+      return true
+    } catch (error) {
+      this.error = pickErrorMessage(error, 'WebDAV 连接测试失败')
+      return false
+    } finally {
+      this.webdavTesting = false
+    }
+  }
+
+  async rescan(): Promise<void> {
+    if (this.scanning) return
+    this.error = ''
+    this.message = ''
+    this.scanning = true
+    try {
+      this.tracks = await listLocalTracks() as unknown as LocalTrack[]
+      if (this.webdavConnected && this.webdavUrl.trim()) await this.connectWebDav()
+      else this.message = '本地曲库已刷新'
+    } catch (error) {
+      this.error = pickErrorMessage(error, '重新扫描失败')
+    } finally {
+      this.scanning = false
     }
   }
 

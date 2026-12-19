@@ -14,7 +14,7 @@ try {
     const errors = []
     page.on('pageerror', error => errors.push(String(error)))
     await page.route('**/ncm-api/**', route => route.fulfill({ json: { code: 200, banners: [], result: [], playlists: [], albums: [], data: { blocks: [] } } }))
-    await page.goto((process.env.ZT_ARTIST_URL || 'http://127.0.0.1:5173/') + '?mobile', { waitUntil: 'domcontentloaded' })
+    await page.goto((process.env.ZT_ARTIST_URL || 'http://127.0.0.1:5177/') + '?mobile', { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('.mobile-mini-player')
     await page.waitForSelector('[data-startup-splash]', { state: 'detached' })
     await page.getByRole('button', { name: /^打开播放器：/ }).click()

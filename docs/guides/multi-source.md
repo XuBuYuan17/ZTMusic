@@ -75,13 +75,13 @@ B 站音源可以作为网易云的补充，解决部分歌曲的版权问题。
 
 ### 浏览器开发时的辅助服务
 
-手机/桌面 App 里 B 站调用走原生 IPC；**浏览器开发**（`pnpm dev`）需要先起本地辅助服务，Vite 会把它代理到 `/__bili_preview`：
+手机/桌面 App 里 B 站调用走原生 IPC；**浏览器开发**（`pnpm dev`）由 Vite 开发插件直接挂载 `scripts/bilibili-preview.mjs` 的处理器，请求走同源 `/__bili_preview`，不需要单独启动额外进程。需要独立调试辅助服务时仍可手动运行：
 
 ```bash
 node scripts/bilibili-preview.mjs   # 127.0.0.1:5715
 ```
 
-- 扫码登录的会话写在 `.local/bilibili-session.json`（已忽略，不会入库），重启辅助服务会自动读回，不用重新扫码
+- 扫码登录的会话写在 `.local/bilibili-session.json`（已忽略，不会入库），重启预览服务会自动读回，不用重新扫码
 - 写操作（建/删收藏夹、加入/移出/移动视频）需要 cookie 里的 `bili_jct` 当 csrf，登录信息缺它时会提示重新登录
 - 没有辅助服务时，页面右上角会提示「B 站未连接」，其余功能不受影响
 

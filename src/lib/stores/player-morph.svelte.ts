@@ -30,7 +30,10 @@ export function elementRect(el: Element, radius: number): Rect {
 
 class PlayerMorphState {
   phase = $state<Phase>('closed')
+  target = $state<0 | 1>(0)
   p = $state(0)
+  /** 由 PC 方案 A 时间线接管视觉时，不再运行旧的弹簧 rAF 帧循环。 */
+  stageDriven = false
   sourceBar = $state<Rect | null>(null)
   sourceCover = $state<Rect | null>(null)
   sourceTitle = $state<Rect | null>(null)
@@ -142,11 +145,17 @@ class PlayerMorphState {
     const travel = travelRange(window.innerHeight)
     // 钳 ±10 p/s：真实甩动 <9；防同帧微 dt 算出荒谬速度把弹簧轰出远期
     const v = Math.max(-10, Math.min(10, sampleVelocity(this.samples, performance.now()) / travel))
-    this.launch(decideSnap(this.p, v), v)
+    const target = decideSnap(this.p, v)
+    this.target = target
+    this.launch(target, v)
   }
 
   cancelDrag(): void {
-    if (this.phase === 'dragging') this.launch(this.p0 >= 0.5 ? 1 : 0, 0)
+    if (this.phase === 'dragging') {
+      const target = this.p0 >= 0.5 ? 1 : 0
+      this.target = target
+      this.launch(target, 0)
+    }
   }
 
   // ── 点击与程序化打开共用相同的弹簧 ──
@@ -155,24 +164,47 @@ class PlayerMorphState {
     this.measureSources()
     if (!this.sourceBar) return
     document.querySelector<HTMLElement>('.mini-player-open')?.focus({ preventScroll: true })
+    this.target = 1
     this.launch(1, this.phase === 'animating' ? this.springV : 0)
   }
 
   close(): void {
     if (this.phase === 'closed') return
     this.measureSources()
+    this.target = 0
     this.launch(0, this.phase === 'animating' ? this.springV : 0)
+  }
+
+  /** 方案 A 时间线完成后对齐弹簧状态，避免遗留帧或阶段滞后。 */
+  completeOpen(): void {
+    this.cancelRaf()
+    this.p = 1
+    this.target = 1
+    this.phase = 'open'
+  }
+
+  completeClose(): void {
+    this.cancelRaf()
+    this.p = 0
+    this.target = 0
+    this.phase = 'closed'
   }
 
   /** Layout replacement has no outgoing animation target. */
   reset(): void {
     this.cancelRaf()
     this.p = 0
+    this.target = 0
     this.targetCover = this.targetTitle = null
     this.phase = 'closed'
   }
 
   private launch(target: 0 | 1, v0: number): void {
+    if (this.stageDriven) {
+      this.cancelRaf()
+      this.phase = 'animating'
+      return
+    }
     if (reducedMotion()) {
       this.cancelRaf()
       this.p = target

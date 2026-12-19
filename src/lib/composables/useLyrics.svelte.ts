@@ -9,7 +9,7 @@ import { untrack } from 'svelte'
 import { findActiveLyricIndex } from '../utils/lyrics.ts'
 import type { DisplayLyricLine, LyricCandidate, LyricSourceId, LyricTrack } from '../services/lyrics/lyrics-types.ts'
 import { LYRIC_SOURCE_LABELS } from '../services/lyrics/lyrics-types.ts'
-import { resolveLyrics, getLyricOffset, setLyricOffset, adoptLyrics, resetLyrics, importLyricsFile } from '../services/lyrics/resolver.ts'
+import { resolveLyrics, getLyricOffset, setLyricOffset, adoptLyrics, resetLyrics, importLyricsFile, lyricTrackKey } from '../services/lyrics/resolver.ts'
 import { player } from '../stores/player.svelte.ts'
 import { debugLog } from '../utils/error.ts'
 
@@ -45,6 +45,7 @@ export function useLyrics(options: { enabled?: () => boolean } = {}) {
   let offset = $state(0)
   let requestId = 0
   let controller: AbortController | null = null
+  let applyingChange = false
 
   const lyrics = $derived(applyOffset(rawLyrics, offset))
   const sourceLabel = $derived(source ? LYRIC_SOURCE_LABELS[source] : '')
@@ -59,24 +60,30 @@ export function useLyrics(options: { enabled?: () => boolean } = {}) {
     if (reqId === requestId) offset = value
   }
 
-  async function refresh(options: { force?: boolean } = {}): Promise<void> {
+  async function refresh(options: { force?: boolean; preserve?: boolean } = {}): Promise<void> {
     controller?.abort()
     controller = new AbortController()
     const signal = controller.signal
     const reqId = ++requestId
     const target = currentTrack()
-    rawLyrics = []
-    source = null
-    manual = false
-    instrumental = false
+    if (!options.preserve) {
+      rawLyrics = []
+      source = null
+      manual = false
+      instrumental = false
+    }
     if (!target) {
+      rawLyrics = []
+      source = null
+      manual = false
+      instrumental = false
       loading = false
       offset = 0
       return
     }
 
-    loading = true
-    offset = 0
+    if (!options.preserve) loading = true
+    if (!options.preserve) offset = 0
     void loadOffset(target, reqId)
 
     try {
@@ -107,36 +114,46 @@ export function useLyrics(options: { enabled?: () => boolean } = {}) {
     if (!target) return
     const value = Math.max(-30, Math.min(30, Math.round(seconds * 10) / 10))
     offset = value
-    await setLyricOffset(target, value)
+    applyingChange = true
+    try { await setLyricOffset(target, value) } finally { applyingChange = false }
   }
 
   async function adopt(candidate: LyricCandidate): Promise<void> {
     const target = currentTrack()
     if (!target) throw new Error('当前没有播放中的歌曲')
     const version = requestId
-    const result = await adoptLyrics(target, candidate)
-    if (version !== requestId || currentTrack()?.id !== target.id || currentTrack()?.source !== target.source) throw new Error('曲目已切换')
-    controller?.abort()
-    requestId++
-    applyResult(result.lines, result.source, true)
+    applyingChange = true
+    try {
+      const result = await adoptLyrics(target, candidate)
+      if (version !== requestId || currentTrack()?.id !== target.id || currentTrack()?.source !== target.source) throw new Error('曲目已切换')
+      controller?.abort()
+      requestId++
+      applyResult(result.lines, result.source, true)
+    } finally { applyingChange = false }
   }
 
   async function importText(text: string): Promise<void> {
     const target = currentTrack()
     if (!target) throw new Error('当前没有播放中的歌曲')
     const version = requestId
-    const result = await importLyricsFile(target, text)
-    if (version !== requestId || currentTrack()?.id !== target.id || currentTrack()?.source !== target.source) throw new Error('曲目已切换')
-    controller?.abort()
-    requestId++
-    applyResult(result.lines, result.source, true)
+    applyingChange = true
+    try {
+      const result = await importLyricsFile(target, text)
+      if (version !== requestId || currentTrack()?.id !== target.id || currentTrack()?.source !== target.source) throw new Error('曲目已切换')
+      controller?.abort()
+      requestId++
+      applyResult(result.lines, result.source, true)
+    } finally { applyingChange = false }
   }
 
   async function reset(): Promise<void> {
     const target = currentTrack()
     if (!target) return
-    await resetLyrics(target)
-    if (currentTrack()?.id === target.id && currentTrack()?.source === target.source) await refresh({ force: true })
+    applyingChange = true
+    try {
+      await resetLyrics(target)
+      if (currentTrack()?.id === target.id && currentTrack()?.source === target.source) await refresh({ force: true })
+    } finally { applyingChange = false }
   }
 
   function clear(): void {
@@ -156,6 +173,20 @@ export function useLyrics(options: { enabled?: () => boolean } = {}) {
     if (options.enabled && !options.enabled()) return
     untrack(() => { void refresh() })
     return () => { controller?.abort(); requestId++ }
+  })
+
+  // 歌词页手动换源/偏移后，小播放条等其它歌词实例要同步刷新
+  $effect(() => {
+    if (typeof window === 'undefined') return
+    const onChange = (event: Event) => {
+      if (applyingChange) return
+      const target = currentTrack()
+      if (!target || (event as CustomEvent<string>).detail !== lyricTrackKey(target)) return
+      if (options.enabled && !options.enabled()) return
+      void refresh({ preserve: true })
+    }
+    window.addEventListener('ztmusic:lyrics-changed', onChange)
+    return () => window.removeEventListener('ztmusic:lyrics-changed', onChange)
   })
 
   return {

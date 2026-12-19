@@ -2,22 +2,22 @@
 html.mobile-runtime .ly-fullscreen {
   position: fixed; inset: 0; z-index: 300; height: 100dvh; padding: 0;
   opacity: 1; transform: none; scale: 1; clip-path: none; overflow: hidden; background: transparent;
-  pointer-events: auto; transition: none;
+  pointer-events: auto; transition: none; will-change: auto;
 }
 html.mobile-runtime .ly-fullscreen::before, html.mobile-runtime .ly-fullscreen::after { display: none; }
-html.desktop-titlebar.mobile-runtime .ly-fullscreen { --player-titlebar-offset: var(--titlebar-h); }
-html.mobile-runtime .ly-fullscreen .ly-container { position: relative; display: block; width: 100%; height: 100%; padding: 0; margin: 0; max-width: none; transform: none; scale: 1; transition: none; opacity: 1; overflow: hidden; background: var(--bg); }
+html.is-desktop.mobile-runtime .ly-fullscreen { --player-titlebar-offset: var(--win-ctrl-safe-top); }
+html.mobile-runtime .ly-fullscreen .ly-container { position: relative; display: block; width: 100%; height: 100%; padding: 0; margin: 0; max-width: none; transform: none; transform-origin: 50% 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; scale: 1; transition: none; opacity: 1; overflow: hidden; background: var(--bg); }
 html.mobile-runtime .surface-transitioning .player-surface-mini {
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
   background: color-mix(in srgb, var(--bg) 92%, transparent) !important;
   backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
 }
 html.mobile-runtime.mobile-floating-dock .surface-transitioning .player-surface-mini {
-  border-radius: 999px; border: 1px solid var(--border) !important;
+  border-radius: 999px !important; border: 1px solid var(--border) !important;
   background: color-mix(in srgb, var(--bg-surface) 94%, transparent) !important;
   box-shadow: 0 4px 18px rgb(0 0 0 / .14) !important;
 }
 html.mobile-runtime.mobile-floating-dock .surface-transitioning .player-surface-mini .mini-player-open { height: 48px; }
-html.mobile-runtime[data-theme="light"] .ly-fullscreen :is(.am-track-info, .am-corner-info, .am-bottom-controls, .am-mobile-footer, .am-more-btn, .am-mobile-like, .am-lyrics-area, .m-player-dismiss) { filter: invert(1); }
 html.mobile-runtime .ly-container .apple-music-player {
   --radius-artwork: 8%;
   --player-layout-gap: clamp(10px, 2.85dvh, 24px);
@@ -75,16 +75,27 @@ html.mobile-runtime .ly-container .lyrics-mode.vinyl-theme .am-flying-cover { al
 html.mobile-runtime .ly-container .lyrics-mode .am-track-info { display: none; }
 html.mobile-runtime .ly-container .lyrics-mode .am-corner-info { position: relative; inset: auto; grid-row: 1; grid-column: 1; align-self: center; display: block; min-width: 0; margin-left: 64px; padding-right: 96px; opacity: 1; transform: none; }
 html.mobile-runtime .ly-container .lyrics-mode .am-lyrics-area {
-  position: relative; inset: auto; grid-row: 2; grid-column: 1; display: block; min-height: 0; padding: 0; margin: 0;
-  mask-image: linear-gradient(transparent, #000 8%, #000 88%, transparent); touch-action: pan-y;
+  position: relative; inset: auto; grid-row: 2; grid-column: 1; display: block; min-height: 0; height: 100%; padding: 0; margin: 0; overflow: hidden; touch-action: none;
 }
-html.mobile-runtime .ly-container .am-lyrics-inner { padding: 16px 0 45vh; }
-html.mobile-runtime .ly-container .am-lyric-line { min-height: 48px; padding-block: 10px; }
-html.mobile-runtime .ly-container .am-lyric-text { font-size: clamp(24px, 6.4vw, 28px); font-weight: 700; line-height: 1.3; color: rgba(255,255,255,.25); }
-html.mobile-runtime .ly-container .am-lyric-line.active .am-lyric-text { color: white; font-size: clamp(24px, 6.4vw, 28px); }
-html.mobile-runtime .ly-container .am-lyric-trans { font-size: clamp(16px, 4.3vw, 18px); font-weight: 700; line-height: 1.45; color: rgba(255,255,255,.25); }
-html.mobile-runtime .ly-container .am-lyric-line.active .am-lyric-trans { color: rgba(255,255,255,.88); }
-html.mobile-runtime .ly-container .am-lyrics-fade-bottom { display: none; }
+html.mobile-runtime .ly-container .am-lyrics-inner {
+  position: relative; display: block; width: 100%; height: 100%; padding: 0;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 10%, #000 84%, transparent 100%);
+}
+html.mobile-runtime .ly-container .lyric-row {
+  position: absolute; top: 0; left: 0; display: flex; flex-direction: column; gap: 4px; width: 100%; box-sizing: border-box; padding: 10px 0; border: none; background: none; text-align: left; cursor: pointer; transform-origin: left center; backface-visibility: hidden; opacity: 0;
+  filter: blur(var(--ly-blur, 0px)); -webkit-filter: blur(var(--ly-blur, 0px)); transition: opacity .28s var(--ease-out), filter .2s var(--ease-out); text-shadow: 0 1px 12px rgba(0,0,0,.16);
+}
+html.mobile-runtime .ly-container .lyric-viewport.is-scanning .lyric-row { filter: none; -webkit-filter: none; }
+html.mobile-runtime .ly-container .lyric-text { display: block; font-size: clamp(28px, 7.6vw, 34px); font-weight: 700; line-height: 1.28; letter-spacing: 0; color: rgba(255,255,255,.92); }
+html.mobile-runtime .ly-container .lyric-line.active .lyric-text { color: #fff; }
+html.mobile-runtime .ly-container .lyric-trans { display: block; margin-top: 2px; font-size: clamp(18px, 4.8vw, 21px); font-weight: 500; line-height: 1.42; color: rgba(255,255,255,.66); }
+html.mobile-runtime .ly-container .lyric-line.active .lyric-trans { color: rgba(255,255,255,.88); }
+html.mobile-runtime .ly-container .lyric-row--interval { height: 0; padding: 0; pointer-events: none; cursor: default; opacity: 1; filter: none; -webkit-filter: none; transition: none; }
+html.mobile-runtime .ly-container .lyric-dots { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 12px; transform: translate3d(0, -50%, 0); }
+html.mobile-runtime .ly-container .lyric-dot { display: block; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.92); opacity: 0; }
+html.mobile-runtime .ly-container .am-lyrics-area.empty .am-lyrics-inner { display: flex; align-items: center; justify-content: center; }
+html.mobile-runtime .ly-container .am-no-lyric { padding: 0; font-size: 18px; font-weight: 500; line-height: 1.45; color: rgba(255,255,255,.52); text-align: center; }
 html.mobile-runtime .ly-container .am-more-shell { position: relative; inset: auto; grid-row: 2; grid-column: 1; align-self: center; justify-self: end; width: 44px; }
 html.mobile-runtime .ly-container .am-more-btn { width: 44px; height: 44px; background: rgba(255,255,255,.14); border-radius: 50%; box-shadow: none; backdrop-filter: none; }
 html.mobile-runtime .m-player-dismiss { position: absolute; top: calc(var(--player-titlebar-offset, 0px) + env(safe-area-inset-top)); left: calc(50% - 48px); width: 96px; height: 48px; z-index: 1001; display: grid; place-items: center; background: none; touch-action: none; }
@@ -94,13 +105,13 @@ html.mobile-runtime .m-player-dismiss::before {
   opacity: 0; transform: translateY(-2px) scaleX(.72);
   transition: opacity 220ms ease-out, transform 260ms ease-out;
 }
-html.mobile-runtime .m-player-dismiss:is(.handle-visible, :focus-visible)::before {
+html.mobile-runtime .m-player-dismiss.handle-visible::before {
   opacity: .9; transform: translateY(0) scaleX(1);
   transition-duration: 120ms, 200ms;
 }
 html.mobile-runtime .m-player-dismiss:focus-visible { outline: 2px solid white; outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
-  html.mobile-runtime .m-player-dismiss:is(.handle-visible, :focus-visible)::before,
+  html.mobile-runtime .m-player-dismiss.handle-visible::before,
   html.mobile-runtime .m-player-dismiss::before { transform: none; transition: none; }
 }
 html.mobile-runtime .ly-container .vinyl-theme:not(.lyrics-mode) .am-flying-cover {
@@ -138,6 +149,7 @@ html.mobile-runtime .ly-container .am-play-row > :first-child,
 html.mobile-runtime .ly-container .am-play-row > :last-child { display: none; }
 html.mobile-runtime .ly-container .am-play-btn .am-icon--play { width: clamp(44px, 12vw, 52px); height: clamp(44px, 12vw, 52px); }
 html.mobile-runtime .ly-container .am-mobile-like { position: relative; grid-row: 2; grid-column: 1; justify-self: end; align-self: center; margin-right: 50px; display: grid; place-items: center; width: 44px; height: 44px; color: white; background: rgb(255 255 255 / .14); border-radius: 50%; z-index: 11; }
+html.mobile-runtime[data-theme="light"] .ly-fullscreen .am-mobile-like.bili-like.active { filter: none; color: #e84b7b; }
 html.mobile-runtime .ly-container .am-mobile-footer { position: relative; grid-row: 4; grid-column: 1; display: flex; align-items: center; justify-content: space-around; z-index: 11; }
 html.mobile-runtime .ly-container .am-mobile-footer button { width: 48px; height: 48px; display: grid; place-items: center; color: rgb(255 255 255 / .75); background: transparent; border-radius: var(--radius-sm); }
 html.mobile-runtime .ly-container .am-mobile-footer .am-lyrics-entry { font-size: 24px; font-weight: 700; }
@@ -186,17 +198,18 @@ html.mobile-runtime .ly-container :is(.am-mobile-like, .am-mobile-footer button)
   html.mobile-runtime .ly-container .am-mobile-like,
   html.mobile-runtime .ly-container .am-more-shell { grid-column: 2; grid-row: 2; align-self: center; }
   html.mobile-runtime .ly-container .lyrics-mode {
-    grid-template-columns: minmax(0, 280px) minmax(0, 620px);
-    grid-template-rows: minmax(0, 1fr) auto 48px;
+    --lyrics-cover-size: min(280px, max(0px, calc(100dvh - 78px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - max(16px, env(safe-area-inset-bottom)))));
+    grid-template-columns: var(--lyrics-cover-size) minmax(0, 620px);
+    grid-template-rows: minmax(0, 1fr) auto;
     column-gap: clamp(28px, 4vw, 48px);
   }
-  html.mobile-runtime .ly-container .lyrics-mode .am-flying-cover { grid-column: 1; grid-row: 1; align-self: end; justify-self: start; width: min(100%, max(0px, calc(100dvh - 170px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 210px); height: auto; }
+  html.mobile-runtime .ly-container .lyrics-mode .am-flying-cover { grid-column: 1; grid-row: 1; align-self: end; justify-self: start; width: 100%; height: auto; }
   html.mobile-runtime .ly-container .lyrics-mode .am-corner-info { grid-column: 1; grid-row: 2; margin: 0; padding: 0; }
-  html.mobile-runtime .ly-container .lyrics-mode .am-lyrics-area { grid-column: 2; grid-row: 1 / 4; }
-  html.mobile-runtime .ly-container .lyrics-mode .am-lyric-line { min-height: 44px; padding-block: 8px; }
-  html.mobile-runtime .ly-container .lyrics-mode :is(.am-lyric-text, .am-lyric-line.active .am-lyric-text) { font-size: clamp(19px, 2.8vw, 24px); }
-  html.mobile-runtime .ly-container .lyrics-mode :is(.am-lyric-trans, .am-lyric-line.active .am-lyric-trans) { font-size: clamp(14px, 1.9vw, 17px); }
-  html.mobile-runtime .ly-container .lyrics-mode :is(.am-mobile-like, .am-more-shell) { grid-column: 1; grid-row: 3; align-self: center; }
+  html.mobile-runtime .ly-container .lyrics-mode .am-lyrics-area { grid-column: 2; grid-row: 1 / 3; }
+  html.mobile-runtime .ly-container .lyrics-mode .lyric-row { padding-block: 8px; }
+  html.mobile-runtime .ly-container .lyrics-mode .lyric-text { font-size: clamp(22px, 3.2vw, 28px); }
+  html.mobile-runtime .ly-container .lyrics-mode .lyric-trans { font-size: clamp(15px, 2.2vw, 19px); }
+  html.mobile-runtime .ly-container .lyrics-mode :is(.am-mobile-like, .am-more-shell) { display: none; }
 }
 
 html.mobile-runtime.mobile-player-expanded .mobile-tab-bar { transform: translateY(100%); pointer-events: none; }
@@ -213,3 +226,63 @@ html.mobile-runtime .ly-fullscreen.closing .ly-container { transform: none; scal
   html.mobile-runtime .ly-fullscreen .am-flying-cover-img,
   html.mobile-runtime .ly-fullscreen:not(.surface-transitioning) .am-flying-cover[data-mobile-pressed] .am-flying-cover-img { transition: none; scale: 1; }
 }
+
+/* Mobile player light theme: moonlit mist — album-tinted glass instead of flat white. */
+html.mobile-runtime[data-theme="light"] .ly-fullscreen .ly-container {
+  background:
+    radial-gradient(115% 76% at 8% 0%, rgba(255,255,255,.78) 0%, rgba(255,255,255,0) 56%),
+    radial-gradient(120% 88% at 92% 100%, rgba(116,142,186,.34) 0%, rgba(116,142,186,0) 60%),
+    linear-gradient(165deg, #e8edf5 0%, #d6dfec 46%, #c4d0e2 100%);
+}
+html.mobile-runtime[data-theme="light"] .ly-container .apple-music-player { color: #161923; }
+html.mobile-runtime[data-theme="light"] .ly-container .am-flying-cover {
+  box-shadow: 0 26px 54px -18px rgba(15,25,45,.46), 0 12px 26px rgba(15,25,45,.18), 0 0 0 1px rgba(15,25,45,.09);
+}
+html.mobile-runtime[data-theme="light"] .ly-container .am-flying-cover .am-flying-cover-img {
+  filter: brightness(.93) saturate(.96);
+}
+html.mobile-runtime[data-theme="light"] .ly-container .lyrics-mode .am-flying-cover {
+  box-shadow: 0 10px 22px rgba(15,25,45,.25), 0 0 0 1px rgba(15,25,45,.09);
+}
+html.mobile-runtime[data-theme="light"] .ly-container .am-track-title,
+html.mobile-runtime[data-theme="light"] .ly-container .am-corner-title { color: #12151e; }
+html.mobile-runtime[data-theme="light"] .ly-container .am-track-artist,
+html.mobile-runtime[data-theme="light"] .ly-container .am-corner-artist { color: rgba(18,22,34,.58); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-ctrl-btn { color: #191c26; }
+html.mobile-runtime[data-theme="light"] .ly-container .am-ctrl-btn:is(:active, :focus-visible) { background: rgba(255,255,255,.38); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-ctrl-btn.active { color: #171a23; background: rgba(255,255,255,.46); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-play-btn { color: #11141d; }
+html.mobile-runtime[data-theme="light"] .ly-container .am-progress-track { background: rgba(18,24,38,.16); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-progress-fill { background: #181c27; }
+html.mobile-runtime[data-theme="light"] .ly-container .am-progress-thumb { background: #fff; box-shadow: 0 0 0 1px rgba(18,24,38,.12), 0 3px 10px rgba(18,24,38,.28); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-progress-bar:focus-visible { box-shadow: 0 0 0 2px rgba(18,24,38,.32); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-progress-time { color: rgba(18,22,34,.62); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-progress-time .time-toggle:hover { color: #11141c; }
+html.mobile-runtime[data-theme="light"] .ly-container .am-mobile-like,
+html.mobile-runtime[data-theme="light"] .ly-container .am-more-btn {
+  color: #191c26; background: rgba(18,24,38,.08);
+  box-shadow: none;
+}
+html.mobile-runtime[data-theme="light"] .ly-container .am-more-btn:hover,
+html.mobile-runtime[data-theme="light"] .ly-container .am-more-btn[aria-expanded="true"],
+html.mobile-runtime[data-theme="light"] .ly-container .am-mobile-like:hover { color: #11141c; background: rgba(18,24,38,.14); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-mobile-like.active:not(.bili-like) {
+  color: #e63045;
+}
+html.mobile-runtime[data-theme="light"] .ly-container .am-mobile-like.bili-like.active {
+  color: #e84b7b;
+}
+html.mobile-runtime[data-theme="light"] .ly-container .am-mobile-footer button { color: rgba(18,22,34,.62); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-mobile-footer button[aria-pressed="true"] { color: #11141c; background: rgba(255,255,255,.46); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-mobile-footer .am-lyrics-entry { color: #171b25; }
+html.mobile-runtime[data-theme="light"] .ly-container .lyric-row { text-shadow: 0 1px 0 rgba(255,255,255,.24); }
+html.mobile-runtime[data-theme="light"] .ly-container .lyric-text { color: rgba(18,22,34,.88); }
+html.mobile-runtime[data-theme="light"] .ly-container .lyric-line.active .lyric-text { color: #0d1017; }
+html.mobile-runtime[data-theme="light"] .ly-container .lyric-trans { color: rgba(18,22,34,.56); }
+html.mobile-runtime[data-theme="light"] .ly-container .lyric-line.active .lyric-trans { color: rgba(18,22,34,.74); }
+html.mobile-runtime[data-theme="light"] .ly-container .lyric-dot { background: rgba(18,22,34,.86); }
+html.mobile-runtime[data-theme="light"] .ly-container .am-no-lyric { color: rgba(18,22,34,.5); }
+html.mobile-runtime[data-theme="light"] .ly-fullscreen .am-lyric-source { color: rgba(18,22,34,.38); }
+html.mobile-runtime[data-theme="light"] .m-player-dismiss::before { background: rgba(18,22,34,.5); box-shadow: 0 0 10px rgba(255,255,255,.4); }
+html.mobile-runtime[data-theme="light"] .m-player-dismiss:focus-visible,
+html.mobile-runtime[data-theme="light"] .ly-container :is(.am-mobile-like, .am-mobile-footer button, .am-more-btn):focus-visible { outline-color: rgba(18,22,34,.72); }

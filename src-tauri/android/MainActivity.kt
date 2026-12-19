@@ -26,9 +26,39 @@ class MainActivity : TauriActivity(), ZtStartupHost {
         // the WebView shell mounts, then remove it immediately with no custom exit motion.
         splash.setKeepOnScreenCondition { !uiFrameSubmitted }
         splash.setOnExitAnimationListener { provider -> provider.remove() }
+        // Leave insets unconsumed: CSS env() owns system bars/cutouts; mobileViewport reads
+        // the resized WebView viewport for IME height, so native padding would double-count.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        applyHighRefreshRate()
         applyBaseBackground()
+    }
+
+    private fun applyHighRefreshRate() {
+        val targetDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        }
+        val modes = try {
+            targetDisplay?.supportedModes
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        val currentMode = try {
+            targetDisplay?.mode
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        val sameResolutionModes = modes.filter {
+            it.physicalWidth == currentMode.physicalWidth && it.physicalHeight == currentMode.physicalHeight
+        }
+        val bestMode = sameResolutionModes.maxByOrNull { it.refreshRate } ?: return
+        val attrs = window.attributes
+        attrs.preferredDisplayModeId = bestMode.modeId
+        attrs.preferredRefreshRate = bestMode.refreshRate
+        window.attributes = attrs
     }
 
     override fun onWebViewCreate(view: WebView) {

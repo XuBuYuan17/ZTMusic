@@ -150,6 +150,7 @@ function routerHarness() {
     loadArtistDetail: async (id: SongId) => ({ artist: { id, followed: false }, songs: [], albums: [] }),
     player, LIMITS,
     ncm: { artistSub: async () => {} }, auth: {}, discoveryPlaylists: [], isMobileDevice: () => false,
+    queueOrigin: { canReturn: false, rememberCurrent() {}, rememberRecommendation() {}, rememberPlaylist() {}, resolve: () => false },
     console, setTimeout, clearTimeout,
   }
   createContext(context)

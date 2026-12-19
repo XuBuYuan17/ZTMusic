@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { formatListeningDuration, summarizeLocalListening, weeklyPlayCounts } from './listening-stats.ts'
+import { formatListeningDuration, summarizeLocalListening, weeklyListenDays, weeklyPlayCounts } from './listening-stats.ts'
 
 const now = new Date('2026-08-19T12:00:00+08:00').getTime()
 const stats = summarizeLocalListening([
@@ -45,5 +45,19 @@ assert.equal(week.length, 7, 'seven buckets including today')
 assert.equal(week[6], 2, 'today lands in the last bucket')
 assert.equal(week[0], 5, 'six days ago lands in the first bucket')
 assert.equal(week.reduce((sum, n) => sum + n, 0), 7, 'older plays stay out of the week')
+
+const friday = new Date(2026, 11, 18, 12).getTime()
+const dayMs = 24 * 60 * 60 * 1000
+const days = weeklyListenDays([
+  { playedAt: friday, playCount: 2, duration: 180_000 },
+  { playedAt: friday - 3 * dayMs, playCount: 1, duration: 240_000 },
+  { playedAt: friday - 9 * dayMs, playCount: 5, duration: 60_000 },
+], friday)
+assert.deepEqual(days.map(item => item.weekday), ['六', '日', '一', '二', '三', '四', '五'])
+assert.equal(days[6]?.minutes, 6, 'today accumulates duration * playCount into minutes')
+assert.equal(days[6]?.plays, 2)
+assert.equal(days[3]?.minutes, 4)
+assert.equal(days[3]?.plays, 1)
+assert.equal(days.reduce((sum, item) => sum + item.plays, 0), 3, 'older history is outside the 7-day window')
 
 console.log('local listening stats: 12 assertions passed')

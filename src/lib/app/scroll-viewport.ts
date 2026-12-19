@@ -39,6 +39,31 @@ export function getScrollViewport(): ScrollViewport | null {
  * 返回该页面时调用 `restoreScrollTop(key, viewport)` 复位。key 由页面自己定，
  * 通常就是视图名 + 资源标识。
  */
+export interface ScrollMemory {
+  remember(key: string, top: number): void
+  recall(key: string): number
+  clear(): void
+}
+
+/** 按路由/页面 key 记录滚动位置；超出容量时淘汰最久未更新的条目。 */
+export function createScrollMemory(limit = 40): ScrollMemory {
+  const positions = new Map<string, number>()
+  return {
+    remember(key, top) {
+      if (!key || !Number.isFinite(top)) return
+      positions.delete(key)
+      positions.set(key, Math.max(0, top))
+      if (positions.size > limit) positions.delete(positions.keys().next().value!)
+    },
+    recall(key) {
+      return positions.get(key) ?? 0
+    },
+    clear() {
+      positions.clear()
+    },
+  }
+}
+
 const scrollPositions = new Map<string, number>()
 
 export function trackScrollTop(key: string, viewport: ScrollViewport | null): () => void {

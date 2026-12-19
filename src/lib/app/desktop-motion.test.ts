@@ -58,6 +58,8 @@ page.update({ identity: 'a', direction: 'back' })
 assert.equal(pageFrames.length, 1, 'same identity does not replay')
 page.update({ identity: 'b', direction: 'back' })
 assert.match(pageFrames[1]![0]!, /translate\(-16px/, 'back enters from -16px')
+page.update({ identity: 'soft', direction: 'soft' })
+assert.equal(pageFrames.length, 2, 'sidebar soft navigation skips page fade')
 mobileClass = true
 page.update({ identity: 'c', direction: 'forward' })
 assert.equal(pageFrames.length, 2, 'mobile runtime skips page motion')

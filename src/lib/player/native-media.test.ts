@@ -26,6 +26,18 @@ assert.ok(
 assert.ok(player.includes('shouldUseWebMediaSession() &&'), 'player metadata must be gated away from WebView2 on Windows')
 assert.ok(player.includes('navigator.mediaSession.metadata = new MediaMetadata'), 'web builds must publish Media Session metadata')
 assert.ok(player.includes("this._setMediaActionHandler('nexttrack'"), 'web builds must expose Media Session controls')
+for (const flag of ['--enable-gpu-rasterization', '--enable-zero-copy']) {
+  assert.match(
+    config.app.windows[0]?.additionalBrowserArgs ?? '',
+    new RegExp(flag.replace(/-/g, '\\-')),
+    `WebView2 args should include ${flag}`,
+  )
+}
+assert.doesNotMatch(
+  config.app.windows[0]?.additionalBrowserArgs ?? '',
+  /--force_high_performance_gpu/,
+  'dual-GPU laptops must keep the default power-friendly GPU selection',
+)
 assert.match(
   config.app.windows[0]?.additionalBrowserArgs ?? '',
   /HardwareMediaKeyHandling/,
@@ -37,4 +49,16 @@ const sync = nativeMedia.slice(nativeMedia.indexOf('export function syncNativeMe
 assert.ok(sync.indexOf('if (!_tauriInvoke || !shouldUseNativeBridge()) return') >= 0)
 assert.ok(sync.indexOf('if (!_tauriInvoke || !shouldUseNativeBridge()) return') < sync.indexOf('_getMetadata()'), 'non-native backends skip metadata allocation')
 assert.ok(nativeMedia.indexOf("if (!shouldUseNativeBridge() || typeof window === 'undefined') return") < nativeMedia.indexOf("await import('@tauri-apps/api/core')"), 'only the desktop native backend initializes the bridge')
+
+const tray = await readFile(new URL('src-tauri/src/tray.rs', root), 'utf8')
+const pending = await readFile(new URL('src-tauri/src/pending_action.rs', root), 'utf8')
+const cargo = await readFile(new URL('src-tauri/Cargo.toml', root), 'utf8')
+assert.ok(cargo.includes('features = ["tray-icon"]'), 'desktop Tauri build enables the tray icon feature')
+assert.ok(tauriLib.includes('tray::setup(app)?'), 'tray icon initializes during desktop app setup')
+assert.ok(tray.includes('TrayIconBuilder::<R>::with_id') && tray.includes('MenuItem::with_id'), 'tray has both an icon and a native menu')
+for (const id of ['tray-show', 'tray-toggle', 'tray-prev', 'tray-next', 'tray-quit']) {
+  assert.ok(tray.includes(`"${id}"`), `tray menu keeps ${id}`)
+}
+assert.ok(pending.includes('pop_front()'), 'tray playback actions reach the existing native action poller')
+assert.ok(player.includes("action === 'toggle'") && player.includes('this.togglePlay()'), 'tray play/pause reuses the player toggle')
 console.log('native media backend self-check passed')

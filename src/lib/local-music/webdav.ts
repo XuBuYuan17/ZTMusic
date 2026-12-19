@@ -4,6 +4,8 @@ import { isTauriRuntime } from '../utils/runtime.ts'
 const AUDIO_EXTENSIONS = new Set(['aac', 'flac', 'm4a', 'mp3', 'oga', 'ogg', 'opus', 'wav'])
 const SETTINGS_KEY = 'zheting.webdav.settings'
 const PASSWORD_KEY = 'zheting.webdav.password'
+const HISTORY_KEY = 'zheting.webdav.history'
+const HISTORY_LIMIT = 5
 
 type TauriCoreModule = typeof import('@tauri-apps/api/core')
 let tauriApiPromise: Promise<Pick<TauriCoreModule, 'invoke' | 'convertFileSrc'>> | null = null
@@ -48,6 +50,33 @@ export interface StoredWebDavSettings {
   username: string
 }
 
+export type WebDavHistoryEntry = StoredWebDavSettings
+
+export function getWebDavHistory(): WebDavHistoryEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]')
+    if (!Array.isArray(raw)) return []
+    return raw
+      .map((item) => {
+        const record = asRecord(item)
+        return { url: normalizeWebDavUrl(record.url), username: String(record.username || '').trim() }
+      })
+      .filter((item) => item.url)
+      .slice(0, HISTORY_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+function rememberWebDavServer(settings: StoredWebDavSettings): void {
+  if (!settings.url) return
+  const next = [
+    settings,
+    ...getWebDavHistory().filter((item) => item.url !== settings.url || item.username !== settings.username),
+  ].slice(0, HISTORY_LIMIT)
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)) } catch {}
+}
+
 interface WebDavSettingsInput {
   url?: unknown
   username?: unknown
@@ -74,7 +103,9 @@ export function saveWebDavSettings(settings: WebDavSettingsInput | null | undefi
   if (s.password !== undefined) {
     sessionStorage.setItem(PASSWORD_KEY, String(s.password || ''))
   }
-  return { url, username }
+  const saved = { url, username }
+  rememberWebDavServer(saved)
+  return saved
 }
 
 export function getWebDavPassword(): string {
@@ -145,11 +176,11 @@ export function createWebDavTrack(raw: unknown): WebDavTrack {
   }
 }
 
-export async function listWebDavTracks(settings: WebDavSettingsInput | null | undefined): Promise<WebDavTrack[]> {
+export async function listWebDavTracks(settings: WebDavSettingsInput | null | undefined, persist = true): Promise<WebDavTrack[]> {
   const { invoke } = await getTauriApi()
   const request = requestFromSettings(settings)
   const tracks = await invoke('webdav_list_audio', { request })
-  saveWebDavSettings(settings)
+  if (persist) saveWebDavSettings(settings)
   return (Array.isArray(tracks) ? tracks : [])
     .filter((track): track is Loose => {
       const r = asRecord(track)

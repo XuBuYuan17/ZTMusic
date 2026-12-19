@@ -1,6 +1,7 @@
 <script lang="ts">
   import { dialogFocus } from '../app/desktop-motion.ts'
   import { t } from '../i18n/index.svelte.ts'
+  import ToggleSwitch from './ui/ToggleSwitch.svelte'
   import {
     createSourcePlugin,
     listSourcePlugins,
@@ -112,14 +113,8 @@
             <span>{plugin.endpoint}</span>
           </div>
           {#if mobile}
-            <button
-              type="button" onkeydown={handleButtonKeydown}
-              class="source-toggle"
-              class:on={plugin.enabled}
-              aria-label={`${t('sourcePlugins.toggle')} ${plugin.name}`}
-              aria-pressed={plugin.enabled}
-              onclick={() => toggle(plugin)}
-            ><span>{plugin.enabled ? t('common.on') : t('common.off')}</span></button>
+            <ToggleSwitch label={`${t('sourcePlugins.toggle')} ${plugin.name}`} checked={plugin.enabled}
+              onText={t('common.on')} offText={t('common.off')} onToggle={() => toggle(plugin)} />
             <div class="source-mobile-tools">
               <button class="source-manage" type="button" aria-label={`管理 ${plugin.name}`} aria-expanded={managing === plugin.id} onclick={() => managing = managing === plugin.id ? null : plugin.id}><span class="settings-button-label">管理</span></button>
               {#if managing === plugin.id}
@@ -134,14 +129,8 @@
           <div class="source-plugin-actions">
             <button type="button" onkeydown={handleButtonKeydown} class="source-order" disabled={index === 0} aria-label={`${t('sourcePlugins.up')} ${plugin.name}`} onclick={() => move(plugin, -1)}><span class="settings-button-label">↑</span></button>
             <button type="button" onkeydown={handleButtonKeydown} class="source-order" disabled={index === plugins.length - 1} aria-label={`${t('sourcePlugins.down')} ${plugin.name}`} onclick={() => move(plugin, 1)}><span class="settings-button-label">↓</span></button>
-            <button
-              type="button" onkeydown={handleButtonKeydown}
-              class="source-toggle"
-              class:on={plugin.enabled}
-              aria-label={`${t('sourcePlugins.toggle')} ${plugin.name}`}
-              aria-pressed={plugin.enabled}
-              onclick={() => toggle(plugin)}
-            ><span>{plugin.enabled ? t('common.on') : t('common.off')}</span></button>
+            <ToggleSwitch label={`${t('sourcePlugins.toggle')} ${plugin.name}`} checked={plugin.enabled}
+              onText={t('common.on')} offText={t('common.off')} onToggle={() => toggle(plugin)} />
             <button type="button" onkeydown={handleButtonKeydown} class="source-remove" onclick={() => remove(plugin)}><span class="settings-button-label">{t('sourcePlugins.remove')}</span></button>
           </div>
           {/if}
@@ -261,28 +250,6 @@
 
   .source-remove { color: var(--danger); }
 
-  .source-toggle {
-    position: relative;
-    width: 42px;
-    padding: 3px !important;
-    border-radius: 999px !important;
-    background: color-mix(in srgb, var(--text-secondary) 28%, transparent);
-  }
-
-  .source-toggle::after {
-    content: '';
-    display: block;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: var(--bg);
-    box-shadow: 0 1px 3px rgb(0 0 0 / .18);
-    transition: transform 160ms var(--ease-out);
-  }
-
-  .source-toggle.on { background: var(--accent); }
-  .source-toggle.on::after { transform: translateX(18px); }
-  .source-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
   .source-plugin-empty {
     padding: 14px;
@@ -399,11 +366,6 @@
   .mobile .source-plugin-copy span { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: .8125rem; }
   .mobile .source-order { color: var(--md-primary); background: transparent; }
   .mobile .source-remove { background: transparent; }
-  .mobile .source-toggle { width: 52px; background: transparent; }
-  .mobile .source-toggle::before { content: ''; position: absolute; inset: 6px 0; border-radius: 999px; background: color-mix(in srgb, var(--text-secondary) 28%, transparent); }
-  .mobile .source-toggle::after { position: absolute; width: 26px; height: 26px; top: 9px; left: 3px; background: #fff; }
-  .mobile .source-toggle.on::before { background: var(--md-primary); }
-  .mobile .source-toggle.on::after { transform: translateX(20px); }
   .source-add-open { min-height: 52px; padding: 12px 16px; border: 0; border-top: 1px solid var(--border); color: var(--md-primary); background: transparent; font: inherit; font-size: 1.0625rem; text-align: left; }
   .mobile .source-plugin-status { margin: 0; padding: 12px 16px; font-size: .8125rem; }
   .source-add-portal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; }
@@ -420,11 +382,10 @@
   .source-add-dialog .source-plugin-add-footer small, .source-add-dialog .source-plugin-status { font-size: .8125rem; line-height: 1.5; }
   .source-add-dialog .source-plugin-add-footer button { align-self: stretch; min-height: 48px; font-size: 1.0625rem; font-weight: 400; }
   :global(html.mobile-keyboard-open) .source-add-portal { top: var(--mobile-viewport-top, 0px); bottom: auto; height: var(--mobile-viewport-height, 100dvh); }
-  @media (prefers-reduced-motion: reduce) { .source-toggle::after { transition: none; } }
 
   .mobile .source-plugin-row { padding: 12px 16px; display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: center; gap: 4px 12px; }
+  .mobile .source-plugin-row > :global(.m-switch) { grid-column: 2; grid-row: 1; }
   .mobile .source-plugin-copy { grid-column: 1; }
-  .mobile .source-toggle { grid-column: 2; grid-row: 1; min-height: 44px; }
   .source-mobile-tools { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
   .source-mobile-tools button { min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); font: inherit; font-size: .9375rem; color: var(--md-primary); background: transparent; }
   .source-mobile-tools .source-remove { color: var(--danger); margin-left: auto; }

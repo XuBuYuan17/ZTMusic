@@ -70,8 +70,8 @@ export const musicService = Object.freeze({
   getTracks(ids: SongId[]): Promise<Song[]> {
     return musicProviders.call('getTracks', ids) as Promise<Song[]>
   },
-  getPlaylist(id: SongId): Promise<PlaylistDetail | null> {
-    return musicProviders.call('getPlaylist', id) as Promise<PlaylistDetail | null>
+  getPlaylist(id: SongId, options?: { refresh?: boolean }): Promise<PlaylistDetail | null> {
+    return musicProviders.call('getPlaylist', id, options) as Promise<PlaylistDetail | null>
   },
   getAlbum(id: SongId): Promise<AlbumDetail> {
     return musicProviders.call('getAlbum', id) as Promise<AlbumDetail>

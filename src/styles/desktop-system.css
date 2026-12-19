@@ -10,7 +10,7 @@ html:not(.mobile-runtime) {
 }
 
 html:not(.mobile-runtime) :is(.desktop-page, .desktop-page > .fade-in) { animation: none; }
-html:not(.mobile-runtime) .content-inner { padding-bottom: calc(var(--player-h) + 40px); }
+html:not(.mobile-runtime) .content-inner { padding-bottom: calc(var(--player-h) + 64px); }
 
 /* 矮屏 PC 外壳（手机横屏、小窗）：上下留白收到最小，把高度让给内容 */
 @media (max-height: 560px) {
@@ -25,9 +25,10 @@ html:not(.mobile-runtime) :is(.track-table, .song-table) { border-collapse: coll
 html:not(.mobile-runtime) :is(.track-table, .song-table) tbody tr { height: 56px; transition: background-color 150ms var(--ease-out); }
 html:not(.mobile-runtime) :is(.track-table, .song-table) tbody tr:is(:hover, :focus-within) { background: var(--bg-hover); }
 html:not(.mobile-runtime) :is(.track-table, .song-table) tbody tr.active { background: var(--accent-bg); }
+html:not(.mobile-runtime) :is(.track-table, .song-table) tbody tr.active .col-title { color: var(--accent); }
 html:not(.mobile-runtime) :is(.track-table, .song-table) tbody tr { transform: none; animation: none; }
 
-html:not(.mobile-runtime) :is(.confirm-btn, .library-modal-btn, .artist-play-all, .artist-follow-btn, .artist-profile-btn, .playlist-play-btn) {
+html:not(.mobile-runtime) :is(.confirm-btn, .library-modal-btn, .artist-play-all, .artist-follow-btn, .playlist-play-btn) {
   min-height: 40px; border-radius: var(--radius-md); padding-inline: 16px;
 }
 html:not(.mobile-runtime) :is(.close-btn, .ly-back-btn, .follow-dialog-close, .am-secondary-close) { min-width: 36px; min-height: 36px; }
@@ -46,7 +47,7 @@ html:not(.mobile-runtime) :is(input:not([type="range"]):not([type="checkbox"]), 
 html:not(.mobile-runtime) input[type="range"] { transition: none; }
 html:not(.mobile-runtime) :is(.tabs, .follow-dialog-tabs) { padding: 4px; gap: 4px; border-radius: var(--radius-md); background: var(--bg-hover); }
 html:not(.mobile-runtime) :is(.tabs, .follow-dialog-tabs) button { min-height: 36px; border-radius: var(--radius-sm); }
-html:not(.mobile-runtime) :is(.tabs, .follow-dialog-tabs) button.active { background: var(--bg-elevated); box-shadow: var(--shadow-sm); }
+html:not(.mobile-runtime) :is(.tabs, .follow-dialog-tabs) button.active { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-bg-hover); }
 
 html:not(.mobile-runtime) :is(.confirm-card, .login-card, .library-modal, .follow-dialog, .chat-dialog, .am-secondary-sheet, .search-overlay__panel) {
   border-radius: var(--radius-xl); border: 1px solid var(--border); box-shadow: var(--shadow-xl);
@@ -57,7 +58,10 @@ html:not(.mobile-runtime) :is(.am-more-menu, .song-context-menu) {
   animation: desktop-panel-in var(--motion-menu) var(--ease-spring) both;
 }
 html:not(.mobile-runtime) :is(.confirm-card, .login-card, .song-menu, .am-more-menu) { animation: none; }
-html:not(.mobile-runtime) .song-menu { border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+html:not(.mobile-runtime) :is(.song-menu, .am-more-menu, .zt-menu-surface) {
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--bg-elevated); box-shadow: var(--shadow-lg);
+}
 
 /* 私信弹窗。它此前被困在 .main-area 的包含块里（那边有 backdrop-filter），
    被 .player-bar-wrap（根上下文 z-index:40）整条盖住；ChatDialog 的 portal 动作
@@ -67,58 +71,47 @@ html:not(.mobile-runtime) .song-menu { border-radius: var(--radius-lg); box-shad
    z-index 保持原来的 80 不动：它只要高过播放条（40）就够，且必须低于底栏上那些按钮
    能拉起来的面板——队列面板 --z-overlay(200)、歌词页 300——否则底栏可点了，
    点队列却弹出到弹窗后面看不见。 */
-html:not(.mobile-runtime) .chat-modal-backdrop { inset: var(--titlebar-h) 0 80px 0; }
+html:not(.mobile-runtime) .chat-modal-backdrop { inset: 0 0 80px 0; }
 /* 高度用容器百分比而不是 100vh：定位基准已经是视口，但遮罩自身还让掉了 80px。
    min-height 也要跟着收，否则窗口极矮时会把弹窗顶进底栏区 */
 html:not(.mobile-runtime) .chat-dialog { height: min(720px, 100%); min-height: min(420px, 100%); }
+
+/* 桌面悬浮药丸安全区：常规页面顶栏右侧避让 + 居中弹窗上下留白 */
+html.is-desktop:not(.mobile-runtime) :is(
+  .page-heading.content,
+  .page-header,
+  .music-discovery-header,
+  .local-header,
+  .report-header,
+  .sr-top,
+  .content-back-rail,
+  .recent-hero,
+  .liked-hero,
+  .cloud-hero,
+  .about-head,
+  .m-settings-title,
+  .sources-title
+) {
+  padding-right: var(--win-ctrl-safe-right);
+}
+
+html.is-desktop:not(.mobile-runtime) :is(
+  .login-card,
+  .confirm-card,
+  .library-modal,
+  .follow-dialog,
+  .chat-dialog
+) {
+  max-height: calc(100vh - var(--win-ctrl-safe-top) * 2);
+}
 html:not(.mobile-runtime) :is(.settings-panel, .messages-page, .local-music-page, .library-page) { --dur-base: 280ms; --dur-slow: 320ms; }
 html:not(.mobile-runtime) :is(.settings-row, .messages-actions) { gap: 16px; }
 html:not(.mobile-runtime) .settings-panel { box-shadow: none; border-radius: var(--radius-xl); }
 html:not(.mobile-runtime) :is(.settings-secondary-btn, .plain-btn) { min-height: 36px; border-radius: var(--radius-md); }
 html:not(.mobile-runtime) .segmented-control { padding: 4px; border-radius: var(--radius-md); background: var(--bg-hover); }
 html:not(.mobile-runtime) .segmented-control button { min-height: 32px; border-radius: var(--radius-sm); transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
-html:not(.mobile-runtime) .segmented-control button.active { background: var(--bg-elevated); box-shadow: var(--shadow-sm); }
+html:not(.mobile-runtime) .segmented-control button.active { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-bg-hover); }
 html:not(.mobile-runtime) :is(.skeleton-table-row, .skeleton-row) { animation-delay: 0s; }
-/* 最近播放 / 云盘：桌面也用卡片行，表头、序号、加入时间这些空列全部让位给内容 */
-html:not(.mobile-runtime) .recent-page .track-table { display: block; }
-html:not(.mobile-runtime) .recent-page .track-table thead,
-html:not(.mobile-runtime) .recent-page .track-table :is(.col-num, .col-added) { display: none; }
-html:not(.mobile-runtime) .recent-page .track-table tbody { display: grid; gap: 2px; }
-html:not(.mobile-runtime) .recent-page .track-table tbody tr {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 56px;
-  grid-template-rows: 20px 18px 18px;
-  align-content: center;
-  align-items: center;
-  gap: 2px 12px;
-  height: auto;
-  min-height: 76px;
-  padding: 10px 48px 10px 8px;
-  border: 0;
-  border-radius: var(--radius-md);
-}
-html:not(.mobile-runtime) .recent-page .track-table tbody tr:hover { background: var(--bg-hover); }
-html:not(.mobile-runtime) .recent-page .track-table tbody tr.active { background: var(--accent-bg); }
-html:not(.mobile-runtime) .recent-page .track-table tbody td { display: block; width: auto; min-width: 0; height: auto; padding: 0; border: 0; }
-html:not(.mobile-runtime) .recent-page .track-table .col-cover { grid-column: 1; grid-row: 1 / 4; width: 48px; }
-html:not(.mobile-runtime) .recent-page .track-table :is(.track-cover-img, .track-cover-placeholder) { width: 48px; height: 48px; border-radius: var(--radius-sm); }
-html:not(.mobile-runtime) .recent-page .track-table .col-title { grid-column: 2 / 4; grid-row: 1; overflow: hidden; font-size: 15px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-html:not(.mobile-runtime) .recent-page .track-table .col-artist { grid-column: 2 / 4; grid-row: 2; display: flex; align-items: center; gap: 4px; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 18px; white-space: nowrap; }
-html:not(.mobile-runtime) .recent-page .track-table .col-album[data-empty="true"] { visibility: hidden; }
-html:not(.mobile-runtime) .recent-page .track-table .col-album { grid-column: 2; grid-row: 3; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-html:not(.mobile-runtime) .recent-page .track-table .col-dur { grid-column: 3; grid-row: 3; color: var(--text-secondary); font-size: 13px; line-height: 18px; text-align: right; font-variant-numeric: tabular-nums; }
-html:not(.mobile-runtime) .recent-page .track-table .col-dur[data-duration-missing="true"] { visibility: hidden; }
-/* 行菜单按钮：桌面平时靠右键，这里给它一个看得见的入口 */
-html:not(.mobile-runtime) .recent-page .track-table .m-track-more { position: absolute; right: 2px; top: calc(50% - 18px); display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-md); color: var(--text-secondary); background: transparent; }
-html:not(.mobile-runtime) .recent-page .track-table .m-track-more:hover { color: var(--text); }
-html:not(.mobile-runtime) .recent-page .track-table .m-track-more svg circle { fill: currentColor; stroke: none; }
-html:not(.mobile-runtime) .recent-page .track-table tbody tr { position: relative; }
-html:not(.mobile-runtime) .recent-page .track-table tbody tr :is(.col-title, .col-artist, .col-album, .col-dur) { min-width: 0; }
-/* 页头：标题与数量同一行；播放全部保持在正常流里，避开右上角的返回按钮 */
-html:not(.mobile-runtime) .recent-page .page-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
-html:not(.mobile-runtime) .recent-page .page-header .subtitle { margin: 0; }
-html:not(.mobile-runtime) .recent-page .recent-actions { margin: 0 0 14px; }
-
 @keyframes desktop-panel-in {
   from { opacity: 0; translate: 0 8px; scale: .97; }
   to { opacity: 1; translate: 0 0; scale: 1; }

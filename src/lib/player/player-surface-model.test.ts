@@ -17,7 +17,7 @@ const options = {
   layout: 'desktop' as const, nested: false, hasTrack: true, liked: false, likeBusy: false,
   shareBusy: false, canEditPlaylist: false, hasAlbum: true, hasArtist: true,
   hasTranslation: true, showTranslation: true,
-  actions: { like: noop, queue: noop, share: noop, add: noop, remove: noop, album: noop, artist: noop, quality: noop, translation: noop, theme: noop, comments: noop, songs: noop, playlists: noop, appearance: noop },
+  actions: { like: noop, queue: noop, share: noop, add: noop, remove: noop, album: noop, artist: noop, quality: noop, translation: noop, comments: noop, songs: noop, playlists: noop, appearance: noop },
 }
 const desktop = buildSurfaceMenu(options)
 const mobile = buildSurfaceMenu({ ...options, layout: 'mobile', nested: true })
@@ -26,12 +26,15 @@ for (const menu of [desktop, mobile]) {
   assert.equal(menu.find(item => item.label === '添加到歌单')?.disabled, true)
   assert.equal(menu.find(item => item.label === '显示译文')?.checked, true)
   assert.equal(menu.find(item => item.label === '音源与词源')?.keepOpen, true)
+  assert.equal(menu.some(item => item.label === '播放器主题'), false)
 }
 assert.equal(buildSurfaceMenu({ ...options, hasTranslation: false }).some(item => item.label === '显示译文'), false)
 assert.equal(buildSurfaceMenu({ ...options, shareBusy: true }).find(item => item.label === '分享')?.disabled, true)
 const biliMenu = buildSurfaceMenu({ ...options, biliFavorite: true })
 assert.equal(biliMenu.find(item => item.label === '管理 B 站收藏')?.disabled, false)
-assert.ok(!biliMenu.some(item => ['添加到歌单', '从歌单移除'].includes(item.label)))
+assert.equal(biliMenu.find(item => item.label === '管理 B 站收藏')?.icon, 'star-outline')
+assert.equal(buildSurfaceMenu({ ...options, biliFavorite: true, liked: true }).find(item => item.label === '管理 B 站收藏')?.icon, 'star')
+assert.ok(!biliMenu.some(item => ['添加到歌单', '从歌单移除', '专辑', '歌手', '热评', '相似歌单'].includes(item.label)))
 assert.ok(!desktop.some(item => item.label.includes('不喜欢')))
 assert.equal(buildSurfaceMenu({ ...options, actions: { ...options.actions, dislike: noop } }).find(item => item.icon === 'heart-off')?.label, '不喜欢（仅本机推荐）')
 assert.equal(buildSurfaceMenu({ ...options, disliked: true, actions: { ...options.actions, dislike: noop } }).find(item => item.icon === 'heart-off')?.label, '撤销不喜欢')

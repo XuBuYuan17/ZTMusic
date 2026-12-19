@@ -1,248 +1,398 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { reducedMotion } from '../app/desktop-motion.ts';
-  import type { DisplayLyricLine } from '../services/lyrics-loader.ts';
+  import { interpolatePlaybackTime } from '../player/progress-motion.ts';
+  import { buildLyricNodes, findActiveNodeIndex, intervalTargetExpanded, LYRIC_LOOKAHEAD_SECONDS, type LyricNode } from '../player/lyric-timeline.ts';
+  import { LyricSpringEngine, integrateInertia, rubberBand } from '../player/lyric-spring.ts';
+  import { applyRowVisualTargets, formatLyricClock, renderIntervalDots, renderRowTransforms } from '../player/lyric-render.ts';
   import { player } from '../stores/player.svelte.ts';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
   import { playerPresentation } from '../stores/player-presentation.svelte.ts';
-  import { cancelLyricScroll, scrollLyricIntoView } from '../utils/scroll-lyric.ts';
-  import { mobilePlayerTiming } from '../app/mobile-player-motion.ts';
-  import LyricWords from './LyricWords.svelte';
-
   let { active = false, layout = 'mobile', lyricState }: {
     active?: boolean;
     layout?: 'mobile' | 'desktop';
     lyricState: ReturnType<typeof useLyrics>;
   } = $props();
   let desktop = $derived(layout === 'desktop');
-  let selector = $derived(desktop ? '.ly-line' : '.am-lyric-line');
-  let ratio = $derived(desktop ? 0.32 : 0.25);
-
-  let lyricsEl = $state<HTMLElement | null>(null);
-  let hasPositionedActiveLyrics = false;
-  let introSettlesAt = 0;
-  let browsing = $state(false);
-  let startY: number | null = null;
-  function suspendFollow() {
-    if (!active) return;
-    browsing = true;
-    if (lyricsEl) cancelLyricScroll(lyricsEl);
+  let timelineNodes = $derived(buildLyricNodes(lyricState.lyrics));
+  let hasLyrics = $derived(!lyricState.loading && timelineNodes.length > 0);
+  let viewportEl = $state<HTMLElement | null>(null);
+  let activeIndex = $state(0);
+  let scanning = $state(false);
+  function makeEngine(): LyricSpringEngine {
+    const isDesktop = layout === 'desktop';
+    return new LyricSpringEngine({ anchorRatio: isDesktop ? 0.31 : 0.30, intervalHeight: isDesktop ? 58 : 50, rowGap: isDesktop ? 14 : 10 });
   }
-  function resumeFollow() { browsing = false; }
-  $effect(() => { player.id; player.currentTrack?.source; active; browsing = false; });
-  function browseGesture(node: HTMLElement) {
-    const down = (e: PointerEvent) => { if (e.isPrimary) startY = e.clientY; };
-    const move = (e: PointerEvent) => { if (startY !== null && Math.abs(e.clientY - startY) > 8) suspendFollow(); };
-    const end = () => { startY = null; };
-    const key = (e: KeyboardEvent) => { if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key)) suspendFollow(); };
-    node.addEventListener('wheel', suspendFollow, { passive: true });
-    node.addEventListener('pointerdown', down);
-    node.addEventListener('pointermove', move);
-    const touchMove = () => suspendFollow();
-    node.addEventListener('touchmove', touchMove, { passive: true });
-    node.addEventListener('pointerup', end);
-    node.addEventListener('pointercancel', end);
-    node.addEventListener('pointerleave', end);
-    node.addEventListener('keydown', key);
+  const engine = makeEngine();
+  let currentNodes: LyricNode[] = [];
+  let rowEls: Array<HTMLElement | undefined> = [];
+  let dotEls: Array<Array<HTMLElement | undefined> | undefined> = [];
+  let lastTransforms: string[] = [];
+  let raf = 0, lastFrameAt = 0, timelineToken = 0;
+  let lastWidth = -1, lastHeight = -1, baseTime = 0, baseAt = 0;
+  let manualOffset = 0, manualVelocity = 0;
+  let returning = false, touching = false;
+  let touchId: number | null = null;
+  let touchY = 0, touchAt = 0, touchMoved = false, suppressClickUntil = 0;
+  let returnTimer: ReturnType<typeof setTimeout> | null = null;
+  function clampIndex(index: number, count: number): number { return count <= 0 ? 0 : index < 0 ? 0 : Math.min(index, count - 1); }
+  function visualTimeAt(now: number): number {
+    return interpolatePlaybackTime(baseTime, now - baseAt, player.playing, Number(player.duration));
+  }
+  function visualTimeNow(now = performance.now()): number { return visualTimeAt(now) + LYRIC_LOOKAHEAD_SECONDS; }
+  function stopLoop(): void {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    lastFrameAt = 0;
+  }
+  function wake(now = performance.now()): void {
+    if (!active || !hasLyrics || !viewportEl || raf) return;
+    engine.begin(now);
+    lastFrameAt = now;
+    raf = requestAnimationFrame(frame);
+  }
+  function clearReturnTimer(): void { if (returnTimer !== null) { clearTimeout(returnTimer); returnTimer = null; } }
+  function scheduleReturn(): void {
+    clearReturnTimer();
+    returnTimer = setTimeout(() => {
+      returnTimer = null;
+      if (touching) return;
+      if (Math.abs(manualOffset) > 0.5 || Math.abs(manualVelocity) > 0.5) {
+        returning = true;
+        wake(performance.now());
+      } else {
+        manualOffset = 0;
+        manualVelocity = 0;
+        returning = false;
+        scanning = false;
+      }
+    }, 2500);
+  }
+  function beginManual(): void { returning = false; clearReturnTimer(); scanning = true; wake(performance.now()); }
+  function measureRows(): boolean {
+    const viewport = viewportEl;
+    if (!viewport) return false;
+    const width = viewport.clientWidth;
+    const height = viewport.clientHeight;
+    if (width <= 0 || height <= 0) return false;
+    const heights: number[] = [];
+    for (let i = 0; i < currentNodes.length; i++) {
+      const node = currentNodes[i]!;
+      const el = rowEls[i];
+      heights[i] = node.kind === 'line' && el ? el.offsetHeight : 0;
+    }
+    engine.setViewportHeight(height);
+    engine.setLineHeights(heights);
+    lastWidth = width;
+    lastHeight = height;
+    return true;
+  }
+  function syncIntervalTargets(time: number): void {
+    for (let i = 0; i < currentNodes.length; i++) {
+      const node = currentNodes[i]!;
+      if (node.kind === 'interval') {
+        engine.setIntervalTargetHeight(i, intervalTargetExpanded(node, time) ? engine.intervalHeight : 0);
+      }
+    }
+  }
+  function applyRowTargets(index: number): void { applyRowVisualTargets(rowEls, currentNodes, index, desktop, reducedMotion()); }
+  function renderRows(): void { renderRowTransforms(rowEls, engine.rows, currentNodes, manualOffset, lastTransforms); }
+  function renderIntervals(time: number, now: number): void { renderIntervalDots(dotEls, currentNodes, time, now); }
+  function applyTimeline(list: LyricNode[]): void {
+    if (!viewportEl) return;
+    currentNodes = list;
+    lastTransforms = [];
+    lastWidth = -1;
+    lastHeight = -1;
+    engine.reset(list.map(node => node.kind));
+    measureRows();
+    const now = performance.now();
+    const time = visualTimeNow(now);
+    const index = clampIndex(findActiveNodeIndex(list, time), list.length);
+    activeIndex = index;
+    syncIntervalTargets(time);
+    engine.setActive(index, now, true);
+    applyRowTargets(index);
+    manualOffset = 0;
+    manualVelocity = 0;
+    returning = false;
+    touching = false;
+    scanning = false;
+    renderRows();
+    renderIntervals(time, now);
+    if (player.playing) wake(now);
+  }
+  function updateManual(dt: number): void {
+    if (touching) return;
+    if (Math.abs(manualVelocity) > 0.01) {
+      const bounds = engine.getManualBounds();
+      const [nextOffset, nextVelocity] = integrateInertia(manualOffset, manualVelocity, dt);
+      manualOffset = rubberBand(nextOffset, bounds.min, bounds.max);
+      manualVelocity = Math.abs(nextVelocity) < 2 ? 0 : nextVelocity;
+    }
+    if (returning) {
+      manualOffset *= Math.exp(-dt * 8);
+      if (Math.abs(manualOffset) < 0.25) {
+        manualOffset = 0;
+        manualVelocity = 0;
+        returning = false;
+        scanning = false;
+      }
+    }
+  }
+  function frame(now: number): void {
+    raf = 0;
+    if (!active || !viewportEl || !currentNodes.length) return;
+    const time = visualTimeNow(now);
+    syncIntervalTargets(time);
+    const next = clampIndex(findActiveNodeIndex(currentNodes, time), currentNodes.length);
+    if (next !== activeIndex) {
+      activeIndex = next;
+      engine.setActive(next, now, reducedMotion());
+      applyRowTargets(next);
+    }
+    const dt = lastFrameAt > 0 ? Math.min(0.064, Math.max(0, (now - lastFrameAt) / 1000)) : 0;
+    lastFrameAt = now;
+    updateManual(dt);
+    const settled = engine.step(now);
+    renderRows();
+    renderIntervals(time, now);
+    const manualBusy = touching || Math.abs(manualVelocity) > 0.01 || returning;
+    const idle = !player.playing || document.hidden || document.documentElement.classList.contains('is-idle');
+    if (active && (!idle || manualBusy || !settled)) raf = requestAnimationFrame(frame);
+    else { raf = 0; lastFrameAt = 0; }
+  }
+  function handleResize(): void {
+    if (!active || !currentNodes.length || !viewportEl) return;
+    const width = viewportEl.clientWidth;
+    const height = viewportEl.clientHeight;
+    if (width <= 0 || height <= 0) return;
+    if (width !== lastWidth) measureRows();
+    else if (height !== lastHeight) {
+      lastHeight = height;
+      engine.setViewportHeight(height);
+    }
+    const now = performance.now();
+    engine.setActive(activeIndex, now, true);
+    applyRowTargets(activeIndex);
+    renderRows();
+    renderIntervals(visualTimeNow(now), now);
+    wake(now);
+  }
+  function jumpToLine(node: LyricNode, index: number): void {
+    if (performance.now() < suppressClickUntil) return;
+    const duration = Number(player.duration);
+    const raw = Number(node.start);
+    if (!Number.isFinite(raw)) return;
+    const end = Number.isFinite(duration) && duration > 0 ? duration : raw;
+    const target = Math.max(0, Math.min(end, raw));
+    player.seek(target);
+    const now = performance.now();
+    baseTime = target;
+    baseAt = now;
+    manualOffset = 0;
+    manualVelocity = 0;
+    returning = false;
+    touching = false;
+    scanning = false;
+    clearReturnTimer();
+    activeIndex = clampIndex(findActiveNodeIndex(currentNodes, target + LYRIC_LOOKAHEAD_SECONDS), currentNodes.length);
+    syncIntervalTargets(target + LYRIC_LOOKAHEAD_SECONDS);
+    engine.setActive(activeIndex, now, reducedMotion());
+    if (!reducedMotion()) engine.press(index);
+    applyRowTargets(activeIndex);
+    renderRows();
+    renderIntervals(target + LYRIC_LOOKAHEAD_SECONDS, now);
+    wake(now);
+  }
+  function onWheel(event: WheelEvent): void {
+    if (!active || !viewportEl) return;
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? viewportEl.clientHeight : 1;
+    const delta = event.deltaY * unit;
+    if (!Number.isFinite(delta) || delta === 0) return;
+    beginManual();
+    const bounds = engine.getManualBounds();
+    manualVelocity = 0;
+    manualOffset = rubberBand(manualOffset - delta, bounds.min, bounds.max);
+    scheduleReturn();
+    wake(performance.now());
+  }
+  function findTouch(list: TouchList, id: number): Touch | null {
+    for (let i = 0; i < list.length; i++) {
+      const touch = list[i];
+      if (touch && touch.identifier === id) return touch;
+    }
+    return null;
+  }
+  function onTouchStart(event: TouchEvent): void {
+    if (!active || event.touches.length !== 1) return;
+    const touch = event.touches[0]!;
+    touchId = touch.identifier;
+    touchY = touch.clientY;
+    touchAt = performance.now();
+    touchMoved = false;
+    touching = true;
+    manualVelocity = 0;
+    beginManual();
+  }
+  function onTouchMove(event: TouchEvent): void {
+    if (!touching || touchId === null) return;
+    const touch = findTouch(event.touches, touchId);
+    if (!touch) return;
+    event.preventDefault();
+    const now = performance.now();
+    const dy = touch.clientY - touchY;
+    const dt = Math.max(0.001, (now - touchAt) / 1000);
+    if (Math.abs(dy) > 2) {
+      touchMoved = true;
+      suppressClickUntil = now + 320;
+      scanning = true;
+    }
+    const bounds = engine.getManualBounds();
+    manualOffset = rubberBand(manualOffset + dy, bounds.min, bounds.max);
+    manualVelocity = dy / dt;
+    touchY = touch.clientY;
+    touchAt = now;
+    wake(now);
+  }
+  function finishTouch(cancel: boolean): void {
+    if (!touching) return;
+    touching = false;
+    touchId = null;
+    const now = performance.now();
+    if (cancel || !touchMoved || now - touchAt > 80 || Math.abs(manualVelocity) < 40) manualVelocity = 0;
+    if (!manualOffset) scanning = false;
+    scheduleReturn();
+    wake(now);
+  }
+  function onTouchEnd(event: TouchEvent): void {
+    if (touchId !== null && findTouch(event.touches, touchId)) return;
+    finishTouch(false);
+  }
+  function onTouchCancel(): void { finishTouch(true); }
+  function rowRef(node: HTMLElement, index: number) {
+    rowEls[index] = node;
+    return { destroy() { if (rowEls[index] === node) rowEls[index] = undefined; } };
+  }
+  function dotRef(node: HTMLElement, params: { row: number; dot: number }) {
+    (dotEls[params.row] ??= [])[params.dot] = node;
+    return { destroy() { if (dotEls[params.row]?.[params.dot] === node) dotEls[params.row]![params.dot] = undefined; } };
+  }
+  function gestures(node: HTMLElement) {
+    node.addEventListener('wheel', onWheel, { passive: false });
+    node.addEventListener('touchstart', onTouchStart, { passive: true });
+    node.addEventListener('touchmove', onTouchMove, { passive: false });
+    node.addEventListener('touchend', onTouchEnd, { passive: true });
+    node.addEventListener('touchcancel', onTouchCancel, { passive: true });
     return { destroy() {
-      node.removeEventListener('wheel', suspendFollow);
-      node.removeEventListener('pointerdown', down);
-      node.removeEventListener('pointermove', move);
-      node.removeEventListener('touchmove', touchMove);
-      node.removeEventListener('pointerup', end);
-      node.removeEventListener('pointercancel', end);
-      node.removeEventListener('pointerleave', end);
-      node.removeEventListener('keydown', key);
+      node.removeEventListener('wheel', onWheel);
+      node.removeEventListener('touchstart', onTouchStart);
+      node.removeEventListener('touchmove', onTouchMove);
+      node.removeEventListener('touchend', onTouchEnd);
+      node.removeEventListener('touchcancel', onTouchCancel);
     } };
   }
-
-  // The cover/lyrics transition is composed of GPU transforms. During its
-  // damped tail, keep scrollTop stationary so the visual rise stays smooth.
-  // Once the artwork settles, subsequent lyric changes scroll naturally.
   $effect(() => {
-    if (!active || !lyricsEl) {
-      hasPositionedActiveLyrics = false;
-      introSettlesAt = 0;
-      if (lyricsEl) cancelLyricScroll(lyricsEl);
+    const playing = player.playing;
+    const time = Number(player.currentTime);
+    void playing;
+    baseTime = Number.isFinite(time) ? Math.max(0, time) : 0;
+    baseAt = performance.now();
+    if (!active || !hasLyrics) return;
+    if (!document.hidden) wake();
+  });
+  $effect(() => {
+    const list = timelineNodes;
+    const isActive = active;
+    const loading = lyricState.loading;
+    const token = ++timelineToken;
+    if (!isActive) { stopLoop(); return; }
+    if (loading || !list.length) {
+      stopLoop();
+      currentNodes = [];
+      rowEls.length = 0;
+      dotEls.length = 0;
+      lastTransforms = [];
+      engine.reset([]);
+      activeIndex = 0;
       return;
     }
-    if (browsing) return;
-    void playerPresentation.showTranslation;
-    const index = lyricState.highlightIndex;
-    if (index < 0) return;
-    const node = lyricsEl;
-    const lineSelector = selector;
-    const anchor = ratio;
-    const firstPosition = !hasPositionedActiveLyrics;
-    if (firstPosition) introSettlesAt = performance.now() + (desktop ? 0 : mobilePlayerTiming.enterDuration);
-    const behavior = reducedMotion() || firstPosition || performance.now() < introSettlesAt ? 'instant' : 'smooth';
-    hasPositionedActiveLyrics = true;
-    if (desktop) {
-      let cancelled = false;
-      void tick().then(() => { if (!cancelled) scrollLyricIntoView(node, index, lineSelector, anchor, behavior); });
-      return () => { cancelled = true; cancelLyricScroll(node); };
-    }
-    scrollLyricIntoView(node, index, lineSelector, anchor, behavior);
+    void tick().then(() => { if (token === timelineToken) applyTimeline(list); });
   });
-
-  // Desktop text reflows when the window is resized; preserve its current anchor.
   $effect(() => {
-    if (!desktop || !active || !lyricsEl) return;
-    const node = lyricsEl;
-    const observer = new ResizeObserver(() => { if (!browsing) scrollLyricIntoView(node, lyricState.highlightIndex, '.ly-line', 0.32, 'instant'); });
+    void playerPresentation.showTranslation;
+    if (!active || !currentNodes.length) return;
+    const token = timelineToken;
+    void tick().then(() => {
+      if (token !== timelineToken || !active || !currentNodes.length) return;
+      measureRows();
+      const now = performance.now();
+      engine.setActive(activeIndex, now, reducedMotion());
+      wake(now);
+    });
+  });
+  $effect(() => {
+    const node = viewportEl;
+    if (!node) return;
+    const observer = new ResizeObserver(() => handleResize());
     observer.observe(node);
     return () => observer.disconnect();
   });
-  $effect(() => { const node = lyricsEl; return () => { if (node) cancelLyricScroll(node); }; });
+  function onVisibilityChange(): void {
+    if (document.hidden) { stopLoop(); return; }
+    const now = performance.now();
+    baseTime = visualTimeAt(now); baseAt = now;
+    if (active && hasLyrics) wake(now);
+  }
+  $effect(() => {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  });
+  onDestroy(() => {
+    timelineToken++;
+    stopLoop();
+    clearReturnTimer();
+  });
 </script>
-
-{#snippet lyricLine(line: DisplayLyricLine, i: number)}
-  <button class:am-lyric-line={!desktop} class:ly-line={desktop} class:active={i === lyricState.highlightIndex}
-    class:before={!desktop && i < lyricState.highlightIndex} class:sung={desktop && i < lyricState.highlightIndex}
-    style:--distance={desktop ? Math.min(4, Math.abs(i - lyricState.highlightIndex)) : undefined}
-    aria-current={i === lyricState.highlightIndex ? 'true' : undefined}
-    onclick={() => { if (player.duration) { player.seek(Math.max(0, Math.min(player.duration, Number(line.time)))); resumeFollow(); } }}>
-    <span class:am-lyric-text={!desktop} class:ly-line-text={desktop}>{#if active && i === lyricState.highlightIndex && line.words?.length}<LyricWords words={line.words} />{:else}{line.text || '...'}{/if}</span>
-    {#if playerPresentation.showTranslation && line.translation}
-      <span class:am-lyric-trans={!desktop} class:ly-line-trans={desktop}>{line.translation}</span>
-    {/if}
-  </button>
-{/snippet}
-
-<!-- Lyrics area -->
 <div inert={!active} aria-hidden={!active} class:am-lyrics-area={!desktop} class:ly-lyrics-scroll={desktop}
-  class:empty={desktop && (lyricState.loading || !lyricState.lyrics.length)} bind:this={lyricsEl} use:browseGesture
-  aria-live={desktop ? undefined : "polite"} aria-atomic={desktop ? undefined : "false"}>
-  <div class:am-lyrics-inner={!desktop} class:ly-lyrics-inner={desktop}>
+  class="lyric-viewport" class:lyric-viewport--desktop={desktop} class:lyric-viewport--mobile={!desktop}
+  class:is-scanning={scanning} class:empty={lyricState.loading || timelineNodes.length === 0}
+  bind:this={viewportEl} use:gestures
+  aria-live={desktop ? undefined : 'polite'} aria-atomic={desktop ? undefined : 'false'}>
+  <div class:am-lyrics-inner={!desktop} class:ly-lyrics-inner={desktop} class="lyric-stage">
     {#if lyricState.loading}
-      <div class:am-no-lyric={!desktop} class:ly-no-lyric={desktop} aria-busy="true">歌词加载中…</div>
-    {:else if lyricState.lyrics.length > 0}
-      {#each lyricState.lyrics as line, i}
-        {@render lyricLine(line, i)}
+      <div class:am-no-lyric={!desktop} class:ly-no-lyric={desktop} class="lyric-empty" aria-busy="true">歌词加载中…</div>
+    {:else if timelineNodes.length > 0}
+      {#each timelineNodes as node, i}
+        {#if node.kind === 'interval'}
+          <div class="lyric-row lyric-row--interval" aria-hidden="true" use:rowRef={i}>
+            <span class="lyric-dots" aria-hidden="true">
+              {#each [0, 1, 2] as dot}
+                <span class="lyric-dot" use:dotRef={{ row: i, dot }}></span>
+              {/each}
+            </span>
+          </div>
+        {:else}
+          <button type="button" class="lyric-row lyric-line" class:active={i === activeIndex}
+            aria-current={i === activeIndex ? 'true' : undefined}
+            onclick={() => jumpToLine(node, i)} use:rowRef={i}>
+            <span class="lyric-text">{node.text || '...'}</span>
+            {#if playerPresentation.showTranslation && node.translation}
+              <span class="lyric-trans">{node.translation}</span>
+            {/if}
+            {#if desktop}
+              <span class="lyric-time" aria-hidden="true">{formatLyricClock(node.start)}</span>
+            {/if}
+          </button>
+        {/if}
       {/each}
     {:else}
-      <div class:am-no-lyric={!desktop} class:ly-no-lyric={desktop}>暂无歌词</div>
-    {/if}
-    {#if lyricState.sourceLabel && (lyricState.source !== 'netease' || lyricState.manual)}
-      <p class:am-lyric-source={!desktop} class:ly-lyric-source={desktop}>歌词来源：{lyricState.sourceLabel}{lyricState.manual ? ' · 手动匹配' : ''}</p>
+      <div class:am-no-lyric={!desktop} class:ly-no-lyric={desktop} class="lyric-empty">
+        {lyricState.instrumental ? '纯音乐，请欣赏' : '暂无歌词'}
+      </div>
     {/if}
   </div>
+  {#if lyricState.sourceLabel && (lyricState.source !== 'netease' || lyricState.manual)}
+    <p class:am-lyric-source={!desktop} class:ly-lyric-source={desktop}>歌词来源：{lyricState.sourceLabel}{lyricState.manual ? ' · 手动匹配' : ''}</p>
+  {/if}
 </div>
-{#if active && browsing}
-  <button class="lyric-resume" class:desktop-resume={desktop} type="button" onclick={resumeFollow}>回到当前歌词</button>
-{/if}
-<!-- Gradient overlays replace mask-image for better mobile performance -->
-{#if !desktop}
-  <div class="am-lyrics-fade-bottom"></div>
-{/if}
-
-<style>
-  .lyric-resume { position: absolute; z-index: 8; right: 18px; bottom: 24px; border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-  .lyric-resume:not(.desktop-resume) { bottom: calc(30px + env(safe-area-inset-bottom)); }
-
-  .ly-lyric-source { margin: 0; padding: 10px 0 4px; color: var(--text-tertiary); font-size: 12px; text-align: center; }
-  .am-lyrics-area {
-    position: absolute;
-    top: calc(134px + env(safe-area-inset-top));
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 5;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.3s ease;
-    /* Removed mask-image for performance — using padding + overflow instead */
-    padding-top: 26px;
-    padding-bottom: 96px;
-  }
-  :global(.lyrics-mode) .am-lyrics-area {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .am-lyrics-area::-webkit-scrollbar { display: none; }
-
-  /* Gradient fade overlays — GPU-friendly alternative to mask-image */
-  .am-lyrics-fade-bottom {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 96px;
-    z-index: 6;
-    pointer-events: none;
-  }
-  .am-lyrics-fade-bottom {
-    bottom: -40px;
-    background: linear-gradient(to top, rgba(0,0,0,0.38) 0%, transparent 100%);
-  }
-
-  .am-lyrics-inner {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    min-height: 100%;
-    padding: 20px 28px;
-  }
-
-  .am-lyric-line {
-    display: block;
-    width: 100%;
-    text-align: left;
-    background: none;
-    border: none;
-    padding: 10px 0;
-    cursor: pointer;
-    transition: transform 0.25s ease, opacity 0.25s ease;
-    outline: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .am-lyric-text {
-    display: block;
-    font-size: 20px;
-    font-weight: 500;
-    color: rgba(255,255,255,0.3);
-    line-height: 1.6;
-    transition: color 0.3s ease;
-  }
-  .am-lyric-line.before .am-lyric-text {
-    color: rgba(255,255,255,0.6);
-  }
-  .am-lyric-line.active .am-lyric-text {
-    font-weight: 700;
-    color: #fff;
-    font-size: 20px;
-  }
-  .am-lyric-trans {
-    display: block;
-    font-size: 13px;
-    font-weight: 400;
-    color: rgba(255,255,255,0.25);
-    margin-top: 4px;
-    transition: color 0.3s ease;
-  }
-  .am-lyric-line.active .am-lyric-trans {
-    color: rgba(255,255,255,0.5);
-  }
-  .am-lyric-source {
-    margin: 8px 0 0;
-    font-size: 12px;
-    color: rgba(255,255,255,0.3);
-  }
-  .am-no-lyric {
-    font-size: 15px;
-    color: rgba(255,255,255,0.3);
-    text-align: center;
-    padding: 40px 0;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .am-lyrics-area,
-    .am-lyric-line,
-    .am-lyric-text {
-      transition-duration: 0.01ms;
-    }
-  }
-</style>

@@ -61,11 +61,11 @@ export const ncm = {
     return request('/song/detail', { ids })
   },
 
-  playlistDetail(id: SongId) {
-    return request('/playlist/detail', { id })
+  playlistDetail(id: SongId, { refresh = false }: { refresh?: boolean } = {}) {
+    return request('/playlist/detail', { id }, 'GET', null, refresh ? { refresh: true } : undefined)
   },
-  playlistTracks(id: SongId, limit = 100, offset = 0) {
-    return request('/playlist/track/all', { id, limit, offset })
+  playlistTracks(id: SongId, limit = 100, offset = 0, options: ApiRequestOptions = {}) {
+    return request('/playlist/track/all', { id, limit, offset }, 'GET', null, options)
   },
   playlistAddTrack(id: SongId, tracks: SongId | SongId[]) {
     const trackIds = Array.isArray(tracks) ? tracks.join(',') : tracks

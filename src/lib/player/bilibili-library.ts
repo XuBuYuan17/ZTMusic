@@ -6,6 +6,7 @@ export function notifyBiliLibraryChange(): void {
 }
 
 export interface BiliFolder { id: number; title: string; count: number; cover?: string }
+export interface BiliProfile { name: string; avatarUrl: string; level: number | null; signature: string; following: number | null; follower: number | null }
 export interface BiliItem { bvid: string; title: string; uploader: string; duration: number; cover?: string }
 export type BiliLoad<T> = { status: 'ok'; value: T } | { status: 'loggedOut' } | { status: 'error'; message: string }
 
@@ -15,6 +16,24 @@ export async function loadBiliFolders(): Promise<BiliLoad<BiliFolder[]>> {
     if (session.status !== 'success') return { status: 'loggedOut' }
     return { status: 'ok', value: await biliCall<BiliFolder[]>('bili_favorites') }
   } catch (error) { return { status: 'error', message: error instanceof Error ? error.message : '加载收藏夹失败' } }
+}
+
+export async function loadBiliProfile(): Promise<BiliLoad<BiliProfile>> {
+  try {
+    const raw = await biliCall<{ status?: string; name?: string | null; avatar?: string | null; level?: number | null; sign?: string | null; following?: number | null; follower?: number | null }>('bili_profile')
+    if (raw.status !== 'success') return { status: 'loggedOut' }
+    return {
+      status: 'ok',
+      value: {
+        name: raw.name || 'B 站账号',
+        avatarUrl: biliCover(raw.avatar || ''),
+        level: Number.isFinite(Number(raw.level)) ? Number(raw.level) : null,
+        signature: raw.sign || '',
+        following: Number.isFinite(Number(raw.following)) ? Number(raw.following) : null,
+        follower: Number.isFinite(Number(raw.follower)) ? Number(raw.follower) : null,
+      },
+    }
+  } catch (error) { return { status: 'error', message: error instanceof Error ? error.message : '加载 B 站资料失败' } }
 }
 
 export async function loadBiliFolderItems(folder: number, page: number): Promise<BiliLoad<{ items: BiliItem[]; hasMore: boolean; count?: number | null; title?: string | null; intro?: string | null }>> {

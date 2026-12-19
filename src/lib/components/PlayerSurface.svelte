@@ -1,5 +1,5 @@
 <script lang="ts">
-  import LyricsPageV2 from './LyricsPageV2.svelte'
+  import MobilePlayerSurface from './MobilePlayerSurface.svelte'
   import PlayerMorph from './PlayerMorph.svelte'
   import type { PlayerSurfaceController } from '../player-motion/controller.ts'
   import { playerMorph } from '../stores/player-morph.svelte.ts'
@@ -25,9 +25,8 @@
   provideSurfaceLyrics(() => mobile ? show : playerMorph.active)
 </script>
 
-<!-- Transitional shells keep their existing motion contracts until the DOM migration.
-     The host and lyric state stay mounted when the application layout changes. -->
-<LyricsPageV2 show={mobile && show} {controller} {onClose} onOpenArtist={onOpenMobileArtist} {onOpenAlbum} {onOpenPlaylist} {onToggleTheme} />
+<!-- Mobile and desktop surfaces own independent presentation and motion lifecycles. -->
+<MobilePlayerSurface show={mobile && show} {controller} {onClose} onOpenArtist={onOpenMobileArtist} {onOpenAlbum} {onOpenPlaylist} {onToggleTheme} />
 {#if !mobile}
   <PlayerMorph {onOpenArtist} {onOpenAlbum} {onOpenPlaylist} {showLocalQueue} {toggleLocalQueue} />
 {/if}

@@ -1,8 +1,7 @@
 <script lang="ts">
   import Icon from './ui/Icon.svelte'
-  import { coverUrl } from '../utils/image.ts'
 
-  // 榜单：沿用页面的 toplists 数据与缓存，失败只在本模块内提示。
+  // 榜单：底部轻胶囊行，沿用页面的 toplists 数据与缓存，失败只在本模块内提示。
   interface ChartItem {
     id?: unknown
     name?: unknown
@@ -10,12 +9,25 @@
     updateFrequency?: unknown
   }
 
+  const GRADIENTS = [
+    'linear-gradient(135deg, #818cf8, #6366f1)',
+    'linear-gradient(135deg, #34d399, #10b981)',
+    'linear-gradient(135deg, #fb7185, #f43f5e)',
+    'linear-gradient(135deg, #38bdf8, #0284c7)',
+    'linear-gradient(135deg, #a3e635, #65a30d)',
+    'linear-gradient(135deg, #fb923c, #ea580c)',
+  ]
+  const GLYPHS: Record<string, string> = {
+    飙升榜: '飙', 新歌榜: '新', 热歌榜: '热', 原创榜: '原', 电音榜: '电', 说唱榜: '说', 中文说唱榜: '说',
+  }
+
   let {
     toplists = [],
     loading = false,
     error = '',
-    limit = 12,
+    limit = 6,
     title = '排行榜',
+    mobile = false,
     onOpenPlaylist,
     onRetry,
   }: {
@@ -24,6 +36,7 @@
     error?: string
     limit?: number
     title?: string
+    mobile?: boolean
     onOpenPlaylist?: (chart: ChartItem) => void
     onRetry?: () => void
   } = $props()
@@ -32,76 +45,96 @@
   const visible = $derived(expanded ? toplists : toplists.slice(0, limit))
   const truncated = $derived(toplists.length > limit)
   const failed = $derived(Boolean(error) && !toplists.length)
+
+  function glyphOf(chart: ChartItem, index: number): string {
+    const name = String(chart.name ?? '').trim()
+    return GLYPHS[name] || name.charAt(0) || String(index + 1)
+  }
+
+  function gradientOf(index: number): string {
+    return GRADIENTS[index % GRADIENTS.length] ?? GRADIENTS[0]!
+  }
 </script>
 
 {#if loading || toplists.length || error}
-    <section class="music-discovery-section music-toplist-panel" aria-label="榜单">
-      <div class="music-section-head">
-        <h2>{title}</h2>
-        {#if truncated}<button class="music-preview-more" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '收起' : `展开全部 ${toplists.length} 个`}</button>{/if}
+  <section class="music-discovery-section music-toplist-panel" class:is-mobile={mobile} aria-label="榜单">
+    <div class="music-section-head"><h2>{title}</h2></div>
+
+    {#if failed}
+      <div class="toplist-state" role="status">
+        <p>榜单加载失败</p>
+        {#if onRetry}<button type="button" onclick={() => onRetry?.()}><Icon name="refresh" size={12} strokeWidth={2.2} /><span>重试</span></button>{/if}
       </div>
-      <div class="music-discovery-body">
-        {#if failed}
-          <div class="toplist-state" role="status">
-            <p>榜单加载失败</p>
-            {#if onRetry}<button type="button" onclick={() => onRetry?.()}>重试</button>{/if}
-          </div>
-        {:else if loading && !toplists.length}
-          <div class="toplist-index">
-            {#each Array(limit) as _, index (index)}
-              <div class="toplist-index__row"><span class="toplist-index__art skeleton-block"></span><span class="toplist-index__copy"><span class="skeleton-line"></span></span></div>
-            {/each}
-          </div>
+    {:else}
+      <div class="charts-row" class:is-expanded={expanded}>
+        {#if loading && !toplists.length}
+          {#each Array(limit) as _, index (index)}
+            <span class="chart-pill chart-pill--skeleton skeleton-block" aria-hidden="true"></span>
+          {/each}
         {:else}
-          <div class="toplist-index">
-            {#each visible as chart, index (chart.id)}
-              {@const cover = coverUrl(chart.coverImgUrl, 96)}
-              <button type="button" class="toplist-index__row" class:discover-extra={index >= limit} onclick={() => onOpenPlaylist?.(chart)}>
-                <span class="toplist-index__art">
-                  <Icon name="music" size={18} />
-                  {#if cover}
-                    <img src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={({ currentTarget }) => {
-                      if (currentTarget instanceof HTMLImageElement) currentTarget.style.visibility = 'hidden'
-                    }} />
-                  {/if}
-                </span>
-                <span class="toplist-index__copy">
-                  <strong>{String(chart.name ?? '')}</strong>
-                  <small>{String(chart.updateFrequency ?? '') || '持续更新'}</small>
-                </span>
-              </button>
-            {/each}
-          </div>
+          {#each visible as chart, index (chart.id ?? index)}
+            <button type="button" class="chart-pill" onclick={() => onOpenPlaylist?.(chart)}>
+              <span class="chart-icon" style={`background:${gradientOf(index)}`} aria-hidden="true">{glyphOf(chart, index)}</span>
+              <span class="chart-name">{String(chart.name ?? '')}</span>
+            </button>
+          {/each}
+          {#if truncated}
+            <button type="button" class="chart-pill chart-pill--more" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+              <span>{expanded ? '收起' : `全部 ${toplists.length} 个`}</span>
+              <span class="chart-more-arrow" aria-hidden="true">{expanded ? '‹' : '›'}</span>
+            </button>
+          {/if}
         {/if}
       </div>
-    </section>
+    {/if}
+  </section>
 {/if}
 
 <style>
-  .toplist-state { min-height: 96px; display: grid; place-items: center; gap: 10px; color: var(--text-tertiary); font-size: 12px; }
-  .toplist-state p { margin: 0; }
-  .toplist-state button { min-height: 32px; padding: 0 14px; border-radius: var(--radius-lg); background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: 700; }
-  .toplist-state button:hover { background: var(--accent-bg-hover); }
+  .music-toplist-panel { min-width: 0; }
+  .charts-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .music-toplist-panel.is-mobile .charts-row {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    margin: 0 calc(-1 * var(--mobile-content-gutter, 18px));
+    padding: 2px var(--mobile-content-gutter, 18px) 6px;
+    scroll-padding-left: var(--mobile-content-gutter, 18px);
+    -webkit-overflow-scrolling: touch;
+  }
+  .music-toplist-panel.is-mobile .charts-row::-webkit-scrollbar { display: none; }
 
-  /* 和左侧新专辑同一条底边：榜单卡按行高撑满整列，行距均分（手机是单列，没有要对齐的对象，按内容自然高度走） */
-  .music-toplist-panel { align-self: stretch; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
-  .music-toplist-panel .toplist-index { align-content: stretch; }
-  :global(html.mobile-runtime) .music-toplist-panel { align-self: start; align-content: start; }
-  :global(html.mobile-runtime) .music-toplist-panel .toplist-index { align-content: start; }
-  :global(html.mobile-runtime) .toplist-index__row { min-height: 56px; }
-  .toplist-index { display: grid; }
-  .toplist-index__row { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; min-height: var(--discover-row-size); padding: 2px 6px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); text-align: left; }
-  .toplist-index__row:hover { background: var(--bg-hover); }
-  .toplist-index__row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .toplist-index__art { position: relative; display: grid; place-items: center; width: 32px; height: 32px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-surface); }
-  .toplist-index__art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .toplist-index__copy { display: grid; gap: 2px; min-width: 0; }
-  .toplist-index__copy :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .toplist-index__copy strong { color: var(--text); font-size: var(--discover-item-size); font-weight: 500; }
-  .toplist-index__copy small { font-size: var(--discover-meta-size); }
-  .toplist-index__row:hover strong { color: var(--accent); }
-  @media (prefers-reduced-motion: no-preference) {
-    .toplist-index__row { transition: background-color var(--discover-fast) var(--discover-ease); }
-    .toplist-index__copy strong { transition: color var(--discover-fast) var(--discover-ease); }
+  .chart-pill {
+    flex: none; display: inline-flex; align-items: center; gap: 7px; height: 40px;
+    padding: 0 12px 0 6px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 13px; font-weight: 500;
+    cursor: pointer; box-shadow: 0 3px 10px rgba(15, 18, 28, 0.06);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+  }
+  .chart-pill:hover { transform: translateY(-2px); background: var(--bg-hover); }
+  .chart-pill:active { transform: scale(0.97); }
+  .chart-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chart-icon {
+    width: 26px; height: 26px; flex: none; display: inline-grid; place-items: center;
+    border-radius: 50%; color: #ffffff; font-size: 11px; font-weight: 700; line-height: 1;
+  }
+  .chart-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chart-pill--more { padding: 0 11px; background: transparent; color: var(--text-secondary); box-shadow: none; }
+  .chart-pill--more:hover { color: var(--text); }
+  .chart-more-arrow { font-size: 15px; line-height: 1; }
+  .chart-pill--skeleton { width: 112px; padding: 0; border-color: transparent; box-shadow: none; cursor: default; }
+  .chart-pill--skeleton:hover { transform: none; background: var(--bg-elevated); }
+
+  .toplist-state { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--text-tertiary); font-size: 12px; }
+  .toplist-state p { margin: 0; }
+  .toplist-state button {
+    min-height: 32px; display: inline-flex; align-items: center; gap: 5px; padding: 0 14px;
+    border: 0; border-radius: 999px; background: var(--accent-bg); color: var(--accent);
+    font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .toplist-state button:hover { background: var(--accent-bg-hover); }
+  .toplist-state button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chart-pill { transition: none; }
+    .chart-pill:hover, .chart-pill:active { transform: none; }
   }
 </style>

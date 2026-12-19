@@ -122,7 +122,7 @@ export async function reviewLibraryAppearance(page, capture, metrics) {
     await page.locator(active).waitFor()
     await page.waitForTimeout(650)
     if (view === 'recent') await page.locator(active + ' .track-table tbody tr').first().waitFor()
-    if (view === 'dailyHistory') await page.locator(active + ' .daily-song-row').first().waitFor()
+    if (view === 'dailyHistory') await page.locator(active + ' .track-table tbody tr').first().waitFor()
     await unchanged(active + ', ' + active + ' :is(button, .daily-song-row, .track-table tbody tr, .report-header, .report-hero, .report-rhythm)', view)
     await noOverflow(active)
     await capture('library_' + view)

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SongId } from '../types/music.ts'
+  import { openArtistRef } from '../app/nav-refs.ts'
 
   interface ArtistRef {
     id?: SongId
@@ -8,7 +9,7 @@
 
   let {
     artists = [],
-    onOpenArtist,
+    onOpenArtist = openArtistRef,
     fallback = '未知歌手',
   }: {
     artists?: ArtistRef[]
@@ -31,7 +32,7 @@
 
 <span class="artist-links">
   {#each artists as artist, index (artist.id || artist.name)}
-    {#if artist.id && onOpenArtist}
+    {#if artist.id}
       <span
         class="artist-link"
         role="button"

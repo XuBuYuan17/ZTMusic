@@ -1,0 +1,9 @@
+[production]
+chrome 100
+
+[development]
+chrome 100
+
+[android-webview-risk]
+# Screening proxy only; this does not assert the installed device WebView version.
+chrome 80

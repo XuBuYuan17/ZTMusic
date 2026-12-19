@@ -3,7 +3,6 @@
   import { t } from '../i18n/index.svelte.ts'
   import { DEFAULT_API_BASE, useSettings } from '../composables/useSettings.svelte.ts'
   import { wallpaper } from '../stores/wallpaper.svelte.ts'
-  import { cardBackdrop, type CardBackdropMode } from '../stores/card-backdrop.svelte.ts'
   import { formatWallpaperSize } from '../services/wallpaper-storage.ts'
   import { ACCENT_THEME_OPTIONS } from '../theme/accent.ts'
   import { SETTINGS_CATEGORIES, settingsCategoryGroups, settingsSummaries, settingsView, type SettingsCategory } from './settings-navigation.ts'
@@ -14,12 +13,10 @@
   import { engine } from '../player/engine.ts'
   import pkg from '../../../package.json'
   import Icon from '../components/ui/Icon.svelte'
+  import ToggleSwitch from '../components/ui/ToggleSwitch.svelte'
   import SettingSelect from '../components/SettingSelect.svelte'
   import AndroidPlayerSettings from '../components/AndroidPlayerSettings.svelte'
-  import SourcePluginSettings from '../components/SourcePluginSettings.svelte'
-  import LxSourceSettings from '../components/LxSourceSettings.svelte'
-  import BilibiliSettings from '../components/BilibiliSettings.svelte'
-  import { isTauriRuntime } from '../utils/runtime.ts'
+  import SettingsSources from '../components/SettingsSources.svelte'
   import PlaylistGroupsSettings from '../components/PlaylistGroupsSettings.svelte'
   import AboutPage from './AboutPage.svelte'
   import MobileDockSettings from '../components/MobileDockSettings.svelte'
@@ -98,32 +95,19 @@
     input.value = ''
   }
 
-  const BACKDROP_MODE_OPTIONS = [
-    { value: 'netease', label: '网易云背景图' }, { value: 'spectrum', label: '动态频谱（模拟）' }, { value: 'ambient', label: '流动色彩' }, { value: 'image', label: '自定义图片' }, { value: 'html', label: '自定义 HTML' },
-  ]
-  let backdropInput = $state<HTMLInputElement | null>(null)
-  if (typeof window !== 'undefined') void cardBackdrop.init()
-
-  function handleBackdropFile(event: Event): void {
-    const input = event.currentTarget as HTMLInputElement
-    const file = input.files?.[0]
-    if (file) void cardBackdrop.selectFile(file)
-    input.value = ''
-  }
 </script>
 
 <div class="m-settings">
-  {#if !$responsive.isMobile}
+  {#if !$responsive.isMobile && category !== 'sources'}
     <h1 class="m-settings-title">{category === 'dock' ? '底栏' : currentCategory ? t(currentCategory.titleKey) : t('settings.title')}</h1>
   {/if}
-  {#if category !== null}
+  {#if category !== null && category !== 'sources'}
     <div class="m-settings-list">
       <button class="m-settings-row m-settings-entry m-settings-back" type="button" onclick={() => onBack?.()}>
-        <Icon name="chevron-left" fill="none" size={20} />
         <strong>{t('settings.back')}</strong>
       </button>
     </div>
-  {:else}
+  {:else if category === null}
     {#each settingsCategoryGroups(engine.native === true) as group}
       <div class="m-settings-list m-settings-home">
         {#each group as item}
@@ -136,7 +120,7 @@
             <button class="m-settings-row m-settings-entry" type="button" onclick={() => onNavigate?.(settingsView('dock'))}>
               <span class="m-entry-icon"><Icon name="grid" fill="none" size={21} /></span>
               <strong>底栏样式</strong>
-              <span class="m-row-value">布局、导航图标与数量</span>
+              <span class="m-row-value">布局与导航</span>
             </button>
           {/if}
         {/each}
@@ -144,7 +128,9 @@
     {/each}
   {/if}
 
-  {#if category === 'dock'}
+  {#if category === 'sources'}
+    <SettingsSources onBack={onBack} />
+  {:else if category === 'dock'}
     <MobileDockSettings />
   {:else if category === 'about'}
     <AboutPage />
@@ -168,7 +154,8 @@
                   {#if field.descriptionKey}<span>{t(field.descriptionKey)}</span>{/if}
                 </div>
                 {#if field.kind === 'boolean'}
-                  <button class="m-switch" type="button" class:on={fieldValue(field) === true} aria-label={t(field.labelKey)} aria-pressed={fieldValue(field) === true} onclick={() => changeField(field, !fieldValue(field))}><span>{t(fieldValue(field) ? 'common.on' : 'common.off')}</span></button>
+                  <ToggleSwitch label={t(field.labelKey)} checked={fieldValue(field) === true} onText={t('common.on')} offText={t('common.off')}
+                    onToggle={() => changeField(field, !fieldValue(field))} />
                 {:else}
                   <SettingSelect label={t(field.labelKey)} value={selectedValue(field)} options={fieldOptions(field)} onChange={value => changeField(field, value)} />
                 {/if}
@@ -178,7 +165,7 @@
           {#if category === 'playback'}
             <div class="m-settings-row">
               <div class="m-settings-copy"><strong>音量均衡（实验）</strong><span>根据歌曲响度信息降低音量，不支持的音源保持原音量</span>{#if loudnessError}<span role="alert">{loudnessError}</span>{/if}</div>
-              <button class="m-switch" type="button" class:on={loudnessNormalization} aria-label="音量均衡" aria-pressed={loudnessNormalization} disabled={loudnessBusy} onclick={() => setLoudness(!loudnessNormalization)}><span>{loudnessNormalization ? '开' : '关'}</span></button>
+              <ToggleSwitch label="音量均衡" checked={loudnessNormalization} disabled={loudnessBusy} onToggle={() => setLoudness(!loudnessNormalization)} />
             </div>
           {/if}
           {#if category === 'appearance'}
@@ -202,7 +189,10 @@
                 class:active={accentTheme === option.value}
                 title={option.label}
                 onclick={() => onSetAccentTheme?.(option.value)}
-              ><span style={`--accent-preview:${option.preview}`}></span></button>
+              >
+                <span class="m-accent-swatch" style={`--accent-preview:${option.preview}`} aria-hidden="true"></span>
+                <span class="m-accent-name">{option.label}</span>
+              </button>
             {/each}
           </div>
         </div>
@@ -231,45 +221,10 @@
             <strong>播放动态壁纸</strong>
             <span>后台时自动暂停</span>
           </div>
-          <button class="m-switch" type="button" class:on={wallpaper.videoPlaying} aria-label="播放动态壁纸" aria-pressed={wallpaper.videoPlaying} onclick={() => wallpaper.setVideoPlaying(!wallpaper.videoPlaying)}><span>{wallpaper.videoPlaying ? '开' : '关'}</span></button>
+          <ToggleSwitch label="播放动态壁纸" checked={wallpaper.videoPlaying} onToggle={() => wallpaper.setVideoPlaying(!wallpaper.videoPlaying)} />
         </div>
       {/if}
 
-      <div class="m-settings-subhead">资料库卡片背景</div>
-      <div class="m-settings-row m-settings-row--stacked">
-        <div class="m-settings-copy">
-          <strong>账号卡背景</strong>
-          <span class:error={cardBackdrop.error}>{cardBackdrop.error || cardBackdrop.text}</span>
-        </div>
-        <SettingSelect label="账号卡背景" value={cardBackdrop.mode} options={BACKDROP_MODE_OPTIONS}
-          onChange={value => cardBackdrop.setMode(value as CardBackdropMode)} />
-        {#if cardBackdrop.mode === 'image'}
-          <div class="m-inline-actions">
-            <input bind:this={backdropInput} class="m-file-input" type="file" accept="image/*" onchange={handleBackdropFile} />
-            <button class="m-text-action" type="button" disabled={cardBackdrop.loading} onclick={() => backdropInput?.click()}>
-              <span class="settings-button-label">{cardBackdrop.loading ? '处理中…' : cardBackdrop.hasImage ? '更换图片' : '选择图片'}</span>
-            </button>
-            {#if cardBackdrop.hasImage}
-              <button class="m-text-action muted" type="button" disabled={cardBackdrop.loading} onclick={() => cardBackdrop.clearImage()}><span class="settings-button-label">移除</span></button>
-            {/if}
-          </div>
-        {:else if cardBackdrop.mode === 'html'}
-          <textarea class="m-settings-input m-backdrop-html" rows="8" spellcheck="false" aria-label="账号卡背景 HTML" bind:value={cardBackdrop.draft}
-            placeholder={'<style>.ring{animation:spin 6s linear infinite}</style>\n<div class="ring">…</div>'}></textarea>
-          <div class="m-inline-actions">
-            <button class="m-text-action" type="button" onclick={() => cardBackdrop.saveDraft()}><span class="settings-button-label">{cardBackdrop.saved ? '已保存' : '保存'}</span></button>
-            {#if cardBackdrop.html}
-              <button class="m-text-action muted" type="button" onclick={() => { cardBackdrop.draft = ''; cardBackdrop.saveHtml('') }}><span class="settings-button-label">清除</span></button>
-            {/if}
-          </div>
-        {/if}
-      </div>
-
-
-          {:else if category === 'sources'}
-            <BilibiliSettings />
-            {#if !isTauriRuntime()}<LxSourceSettings />{/if}
-            <SourcePluginSettings mobile={$responsive.isMobile} />
           {:else if category === 'data'}
       <button class="m-settings-row m-settings-row--button" type="button" onclick={settings.handleClearHistory}>
         <div class="m-settings-copy">
@@ -341,7 +296,8 @@
   .m-settings { --settings-group: #fff; display: grid; gap: 24px; max-width: 840px; margin-inline: auto; padding-bottom: 24px; }
   :global(html[data-theme="dark"]) .m-settings { --settings-group: #1c1c1e; }
   :global(html:not(.mobile-runtime)) .m-settings { --md-primary: var(--accent); --md-primary-container: color-mix(in srgb, var(--accent) 12%, var(--settings-group)); --md-surface: var(--settings-group); }
-  .m-settings-title { margin: 0; font-size: 2.125rem; line-height: 1.2; }
+  .m-settings-title { position: relative; margin: 0; padding-left: 14px; font-size: 2.125rem; line-height: 1.2; }
+  .m-settings-title::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 999px; background: var(--md-primary); }
   .m-settings-back { color: var(--md-primary); }
   .m-settings-back > :global(svg) { color: inherit; opacity: 1; }
   .m-settings-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -3px; }
@@ -370,21 +326,21 @@
   .m-text-action { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--md-primary); background: var(--md-primary-container); font: inherit; font-size: .875rem; font-weight: 500; }
   .m-settings-subhead { position: relative; padding: 16px 16px 6px; color: var(--text-secondary); font-size: .75rem; font-weight: 500; letter-spacing: .02em; }
   .m-settings-subhead::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--border); z-index: 1; pointer-events: none; }
-  .m-settings-row--palette, .m-settings-row--wallpaper { flex-wrap: wrap; gap: 10px; }
-  .m-accent-picker { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 4px; width: 100%; }
-  .m-accent-picker button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 50%; background: transparent; }
-  .m-accent-picker button span { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-preview); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
-  .m-accent-picker button.active { border-color: var(--md-primary); }
+  .m-settings-row--wallpaper { flex-wrap: wrap; gap: 10px; }
+  .m-settings-row--palette { display: grid; gap: 10px; }
+
+  .m-settings-row--palette .m-settings-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .m-accent-picker { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 8px; width: 100%; }
+  .m-accent-picker button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 7px; border: 1px solid transparent; border-radius: 999px; background: var(--bg-hover); color: var(--text-secondary); font: inherit; font-size: .8125rem; line-height: 1; cursor: pointer; transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease; }
+  .m-accent-picker button:hover { color: var(--text); border-color: var(--border); }
+  .m-accent-picker button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+  .m-accent-picker button.active { border-color: var(--md-primary); background: var(--md-primary-container); color: var(--text); }
+  .m-accent-swatch { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-preview); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
+  .m-accent-name { white-space: nowrap; }
   .m-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; justify-content: flex-end; }
   .m-file-input { display: none; }
   .m-text-action.muted { background: transparent; color: var(--danger); }
   .m-text-action:disabled { opacity: .48; }
-  .m-switch { position: relative; flex: 0 0 52px; width: 52px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; }
-  .m-switch::before { content: ''; position: absolute; inset: 6px 0; border-radius: 999px; background: color-mix(in srgb, var(--text-secondary) 28%, transparent); transition: background 160ms; }
-  .m-switch::after { content: ''; position: absolute; left: 3px; top: 9px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .18); transition: transform 160ms; }
-  .m-switch.on::before { background: var(--md-primary); }
-  .m-switch.on::after { transform: translateX(20px); }
-  .m-switch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :global(.m-settings .mobile-setting-select) { min-width: 0; min-height: 44px; max-width: 48%; gap: 4px; padding: 4px 0 4px 8px; border: 0; color: var(--text-secondary); background: transparent; font-size: .9375rem; box-shadow: none; }
   :global(.m-settings .mobile-setting-select span) { white-space: normal; overflow-wrap: anywhere; }
   .m-settings-row--select { padding: 0; }
@@ -392,8 +348,6 @@
   .m-settings-row--stacked > :global(.setting-select-wrap) { align-self: flex-end; }
   .m-settings-input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); background: var(--bg); font: inherit; font-size: 1rem; }
   .m-settings-input:focus { outline: 2px solid var(--md-primary); }
-  .m-backdrop-html { min-height: 120px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: .8125rem; line-height: 1.5; resize: vertical; }
   .m-api-hint { color: var(--text-secondary); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
   .m-logout { min-height: 52px; padding: 12px 16px; border: 0; border-radius: var(--radius-md); display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--danger); background: var(--bg); font: inherit; font-size: 1.0625rem; }
-  @media (prefers-reduced-motion: reduce) { .m-switch::before, .m-switch::after { transition: none; } }
 </style>

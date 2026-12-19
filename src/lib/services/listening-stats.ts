@@ -119,3 +119,47 @@ export function weeklyPlayCounts(history: unknown, now: number = Date.now()): nu
 export async function loadWeeklyPlayCounts(): Promise<number[]> {
   return weeklyPlayCounts(await dbHistory.list())
 }
+
+export interface WeeklyListenDay {
+  /** 一 / 二 / 三 / 四 / 五 / 六 / 日 */
+  weekday: string
+  minutes: number
+  plays: number
+}
+
+/** 最近 7 天（含今天）每天的聆听分钟数与播放次数，索引 0 最早 */
+export function weeklyListenDays(history: unknown, now: number = Date.now()): WeeklyListenDay[] {
+  const dayMs = 24 * 60 * 60 * 1000
+  const startOfToday = new Date(now)
+  startOfToday.setHours(0, 0, 0, 0)
+  const todayStart = startOfToday.getTime()
+  const buckets = Array.from({ length: 7 }, () => ({ durationMs: 0, plays: 0 }))
+  for (const rawEntry of Array.isArray(history) ? history : []) {
+    const entry = asRecord(rawEntry)
+    const playedAt = Number(entry.playedAt ?? entry.played_at) || 0
+    if (!playedAt) continue
+    const dayStart = new Date(playedAt)
+    dayStart.setHours(0, 0, 0, 0)
+    const daysAgo = Math.round((todayStart - dayStart.getTime()) / dayMs)
+    if (daysAgo < 0 || daysAgo > 6) continue
+    const plays = positiveInteger(entry.playCount, 1)
+    const duration = positiveInteger(entry.duration ?? entry.dt)
+    const bucket = buckets[6 - daysAgo]
+    if (!bucket) continue
+    bucket.plays += plays
+    bucket.durationMs += duration * plays
+  }
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
+  return buckets.map((bucket, index) => {
+    const date = new Date(todayStart - (6 - index) * dayMs)
+    return {
+      weekday: weekdays[date.getDay()] ?? '',
+      minutes: Math.floor(bucket.durationMs / 60_000),
+      plays: bucket.plays,
+    }
+  })
+}
+
+export async function loadWeeklyListenDays(): Promise<WeeklyListenDay[]> {
+  return weeklyListenDays(await dbHistory.list())
+}

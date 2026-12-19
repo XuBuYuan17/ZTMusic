@@ -3,8 +3,6 @@
   import DesktopPageHost from '../../src/lib/components/layout/DesktopPageHost.svelte'
   import { setLayoutMode } from '../../src/lib/utils/layout-mode.ts'
   import MobileApp from '../../src/lib/components/MobileApp.svelte'
-  import MobileNavSheet from '../../src/lib/components/MobileNavSheet.svelte'
-  import { mobileNavSheet } from '../../src/lib/app/mobile-nav-sheet.svelte.ts'
   import PlayerSurface from '../../src/lib/components/PlayerSurface.svelte'
   import MobileMiniPlayer from '../../src/lib/components/MobileMiniPlayer.svelte'
   import PlayerBar from '../../src/lib/components/PlayerBar.svelte'
@@ -20,7 +18,6 @@
   import { discoveryPlayback } from '../../src/lib/stores/discovery-playback.svelte.ts'
   import { auth } from '../../src/lib/stores/auth.svelte.ts'
   import { ncm } from '../../src/lib/api/client.ts'
-  import { openUserRef } from '../../src/lib/app/nav-refs.ts'
   let { user }: { user: { userId: number; nickname: string; avatarUrl: string } } = $props()
   const pcSurface = new URLSearchParams(window.location.search).has('pcSurface')
   let desktopLayout = $state(pcSurface)
@@ -47,7 +44,6 @@
       openPlayer: () => surface.open(),
       closePlayer: () => surface.close(),
       surface,
-      navSurface: mobileNavSheet.controller,
       pcMorph: playerMorph,
       setPlayerBackgroundMotion,
       setPlayerTheme: (theme: PlayerTheme) => { playerPresentation.theme = theme },
@@ -56,12 +52,11 @@
       toggleSurfaceQueue: () => { queueOpen = !queueOpen },
       setDesktopTitlebar: (enabled: boolean) => {
         desktopTitlebar = enabled
-        document.documentElement.classList.toggle('desktop-titlebar', enabled)
+        document.documentElement.classList.toggle('is-desktop', enabled)
       },
       seekForSurfaceTest: () => { player.seek = time => { player.currentTime = time } },
       setSurfaceArtwork: (value: string) => { player.cover = value === 'normal' ? user.avatarUrl : value },
       back: () => router.goBack(),
-      openUser: (id: number) => router.goUser(id),
       login: () => auth.setUser(user, 'account'),
       loginAs: (next: typeof user) => auth.setUser(next, 'account'),
       setPlaylistLoader: (loader: typeof ncm.userPlaylist) => { ncm.userPlaylist = loader },
@@ -97,20 +92,19 @@
     } })
   })
 </script>
-{#if desktopTitlebar}<WindowTitleBar immersive={playerMorph.active || showPlayer} />{/if}
+{#if desktopTitlebar}<WindowTitleBar preview />{/if}
 <div class="app-shell" use:desktopFeedback use:mobileFeedback>
   <main class="main-area">
     {#if desktopLayout}
       <DesktopPageHost theme="dark" accentTheme="red" onOpenLogin={() => {}} onSetTheme={() => {}} onSetAccentTheme={() => {}} />
     {:else}
-    <MobileApp activeView={router.activeView} theme="dark" accentTheme="red" onOpenUser={openUserRef}
+    <MobileApp activeView={router.activeView} theme="dark" accentTheme="red"
       onNavigate={router.handleNav} onBack={router.goBack}
       onOpenLogin={() => { (window as unknown as { loginRequests: number }).loginRequests = ((window as unknown as { loginRequests: number }).loginRequests || 0) + 1 }}
       onOpenPlaylist={(id, push, preview) => void router.goPlaylist(Number(id), push, preview as never)} />
     {/if}
   </main>
 </div>
-{#if !desktopLayout}<MobileNavSheet activeView={router.activeView} onNavigate={(view: string) => router.handleNav(view)} />{/if}
 <div class="player-bar-wrap">
   {#if pcSurface}<PlayerBar onOpenSheet={() => playerMorph.open()} onToggleQueue={() => queueOpen = !queueOpen} showQueuePanel={queueOpen} />
   {:else}<MobileMiniPlayer controller={surface} onOpenSheet={() => surface.open()} onToggleQueue={() => {}} />{/if}
