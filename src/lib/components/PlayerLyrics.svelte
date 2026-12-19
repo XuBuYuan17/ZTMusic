@@ -8,6 +8,8 @@
   import { player } from '../stores/player.svelte.ts';
   import type { useLyrics } from '../composables/useLyrics.svelte.ts';
   import { playerPresentation } from '../stores/player-presentation.svelte.ts';
+  import { isHibernated, onHibernationChange } from '../app/idle-hibernation.ts';
+  import { getSetting } from '../utils/settings.ts'
   let { active = false, layout = 'mobile', lyricState }: {
     active?: boolean;
     layout?: 'mobile' | 'desktop';
@@ -28,7 +30,7 @@
   let rowEls: Array<HTMLElement | undefined> = [];
   let dotEls: Array<Array<HTMLElement | undefined> | undefined> = [];
   let lastTransforms: string[] = [];
-  let raf = 0, lastFrameAt = 0, timelineToken = 0;
+  let raf = 0, lastFrameAt = 0, timelineToken = 0, intervalLive = false;
   let lastWidth = -1, lastHeight = -1, baseTime = 0, baseAt = 0;
   let manualOffset = 0, manualVelocity = 0;
   let returning = false, touching = false;
@@ -45,7 +47,7 @@
     lastFrameAt = 0;
   }
   function wake(now = performance.now()): void {
-    if (!active || !hasLyrics || !viewportEl || raf) return;
+    if (!active || !hasLyrics || !viewportEl || raf || isHibernated()) return;
     engine.begin(now);
     lastFrameAt = now;
     raf = requestAnimationFrame(frame);
@@ -94,9 +96,10 @@
       }
     }
   }
-  function applyRowTargets(index: number): void { applyRowVisualTargets(rowEls, currentNodes, index, desktop, reducedMotion()); }
+  function rowBlur(): boolean { return getSetting('lyrics_text_blur_effect') !== 'false'; }
+  function applyRowTargets(index: number): void { applyRowVisualTargets(rowEls, currentNodes, index, desktop, reducedMotion(), rowBlur()); }
   function renderRows(): void { renderRowTransforms(rowEls, engine.rows, currentNodes, manualOffset, lastTransforms); }
-  function renderIntervals(time: number, now: number): void { renderIntervalDots(dotEls, currentNodes, time, now); }
+  function renderIntervals(time: number, now: number): boolean { return renderIntervalDots(dotEls, currentNodes, time, now); }
   function applyTimeline(list: LyricNode[]): void {
     if (!viewportEl) return;
     currentNodes = list;
@@ -142,10 +145,12 @@
   function frame(now: number): void {
     raf = 0;
     if (!active || !viewportEl || !currentNodes.length) return;
+    if (isHibernated()) { lastFrameAt = 0; return; }
     const time = visualTimeNow(now);
     syncIntervalTargets(time);
     const next = clampIndex(findActiveNodeIndex(currentNodes, time), currentNodes.length);
-    if (next !== activeIndex) {
+    const lineChanged = next !== activeIndex;
+    if (lineChanged) {
       activeIndex = next;
       engine.setActive(next, now, reducedMotion());
       applyRowTargets(next);
@@ -154,12 +159,12 @@
     lastFrameAt = now;
     updateManual(dt);
     const settled = engine.step(now);
-    renderRows();
-    renderIntervals(time, now);
     const manualBusy = touching || Math.abs(manualVelocity) > 0.01 || returning;
-    const idle = !player.playing || document.hidden || document.documentElement.classList.contains('is-idle');
-    if (active && (!idle || manualBusy || !settled)) raf = requestAnimationFrame(frame);
-    else { raf = 0; lastFrameAt = 0; }
+    // 静止时跳过整棵歌词的 O(n) 遍历与 style 写入：逐帧写 transform 会连带 backdrop 层每帧重光栅
+    const moving = lineChanged || manualBusy || !settled || intervalLive;
+    if (moving) renderRows();
+    intervalLive = moving ? renderIntervals(time, now) : false;
+    if (active) raf = requestAnimationFrame(frame); else { raf = 0; lastFrameAt = 0; }
   }
   function handleResize(): void {
     if (!active || !currentNodes.length || !viewportEl) return;
@@ -338,16 +343,13 @@
     observer.observe(node);
     return () => observer.disconnect();
   });
-  function onVisibilityChange(): void {
-    if (document.hidden) { stopLoop(); return; }
+  function onGateChange(): void {
+    if (isHibernated()) { stopLoop(); return; }
     const now = performance.now();
     baseTime = visualTimeAt(now); baseAt = now;
     if (active && hasLyrics) wake(now);
   }
-  $effect(() => {
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  });
+  $effect(() => onHibernationChange(onGateChange));
   onDestroy(() => {
     timelineToken++;
     stopLoop();

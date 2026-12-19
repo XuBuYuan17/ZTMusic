@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { isTauriDesktop } from '../utils/runtime.ts'
+  import { installWindowOcclusion, setWindowOccluded } from '../app/idle-hibernation.ts'
   import Icon from './ui/Icon.svelte'
 
   let { preview = false }: { preview?: boolean } = $props()
@@ -80,6 +81,12 @@
     return () => unlisten?.()
   })
 
+  // WebView2 最小化不会触发 visibilitychange，这里把原生窗口状态喂给休眠总闸
+  $effect(() => {
+    if (!appWindow) return
+    return installWindowOcclusion(appWindow)
+  })
+
   $effect(() => {
     if (!desktop) return
     window.addEventListener('mousedown', handleDragStart)
@@ -145,7 +152,7 @@
     onfocusin={() => { wake() }}
     onfocusout={() => scheduleHide()}
   >
-    <button type="button" aria-label="最小化" title="最小化" onclick={() => { if (appWindow) runWindowAction(() => appWindow.minimize(), 'minimize') }}>
+    <button type="button" aria-label="最小化" title="最小化" onclick={() => { if (appWindow) runWindowAction(async () => { await appWindow.minimize(); setWindowOccluded(true) }, 'minimize') }}>
       <Icon name="minimize" size={19} strokeWidth={3} />
     </button>
     <button

@@ -3,23 +3,58 @@ export { getApiCacheTtl, isCacheableResponse } from './cache-ttl.ts'
 import type { ApiCacheKeyInput } from '../types/api.ts'
 
 const MAX_MEMORY_API_ENTRIES = 200
+/** 内存层只当"30 秒热数据"，大响应留在 SQLite 持久层，避免整页歌单常驻渲染进程。 */
+const MAX_MEMORY_API_BYTES = 16 * 1024 * 1024
+/** 估算的遍历上限：超过就判定"太大，不进内存层"，不为 2MB 响应付全量扫描的钱。 */
+const ESTIMATE_NODES = 20000
 const PERSISTENT_MEMORY_PROMOTION_TTL = 30 * 1000
 
 interface MemoryCacheEntry {
   value: unknown
   expiresAt: number
+  bytes: number
 }
 
 const memoryApiCache = new Map<string, MemoryCacheEntry>()
+let memoryApiBytes = 0
+
+function estimateBytes(value: unknown): number | null {
+  let nodes = 0
+  let bytes = 0
+  const stack: unknown[] = [value]
+  while (stack.length) {
+    const item = stack.pop()
+    if (++nodes > ESTIMATE_NODES) return null
+    if (typeof item === 'string') { bytes += item.length * 2; continue }
+    if (typeof item === 'number' || typeof item === 'boolean') { bytes += 8; continue }
+    if (!item || typeof item !== 'object') continue
+    if (Array.isArray(item)) { for (const inner of item) stack.push(inner); continue }
+    for (const key of Object.keys(item)) {
+      bytes += key.length * 2
+      stack.push((item as Record<string, unknown>)[key])
+    }
+  }
+  return bytes
+}
+
+function forget(key: string): void {
+  const entry = memoryApiCache.get(key)
+  if (!entry) return
+  memoryApiCache.delete(key)
+  memoryApiBytes -= entry.bytes
+}
 
 function rememberMemoryApiCache(cacheKey: string, value: unknown, ttl: number = PERSISTENT_MEMORY_PROMOTION_TTL): void {
   if (!cacheKey || value === null || value === undefined) return
-  memoryApiCache.delete(cacheKey)
-  memoryApiCache.set(cacheKey, { value, expiresAt: Date.now() + ttl })
-  while (memoryApiCache.size > MAX_MEMORY_API_ENTRIES) {
+  const bytes = estimateBytes(value)
+  if (bytes === null || bytes > MAX_MEMORY_API_BYTES) return
+  forget(cacheKey)
+  memoryApiCache.set(cacheKey, { value, expiresAt: Date.now() + ttl, bytes })
+  memoryApiBytes += bytes
+  while (memoryApiCache.size > MAX_MEMORY_API_ENTRIES || memoryApiBytes > MAX_MEMORY_API_BYTES) {
     const oldest = memoryApiCache.keys().next().value
     if (oldest === undefined) break
-    memoryApiCache.delete(oldest)
+    forget(oldest)
   }
 }
 
@@ -51,7 +86,7 @@ export async function readApiCache(
       memoryApiCache.set(cacheKey, memoryEntry)
       return memoryEntry.value
     }
-    memoryApiCache.delete(cacheKey)
+    forget(cacheKey)
   }
   const persistent = await dbCache.apiGet(cacheKey, options)
   if (persistent && !options.allowExpired) rememberMemoryApiCache(cacheKey, persistent)
@@ -66,6 +101,7 @@ export function writeApiCache(cacheKey: string, value: unknown, ttl: number): Pr
 
 export function clearMemoryApiCache(): void {
   memoryApiCache.clear()
+  memoryApiBytes = 0
 }
 
 export function clearApiCache() {

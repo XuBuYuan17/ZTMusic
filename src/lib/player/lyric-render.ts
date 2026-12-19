@@ -11,8 +11,9 @@ export function applyRowVisualTargets(
   activeIndex: number,
   desktop: boolean,
   reduce = false,
+  blur = true,
 ): void {
-  const blur = desktop ? BLUR_DESKTOP : BLUR_MOBILE
+  const radii = desktop ? BLUR_DESKTOP : BLUR_MOBILE
   for (let i = 0; i < nodes.length; i++) {
     const el = rowEls[i]
     if (!el) continue
@@ -23,7 +24,7 @@ export function applyRowVisualTargets(
     }
     const distance = Math.min(4, Math.abs(i - activeIndex))
     el.style.opacity = String(reduce ? 1 : OPACITY[distance]!)
-    el.style.setProperty('--ly-blur', reduce ? '0px' : `${blur[distance]!}px`)
+    el.style.setProperty('--ly-blur', reduce || !blur ? '0px' : `${radii[distance]!}px`)
   }
 }
 
@@ -48,18 +49,23 @@ export function renderRowTransforms(
   }
 }
 
+/** 返回屏上是否还有需要连续呼吸的间奏点，供调用方决定下一帧是否继续重写。 */
 export function renderIntervalDots(
   dotEls: readonly (readonly (HTMLElement | undefined)[] | undefined)[],
   nodes: readonly LyricNode[],
   time: number,
   now: number,
-): void {
+): boolean {
+  let live = false
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i]!
     if (node.kind !== 'interval') continue
     const dots = dotEls[i]
     if (!dots) continue
     const state = intervalState(node, time)
+    // presence 归零后点位已不可见，保留最后一次写入即可，不必再逐帧刷新
+    if (state.presence <= 0) continue
+    live = true
     for (let j = 0; j < 3; j++) {
       const el = dots[j]
       if (!el) continue
@@ -70,6 +76,7 @@ export function renderIntervalDots(
       el.style.opacity = (state.presence * (0.24 + 0.76 * lit)).toFixed(3)
     }
   }
+  return live
 }
 
 export function formatLyricClock(value: number): string {
