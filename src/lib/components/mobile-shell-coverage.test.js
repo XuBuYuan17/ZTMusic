@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = (file) => readFile(new URL(file, import.meta.url), 'utf8')
-const [app, sidebar, mobileApp, miniPlayer, queuePanel, responsiveCss, loadingCss, dockConfig, mobileCss] = await Promise.all([
+const [app, sidebar, mobileApp, miniPlayer, queuePanel, responsiveCss, loadingCss, dockConfig, mobileCss, contentCss, legacyMobileLyricsCss] = await Promise.all([
   read('../../App.svelte'),
   read('./Sidebar.svelte'),
   read('./MobileApp.svelte'),
@@ -13,6 +13,8 @@ const [app, sidebar, mobileApp, miniPlayer, queuePanel, responsiveCss, loadingCs
   read('../../styles/loading.css'),
   read('../settings/mobile-dock.ts'),
   read('../../app-mobile.css'),
+  read('../../styles/content.css'),
+  read('../../styles/lyrics/mobile.css'),
 ])
 
 for (const page of ['Explore', 'Library']) {
@@ -48,4 +50,8 @@ assert.match(mobileCss, /html\.mobile-runtime :is\([^)]*\.mobile-tab-bar[^)]*\)\
 assert.ok(mobileApp.includes('onOpenPlaylist={(id, push, preview)'), 'playlist callbacks must preserve push and preview arguments')
 assert.ok(!app.includes('aria-label="正在加载移动端界面"'), 'mobile shell must not render the ZT loading placeholder')
 assert.ok(!loadingCss.includes("content: 'ZT'"), 'shared loading styles must not recreate the removed ZT animation')
+assert.ok(mobileCss.includes('.player-bar-wrap.queue-open { right: 0; }'), 'queue-open keeps the classic mini player full width')
+assert.ok(mobileCss.includes('html.mobile-runtime .mobile-page-content::-webkit-scrollbar { display: none; width: 0; height: 0; }'), 'mobile page content hides its layout scrollbar so full-bleed covers reach the right edge')
+const queueOpenRules = [...(contentCss + legacyMobileLyricsCss).matchAll(/\.player-bar-wrap\.queue-open\s*\{([^}]*)\}/g)]
+assert.ok(queueOpenRules.every(rule => /right:\s*0(?:\s*!important)?\s*;/.test(rule[1])), 'opening the queue must not narrow the mobile mini player')
 console.log('mobile shell coverage: shared core pages, dedicated settings, Sidebar and PlayerBar passed')

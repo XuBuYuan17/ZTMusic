@@ -10,12 +10,10 @@
     lyricState,
     active = true,
     onToast,
-    onBack,
   }: {
     lyricState: ReturnType<typeof useLyrics>
     active?: boolean
     onToast?: (message: string) => void
-    onBack?: () => void
   } = $props()
 
   const FILTERS: Array<{ value: LyricSourceFilter; label: string }> = [
@@ -30,14 +28,12 @@
   let subtitles = $state<LyricCandidate[]>([])
   let searching = $state(false)
   let subtitleState = $state<'idle' | 'loading' | 'empty' | 'error'>('idle')
-  let selected = $state<LyricCandidate | null>(null)
-  let preview = $state<Array<{ time: number; text: string }>>([])
+  let appliedKey = $state('')
+  let applyingKey = $state('')
   let busy = $state(false)
   let localMessage = $state('')
   let messageTimer: ReturnType<typeof setTimeout> | undefined
   let generation = 0
-  let previewGeneration = 0
-  let previewStatus = $state<'idle' | 'loading' | 'error'>('idle')
   let subtitleGeneration = 0
 
   const track = $derived(lyricState.track)
@@ -71,13 +67,10 @@
     if (!track) return
     const query = keyword.trim()
     const version = ++generation
-    previewGeneration++
     const target = track
     searching = true
     candidates = []
-    selected = null
-    preview = []
-    previewStatus = 'idle'
+    appliedKey = ''
     if (!query) { searching = false; return }
     try {
       await searchLyricCandidates(target, query, filter, batch => { if (version === generation) merge(batch) })
@@ -104,38 +97,20 @@
     }
   }
 
-  async function choose(candidate: LyricCandidate): Promise<void> {
-    const version = ++previewGeneration
-    selected = candidate
-    previewStatus = 'idle'
-    preview = candidate.lines.slice(0, 12).map(line => ({ time: Number(line.time), text: line.text }))
-    if (candidate.lines.length || !candidate.fetchLines) return
-    previewStatus = 'loading'
-    try {
-      const lines = await candidate.fetchLines()
-      if (version !== previewGeneration) return
-      previewStatus = 'idle'
-      preview = lines.slice(0, 12).map(line => ({ time: Number(line.time), text: line.text }))
-    } catch {
-      if (version === previewGeneration) { preview = []; previewStatus = 'error' }
-    }
-  }
-
-  async function apply(): Promise<void> {
-    if (!selected || busy) return
+  async function applyCandidate(candidate: LyricCandidate): Promise<void> {
+    if (busy) return
+    const candidateKey = `${candidate.source}:${candidate.key}`
     busy = true
-    const candidate = selected
-    const version = previewGeneration
+    applyingKey = candidateKey
     try {
       await lyricState.adopt(candidate)
-      if (version !== previewGeneration) return
+      appliedKey = candidateKey
       toast(`已应用：${LYRIC_SOURCE_LABELS[candidate.source]}`)
-      selected = null
-      preview = []
     } catch (error) {
-      if (version === previewGeneration) toast(error instanceof Error ? error.message : '应用歌词失败')
+      toast(error instanceof Error ? error.message : '应用歌词失败')
     } finally {
-      if (version === previewGeneration) busy = false
+      applyingKey = ''
+      busy = false
     }
   }
 
@@ -172,16 +147,24 @@
     }
   }
 
-  onDestroy(() => { generation++; previewGeneration++; subtitleGeneration++; clearTimeout(messageTimer) })
+  function clearSearch(): void {
+    generation++
+    searching = false
+    candidates = []
+    appliedKey = ''
+    keyword = ''
+  }
+
+  onDestroy(() => { generation++; subtitleGeneration++; clearTimeout(messageTimer) })
 
   $effect(() => {
     const key = trackKey
     const enabled = active
     untrack(() => {
       if (enabled && key && initializedKey === key) return
-      generation++; previewGeneration++; subtitleGeneration++
-      candidates = []; subtitles = []; selected = null; preview = []
-      searching = false; busy = false; subtitleState = 'idle'; previewStatus = 'idle'
+      generation++; subtitleGeneration++
+      candidates = []; subtitles = []; appliedKey = ''; applyingKey = ''
+      searching = false; busy = false; subtitleState = 'idle'
       if (!enabled || !key) return
       initializedKey = key
       keyword = [track?.title ?? '', track?.artist ?? ''].filter(Boolean).join(' ')
@@ -194,43 +177,40 @@
 </script>
 
 {#snippet candidateRow(item: LyricCandidate, subtitle = false)}
-  <button class="lyric-panel__row" type="button" class:selected={selected?.key === item.key && selected?.source === item.source} aria-pressed={selected?.key === item.key && selected?.source === item.source} disabled={busy} onclick={() => void choose(item)}>
+  {@const itemKey = `${item.source}:${item.key}`}
+  <button class="lyric-panel__row" type="button" class:selected={appliedKey === itemKey} aria-pressed={appliedKey === itemKey} disabled={busy} onclick={() => void applyCandidate(item)}>
     <span class="lyric-panel__item"><span class="lyric-panel__title">{item.title}</span>
-      <span class="lyric-panel__meta">{subtitle ? (item.source === 'bili-cc' ? '人工字幕' : 'AI 字幕') + ' · ' + item.lines.length + ' 行' : (item.artist || '未知歌手') + ' · ' + formatTime(item.duration) + ' · ' + LYRIC_SOURCE_LABELS[item.source] + (item.hasWordSync ? ' · 逐字' : '') + (item.confidence >= 0.85 ? ' · 高匹配' : ' · 核对版本')}</span>
-    </span><Icon name={selected?.key === item.key && selected?.source === item.source ? 'check' : 'chevron-right'} size={18}/>
+      <span class="lyric-panel__meta">{subtitle ? (item.source === 'bili-cc' ? '人工字幕' : 'AI 字幕') : (item.artist || '未知歌手') + ' · ' + formatTime(item.duration) + ' · ' + LYRIC_SOURCE_LABELS[item.source] + (item.hasWordSync ? ' · 逐字' : '') + (item.confidence >= 0.85 ? ' · 高匹配' : ' · 核对版本')}</span>
+    </span>
+    {#if applyingKey === itemKey}<span class="lyric-panel__busy">应用中…</span>{:else if appliedKey === itemKey}<Icon name="check" size={18}/>{/if}
   </button>
-  {#if selected?.key === item.key && selected?.source === item.source}
-    <section class="lyric-panel__preview" aria-label="歌词预览">
-      <h4>歌词预览</h4>
-      {#if preview.length}
-        {#each preview as line, index (index)}
-          <p><span>{formatTime(line.time)}</span>{line.text}</p>
-        {/each}
-      {:else}
-        <p class="lyric-panel__hint">{previewStatus === 'loading' ? '正在读取歌词…' : previewStatus === 'error' ? '读取失败，点击候选重试' : '这首没有歌词'}</p>
-      {/if}
-    </section>
-  {/if}
 {/snippet}
 
 <div class="lyric-panel">
-  {#if onBack}<button class="lyric-panel__back" type="button" onclick={onBack}><Icon name="chevron-left" size={16}/> 词源</button>{/if}
-  <div class="lyric-panel__status">
-    <span>当前词源</span><strong>{lyricState.sourceLabel || '无歌词'}{lyricState.manual ? ' · 手动' : ''}</strong>
+  <div class="lyric-panel__toolbar">
+    <div class="lyric-panel__filters" role="group" aria-label="歌词来源">
+      {#each FILTERS as item (item.value)}
+        <button type="button" class:active={filter === item.value} aria-pressed={filter === item.value} disabled={busy} onclick={() => { filter = item.value; void runSearch() }}>{item.label}</button>
+      {/each}
+    </div>
+    <span class="lyric-panel__current">当前：{lyricState.sourceLabel || '无歌词'}{lyricState.manual ? ' · 手动' : ''}</span>
   </div>
   <div class="lyric-panel__search">
+    <Icon name="search" size={16} strokeWidth={1.8} />
     <input bind:value={keyword} type="search" placeholder="歌名 / 歌手" aria-label="搜索歌词" disabled={busy}
-      oninput={() => { generation++; previewGeneration++; searching = false; candidates = []; selected = null; preview = []; previewStatus = 'idle' }}
+      oninput={() => { generation++; searching = false; candidates = []; appliedKey = '' }}
       onkeydown={(event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); void runSearch() } }} />
-    <button type="button" disabled={busy || !keyword.trim()} onclick={() => void runSearch()}>{searching ? '搜索中' : '搜索'}</button>
-  </div>
-  <div class="lyric-panel__filters" role="group" aria-label="歌词来源">
-    {#each FILTERS as item (item.value)}
-      <button type="button" class:active={filter === item.value} aria-pressed={filter === item.value} disabled={busy} onclick={() => { filter = item.value; void runSearch() }}>{item.label}</button>
-    {/each}
+    {#if keyword}
+      <button class="lyric-panel__search-clear" type="button" aria-label="清空搜索" disabled={busy} onclick={clearSearch}>
+        <Icon name="close" size={13} strokeWidth={2} />
+      </button>
+    {/if}
+    <button class="lyric-panel__search-submit" type="button" aria-label={searching ? '搜索中' : '搜索歌词'} disabled={busy || !keyword.trim()} onclick={() => void runSearch()}>
+      {#if searching}<span class="lyric-panel__spinner" aria-hidden="true">…</span>{:else}<Icon name="arrow-left" size={15} strokeWidth={2} />{/if}
+    </button>
   </div>
 
-  <div class="lyric-scroll">
+  <div class="source-scroll">
     <section class="lyric-panel__section" aria-label="歌词候选">
       <h4>歌词候选</h4>
       {#if searching && !candidates.length}
@@ -263,61 +243,70 @@
       </div>
     </details>
   </div>
-  {#if selected || localMessage}
-    <footer class="lyric-actions">
-      {#if selected}
-        <span class="lyric-panel__meta">{selected.title} · {LYRIC_SOURCE_LABELS[selected.source]}</span>
-        <button class="lyric-panel__apply" type="button" disabled={busy || !preview.length} onclick={() => void apply()}>{busy ? '应用中…' : '使用此歌词'}</button>
-      {/if}
-      {#if localMessage}<p class="lyric-panel__message" aria-live="polite">{localMessage}</p>{/if}
-    </footer>
-  {/if}
+  {#if localMessage}<p class="lyric-panel__message" aria-live="polite">{localMessage}</p>{/if}
 </div>
 
 <style>
-  .lyric-panel { display:flex; flex-direction:column; flex:1; gap:8px; min-width:0; min-height:0; overflow:hidden; }
-  .lyric-panel__back { display:flex; align-items:center; gap:6px; min-height:40px; color:var(--text-secondary); }
-  .lyric-panel__status { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 3px; border-bottom:1px solid var(--border); color:var(--text-secondary); font-size:12px; flex:none; }
-  .lyric-panel__status strong { color:var(--accent); font-weight:500; font-size:13px; }
-  .lyric-panel__search { display:flex; gap:6px; flex:none; }
-  .lyric-panel__search input { flex:1; min-width:0; min-height:38px; padding:0 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-surface); color:var(--text); font-size:14px; }
-  .lyric-panel__search input:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  .lyric-panel__search button { min-height:38px; padding:0 10px; color:var(--accent); font-size:13px; font-weight:700; }
-  .lyric-panel__filters { display:flex; gap:5px; flex:none; }
-  .lyric-panel__filters button { min-height:30px; padding:0 12px; border-radius:var(--radius-sm); color:var(--text-secondary); font-size:12px; }
-  .lyric-panel__filters button.active { background:var(--accent-bg); color:var(--accent); font-weight:700; }
-  .lyric-scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 2px 6px; }
-  .lyric-panel__section { display:grid; gap:3px; }
-  .lyric-panel__section h4 { margin:6px 2px; color:var(--text-secondary); font-size:12px; font-weight:500; }
-  .subtitles { margin-top:14px; }
-  .lyric-panel__row { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:44px; padding:8px 10px; border-radius:var(--radius-md); text-align:left; }
-  .lyric-panel__item { display:grid; gap:3px; min-width:0; }
-  .lyric-panel__row :global(svg) { flex:none; color:var(--text-secondary); }
-  .lyric-panel__row:hover { background:var(--bg-hover); }
-  .lyric-panel__row.selected { background:var(--accent-bg); }
-  .lyric-panel__row.selected :global(svg) { color:var(--accent); }
-  .lyric-panel__title { color:var(--text); font-size:14px; font-weight:500; overflow-wrap:anywhere; }
-  .lyric-panel__meta { color:var(--text-tertiary); font-size:12px; overflow-wrap:anywhere; }
-  .lyric-panel__hint { margin:0; padding:6px 3px; color:var(--text-tertiary); font-size:12px; }
-  .lyric-panel__preview { display:grid; gap:5px; padding:10px 12px; margin:0 3px 5px; border-left:2px solid var(--accent); background:var(--bg-hover); border-radius:var(--radius-sm); }
-  .lyric-panel__preview h4 { margin:0 0 4px; color:var(--text-secondary); font-size:12px; font-weight:500; }
-  .lyric-panel__preview p { display:flex; gap:8px; margin:0; color:var(--text-secondary); font-size:13px; overflow-wrap:anywhere; line-height:1.5; }
-  .lyric-panel__preview p span { flex:none; color:var(--text-tertiary); font-variant-numeric:tabular-nums; }
-  .lyric-panel__calibration { margin-top:14px; border-top:1px solid var(--border); padding:6px 0; }
-  .lyric-panel__calibration summary { cursor:pointer; color:var(--text-secondary); font-size:13px; padding:8px 4px; }
-  .lyric-panel__offsets { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
-  .lyric-panel__offsets button { min-height:34px; border-radius:var(--radius-sm); background:var(--bg-hover); color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
-  .lyric-panel__footer { display:flex; flex-wrap:wrap; gap:6px; padding-top:8px; }
-  .lyric-panel__footer button,.lyric-panel__import span { min-height:34px; display:inline-flex; align-items:center; padding:0 10px; border-radius:var(--radius-sm); color:var(--text-secondary); font-size:12px; }
-  .lyric-panel__footer button:hover,.lyric-panel__import:hover span { background:var(--bg-hover); }
-  .lyric-panel__import { display:inline-flex; cursor:pointer; }
-  .lyric-panel__import input { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
-  .lyric-panel__import input:focus-visible + span { outline:2px solid var(--accent); }
-  .lyric-actions { flex:none; display:grid; gap:5px; border-top:1px solid var(--border); padding:8px 2px 3px; }
-  .lyric-panel__apply { min-height:40px; border-radius:var(--radius-md); background:var(--accent); color:#fff; font-size:14px; font-weight:700; }
-  button:disabled { opacity:.55; }
-  .lyric-panel__message { margin:0; color:var(--accent); font-size:12px; }
-  :global(html.mobile-runtime) .lyric-panel__search input { font-size:16px; min-height:44px; }
-  :global(html.mobile-runtime) .lyric-panel__search button,:global(html.mobile-runtime) .lyric-panel__filters button,:global(html.mobile-runtime) .lyric-panel__apply,:global(html.mobile-runtime) .lyric-panel__offsets button,:global(html.mobile-runtime) .lyric-panel__footer button,:global(html.mobile-runtime) .lyric-panel__import span { min-height:44px; }
-  :global(html.mobile-runtime) .lyric-panel__row { min-height:48px; }
+  .lyric-panel { display: flex; flex-direction: column; flex: 1 1 auto; gap: 0; min-width: 0; min-height: 0; overflow: hidden; }
+  .lyric-panel__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; padding: 0 16px 8px; }
+  .lyric-panel__filters { display: flex; gap: 6px; min-width: 0; }
+  .lyric-panel__filters button { min-height: 28px; padding: 0 11px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .62); font: inherit; font-size: 12px; cursor: pointer; transition: background-color .16s ease, color .16s ease; }
+  .lyric-panel__filters button:hover:not(:disabled) { color: #fff; }
+  .lyric-panel__filters button.active { background: var(--accent, #ff3b30); color: #fff; font-weight: 500; }
+  .lyric-panel__current { min-width: 0; margin-left: auto; overflow: hidden; color: rgba(255, 255, 255, .44); font-size: 12px; line-height: 1.35; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+  .lyric-panel__search { display: flex; align-items: center; gap: 8px; flex: none; min-height: 40px; margin: 0 16px 8px; padding: 0 6px 0 12px; border-radius: var(--radius-md); background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .48); }
+  .lyric-panel__search:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); }
+  .lyric-panel__search > :global(svg) { flex: none; color: rgba(255, 255, 255, .48); }
+  .lyric-panel__search input { flex: 1; min-width: 0; height: 38px; padding: 0; border: 0; outline: 0; background: transparent; color: #fff; font: inherit; font-size: 13.5px; -webkit-appearance: none; appearance: none; }
+  .lyric-panel__search input::placeholder { color: rgba(255, 255, 255, .38); }
+  .lyric-panel__search input::-webkit-search-cancel-button,
+  .lyric-panel__search input::-webkit-search-decoration { display: none; -webkit-appearance: none; }
+  .lyric-panel__search-clear { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .68); cursor: pointer; transition: background-color .16s ease, color .16s ease; }
+  .lyric-panel__search-clear:hover:not(:disabled) { background: rgba(255, 255, 255, .18); color: #fff; }
+  .lyric-panel__search-submit { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .86); cursor: pointer; transition: background-color .16s ease, color .16s ease; }
+  .lyric-panel__search-submit :global(svg) { transform: rotate(180deg); }
+  .lyric-panel__search-submit:hover:not(:disabled) { background: rgba(255, 255, 255, .2); color: #fff; }
+  .lyric-panel__spinner { font-size: 13px; line-height: 1; }
+  .source-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 16px; }
+  .lyric-panel__section { display: grid; gap: 2px; }
+  .lyric-panel__section h4 { margin: 8px 4px 4px; color: rgba(255, 255, 255, .46); font-size: 12px; font-weight: 500; letter-spacing: .02em; }
+  .subtitles { margin-top: 10px; }
+  .lyric-panel__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 50px; padding: 9px 10px; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer; transition: background-color .16s ease, opacity .16s ease; }
+  .lyric-panel__item { display: grid; gap: 3px; min-width: 0; }
+  .lyric-panel__row :global(svg) { flex: none; color: var(--accent, #ff3b30); }
+  .lyric-panel__row:hover:not(:disabled), .lyric-panel__row.selected { background: rgba(255, 255, 255, .08); }
+  .lyric-panel__title { color: rgba(255, 255, 255, .92); font-size: 14px; line-height: 1.35; font-weight: 500; overflow-wrap: anywhere; }
+  .lyric-panel__meta { color: rgba(255, 255, 255, .42); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+  .lyric-panel__busy { flex: none; color: rgba(255, 255, 255, .64); font-size: 11px; white-space: nowrap; }
+  .lyric-panel__hint { margin: 0; padding: 8px 4px; color: rgba(255, 255, 255, .42); font-size: 12px; }
+  .lyric-panel__calibration { margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, .1); padding: 4px 0 6px; }
+  .lyric-panel__calibration summary { cursor: pointer; color: rgba(255, 255, 255, .64); font-size: 13px; font-weight: 500; padding: 9px 4px; }
+  .lyric-panel__offsets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .lyric-panel__offsets button { min-height: 32px; border: 0; border-radius: var(--radius-sm); background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .68); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .lyric-panel__offsets button:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, .14); }
+  .lyric-panel__footer { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+  .lyric-panel__footer button,
+  .lyric-panel__import span { min-height: 32px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--radius-sm); color: rgba(255, 255, 255, .68); font: inherit; font-size: 12px; cursor: pointer; }
+  .lyric-panel__footer button { border: 0; background: rgba(255, 255, 255, .08); }
+  .lyric-panel__footer button:hover,
+  .lyric-panel__import:hover span { background: rgba(255, 255, 255, .14); color: #fff; }
+  .lyric-panel__import { display: inline-flex; cursor: pointer; }
+  .lyric-panel__import input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .lyric-panel__import input:focus-visible + span { outline: 2px solid rgba(255, 255, 255, .62); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 2px solid rgba(255, 255, 255, .62); outline-offset: -2px; }
+  .lyric-panel__search input:focus-visible { outline: none; }
+  .lyric-panel__message { flex: none; margin: 0 16px 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .88); font-size: 12px; }
+  :global(html.mobile-runtime) .lyric-panel__toolbar { padding: 0 14px 8px; }
+  :global(html.mobile-runtime) .lyric-panel__filters button { min-height: 36px; }
+  :global(html.mobile-runtime) .lyric-panel__search { margin: 0 14px 8px; min-height: 44px; }
+  :global(html.mobile-runtime) .lyric-panel__search input { font-size: 16px; height: 42px; }
+  :global(html.mobile-runtime) .lyric-panel__search-clear { width: 28px; height: 28px; }
+  :global(html.mobile-runtime) .lyric-panel__search-submit { width: 34px; height: 34px; }
+  :global(html.mobile-runtime) .lyric-panel__offsets button,
+  :global(html.mobile-runtime) .lyric-panel__footer button,
+  :global(html.mobile-runtime) .lyric-panel__import span { min-height: 40px; }
+  :global(html.mobile-runtime) .lyric-panel__row { min-height: 54px; }
+  :global(html.mobile-runtime) .source-scroll { padding: 4px 14px 16px; }
+  @media (prefers-reduced-motion: reduce) { .lyric-panel__filters button, .lyric-panel__search-clear, .lyric-panel__search-submit, .lyric-panel__row { transition: none; } }
 </style>

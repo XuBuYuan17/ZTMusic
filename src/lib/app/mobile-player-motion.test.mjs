@@ -55,7 +55,7 @@ const mini = { left: 20, top: 708, width: 44, height: 44 }
 assert.equal(sheetCoverTransform(large, mini, 700), 'translate(-4px, -142px) scale(0.14666666666666667, 0.14666666666666667)', 'opening compensates for the moving sheet so artwork starts at the mini player')
 assert.equal(sheetCoverTransform({ ...large, top: 270 }, mini, 580), sheetCoverTransform(large, mini, 700), 'a dragged sheet still closes to the same artwork position')
 assert.equal(sheetCoverTransform({ ...large, width: 0 }, mini), 'none', 'unmeasurable artwork never generates an infinite transform')
-assert.match(sheetCoverTransform({ ...large, width: 320, height: 300 }, { ...mini, width: 44, height: 40 }), /scale\(0\.13333333333333333, 0\.13333333333333333\)/, 'rectangular stale measurements never produce unequal scale')
+assert.match(sheetCoverTransform({ ...large, width: 320, height: 300 }, { ...mini, width: 44, height: 40 }), /scale\(0\.1375, 0\.13333333333333333\)/, 'restored FLIP geometry maps width and height independently')
 assert.equal(lyricRevealDistance(large, 170), 160, 'the reveal rises from beneath the old artwork with a safe cap')
 assert.equal(lyricRevealDistance(small, 120), 28, 'the reveal has a minimum travel distance')
 assert.equal(lyricRevealDistance(large, undefined), 96, 'a missing lyric rect keeps a stable fallback')
@@ -158,4 +158,17 @@ flight.destroy()
 reduce = true
 rememberCardOrigin(event)
 assert.equal(hasCoverOrigin(), false, 'reduced motion does not record cover origins')
+reduce = false
+const tile = { complete: true, naturalWidth: 100, currentSrc: 'tile.jpg', src: 'tile.jpg', dataset: {}, getBoundingClientRect: () => small }
+const mosaic = { dataset: {}, getBoundingClientRect: () => ({ ...large, width: 319, height: 345 }) }
+const favoriteCard = {
+  classList: { contains: name => name === 'library-favorite' }, dataset: { cardId: 'liked' },
+  querySelectorAll: () => [tile], querySelector: selector => selector === '.library-mosaic' ? mosaic : null,
+  getBoundingClientRect: () => ({ ...large, width: 319, height: 345 }),
+}
+rememberCardOrigin({ target: { closest: selector => selector.includes('data-motion') ? favoriteCard : null } })
+const favoriteOrigin = takeCoverOrigin()
+assert.equal(favoriteOrigin?.rect.width, 319, 'favorite card flight starts from the whole mosaic card, not a tiny tile')
+assert.equal(favoriteOrigin?.src, 'tile.jpg', 'favorite card flight reuses a loaded cover image')
+assert.equal(mosaic.dataset.sharedCoverReturn, 'true', 'favorite card mosaic keeps a return marker for reverse flight')
 console.log('mobile player motion: lyric/status, interruption, layout, responsive morph timing, exact artwork geometry, reduced motion and single-owner shared cover passed')

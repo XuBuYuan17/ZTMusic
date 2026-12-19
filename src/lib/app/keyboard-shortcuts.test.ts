@@ -100,25 +100,43 @@ function fireKey(key: string, opts: FireKeyOptions = {}): void {
   uninstall()
 }
 
-// ── arrow seek ──
+// ── arrows switch track ──
 {
   const player = makePlayer()
   const uninstall = installKeyboardShortcuts({ player })
   fireKey('ArrowRight')
-  assertEqual(player.seekedTo, 55, 'right seeks +5')
+  assertEqual(player.nextCount, 1, 'right = next')
   fireKey('ArrowLeft')
-  assertEqual(player.seekedTo, 45, 'left seeks -5 from currentTime')
+  assertEqual(player.prevCount, 1, 'left = prev')
+  fireKey('l')
+  assertEqual(player.seekedTo, 60, 'l seeks +10')
+  fireKey('j')
+  assertEqual(player.seekedTo, 40, 'j seeks -10')
   uninstall()
 }
 
-// ── ctrl+arrow switches track ──
+// ── t toggles bilingual translation ──
 {
   const player = makePlayer()
-  const uninstall = installKeyboardShortcuts({ player })
-  fireKey('ArrowRight', { ctrl: true })
-  assertEqual(player.nextCount, 1, 'ctrl+right = next')
-  fireKey('ArrowLeft', { meta: true })
-  assertEqual(player.prevCount, 1, 'meta+left = prev')
+  let toggles = 0
+  const uninstall = installKeyboardShortcuts({ player, onToggleTranslation: () => { toggles++ } })
+  fireKey('t')
+  fireKey('T')
+  assertEqual(toggles, 2, 't and T toggle translation')
+  fireKey('t', { target: { tagName: 'TEXTAREA', isContentEditable: false } })
+  assertEqual(toggles, 2, 'translation shortcut ignored in input')
+  uninstall()
+}
+
+// ── cmd/ctrl+k opens global search ──
+{
+  const player = makePlayer()
+  let searches = 0
+  const uninstall = installKeyboardShortcuts({ player, onSearch: () => { searches++ } })
+  fireKey('k', { ctrl: true })
+  fireKey('K', { meta: true })
+  assertEqual(searches, 2, 'ctrl+k and meta+k open search')
+  assertEqual(player.toggleCount, 0, 'search shortcut does not toggle playback')
   uninstall()
 }
 

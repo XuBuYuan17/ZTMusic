@@ -7,12 +7,12 @@ interface AccentOption {
 }
 
 export const ACCENT_THEME_OPTIONS: AccentOption[] = [
-  { value: 'red', label: '哲听红', preview: '#ff453a' },
-  { value: 'berry', label: '莓果', preview: '#e54887' },
-  { value: 'violet', label: '紫罗兰', preview: '#9b6cff' },
-  { value: 'blue', label: '海蓝', preview: '#3185ff' },
-  { value: 'teal', label: '青绿', preview: '#18a999' },
-  { value: 'orange', label: '暖橙', preview: '#f28522' },
+  { value: 'red', label: '灵梦红', preview: '#ff453a' },
+  { value: 'berry', label: '夜雀粉', preview: '#e54887' },
+  { value: 'violet', label: '帕秋莉紫', preview: '#9b6cff' },
+  { value: 'blue', label: '琪露诺蓝', preview: '#3185ff' },
+  { value: 'teal', label: '早苗绿', preview: '#18a999' },
+  { value: 'orange', label: '魔理沙金', preview: '#f28522' },
   { value: 'cover', label: '跟随封面', preview: 'linear-gradient(135deg,#ff453a,#9b6cff,#3185ff)' },
 ]
 

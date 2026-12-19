@@ -93,10 +93,6 @@ html.mobile-runtime body .library-page .library-section-empty {
 html.mobile-runtime body .library-page .library-hero-icon {
   color: var(--md-primary);
 }
-html.mobile-runtime body .library-page .library-notice {
-  color: var(--md-primary);
-  background: var(--md-primary-container);
-}
 
 html.mobile-runtime body .library-page :is(.library-modal, .confirm-card) {
   background: var(--md-container-highest);
@@ -158,31 +154,11 @@ html.mobile-runtime body .local-page .local-btn--primary {
   background: var(--md-primary);
   box-shadow: none;
 }
-html.mobile-runtime body .local-page :is(.local-btn--secondary, .local-search, .local-webdav-form input) {
-  color: var(--text);
-  background: var(--md-container);
-  border-color: var(--border);
-}
-html.mobile-runtime body .local-page :is(.local-btn, .local-search, .local-webdav-form input) {
-  border-radius: var(--radius-md);
-}
-html.mobile-runtime body .local-page :is(.local-search:focus-within, .local-webdav-form input:focus) {
-  border-color: var(--md-primary);
-}
-html.mobile-runtime body .local-page :is(.local-kicker, .local-clear) {
-  color: var(--md-primary);
-}
-html.mobile-runtime body .local-page .local-clear {
-  color: var(--danger);
-}
 html.mobile-runtime body .local-page :is(.local-empty-icon, .local-message:not(.error), .local-import-status) {
   color: var(--md-primary);
   background: var(--md-primary-container);
 }
-html.mobile-runtime body .local-page .local-empty {
-  color: var(--text-secondary);
-  border-color: var(--border);
-}
+html.mobile-runtime body .local-page .local-empty { color: var(--text-secondary); }
 html.mobile-runtime body :is(
   .library-page .profile-home__quick > button,
   .library-page .library-card,

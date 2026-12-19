@@ -1,0 +1,72 @@
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, Runtime};
+
+use crate::TrayState;
+
+fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn queue_action<R: Runtime>(app: &AppHandle<R>, action: &str) {
+    if let Some(state) = app.try_state::<TrayState>() {
+        if let Ok(mut pending) = state.0.lock() {
+            pending.push_back(action.to_string());
+        }
+    }
+}
+
+pub fn setup<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "tray-show", "显示主界面", true, None::<&str>)?;
+    let play_pause = MenuItem::with_id(app, "tray-toggle", "播放 / 暂停", true, None::<&str>)?;
+    let prev = MenuItem::with_id(app, "tray-prev", "上一首", true, None::<&str>)?;
+    let next = MenuItem::with_id(app, "tray-next", "下一首", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray-quit", "退出哲听", true, None::<&str>)?;
+    let separator_top = PredefinedMenuItem::separator(app)?;
+    let separator_bottom = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &show,
+            &separator_top,
+            &play_pause,
+            &prev,
+            &next,
+            &separator_bottom,
+            &quit,
+        ],
+    )?;
+
+    let mut builder = TrayIconBuilder::<R>::with_id("zheting")
+        .menu(&menu)
+        .tooltip("哲听")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray-show" => show_main_window(app),
+            "tray-toggle" => queue_action(app, "toggle"),
+            "tray-prev" => queue_action(app, "prev"),
+            "tray-next" => queue_action(app, "next"),
+            "tray-quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}

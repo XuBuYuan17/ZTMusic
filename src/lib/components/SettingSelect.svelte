@@ -89,7 +89,6 @@
     <button bind:this={trigger} class="setting-trigger" class:on={open} type="button"
       aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}：${selectedLabel}`} onclick={toggle}>
       {@render optionLabel(selectedLabel, selected?.preview)}
-      <Icon name="chevron-down" size={14} />
     </button>
     {#if open}
       <div class="setting-popover" class:up={pos.up} role="listbox" aria-label={label}
@@ -153,8 +152,6 @@
   .setting-trigger:hover { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 18%, var(--border)); }
   .setting-trigger.on { background: var(--md-primary-container); border-color: color-mix(in srgb, var(--md-primary) 45%, transparent); color: var(--md-primary); }
   .setting-trigger:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
-  .setting-trigger :global(svg) { flex: 0 0 auto; opacity: .6; transition: transform 160ms ease; }
-  .setting-trigger.on :global(svg) { transform: rotate(180deg); opacity: 1; }
   .setting-trigger :global(.setting-option-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .setting-popover {

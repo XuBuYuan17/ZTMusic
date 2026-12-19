@@ -4,9 +4,12 @@ mod bilibili;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 mod media_metadata;
+mod nagi_bridge;
 mod media_playback;
 mod pending_action;
 mod playback_capture;
+#[cfg(desktop)]
+mod tray;
 mod webdav;
 #[cfg(target_os = "windows")]
 mod windows_smtc;
@@ -28,6 +31,9 @@ const NATIVE_MEDIA_PLUGIN_NAME: &str = "nativeMedia";
 pub(crate) struct AppState {
     pub(crate) client: reqwest::Client,
 }
+
+#[derive(Default)]
+pub(crate) struct TrayState(pub(crate) std::sync::Mutex<std::collections::VecDeque<String>>);
 
 pub(crate) struct NativeMediaState {
     #[cfg(target_os = "linux")]
@@ -141,6 +147,10 @@ fn native_media_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
             #[cfg(target_os = "windows")]
             {
+                // WebView2 GPU flags live in tauri.conf.json / tauri.dev.conf.json:
+                // --enable-gpu-rasterization --enable-zero-copy.
+                // Discrete GPU is not forced by default (battery/fan cost on dual-GPU laptops);
+                // use Windows Settings > System > Display > Graphics per-app preference when needed.
                 let _ = (app, api);
             }
 
@@ -175,6 +185,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_zt_player::init());
     builder
         .manage(AppState { client })
+        .manage(TrayState::default())
         .manage(bilibili::BiliState::default())
         .manage(bili_audio::AudioProxy::default())
         .register_asynchronous_uri_scheme_protocol(bili_audio::SCHEME, |context, request, responder| {
@@ -207,6 +218,7 @@ pub fn run() {
                 // 窗口状态：记住桌面端窗口大小与位置
                 app.handle()
                     .plugin(tauri_plugin_window_state::Builder::default().build())?;
+                tray::setup(app)?;
             }
             if cfg!(any(debug_assertions, feature = "dev-channel")) {
                 app.handle().plugin(
@@ -223,6 +235,7 @@ pub fn run() {
             bilibili::bili_qr_poll,
             bilibili::bili_qr_cancel,
             bilibili::bili_session,
+            bilibili::bili_profile,
             bilibili::bili_logout,
             bilibili::bili_wbi_keys,
             bilibili::bili_search,
@@ -240,6 +253,8 @@ pub fn run() {
             media_metadata::updateMetadata,
             media_playback::updatePlaybackState,
             pending_action::pollPendingAction,
+            nagi_bridge::nagi_bridge_enabled,
+            nagi_bridge::nagi_bridge_publish,
             webdav::webdav_list_audio,
             webdav::webdav_cache_audio,
             playback_capture::playback_capture,

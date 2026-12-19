@@ -57,7 +57,6 @@ PC 使用“侧栏 + 主内容 + 底部悬浮播放器”的三段结构：
 MobileApp
 ├─ 可滚动内容区 .m-content
 ├─ 底部主导航（可配置 4 个入口，设置常驻）
-├─ 上拉导航卡片 MobileNavSheet（账号 + 六个快捷入口）
 └─ MiniPlayer / 底部悬浮 PlayerBar
 ```
 

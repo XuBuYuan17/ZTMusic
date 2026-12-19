@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm'
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 const [workflow, cargo, lib, stableText, devText, ignore] = await Promise.all([
-  read('.github/workflows/build.yml'),
+  read('.github/workflows/build.yml').then(text => text.replace(/\r\n/g, '\n')),
   read('src-tauri/Cargo.toml'), read('src-tauri/src/lib.rs'),
   read('src-tauri/tauri.conf.json'), read('src-tauri/tauri.dev.conf.json'), read('.gitignore'),
 ])
@@ -31,6 +31,7 @@ assert.match(workflow, /android init --ci --skip-targets-install/, 'CI must not 
 assert.match(workflow, /targets: aarch64-linux-android/, 'the selected Rust target must already be installed')
 assert.match(workflow, /if \[\[ "\$\{\{ inputs.build_type \}\}" == "debug" \]\]; then args\+=\(--debug\); fi/, 'only debug adds --debug; release uses Cargo optimizations')
 assert.match(workflow, /inputs.build_type == 'release' && 'stable' \|\| 'dev'/, 'optimized builds disable the frontend developer channel')
+assert.match(androidJob, /name: Build test APK[\s\S]*?CARGO_PROFILE_DEV_DEBUG: '0'[\s\S]*?pnpm tauri android build/, 'debug APKs omit Rust debug information without changing the debug channel')
 assert.match(workflow, /pnpm install --frozen-lockfile/, 'use the repository dependency lock')
 assert.match(workflow, /uses: android-actions\/setup-android@v3\r?\n        with:\r?\n          packages: platform-tools\r?\n/, 'SDK setup must override the obsolete tools package default')
 assert.match(workflow, /apksigner" verify --verbose/, 'reject an unsigned or invalid APK')

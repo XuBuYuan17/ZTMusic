@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cloudHasMore, cloudTracks } from './cloud-disk.ts'
+import { cloudCapacityLabel, cloudHasMore, cloudSummary, cloudTracks, formatCloudSize } from './cloud-disk.ts'
 
 // simpleSong 形态：完整歌曲对象直接用
 const rich = cloudTracks({
@@ -34,4 +34,24 @@ assert.equal(cloudHasMore({ hasMore: false }, 200, 200), false)
 assert.equal(cloudHasMore({}, 200, 200), true, '缺 hasMore 时满页算还有下一页')
 assert.equal(cloudHasMore({}, 12, 200), false, '缺 hasMore 时不满页算到底')
 
-console.log('cloud disk: simpleSong/flat mapping, dirty items and paging passed')
+const summary = cloudSummary({
+  count: 710,
+  size: 13156402321,
+  maxSize: 64424509440,
+  data: [
+    { songId: 1, songName: '旧上传', addTime: 100, fileName: 'old.mp3', privateCloud: { bitrate: 320, fileName: 'old.mp3' } },
+    { songId: 2, songName: '最新上传', addTime: 200, privateCloud: { bitrate: 888, fileName: 'new.flac' }, simpleSong: { id: 2, name: '最新上传' } },
+  ],
+})
+assert.equal(summary.count, 710)
+assert.equal(summary.usedBytes, 13156402321)
+assert.equal(summary.totalBytes, 64424509440)
+assert.deepEqual(summary.latest, { name: '最新上传', quality: 'FLAC' })
+assert.equal(cloudSummary(null).latest, null)
+assert.equal(cloudSummary({}).count, null)
+assert.equal(formatCloudSize(64424509440), '60 GB')
+assert.equal(formatCloudSize(13156402321), '12.3 GB')
+assert.equal(cloudCapacityLabel(13156402321, 64424509440), '12.3 / 60 GB')
+assert.equal(cloudCapacityLabel(0, 0), '')
+
+console.log('cloud disk: simpleSong/flat mapping, dirty items, paging and real capacity summary passed')

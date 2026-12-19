@@ -3,29 +3,31 @@
 </script>
 
 <script lang="ts">
-  import type { SongId } from '../../types/music.ts'
   import type { CompactTrackInput } from '../../player/queue.ts'
   import type { NormalizedRecordSong, NormalizedLocalHistorySong } from '../../utils/normalize.ts'
   import { auth } from '../../stores/auth.svelte.ts'
   import { player } from '../../stores/player.svelte.ts'
   import { ncm } from '../../api/client.ts'
   import { loadRecentData } from '../../services/home.ts'
-  import { formatDuration } from '../../format.ts'
-  import { coverUrl } from '../../utils/image.ts'
   import SongListActions from '../../components/SongListActions.svelte'
   import SongList from '../../components/SongList.svelte'
   import { toSongRows } from '../../components/song-row.ts'
   import { getScrollViewport, trackScrollTop, restoreScrollTop } from '../../app/scroll-viewport.ts'
   import ErrorBlock from '../../components/ui/ErrorBlock.svelte'
   import PageState from '../../components/ui/PageState.svelte'
+  import Icon from '../../components/ui/Icon.svelte'
+  import EditorialPage from '../../components/EditorialPage.svelte'
+  import EditorialCollectionHero from '../../components/EditorialCollectionHero.svelte'
+  import EditorialTrackSurface from '../../components/EditorialTrackSurface.svelte'
 
   type RecentTrack = NormalizedRecordSong | NormalizedLocalHistorySong
-  interface TrackArtist { id?: SongId; name?: unknown }
   type RowBinder = (track: unknown) => { oncontextmenu: (event: MouseEvent) => void }
 
-  let { onOpenArtist, onOpenAlbum }: {
+  let { onOpenArtist, onOpenAlbum, onBack, mobile = false }: {
     onOpenArtist?: (id: unknown) => void
     onOpenAlbum?: (id: unknown) => void
+    onBack?: () => void
+    mobile?: boolean
   } = $props()
 
   let recentTracks = $state<RecentTrack[]>((recentSnapshot && recentSnapshot.userId === auth.user?.userId ? recentSnapshot.tracks : []) as RecentTrack[])
@@ -49,10 +51,6 @@
   }
   function playAll(): void { if (recentTracks.length) player.playQueue(recentTracks as unknown as CompactTrackInput[], 0) }
 
-  function handleRowKeydown(event: KeyboardEvent, track: RecentTrack): void {
-    if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); playTrack(track) }
-  }
-
   $effect(() => {
     load()
     const refresh = () => load()
@@ -70,46 +68,79 @@
   })
 
   const rows = $derived(toSongRows(recentTracks))
-
-  function artistsOf(track: RecentTrack): TrackArtist[] {
-    return (track.artists || track.ar || []) as TrackArtist[]
-  }
-
-  function albumNameOf(track: RecentTrack): string {
-    return ((track.album as { name?: unknown } | null | undefined)?.name as string) || (track.al?.name as string) || ''
-  }
+  const localCount = $derived(recentTracks.filter(track => {
+    const source = (track as { source?: unknown }).source
+    return source === 'local' || source === 'webdav'
+  }).length)
+  const sourceSummary = $derived.by(() => {
+    if (!recentTracks.length) return ''
+    const online = recentTracks.length - localCount
+    const parts: string[] = []
+    if (online) parts.push(`网易云 ${online}`)
+    if (localCount) parts.push(`本机 ${localCount}`)
+    return parts.join(' · ')
+  })
 </script>
 
-<div class="recent-page fade-in">
-  <div class="page-header">
-    <h1>最近播放</h1>
-    <div class="subtitle">共 {recentTracks.length} 首歌曲{#if !auth.isLoggedIn} · 本地记录{/if}</div>
-  </div>
+{#snippet heroMeta()}
   {#if recentLoading && recentTracks.length === 0}
-    <SongList skeleton rows={[]} skeletonLabel="加载最近播放" />
-  {:else if recentTracks.length > 0}
-    <div class="recent-actions">
-      <button class="play-all-btn" onclick={playAll}>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-        播放全部
-      </button>
-    </div>
-    <SongList
-      {rows}
-      currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
-      rowActions={songActions?.bindRow ?? null}
-      onPlay={(row) => playTrack(row.source as RecentTrack)}
-      {onOpenArtist}
-      {onOpenAlbum}
-    />
-  {:else if error}
-    <ErrorBlock message={error} onRetry={load} />
+    正在读取最近播放…
+  {:else if error && recentTracks.length === 0}
+    读取最近播放失败
   {:else}
-    <PageState icon="clock" message="还没有播放记录" detail="去首页听听歌吧" />
+    共 {recentTracks.length} 首歌曲{#if !auth.isLoggedIn}{' · 本地记录'}{:else if sourceSummary}{' · '}{sourceSummary}{/if}
   {/if}
-  {#if error && recentTracks.length > 0}
-    <ErrorBlock compact message={error} onRetry={load} retrying={recentLoading} />
+{/snippet}
+
+{#snippet heroActions()}
+  {#if recentTracks.length > 0}
+    <button class="editorial-play recent-hero__play" type="button" onclick={playAll}>
+      <Icon name="play" size={16} fill="currentColor" />
+      <span>播放全部</span>
+    </button>
   {/if}
+{/snippet}
+
+<EditorialPage className="recent-page fade-in" {mobile}>
+  <EditorialCollectionHero
+    title="最近播放"
+    kicker="RECENTLY PLAYED"
+    statusLabel="聆听足迹"
+    count={recentTracks.length}
+    posterSource={rows[0]?.cover ?? ''}
+    fallbackIcon="history"
+    tone="recent"
+    meta={heroMeta}
+    actions={heroActions}
+    {onBack}
+    compact={mobile}
+  />
+
+  <div class="editorial-tracks">
+    {#if recentLoading && recentTracks.length === 0}
+      <EditorialTrackSurface>
+        <SongList skeleton rows={[]} skeletonLabel="加载最近播放" />
+      </EditorialTrackSurface>
+    {:else if recentTracks.length > 0}
+      <EditorialTrackSurface>
+        <SongList
+          {rows}
+          currentId={player.id} currentTrack={player.currentTrack} playing={player.playing}
+          rowActions={songActions?.bindRow ?? null}
+          onPlay={(row) => playTrack(row.source as RecentTrack)}
+          {onOpenArtist}
+          {onOpenAlbum}
+        />
+      </EditorialTrackSurface>
+    {:else if error}
+      <ErrorBlock message={error} onRetry={load} />
+    {:else}
+      <PageState icon="clock" message="还没有播放记录" detail="去首页听听歌吧" />
+    {/if}
+    {#if error && recentTracks.length > 0}
+      <ErrorBlock compact message={error} onRetry={load} retrying={recentLoading} />
+    {/if}
+  </div>
 
   <SongListActions onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} onBindRow={(fn: RowBinder) => { songActions = { bindRow: fn } }} />
-</div>
+</EditorialPage>

@@ -95,12 +95,12 @@ export function normalizeUserPreview(value: unknown): UserPreview | null {
 export async function loadUserProfileData(
   api: UserProfileApi,
   userId: SongId,
-  options: { isOwn?: boolean; fallbackUser?: unknown } = {},
+  options: { isOwn?: boolean; fallbackUser?: unknown; refresh?: boolean } = {},
 ): Promise<UserProfileData> {
   const isOwn = options.isOwn === true
   const requests: Promise<unknown>[] = [
     api.userDetail(userId),
-    api.userPlaylist(userId),
+    api.userPlaylist(userId, options.refresh ? { refresh: true } : undefined),
     api.userRecordWeek(userId),
     api.userFollows(userId, 8, 0),
     api.userFolloweds(userId, 8, 0),

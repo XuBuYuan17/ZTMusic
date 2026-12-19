@@ -41,10 +41,12 @@ export interface NormalizedPlaylist extends Loose {
   picUrl: string
   playCount: number
   trackCount: number
+  specialType: number
   creator: string
   description: string
   copywriter: string
   updateFrequency: string
+  updateTime: number
 }
 
 export interface NormalizedRecordSong extends Loose {
@@ -136,12 +138,14 @@ export function normalizePlaylist(input: unknown): NormalizedPlaylist | null {
     id: playlist.id,
     name: playlist.name,
     picUrl: asString(playlist.picUrl) || asString(playlist.coverImgUrl) || asString(playlist.cover) || '',
-    playCount: asNumber(playlist.playCount),
+    playCount: asNumber(playlist.playCount) || asNumber(playlist.playcount),
     trackCount: asNumber(playlist.trackCount) || asNumber(playlist.size),
+    specialType: asNumber(playlist.specialType),
     creator: asString(creator.nickname),
     description: asString(playlist.description) || asString(playlist.copywriter) || '',
     copywriter: asString(playlist.copywriter) || asString(playlist.description) || '',
     updateFrequency: asString(playlist.updateFrequency) || '',
+    updateTime: asNumber(playlist.updateTime) || asNumber(playlist.trackUpdateTime),
   }
 }
 
@@ -248,6 +252,7 @@ function normalizeHomepageResource(creative: Loose, resource: Loose): HomepageIt
       name: title || asString(playlistData.name) || asString(resource.name),
       coverImgUrl: picUrl || asString(playlistData.coverImgUrl),
       copywriter: subtitle,
+      playCount: asNumber(base.playCount) || asNumber(ext.playCount),
     })
     if (!playlist?.id) return null
     return { kind: 'playlist', ...playlist }

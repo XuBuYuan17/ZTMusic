@@ -1,5 +1,6 @@
 import { takeCoverOrigin } from './desktop-motion.ts'
 import { frameDiagnostics } from './frame-diagnostics.ts'
+import { createAnimationLayers } from './animation-layers.ts'
 import { playlistDismissProgress, outgoingViewportClipTop, finishPlaylistDismiss } from './mobile-dismiss-geometry.ts'
 export { playlistDismissProgress, outgoingViewportClipTop, finishPlaylistDismiss } from './mobile-dismiss-geometry.ts'
 import { dampedOut } from './mobile-interaction.ts'
@@ -276,6 +277,7 @@ export function attachPlaylistDismiss(
 export function createMobileNavigationMotion() {
   let generation = 0
   const animations = new Set<Animation>()
+  const layers = createAnimationLayers()
   let dismissCleanup: ((preserve?: boolean) => void) | null = null
   let sharedCleanup: (() => void) | null = null
   let backdrop: HTMLElement | null = null
@@ -285,6 +287,7 @@ export function createMobileNavigationMotion() {
     generation++
     animations.forEach(animation => animation.cancel())
     animations.clear()
+    layers.release()
     dismissCleanup?.(skipNextInteractivePop)
     dismissCleanup = null
     sharedCleanup?.()
@@ -434,6 +437,7 @@ export function createMobileNavigationMotion() {
       const pending = [incoming, outgoing].filter((node): node is HTMLElement => !!node).map((node, index) => {
         const entering = index === 0
         if (surface && playlistTransition && ((kind === 'pop' && entering) || (kind === 'push' && bottomEntrance && !entering))) return Promise.resolve()
+        layers.promote(node)
         const clip = entering ? incomingClip : outgoingClip
         const frames = playlistTransition && surface ? playlistSheetFrames(kind !== 'pop') : mobilePageFrames(kind, entering, sharedCover, surface, clip, bottomEntrance, tabDirection)
         const animation = node.animate(frames, {
@@ -449,6 +453,7 @@ export function createMobileNavigationMotion() {
         if (current !== generation) return
         animations.forEach(animation => animation.cancel())
         animations.clear()
+        layers.release()
         sharedCleanup?.()
         sharedCleanup = null
         backdrop?.remove()

@@ -11,6 +11,7 @@
   import { surfaceTrackInfo } from '../player/player-surface-model.ts'
   import { coverUrl } from '../utils/image.ts'
   import { responsive } from '../utils/responsive.ts'
+  import { playbackQualityLabel } from '../utils/audio-quality.ts'
   import PlayerArtwork from './PlayerArtwork.svelte'
   import PlayerLyrics from './PlayerLyrics.svelte'
   import PlaybackControls from './PlaybackControls.svelte'
@@ -18,14 +19,15 @@
   import StartupArtwork from './StartupArtwork.svelte'
   import ArtistNames from './ArtistNames.svelte'
   import Icon from './ui/Icon.svelte'
+  import { openArtistRef } from '../app/nav-refs.ts'
 
   let { desktop = false, lyricsMode = false, initialTrack = null, lyricState, onCoverClick,
-    coverGesture, onOpenArtist, onQueue, showQueue = false, trackActions, contextActions }: {
+    coverGesture, onOpenArtist = openArtistRef, onQueue, showQueue = false, trackActions }: {
     desktop?: boolean; lyricsMode?: boolean; initialTrack?: CompactTrack | null
     lyricState: ReturnType<typeof useLyrics>; onCoverClick?: () => void
     coverGesture?: Parameters<typeof playerSurfaceGesture>[1]
     onOpenArtist?: (id: SongId) => void; onQueue?: () => void; showQueue?: boolean
-    trackActions?: Snippet; contextActions?: Snippet
+    trackActions?: Snippet
   } = $props()
   const track = $derived(player.currentTrack || initialTrack)
   const info = $derived(surfaceTrackInfo(track))
@@ -33,6 +35,12 @@
   const title = $derived(player.title || initialTrack?.name || '未在播放')
   const duration = $derived(player.duration || (initialTrack?.dt || 0) / 1000)
   const vinyl = $derived(playerPresentation.theme === 'vinyl')
+  const qualityLabel = $derived.by(() => {
+    if (!desktop) return ''
+    void player.loading
+    void player.preferredLevel
+    return playbackQualityLabel(player._firstUrlLevel, player.currentTrack)
+  })
   function desktopDrag(node: HTMLElement, enabled: boolean) {
     let action = enabled ? closeDrag(node) : undefined
     return { update(next: boolean) { action?.destroy(); action = next ? closeDrag(node) : undefined }, destroy() { action?.destroy() } }
@@ -61,28 +69,41 @@
       {/if}
     </div>
     <div class:ly-track-wrap={desktop} class:am-track-info={!desktop && !lyricsMode} class:am-corner-info={!desktop && lyricsMode} data-surface-track-info>
-      <div class:ly-track-top={desktop} class:surface-mobile-group={!desktop}>
-        <div class:ly-track-title={desktop} class:am-track-title={!desktop && !lyricsMode} class:am-corner-title={!desktop && lyricsMode}>{title}</div>
-      </div>
-      <div class:ly-track-sub={desktop} class:surface-mobile-group={!desktop}>
-        <div class:ly-track-info={desktop} class:am-track-artist={!desktop && !lyricsMode} class:am-corner-artist={!desktop && lyricsMode}>
-          <span class:ly-artist={desktop}><ArtistNames artists={info.artists} {onOpenArtist} fallback={player.artist || ''} /></span>
-          {#if desktop}
-            {#if player.artist && info.album?.name}<span class="ly-sep">—</span>{/if}
-            <span class="ly-album">{info.album?.name || player.title || ''}</span>
-          {/if}
+      {#if desktop}
+        <div class="ly-track-head">
+          <div class="ly-track-copy">
+            <div class="ly-track-title">{title}</div>
+            <div class="ly-track-sub">
+              <div class="ly-track-info">
+                <span class="ly-artist"><ArtistNames artists={info.artists} {onOpenArtist} fallback={player.artist || ''} /></span>
+                {#if player.artist && info.album?.name}<span class="ly-sep">—</span>{/if}
+                <span class="ly-album">{info.album?.name || player.title || ''}</span>
+              </div>
+            </div>
+          </div>
+          {#if trackActions}<div class="ly-track-actions">{@render trackActions()}</div>{/if}
+        </div>
+      {:else}
+        <div class="surface-mobile-group">
+          <div class:am-track-title={!lyricsMode} class:am-corner-title={lyricsMode}>{title}</div>
+        </div>
+        <div class="surface-mobile-group">
+          <div class:am-track-artist={!lyricsMode} class:am-corner-artist={lyricsMode}>
+            <ArtistNames artists={info.artists} {onOpenArtist} fallback={player.artist || ''} />
+          </div>
         </div>
         {#if trackActions}{@render trackActions()}{/if}
-      </div>
+      {/if}
     </div>
     <div class:ly-left-controls={desktop} class:am-bottom-controls={!desktop} inert={!desktop && lyricsMode} aria-hidden={!desktop && lyricsMode}>
       <div class:morph-in={desktop} class:am-bottom-progress={!desktop} style="--s:0.2;--d:0.55">
-        <ProgressBar variant={desktop ? 'desktop' : 'mobile'} currentTime={initialTrack && !player.id ? 0 : player.currentTime} {duration} remaining trackKey={trackIdentity(player.currentTrack) ?? String(player.id)} disabled={!player.id} onseek={(t) => player.seek(t)} />
+        <ProgressBar variant={desktop ? 'desktop' : 'mobile'} currentTime={initialTrack && !player.id ? 0 : player.currentTime} {duration} playing={player.playing} remaining trackKey={trackIdentity(player.currentTrack) ?? String(player.id)} disabled={!player.id} qualityLabel={desktop ? qualityLabel : ''} onseek={(t) => player.seek(t)} />
       </div>
       <div class:morph-in={desktop} class:surface-mobile-group={!desktop} style="--s:0.2;--d:0.55">
         <PlaybackControls variant={desktop ? 'lyrics' : 'mobile'} mode={player.mode} playing={player.playing} disabled={!player.id}
           loading={player.loading && !player.playing} error={player.error || ''}
           playDisabled={!player.id && !initialTrack}
+          showQueueButton={!desktop}
           onmodechange={(mode) => player.setMode(mode)} onprev={() => player.prev()} onnext={() => player.next()}
           onplaypause={() => { if (player.id && player.error) player.retryPlayback(); else if (player.id) player.togglePlay(); else if (initialTrack) player.playTrack(initialTrack, 0); else if (desktop) player.togglePlay() }}
           onqueue={onQueue} {showQueue} />
@@ -93,7 +114,6 @@
 <div class:ly-right={desktop} class:surface-mobile-group={!desktop}>
   <div class:ly-right-panel={desktop} class:surface-mobile-group={!desktop}>
     <PlayerLyrics active={desktop || lyricsMode} layout={desktop ? 'desktop' : 'mobile'} {lyricState} />
-    {#if contextActions}{@render contextActions()}{/if}
   </div>
 </div>
 

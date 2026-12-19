@@ -3,6 +3,9 @@
   import { downloadLxScript, initializeWebLxSource, parseAllowedLxHosts } from '../player/lx-web-runtime.ts'
   import { parseLxScriptInfo } from '../player/lx-protocol.ts'
   import { getBooleanSetting } from '../utils/settings.ts'
+  import { createTimeoutSignal } from '../utils/timeout-signal.ts'
+  import { createUuid } from '../utils/uuid.ts'
+  import ToggleSwitch from './ui/ToggleSwitch.svelte'
 
   let config = $state<LxSourceConfig>({ sources: [], selectedId: null })
   let sourceUrl = $state('')
@@ -20,8 +23,11 @@
     try {
       const url = existing?.url || sourceUrl.trim()
       const allowedHosts = existing?.allowedHosts || parseAllowedLxHosts(domains)
-      const script = await downloadLxScript(url, AbortSignal.timeout(15000))
-      const candidate: LxSourceRecord = { id: existing?.id || crypto.randomUUID(), url, script, info: parseLxScriptInfo(script), declarations: {}, enabled: false, allowedHosts }
+      const timeout = createTimeoutSignal(15000)
+      let script: string
+      try { script = await downloadLxScript(url, timeout.signal) }
+      finally { timeout.clear() }
+      const candidate: LxSourceRecord = { id: existing?.id || createUuid(), url, script, info: parseLxScriptInfo(script), declarations: {}, enabled: false, allowedHosts }
       const declarations = await initializeWebLxSource(candidate)
       config = saveLxSource({ id: candidate.id, url, script, initialization: { sources: declarations }, allowedHosts, activate: !existing })
       if (!existing) {
@@ -47,7 +53,7 @@
 </script>
 
 <section class="lx-sources" aria-labelledby="lx-source-heading">
-  <div class="lx-heading"><div><h3 id="lx-source-heading">落雪自定义音源</h3><small>默认关闭，仅在网页端可用</small></div><button class="lx-toggle" type="button" role="switch" aria-label="启用落雪自定义音源" aria-checked={enabled} onclick={toggle}>{enabled ? '已开启' : '已关闭'}</button></div>
+  <div class="lx-heading"><div><h3 id="lx-source-heading">落雪自定义音源</h3><small>默认关闭，仅在网页端可用</small></div><ToggleSwitch label="启用落雪自定义音源" checked={enabled} onToggle={toggle} /></div>
   {#if enabled}
   <p>选择当前音源后，网易云在线播放会优先使用该源；解析失败时会尝试网易云原曲。网页需要音源脚本和接口允许跨域访问。</p>
   <form onsubmit={(event) => { event.preventDefault(); void importSource() }}>
@@ -85,7 +91,6 @@
 <style>
   .lx-sources { display: grid; gap: 10px; padding: 14px; color: var(--text); }
   .lx-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .lx-toggle { flex: none; }
   h3, p { margin: 0; }
   h3 { font-size: 14px; }
   p, small, .lx-copy span { color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }

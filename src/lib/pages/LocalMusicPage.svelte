@@ -1,61 +1,87 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { formatDuration } from '../format.ts'
   import { player } from '../stores/player.svelte.ts'
-  import { localMusic } from '../stores/local-music.svelte.ts'
+  import { router } from '../stores/router.svelte.ts'
+  import { localMusic, type LocalTrack } from '../stores/local-music.svelte.ts'
   import Icon from '../components/ui/Icon.svelte'
   import ConfirmDialog from '../components/ConfirmDialog.svelte'
   import MobileSheet from '../components/ui/MobileSheet.svelte'
-
-  type LocalTrack = (typeof localMusic.tracks)[number]
+  import LocalTrackRow from '../components/local-music/LocalTrackRow.svelte'
+  import WebDavPanel from '../components/local-music/WebDavPanel.svelte'
+  import { getPageChromeHost } from '../app/page-chrome.svelte.ts'
+  import { collectDroppedFiles, selectLocalTracks, type LocalSort, type LocalSourceFilter } from '../local-music/track-list.ts'
 
   let { mobile = false, active = true }: { mobile?: boolean; active?: boolean } = $props()
-  let sourceFilter = $state<'all' | 'local' | 'webdav'>('all')
-  let sheet = $state<'import' | 'sources' | 'track'>('import')
-  let sheetOpen = $state(false)
-  let selectedTrack = $state<LocalTrack | null>(null)
+
   const sourceFilters = [{ id: 'all', label: '全部' }, { id: 'local', label: '本机' }, { id: 'webdav', label: 'WebDAV' }] as const
-  const hasBothSources = $derived(localMusic.localTracks.length > 0 && localMusic.webdavTracks.length > 0)
-  const effectiveSource = $derived(mobile && hasBothSources ? sourceFilter : 'all')
-  const sheetTitle = $derived(sheet === 'import' ? '导入音乐' : sheet === 'sources' ? '音乐来源' : selectedTrack?.name || '歌曲操作')
-  const sourceSummary = $derived(localMusic.webdavLoading ? '扫描中…' : localMusic.webdavConnected ? localMusic.webdavTracks.length + ' 首歌曲' : '未连接')
+  const sortOptions = [{ id: 'recent', label: '最近添加' }, { id: 'name', label: '按歌名' }, { id: 'artist', label: '按歌手' }] as const
+
+  let sourceFilter = $state<LocalSourceFilter>('all')
+  let sortBy = $state<LocalSort>('recent')
+  let query = $state('')
+  let sheet = $state<'import' | 'webdav' | 'track'>('import')
+  let sheetOpen = $state(false)
+  let webdavMode = $state<'connect' | 'manage' | 'edit'>('connect')
+  let selectedTrack = $state<LocalTrack | null>(null)
+  let importMenuOpen = $state(false)
+  let sortMenuOpen = $state(false)
+  let webdavMenuOpen = $state(false)
+  let importWrap = $state<HTMLElement | null>(null)
+  let sortWrap = $state<HTMLElement | null>(null)
+  let webdavWrap = $state<HTMLElement | null>(null)
+  let dragging = $state(false)
+  let dragDepth = 0
+
+  let fileInput = $state<HTMLInputElement | null>(null)
+  let folderInput = $state<HTMLInputElement | null>(null)
+  let deleteTarget = $state<LocalTrack | null>(null)
+  let showClearConfirm = $state(false)
+
+  const pageChrome = getPageChromeHost()
+  const sourceCounts = $derived({ all: localMusic.tracks.length, local: localMusic.localTracks.length, webdav: localMusic.webdavTracks.length })
+  const sourceIndex = $derived(Math.max(0, sourceFilters.findIndex((item) => item.id === sourceFilter)))
+  const sortLabel = $derived(sortOptions.find((item) => item.id === sortBy)?.label || '排序')
+  const filteredTracks = $derived(selectLocalTracks(localMusic.tracks, sourceFilter, query, sortBy))
+  const sheetTitle = $derived(
+    sheet === 'import' ? '导入音乐'
+      : sheet === 'webdav' ? (localMusic.webdavConnected ? (webdavMode === 'edit' ? '编辑连接' : 'WebDAV 曲库') : '连接 WebDAV')
+        : selectedTrack?.name || '歌曲操作',
+  )
 
   function openSheet(kind: typeof sheet): void {
+    importMenuOpen = false
+    sortMenuOpen = false
+    webdavMenuOpen = false
     sheet = kind
     sheetOpen = true
   }
   function closeSheet(): void { sheetOpen = false }
+  function openWebdav(mode: 'connect' | 'manage' | 'edit'): void {
+    webdavMode = mode
+    openSheet('webdav')
+  }
+  function triggerInput(kind: 'file' | 'folder'): void {
+    importMenuOpen = false
+    closeSheet()
+    if (kind === 'folder') folderInput?.click()
+    else fileInput?.click()
+  }
   function chooseImport(input: HTMLInputElement | null): void {
     closeSheet()
     input?.click()
   }
-
-  $effect(() => { if (!active) closeSheet() })
-
-  let fileInput = $state<HTMLInputElement | null>(null)
-  let folderInput = $state<HTMLInputElement | null>(null)
-  let query = $state('')
-  let deleteTarget = $state<LocalTrack | null>(null)
-  let showClearConfirm = $state(false)
-  let filteredTracks = $derived.by<LocalTrack[]>(() => {
-    const keyword = query.trim().toLowerCase()
-    const tracks = effectiveSource === 'local' ? localMusic.localTracks : effectiveSource === 'webdav' ? localMusic.webdavTracks : localMusic.tracks
-    if (!keyword) return tracks
-    return tracks.filter((track) => [
-      track.name,
-      track.ar?.map((artist) => artist.name).join(' '),
-      track.al?.name,
-      track.fileName,
-      track.remoteUrl,
-    ].some((value) => String(value || '').toLowerCase().includes(keyword)))
-  })
-
-  onMount(() => { localMusic.init() })
-
-  function formatSize(bytes?: number): string {
-    if (!bytes) return '0 B'
-    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-    return `${(bytes / 1024 / 1024).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`
+  function closeMenus(event: PointerEvent): void {
+    if (!importMenuOpen && !sortMenuOpen && !webdavMenuOpen) return
+    const target = event.target as Node | null
+    if (importMenuOpen && importWrap && (!target || !importWrap.contains(target))) importMenuOpen = false
+    if (sortMenuOpen && sortWrap && (!target || !sortWrap.contains(target))) sortMenuOpen = false
+    if (webdavMenuOpen && webdavWrap && (!target || !webdavWrap.contains(target))) webdavMenuOpen = false
+  }
+  function closeMenusOnEscape(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return
+    importMenuOpen = false
+    sortMenuOpen = false
+    webdavMenuOpen = false
   }
 
   async function importSelection(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
@@ -63,58 +89,80 @@
     await localMusic.importFiles(input.files)
     input.value = ''
   }
-
   function playTrack(track: LocalTrack): void {
     const index = filteredTracks.findIndex((item) => item.id === track.id)
     player.playQueue(filteredTracks, Math.max(index, 0))
   }
-
   function playAll(): void {
     if (filteredTracks.length) player.playQueue(filteredTracks, 0)
   }
-
   async function confirmDelete(): Promise<void> {
     if (!deleteTarget) return
     player.removeTracksById([deleteTarget.id])
     await localMusic.remove(deleteTarget.id)
     deleteTarget = null
   }
-
   async function confirmClear(): Promise<void> {
     player.removeTracksById(localMusic.localTracks.map((track) => track.id))
     await localMusic.clear()
     showClearConfirm = false
   }
 
-  async function connectWebDav(): Promise<void> {
-    await localMusic.connectWebDav()
+  function hasFiles(event: DragEvent): boolean {
+    const types = event.dataTransfer?.types
+    return !!types && Array.from(types).includes('Files')
   }
+  function onDragEnter(event: DragEvent): void {
+    if (mobile || !active || !hasFiles(event)) return
+    event.preventDefault()
+    dragDepth += 1
+    dragging = true
+  }
+  function onDragOver(event: DragEvent): void {
+    if (mobile || !active || !hasFiles(event)) return
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  }
+  function onDragLeave(): void {
+    if (!dragging) return
+    dragDepth = Math.max(0, dragDepth - 1)
+    if (!dragDepth) dragging = false
+  }
+  async function onDrop(event: DragEvent): Promise<void> {
+    if (mobile || !active || !hasFiles(event)) return
+    event.preventDefault()
+    dragDepth = 0
+    dragging = false
+    if (!event.dataTransfer) return
+    const files = await collectDroppedFiles(event.dataTransfer)
+    if (files.length) await localMusic.importFiles(files)
+  }
+
+  onMount(() => { localMusic.init() })
+
+  $effect(() => {
+    if (!active) {
+      closeSheet()
+      importMenuOpen = false
+      sortMenuOpen = false
+      webdavMenuOpen = false
+      dragging = false
+      dragDepth = 0
+    }
+  })
+
+  $effect(() => {
+    if (!mobile || !active || !pageChrome) return
+    return pageChrome.register(() => ({
+      title: '本地音乐',
+      back: () => { if (sheetOpen) closeSheet(); else router.goBack() },
+      actions: [{ id: 'local-import', label: '导入', icon: 'add', placement: 'top' as const, disabled: localMusic.importing, run: () => openSheet('import') }],
+    }))
+  })
 </script>
 
-{#snippet webdavForm()}
-  <div class="local-webdav-form">
-    <label>
-      <span>地址</span>
-      <input type="url" bind:value={localMusic.webdavUrl} placeholder="https://example.com/dav/music/" autocomplete="url" />
-    </label>
-    <label>
-      <span>用户名</span>
-      <input type="text" bind:value={localMusic.webdavUsername} placeholder="可留空" autocomplete="username" />
-    </label>
-    <label>
-      <span>密码</span>
-      <input type="password" bind:value={localMusic.webdavPassword} placeholder="仅保存到本次会话" autocomplete="current-password" />
-    </label>
-    <button class="local-btn local-btn--secondary" disabled={localMusic.webdavLoading || !localMusic.webdavUrl.trim()} onclick={connectWebDav}>
-      <Icon name="link" size={17} /> {localMusic.webdavLoading ? '扫描中…' : localMusic.webdavConnected ? '重新扫描' : '连接'}
-    </button>
-    {#if localMusic.webdavConnected}
-      <button class="local-btn local-btn--ghost" disabled={localMusic.webdavLoading} onclick={() => localMusic.disconnectWebDav()}>
-        断开
-      </button>
-    {/if}
-  </div>
-{/snippet}
+<svelte:window onpointerdown={closeMenus} onkeydown={closeMenusOnEscape}
+  ondragenter={onDragEnter} ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop} />
 
 {#snippet statusMessage()}
   {#if localMusic.error || localMusic.message}
@@ -122,156 +170,203 @@
   {/if}
 {/snippet}
 
+{#snippet sourceSegmented()}
+  <div class="local-seg" role="group" aria-label="歌曲来源" style:--seg-index={sourceIndex}>
+    <span class="local-seg-thumb" aria-hidden="true"></span>
+    {#each sourceFilters as filter (filter.id)}
+      <button type="button" aria-pressed={sourceFilter === filter.id} onclick={() => { sourceFilter = filter.id }}>
+        <span>{filter.label}</span><small>{sourceCounts[filter.id]}</small>
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet searchBox()}
   <label class="local-search">
     <Icon name="search" size={17} />
-    <input type="search" bind:value={query} placeholder="搜索歌曲、歌手或专辑" aria-label="搜索本地音乐" />
+    <input type="search" bind:value={query} placeholder="搜索歌曲、歌手或文件名" aria-label="搜索本地音乐" />
   </label>
 {/snippet}
 
-{#snippet musicSources()}
-  <button class="local-source-entry" type="button" aria-haspopup="dialog" onclick={() => openSheet('sources')}>
-    <span class="local-source-label"><Icon name="link" size={18} /><strong>音乐来源</strong></span>
-    <span class="local-source-status">WebDAV · {sourceSummary}</span>
-  </button>
+{#snippet sortMenu()}
+  <div class="local-menu-wrap" bind:this={sortWrap}>
+    <button class="local-menu-btn" type="button" aria-haspopup="menu" aria-expanded={sortMenuOpen}
+      onclick={() => { sortMenuOpen = !sortMenuOpen; importMenuOpen = false; webdavMenuOpen = false }}>
+      <Icon name="list" size={16} /> {sortLabel}
+    </button>
+    {#if sortMenuOpen}
+      <div class="local-menu" role="menu" aria-label="排序方式">
+        {#each sortOptions as option (option.id)}
+          <button type="button" role="menuitemradio" aria-checked={sortBy === option.id}
+            onclick={() => { sortBy = option.id; sortMenuOpen = false }}>{option.label}</button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet desktopHeader()}
+  <header class="local-header">
+    <div class="local-heading">
+      <h1>本地音乐{#if localMusic.tracks.length}<span class="local-count-badge">{localMusic.tracks.length}</span>{/if}</h1>
+    </div>
+    {#if localMusic.tracks.length}
+      <div class="local-header-actions">
+        {#if localMusic.webdavConnected}
+          <div class="local-menu-wrap" bind:this={webdavWrap}>
+            <button class="local-webdav-pill" type="button" aria-haspopup="menu" aria-expanded={webdavMenuOpen}
+              onclick={() => { webdavMenuOpen = !webdavMenuOpen; importMenuOpen = false; sortMenuOpen = false }}>
+              <i class="local-webdav-dot" aria-hidden="true"></i> WebDAV · 已连接
+            </button>
+            {#if webdavMenuOpen}
+              <div class="local-menu" role="menu" aria-label="WebDAV 操作">
+                <button type="button" role="menuitem" onclick={() => { webdavMenuOpen = false; void localMusic.connectWebDav() }}>
+                  <Icon name="refresh" size={15} /> {localMusic.webdavLoading ? '扫描中…' : '重新扫描目录'}
+                </button>
+                <button type="button" role="menuitem" onclick={() => openWebdav('edit')}><Icon name="link" size={15} /> 编辑连接</button>
+                <button type="button" role="menuitem" onclick={() => { webdavMenuOpen = false; localMusic.disconnectWebDav() }}><Icon name="close" size={15} /> 断开连接</button>
+              </div>
+            {/if}
+          </div>
+        {:else}
+          <button class="local-webdav-pill local-webdav-pill--connect" type="button" onclick={() => openWebdav('connect')}>
+            <Icon name="link" size={14} /> 连接 WebDAV
+          </button>
+        {/if}
+        <button class="local-btn local-btn--primary" type="button" disabled={!filteredTracks.length || localMusic.importing || localMusic.scanning} onclick={playAll}>
+          <Icon name="play" size={16} /> 播放全部
+        </button>
+        <div class="local-menu-wrap" bind:this={importWrap}>
+          <button class="local-btn local-btn--secondary" type="button" aria-haspopup="menu" aria-expanded={importMenuOpen} disabled={localMusic.importing}
+            onclick={() => { importMenuOpen = !importMenuOpen; sortMenuOpen = false; webdavMenuOpen = false }}>
+            <Icon name="add" size={17} /> 导入
+          </button>
+          {#if importMenuOpen}
+            <div class="local-menu local-import-menu" role="menu" aria-label="导入操作">
+              <button type="button" role="menuitem" onclick={() => triggerInput('folder')}><Icon name="folder" size={16} /> 导入文件夹</button>
+              <button type="button" role="menuitem" onclick={() => triggerInput('file')}><Icon name="add" size={16} /> 导入音频文件</button>
+              <button type="button" role="menuitem" onclick={() => openWebdav(localMusic.webdavConnected ? 'edit' : 'connect')}><Icon name="link" size={16} /> {localMusic.webdavConnected ? '编辑 WebDAV' : '连接 WebDAV'}</button>
+              {#if localMusic.localTracks.length}
+                <span class="local-menu-sep" role="separator"></span>
+                <button type="button" role="menuitem" class="danger" onclick={() => { importMenuOpen = false; showClearConfirm = true }}>清空本机导入</button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      </div>
+    {/if}
+  </header>
 {/snippet}
 
 <div class="local-page fade-in" class:mobile>
   <input bind:this={fileInput} class="local-file-input" type="file" accept="audio/*,.mp3,.flac,.wav,.ogg,.opus,.m4a,.aac" multiple onchange={importSelection} />
   <input bind:this={folderInput} class="local-file-input" type="file" accept="audio/*,.mp3,.flac,.wav,.ogg,.opus,.m4a,.aac" multiple webkitdirectory={true} onchange={importSelection} />
 
-  {#if !mobile}
-    <header class="local-header">
-      <div>
-        <span class="local-kicker">On this device</span>
-        <h1>本地音乐</h1>
-        <p>{localMusic.tracks.length} 首 · 本机 {localMusic.localTracks.length} 首 · WebDAV {localMusic.webdavTracks.length} 首</p>
-      </div>
-      <div class="local-header-actions">
-        <button class="local-btn local-btn--secondary" disabled={localMusic.importing} onclick={() => fileInput?.click()}>
-          <Icon name="add" size={17} /> 导入文件
-        </button>
-        <button class="local-btn local-btn--secondary" disabled={localMusic.importing} onclick={() => folderInput?.click()}>
-          <Icon name="folder" size={17} /> 导入文件夹
-        </button>
-        <button class="local-btn local-btn--primary" disabled={!filteredTracks.length || localMusic.importing} onclick={playAll}>
-          <Icon name="play" size={17} /> 播放全部
-        </button>
-      </div>
-    </header>
-  {:else if localMusic.tracks.length}
-    <div class="local-mobile-controls">
-      <span class="local-count">{localMusic.tracks.length} 首</span>
-      <button class="local-btn local-btn--secondary" type="button" aria-haspopup="dialog" disabled={localMusic.importing} onclick={() => openSheet('import')}>
-        <Icon name="add" size={16} /> 导入
-      </button>
-      <button class="local-btn local-btn--primary" type="button" disabled={!filteredTracks.length || localMusic.importing} onclick={playAll}>
-        <Icon name="play" size={16} /> 播放全部
-      </button>
-    </div>
-  {/if}
+  {#if !mobile}{@render desktopHeader()}{/if}
 
   {#if localMusic.importing}
     <div class="local-import-status" role="status">
       <span>正在导入 {localMusic.importCurrent} / {localMusic.importTotal}</span>
       <div><i style:width={localMusic.importTotal ? (localMusic.importCurrent / localMusic.importTotal * 100) + '%' : '0%'}></i></div>
     </div>
-  {:else if !mobile || !sheetOpen || sheet !== 'sources'}
+  {:else if !sheetOpen}
     {@render statusMessage()}
   {/if}
 
-  {#if !mobile}
-    <section class="local-webdav">
-      <div>
-        <span class="local-kicker">Remote library</span>
-        <h2>WebDAV 曲库</h2>
-        <p>连接 NAS、AList、坚果云等 WebDAV 目录，扫描到的音频会进入同一个播放队列。</p>
-      </div>
-      {@render webdavForm()}
-    </section>
-  {/if}
-
   {#if localMusic.tracks.length}
-    <div class="local-toolbar">
-      {@render searchBox()}
-      {#if !mobile}
-        <button class="local-clear" disabled={!localMusic.localTracks.length} onclick={() => showClearConfirm = true}>清空本机导入</button>
-      {/if}
-    </div>
     {#if mobile}
-      {#if hasBothSources}
-        <div class="local-source-filters" role="group" aria-label="歌曲来源">
-          {#each sourceFilters as filter (filter.id)}
-            <button type="button" aria-pressed={effectiveSource === filter.id} onclick={() => sourceFilter = filter.id}>{filter.label}</button>
-          {/each}
-        </div>
-      {/if}
-      {@render musicSources()}
+      <div class="local-mobile-filters">
+        {@render sourceSegmented()}
+        {#if localMusic.webdavConnected}
+          <button class="local-webdav-pill" type="button" aria-haspopup="dialog" onclick={() => openWebdav('manage')}>
+            <i class="local-webdav-dot" aria-hidden="true"></i> WebDAV · 已连接
+          </button>
+        {:else}
+          <button class="local-webdav-pill local-webdav-pill--connect" type="button" aria-haspopup="dialog" onclick={() => openWebdav('connect')}>
+            <Icon name="link" size={14} /> 连接 WebDAV
+          </button>
+        {/if}
+      </div>
     {/if}
+    <div class="local-toolbar">
+      <div class="local-toolbar-left">
+        {#if !mobile}{@render sourceSegmented()}{/if}
+        {@render searchBox()}
+      </div>
+      <div class="local-toolbar-right">
+        {@render sortMenu()}
+        <button class="local-icon-btn" type="button" aria-label="重新扫描曲库" title="重新扫描" disabled={localMusic.scanning || localMusic.webdavLoading}
+          onclick={() => localMusic.rescan()}>
+          <span class:spinning={localMusic.scanning || localMusic.webdavLoading}><Icon name="refresh" size={17} /></span>
+        </button>
+      </div>
+    </div>
   {/if}
 
   {#if localMusic.loading || !localMusic.initialized}
     <div class="local-empty" role="status">正在读取本地曲库…</div>
   {:else if !localMusic.tracks.length}
     <div class="local-empty">
-      <span class="local-empty-icon"><Icon name="music" size={30} /></span>
+      <span class="local-empty-icon"><Icon name="folder" size={30} /></span>
       <h2>还没有本地歌曲</h2>
-      <p>导入音频文件或文件夹后，就可以在这里播放。</p>
-      <button class="local-btn local-btn--primary" type="button" aria-haspopup={mobile ? 'dialog' : undefined} disabled={localMusic.importing}
-        onclick={() => { if (mobile) openSheet('import'); else fileInput?.click() }}>
-        {#if mobile}<Icon name="add" size={18} /> 导入音乐{:else}选择音乐文件{/if}
-      </button>
+      <p>导入音频文件或整个文件夹，把它们收进同一个曲库，随时播放。</p>
+      <div class="local-empty-actions">
+        <button class="local-btn local-btn--primary" type="button" disabled={localMusic.importing} onclick={() => folderInput?.click()}>
+          <Icon name="folder" size={17} /> 导入文件夹
+        </button>
+        <button class="local-btn local-btn--secondary" type="button" disabled={localMusic.importing} onclick={() => fileInput?.click()}>
+          <Icon name="add" size={17} /> 选择文件
+        </button>
+      </div>
+      <button class="local-empty-webdav" type="button" onclick={() => openWebdav(localMusic.webdavConnected ? 'manage' : 'connect')}>或连接 WebDAV 远程曲库 ›</button>
+      <small class="local-empty-hint">{mobile ? '支持 FLAC · WAV · MP3 · M4A 等常见格式' : '支持直接拖入 FLAC · WAV · MP3 · M4A'}</small>
     </div>
-    {#if mobile}{@render musicSources()}{/if}
   {:else if !filteredTracks.length}
-    <div class="local-empty local-empty--compact">没有匹配“{query.trim()}”的本地歌曲</div>
+    <div class="local-empty local-empty--compact">
+      {query.trim() ? `没有匹配“${query.trim()}”的本地歌曲` : sourceFilter === 'webdav' ? '还没有 WebDAV 歌曲' : '还没有本机歌曲'}
+    </div>
   {:else}
     <div class="local-list" role="list">
       {#each filteredTracks as track, index (track.id)}
-        <div class="local-track" class:active={player.id === track.id} role="listitem">
-          <button class="local-track-main" onclick={() => playTrack(track)} aria-label={'播放 ' + track.name}>
-            {#if !mobile}<span class="local-track-index">{player.id === track.id && player.playing ? '▶' : index + 1}</span>{/if}
-            <span class="local-track-cover"><Icon name="music-note" size={20} /></span>
-            <span class="local-track-copy">
-              <strong>{track.name}</strong>
-              <small>{track.ar?.map((artist) => artist.name).join(' / ') || (track.source === 'webdav' ? 'WebDAV' : '未知歌手')}</small>
-            </span>
-            {#if !mobile}
-              <span class="local-track-album">{track.al?.name || '本地音乐'}</span>
-              <span class="local-track-size">{formatSize(track.fileSize)}</span>
-              <span class="local-track-duration">{track.dt ? formatDuration(track.dt) : '--:--'}</span>
-            {/if}
-          </button>
-          {#if mobile}
-            <button class="local-track-menu" type="button" aria-label={'更多操作：' + track.name} aria-haspopup="dialog"
-              onclick={() => { selectedTrack = track; openSheet('track') }}><Icon name="more" size={20} /></button>
-          {:else}
-            <button class="local-track-delete" onclick={() => deleteTarget = track} aria-label={'从曲库移除 ' + track.name} title={track.source === 'webdav' ? '移除本次 WebDAV 结果' : '从曲库移除'}>
-              <Icon name="trash" size={17} />
-            </button>
-          {/if}
-        </div>
+        <LocalTrackRow track={track} {index} {mobile} active={player.id === track.id} playing={player.id === track.id && player.playing}
+          onPlay={() => playTrack(track)} onMenu={() => { selectedTrack = track; openSheet('track') }} onDelete={() => deleteTarget = track} />
       {/each}
     </div>
   {/if}
+
   {#if mobile && localMusic.localTracks.length}
-    <button class="local-clear" onclick={() => showClearConfirm = true}>清空本机导入</button>
+    <button class="local-clear" type="button" onclick={() => showClearConfirm = true}>清空本机导入</button>
+  {/if}
+
+  {#if dragging}
+    <div class="local-drop-overlay" role="status">
+      <span class="local-drop-icon"><Icon name="folder" size={34} /></span>
+      <strong>松开以导入到本地曲库</strong>
+      <span>支持 FLAC · WAV · MP3 · M4A</span>
+    </div>
   {/if}
 </div>
 
-{#if mobile && active && sheetOpen}
-  <MobileSheet title={sheetTitle} panelClass="mobile-choice-sheet local-sheet" closeLabel={'关闭' + sheetTitle} onClose={closeSheet}>
+{#if active && sheetOpen}
+  <MobileSheet title={sheetTitle} panelClass="mobile-choice-sheet local-sheet" backdropClass="mobile-choice-backdrop local-sheet-backdrop"
+    closeLabel={'关闭' + sheetTitle} onClose={closeSheet}>
     {#snippet header()}
-      <header><h2>{sheetTitle}</h2><button class="mobile-choice-done" type="button" onclick={closeSheet}>完成</button></header>
+      <header><h2>{sheetTitle}</h2><button class="mobile-choice-done local-sheet-done" type="button" onclick={closeSheet}>完成</button></header>
     {/snippet}
     <div class="mobile-choice-body">
       {#if sheet === 'import'}
-        <button class="mobile-choice-option" type="button" onclick={() => chooseImport(fileInput)}><Icon name="add" size={20} /><span>导入文件</span></button>
-        <button class="mobile-choice-option" type="button" onclick={() => chooseImport(folderInput)}><Icon name="folder" size={20} /><span>导入文件夹</span></button>
-      {:else if sheet === 'sources'}
-        <p class="local-source-note">连接 WebDAV，扫描到的歌曲会显示在本地音乐里。</p>
-        {@render webdavForm()}
-        {@render statusMessage()}
+        <button class="mobile-choice-option" type="button" onclick={() => triggerInput('folder')}><Icon name="folder" size={20} /><span>导入文件夹</span></button>
+        <button class="mobile-choice-option" type="button" onclick={() => triggerInput('file')}><Icon name="add" size={20} /><span>导入音频文件</span></button>
+        <button class="mobile-choice-option" type="button" onclick={() => openWebdav(localMusic.webdavConnected ? 'edit' : 'connect')}>
+          <Icon name="link" size={20} /><span>{localMusic.webdavConnected ? '编辑 WebDAV' : '连接 WebDAV'}</span>
+        </button>
+        {#if localMusic.localTracks.length}
+          <button class="mobile-choice-option local-remove-action" type="button" onclick={() => { closeSheet(); showClearConfirm = true }}>
+            <Icon name="trash" size={20} /><span>清空本机导入</span>
+          </button>
+        {/if}
+      {:else if sheet === 'webdav'}
+        <WebDavPanel mode={webdavMode} onDone={closeSheet} />
       {:else if selectedTrack}
         <button class="mobile-choice-option local-remove-action" type="button" onclick={() => { deleteTarget = selectedTrack; closeSheet() }}>
           <Icon name="trash" size={19} /><span>从曲库移除</span>
@@ -300,97 +395,3 @@
   onConfirm={confirmClear}
   onCancel={() => showClearConfirm = false}
 />
-
-<style>
-  .local-page { display: grid; gap: 22px; }
-  .local-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
-  .local-kicker { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; }
-  .local-header h1 { margin: 6px 0 5px; font-size: 36px; line-height: 1.08; }
-  .local-header p { color: var(--text-tertiary); font-size: 13px; }
-  .local-header-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .local-file-input { display: none; }
-  .local-btn { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 15px; border-radius: var(--radius-md); font-size: 13px; font-weight: 700; transition: background 150ms var(--ease-out); }
-  .local-btn:disabled { opacity: .48; cursor: default; }
-  .local-btn--secondary { color: var(--text); background: var(--bg-elevated); border: 1px solid var(--border); }
-  .local-btn--primary { color: #fff; background: var(--accent); }
-  .local-btn--ghost { color: var(--text-tertiary); background: transparent; border: 1px solid var(--border); }
-  .local-import-status, .local-message { padding: 12px 14px; border-radius: var(--radius-md); background: var(--accent-bg); color: var(--accent); font-size: 13px; font-weight: 500; }
-  .local-import-status { display: grid; gap: 8px; }
-  .local-import-status > div { height: 4px; overflow: hidden; border-radius: 999px; background: var(--bg-layer); }
-  .local-import-status i { display: block; height: 100%; background: var(--accent); transition: width .16s; }
-  .local-message.error { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
-  .local-webdav { min-width: 0; display: grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.4fr); align-items: end; gap: 16px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-elevated) 70%, transparent); }
-  .local-webdav h2 { margin: 6px 0 5px; font-size: 20px; line-height: 1.2; }
-  .local-webdav p { max-width: 460px; color: var(--text-tertiary); font-size: 13px; line-height: 1.5; }
-  .local-webdav-form { min-width: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(96px, .7fr) minmax(96px, .7fr) max-content max-content; gap: 8px; align-items: end; }
-  .local-webdav-form label { min-width: 0; display: grid; gap: 6px; color: var(--text-tertiary); font-size: 12px; font-weight: 500; }
-  .local-webdav-form input { width: 100%; min-width: 0; height: 38px; padding: 0 11px; border: 1px solid var(--border); border-radius: var(--radius-md); outline: 0; color: var(--text); background: var(--bg-layer); font: inherit; overflow: hidden; text-overflow: ellipsis; }
-  .local-webdav-form input:focus { border-color: var(--accent); }
-  .local-webdav-form .local-btn { min-width: 0; white-space: nowrap; }
-  .local-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .local-search { width: min(420px, 100%); min-height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-tertiary); }
-  .local-search:focus-within { border-color: var(--accent); }
-  .local-search input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; }
-  .local-clear { min-height: 36px; color: var(--danger); font-size: 13px; font-weight: 500; }
-  .local-clear:disabled { opacity: .45; cursor: default; }
-  .local-list { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-elevated) 76%, transparent); }
-  .local-track { display: grid; grid-template-columns: minmax(0, 1fr) 42px; align-items: center; border-bottom: 1px solid var(--border); }
-  .local-track:last-child { border-bottom: 0; }
-  .local-track:hover, .local-track.active { background: var(--bg-hover); }
-  .local-track.active { color: var(--accent); }
-  .local-track-main { min-width: 0; display: grid; grid-template-columns: 30px 40px minmax(160px, 1.4fr) minmax(100px, .8fr) 72px 54px; align-items: center; gap: 10px; padding: 10px 4px 10px 12px; color: inherit; text-align: left; }
-  .local-track-index, .local-track-size, .local-track-duration { color: var(--text-tertiary); font-size: 12px; text-align: center; }
-  .local-track-cover { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-tertiary); background: var(--bg-layer); }
-  .local-track-copy { min-width: 0; display: grid; gap: 3px; }
-  .local-track-copy strong, .local-track-copy small, .local-track-album { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .local-track-copy strong { font-size: 14px; font-weight: 500; }
-  .local-track-copy small, .local-track-album { color: var(--text-tertiary); font-size: 12px; }
-  .local-track-delete { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-tertiary); opacity: 0; }
-  .local-track:hover .local-track-delete, .local-track-delete:focus-visible { opacity: 1; }
-  .local-track-delete:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
-  .local-empty { min-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); color: var(--text-tertiary); text-align: center; }
-  .local-empty-icon { width: 68px; height: 68px; display: grid; place-items: center; border-radius: var(--radius-lg); color: var(--accent); background: var(--accent-bg); }
-  .local-empty h2 { color: var(--text); font-size: 20px; }
-  .local-empty p { max-width: 420px; font-size: 13px; line-height: 1.6; }
-  .local-empty--compact { min-height: 180px; }
-
-  @media (max-width: 1120px) {
-    .local-webdav { grid-template-columns: 1fr; align-items: stretch; }
-    .local-webdav-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .local-webdav-form label:first-child { grid-column: 1 / -1; }
-  }
-
-  .mobile.local-page { gap: 12px; padding-bottom: 24px; }
-  .local-mobile-controls { display: flex; align-items: center; gap: 8px; }
-  .local-mobile-controls .local-btn { min-height: 40px; padding: 0 12px; white-space: nowrap; }
-  .local-count { flex: 1; color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
-  .mobile .local-search { width: 100%; min-height: 44px; }
-  .local-source-entry { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-surface); text-align: start; }
-  .local-source-label { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text); }
-  .local-source-label strong { font-size: 14px; font-weight: 500; }
-  .local-source-status { color: var(--text-secondary); font-size: 12px; text-align: end; }
-  .local-source-filters { display: flex; gap: 6px; }
-  .local-source-filters button { min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font-size: 13px; }
-  .local-source-filters button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); }
-  .mobile .local-empty { min-height: 0; padding: 30px 14px 24px; gap: 10px; border: none; }
-  .mobile .local-empty-icon { width: 56px; height: 56px; color: var(--accent); }
-  .mobile .local-empty h2 { font-size: 18px; }
-  .mobile .local-empty p { max-width: 26ch; }
-  .mobile .local-empty .local-btn { min-height: 44px; margin-top: 5px; }
-  .mobile .local-list { border-radius: var(--radius-md); background: var(--md-container-highest); }
-  .mobile .local-track { position: relative; grid-template-columns: minmax(0, 1fr) 44px; border-bottom: 0; }
-  .mobile .local-track:not(:last-child)::after { position: absolute; inset: auto 8px 0 58px; height: 1px; background: var(--border); content: ''; pointer-events: none; }
-  .mobile .local-track-main { min-height: 58px; padding: 8px 0 8px 8px; grid-template-columns: 40px minmax(0, 1fr); }
-  .mobile .local-track-copy strong { font-size: 15px; font-weight: 400; }
-  .mobile .local-track-copy small { color: var(--text-secondary); }
-  .mobile .local-track.active { background: transparent; color: var(--md-primary); }
-  .local-track-menu { display: grid; place-items: center; width: 44px; height: 44px; color: var(--text-secondary); }
-  .local-track-menu :global(svg) { rotate: 90deg; }
-  .mobile .local-clear { justify-self: end; }
-  :global(.local-sheet h2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  :global(.local-sheet .mobile-choice-option) { justify-content: flex-start; }
-  :global(.local-sheet .local-webdav-form) { grid-template-columns: 1fr; margin: 4px 8px 8px; }
-  :global(.local-sheet .local-webdav-form input) { height: 44px; }
-  .local-source-note { padding: 4px 8px; color: var(--text-secondary); font-size: 13px; }
-  :global(.local-sheet .local-remove-action) { color: var(--danger); }
-</style>

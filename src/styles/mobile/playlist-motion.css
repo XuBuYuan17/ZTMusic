@@ -10,7 +10,6 @@ html.mobile-runtime .playlist-cover-open {
 }
 
 html.mobile-runtime .playlist-cover-open {
-  position: relative;
   overflow: hidden;
   transform-origin: center;
 }

@@ -53,6 +53,10 @@
 
 关于配置及使用限制，见[多音源指南](docs/guides/multi-source.md)、[本地音乐指南](docs/guides/local-music.md)和 [Android 指南](docs/guides/android.md)。
 
+### Nagi 桌面联动（开发中）
+
+Windows 端提供可选的 [Nagi](https://github.com/XuBuYuan17/Nagi) 本地数据桥：在 Nagi 托盘开启 `ZTMusic lyrics and queue` 后，哲听将当前同步歌词及已确定的待播曲目提供给 Nagi；播放控制继续使用系统 SMTC。不开启不发布，关闭后清理快照，不暴露网络端口。需要双方对应开发版，尚待实机联调。
+
 ## 从源码开始
 
 需要 Node.js 24 或更高版本，以及 pnpm 10.28.1。
@@ -64,7 +68,7 @@ pnpm install
 pnpm dev
 ```
 
-在浏览器中打开 `http://localhost:5173`。这足以进行大部分界面开发；涉及系统媒体会话、原生音频或安装程序的改动，则需要使用对应平台的应用包验证。
+在浏览器中打开 `http://localhost:5177`。这足以进行大部分界面开发；涉及系统媒体会话、原生音频或安装程序的改动，则需要使用对应平台的应用包验证。
 
 ```bash
 pnpm verify

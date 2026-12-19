@@ -19,9 +19,9 @@ use windows::Win32::System::WinRT::{
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 
 #[cfg(feature = "dev-channel")]
-const APP_USER_MODEL_ID: &str = "com.zheting.music.dev";
+pub(crate) const APP_USER_MODEL_ID: &str = "com.zheting.music.dev";
 #[cfg(not(feature = "dev-channel"))]
-const APP_USER_MODEL_ID: &str = "com.zheting.music";
+pub(crate) const APP_USER_MODEL_ID: &str = "com.zheting.music";
 /// 消息通道容量：这些是「最新状态覆盖旧的」的更新，消费端一次只取一条，
 /// 留几格缓冲足够吸收突发，塞满就丢（发送端用的是 try_send）。
 const SMTC_CHANNEL_CAPACITY: usize = 8;

@@ -57,6 +57,7 @@ DEV → main PR
 - **Release Management**：仅在 main 手动准备版本 PR，合入本仓库的正式版本 PR 后自动创建标签并触发 Build Installers。
 
 Android 测试包使用独立包名与测试签名，不进入正式桌面 Release。
+为控制 debug APK 体积，Android CI 的 Cargo dev profile 不包含 Rust 原生调试信息；WebView 调试和测试包身份不变，原生符号级调试需要另行构建带调试信息的版本。
 
 ### 手动触发
 

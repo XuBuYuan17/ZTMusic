@@ -5,7 +5,7 @@
   "identifier": "com.zheting.music",
   "build": {
     "frontendDist": "../dist",
-    "devUrl": "http://localhost:5173",
+    "devUrl": "http://localhost:5177",
     "beforeDevCommand": "pnpm dev",
     "beforeBuildCommand": "pnpm build",
     "removeUnusedCommands": true
@@ -23,7 +23,8 @@
         "fullscreen": false,
         "decorations": false,
         "devtools": false,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling"
+        "dragDropEnabled": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling --enable-gpu-rasterization --enable-zero-copy"
       }
     ],
     "security": {

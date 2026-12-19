@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 if (!process.env.PR9_PLAYWRIGHT_MODULE) throw new Error('Set PR9_PLAYWRIGHT_MODULE to an existing Playwright module')
 const { chromium } = await import(pathToFileURL(process.env.PR9_PLAYWRIGHT_MODULE).href)
 const browser = await chromium.launch({ headless: true, ...(process.env.ZT_BROWSER_CHANNEL ? { channel: process.env.ZT_BROWSER_CHANNEL } : {}) })
-const base = process.env.ZT_BROWSER_URL || 'http://127.0.0.1:5173'
+const base = process.env.ZT_BROWSER_URL || 'http://127.0.0.1:5177'
 try {
   const context = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true })
   const page = await context.newPage()

@@ -65,19 +65,19 @@
 <section class="sr-start" aria-label="搜索起始页">
   {#if history.length}
     <header class="sr-block-head"><h2>最近搜索</h2><button type="button" onclick={clearHistory}>清空</button></header>
-    <ul class="sr-history">
+    <div class="sr-history">
       {#each history as term (term)}
-        <li>
+        <span class="sr-history__chip">
           <button type="button" class="sr-history__term" onclick={() => onQuery(term)}>
-            <Icon name="clock" size={16} strokeWidth={1.6} />
+            <Icon name="clock" size={14} strokeWidth={1.6} />
             <span>{term}</span>
           </button>
           <button type="button" class="sr-history__remove" aria-label={`删除搜索记录 ${term}`} onclick={() => removeHistory(term)}>
-            <Icon name="close" size={14} strokeWidth={2} />
+            <Icon name="close" size={12} strokeWidth={2} />
           </button>
-        </li>
+        </span>
       {/each}
-    </ul>
+    </div>
   {/if}
 
   {#if hotState !== 'error'}
@@ -117,13 +117,17 @@
   <button type="button" class="sr-import" onclick={onFocusInput}>
     <span class="sr-import__icon" aria-hidden="true"><Icon name="link" size={18} strokeWidth={1.6} /></span>
     <span class="sr-import__copy"><strong>从链接导入音乐</strong><small>支持网易云音乐链接与 Bilibili 视频链接</small></span>
-    <Icon name="chevron-right" size={18} strokeWidth={1.6} />
   </button>
   {#if importNotice}<p class="sr-notice" role="alert">{importNotice}</p>{/if}
 </section>
 
 <style>
   .sr-start { display: grid; gap: 12px; }
+  .sr-block-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  .sr-block-head h2 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
+  .sr-block-head button { min-height: 28px; padding: 0 2px; border: 0; background: transparent; color: var(--text-tertiary); font-size: 12px; cursor: pointer; }
+  .sr-block-head button:hover { color: var(--accent); }
+  .sr-notice { margin: 0; color: var(--danger); font-size: 13px; }
   .sr-heat-loading { margin: 0; padding: 18px 4px; color: var(--text-tertiary); font-size: 13px; }
   .sr-heat { display: grid; grid-auto-flow: column; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); gap: 0 16px; margin: 0; padding: 0; list-style: none; }
   .sr-heat__item { display: flex; align-items: baseline; gap: 8px; width: 100%; min-width: 0; padding: 5px 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); text-align: left; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
@@ -138,14 +142,14 @@
   :global(html.mobile-runtime) .sr-heat { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 0; }
   :global(html.mobile-runtime) .sr-heat li:nth-child(n + 6) { display: none; }
 
-  .sr-history { display: grid; margin: 0; padding: 0; list-style: none; }
-  .sr-history li { display: flex; align-items: center; gap: 8px; box-shadow: inset 0 -1px var(--border); }
-  .sr-history__term { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--text); font-size: 14px; text-align: left; cursor: pointer; }
+  .sr-history { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+  .sr-history__chip { display: inline-flex; align-items: center; max-width: 100%; border-radius: 999px; background: var(--bg-hover); }
+  .sr-history__term { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 34px; padding: 0 4px 0 12px; border: 0; background: transparent; color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
   .sr-history__term span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sr-history__term :global(svg) { flex: none; color: var(--text-tertiary); }
   .sr-history__term:hover { color: var(--accent); }
-  .sr-history__remove { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: transparent; color: var(--text-tertiary); cursor: pointer; }
-  .sr-history__remove:hover { background: var(--bg-hover); color: var(--text); }
+  .sr-history__remove { display: grid; place-items: center; width: 28px; height: 28px; margin-right: 4px; border: 0; border-radius: 999px; background: transparent; color: var(--text-tertiary); cursor: pointer; }
+  .sr-history__remove:hover { background: var(--bg-elevated); color: var(--text); }
 
   .sr-discover { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .sr-discover__tile { display: grid; gap: 3px; align-content: center; min-height: 72px; padding: 12px 14px; border: 1px solid transparent; border-radius: var(--radius-md); background: color-mix(in srgb, var(--tile) 26%, var(--bg-surface)); color: var(--text); text-align: left; cursor: pointer; transition: background-color var(--dur-fast); }
@@ -164,4 +168,8 @@
   @media (min-width: 1120px) {
     .sr-discover { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
+  :global(html.mobile-runtime) .sr-block-head h2 { font-size: 16px; }
+  :global(html.mobile-runtime) .sr-block-head button { min-height: 36px; }
+  :global(html.mobile-runtime) .sr-history__term { min-height: 40px; }
+  :global(html.mobile-runtime) .sr-history__remove { width: 34px; height: 34px; }
 </style>

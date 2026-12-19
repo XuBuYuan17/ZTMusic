@@ -4,7 +4,7 @@
   import { sameTrack, type TrackIdentity } from '../player/track-identity.ts'
   import SongRow from './SongRow.svelte'
   import { withRowKeys, type SongRowData } from './song-row.ts'
-
+  import { openAlbumRef, openArtistRef } from '../app/nav-refs.ts'
   // 共享歌曲列表：只负责表格骨架、表头插槽、行渲染、序号与当前播放标识。
   // 搜索、排序、队列策略全部由上层通过 rows / onPlay / header 决定，这里不碰播放器。
   let {
@@ -23,8 +23,8 @@
     loadingMore = false,
     error = '',
     onPlay,
-    onOpenArtist,
-    onOpenAlbum,
+    onOpenArtist = openArtistRef,
+    onOpenAlbum = openAlbumRef,
     onLoadMore,
     /** 行菜单：右键/更多/键盘/长按最终都走同一个入口 */
     onRowMenu,

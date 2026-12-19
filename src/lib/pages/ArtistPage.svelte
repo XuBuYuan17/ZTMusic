@@ -4,9 +4,11 @@
   import { coverUrl, coverRectUrl } from '../utils/image.ts'
   import SongListActions from '../components/SongListActions.svelte'
   import PlaylistTrackTable from '../components/PlaylistTrackTable.svelte'
+  import EditorialTrackSurface from '../components/EditorialTrackSurface.svelte'
   import PlaylistCoverCard from '../components/PlaylistCoverCard.svelte'
   import { albumReleaseYear, groupArtistAlbumsByYear } from './artist-album-years.ts'
   import Icon from '../components/ui/Icon.svelte'
+  import BackButton from '../components/ui/BackButton.svelte'
   import { responsive } from '../utils/responsive.ts'
 
   // 与 router 的 DetailTrack 结构对齐（只列本组件实际读取的字段），router 传入时结构兼容
@@ -60,7 +62,6 @@
     onPlayTrack,
     onOpenAlbum,
     onOpenArtist,
-    onOpenUser,
     onToggleFollow,
   }: {
     artist?: ArtistInfoLike | null
@@ -73,7 +74,6 @@
     onPlayTrack?: (track: ArtistTrack) => void
     onOpenAlbum?: (id: unknown) => void
     onOpenArtist?: (id: unknown) => void
-    onOpenUser?: (id: unknown) => void
     onToggleFollow?: () => void
   } = $props()
 
@@ -123,11 +123,11 @@
 </script>
 
 {#snippet hotTracks(skeleton = false)}
-  <div class="playlist-track-surface">
+  <EditorialTrackSurface>
     <PlaylistTrackTable {skeleton} showHeader={false} skeletonLabel="加载热门歌曲"
       tracks={visibleSongs} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null}
       onPlay={playHotTrack} {onOpenArtist} {onOpenAlbum} />
-  </div>
+  </EditorialTrackSurface>
 {/snippet}
 
 {#snippet artistBio()}
@@ -146,9 +146,10 @@
 
 <div class="artist-page">
   {#if loading && !artist}
-    <div class="artist-hero">
+    <div class="artist-hero" class:editorial-hero={!$responsive.isMobile}>
       <div class="artist-hero-bg"></div>
       <div class="artist-hero-mask"></div>
+      {#if onBack}<div class="editorial-back"><BackButton tone="overlay" label="返回" onclick={onBack} /></div>{/if}
       <div class="artist-avatar-wrap">
         <div class="artist-avatar skeleton-block"></div>
       </div>
@@ -183,10 +184,11 @@
       <button onclick={onBack}>返回</button>
     </div>
   {:else if artist}
-    <div class="artist-hero">
-      <div class="artist-hero-bg" style="background-image:url({coverRectUrl(artist.cover || avatarSource, $responsive.isMobile ? 640 : 1000, $responsive.isMobile ? 360 : 500)})"></div>
+    <div class="artist-hero" class:editorial-hero={!$responsive.isMobile}>
+      <div class="artist-hero-bg" style="background-image:url({coverRectUrl(artist.cover || avatarSource, 160, 90)})"></div>
       <div class="artist-hero-grain"></div>
       <div class="artist-hero-mask"></div>
+      {#if onBack}<div class="editorial-back"><BackButton tone="overlay" label="返回" onclick={onBack} /></div>{/if}
       <div class="artist-avatar-wrap">
         {#if avatarSource}
           <img class="artist-avatar" src={coverUrl(avatarSource, $responsive.isMobile ? 240 : 360)} alt={artist.name as string} loading="eager" referrerpolicy="no-referrer" />
@@ -205,9 +207,6 @@
           {#if artist.albumSize}<span>{artist.albumSize} 张专辑</span>{/if}
           {#if (artist.identities as unknown[] | undefined)?.length}<span>{(artist.identities as string[]).join(' · ')}</span>{/if}
         </div>
-        {#if $responsive.isMobile && artist.accountUserId}
-          <button class="artist-profile-link" type="button" aria-label="查看歌手的网易云账号主页" onclick={() => onOpenUser?.(artist.accountUserId)}>网易云账号</button>
-        {/if}
       </div>
       {#if $responsive.isMobile}{@render artistBio()}{/if}
         <div class="artist-actions">
@@ -218,9 +217,6 @@
           <button class="artist-follow-btn" class:active={artist.followed} onclick={onToggleFollow}>
             {artist.followed ? '已关注' : '关注'}
           </button>
-          {#if !$responsive.isMobile && artist.accountUserId}
-            <button class="artist-profile-btn" onclick={() => onOpenUser?.(artist.accountUserId)}>网易云账号</button>
-          {/if}
           {#if albums.length}<span class="artist-work-count">{albums.length} 张作品已收录</span>{/if}
         </div>
     </div>
@@ -235,7 +231,7 @@
             {#if songs.length > 5}
               <button class="artist-section-action secondary" onclick={() => showAllSongs = !showAllSongs}>{showAllSongs ? '收起' : `查看全部 ${songs.length} 首`}</button>
             {/if}
-            {#if !$responsive.isMobile}<button class="artist-section-action" onclick={onPlayAll}>播放全部</button>{/if}
+            {#if !$responsive.isMobile}<button class="artist-section-action" onclick={onPlayAll}><Icon name="play" size={14} fill="currentColor" />播放全部</button>{/if}
           </div>
         </div>
         {@render hotTracks()}
@@ -315,7 +311,7 @@
 </div>
 
 <style>
-  .artist-page { min-height: 100%; padding-bottom: 18px; }
+  .artist-page { --artist-gutter: 44px; min-height: 100%; padding-bottom: 18px; }
   .artist-empty { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; min-height: 360px; color: var(--text-secondary); }
   .artist-empty p { margin: 0; }
   .artist-empty button { min-height: 36px; padding: 0 16px; border-radius: var(--radius-lg); background: var(--accent-bg); color: var(--accent); font-size: 13px; font-weight: 700; }
@@ -333,17 +329,15 @@
   .artist-info h1 { font-size: clamp(46px, 8vw, 88px); line-height: 0.92; margin: 0 0 14px; letter-spacing: 0; color: #fff; max-width: 980px; }
   .artist-alias { color: rgba(255,255,255,0.74); font-size: 15px; margin-bottom: 12px; }
   .artist-meta { display: flex; flex-wrap: wrap; gap: 8px; color: rgba(255,255,255,0.82); font-size: 13px; margin-bottom: 22px; }
-  .artist-meta span { padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(16px); }
+  .artist-meta span { padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   .artist-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
   .artist-work-count { color: rgba(255,255,255,0.68); font-size: 12px; font-weight: 700; }
-  .artist-play-all, .artist-section-action, .artist-follow-btn, .artist-profile-btn { display: inline-flex; align-items: center; gap: 7px; border: none; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; padding: 9px 18px; cursor: pointer; transition: background .15s, color .15s; }
+  .artist-play-all, .artist-section-action, .artist-follow-btn { display: inline-flex; align-items: center; gap: 7px; border: none; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; padding: 9px 18px; cursor: pointer; transition: background .15s, color .15s; }
   .artist-play-all:hover, .artist-section-action:hover { background: var(--accent-hover); }
   .artist-play-all:disabled { opacity: .5; cursor: default; }
-  .artist-follow-btn { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); }
+  .artist-follow-btn { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   .artist-follow-btn:hover { background: rgba(255,255,255,0.22); }
   .artist-follow-btn.active { background: #fff; color: #111; }
-  .artist-profile-btn { color: #fff; background: rgba(17,18,22,.42); border: 1px solid rgba(255,255,255,.24); backdrop-filter: blur(16px); }
-  .artist-profile-btn:hover { background: rgba(17,18,22,.62); }
   .artist-section-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .artist-section-action.secondary { background: var(--accent-bg); color: var(--accent); }
   .artist-section-action.secondary:hover { background: var(--accent-bg-hover); }
@@ -362,7 +356,6 @@
   .artist-album-placeholder { width: 100%; height: 100%; display: grid; place-items: center; color: var(--text-tertiary); }
   .artist-album-name { color: var(--text); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .artist-album-meta { color: var(--text-tertiary); font-size: 11px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
   :global([data-theme='light']) .artist-hero-mask { background: linear-gradient(180deg, rgba(0,0,0,0.06), rgba(0,0,0,0.24) 58%, var(--bg) 100%), linear-gradient(90deg, rgba(0,0,0,0.28), transparent 64%); }
   :global([data-theme='light']) .artist-avatar { box-shadow: 18px 24px 56px rgba(0,0,0,0.24), 0 0 0 1px rgba(0,0,0,0.06); }
 
@@ -372,17 +365,34 @@
     .artist-info h1 { font-size: 42px; letter-spacing: 0; }
     .artist-albums { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   }
-  :global(html:not(.mobile-runtime)) .artist-hero { grid-template-columns: 160px minmax(0, 1fr); align-items: center; gap: 16px 24px; min-height: 0; padding: 24px; border: 1px solid var(--border); background: var(--bg-surface); box-shadow: none; }
-  :global(html:not(.mobile-runtime)) .artist-hero-bg { opacity: .65; filter: blur(2px) saturate(.9); }
-  :global(html:not(.mobile-runtime)) .artist-hero-grain { display: none; }
-  :global(html:not(.mobile-runtime)) .artist-hero-mask { background: color-mix(in srgb, var(--bg-surface) 55%, transparent); }
-  :global(html:not(.mobile-runtime)) .artist-avatar { width: 160px; height: 160px; box-shadow: var(--shadow-md); }
-  :global(html:not(.mobile-runtime)) .artist-info { color: var(--text); text-shadow: none; }
-  :global(html:not(.mobile-runtime)) .artist-info h1 { color: var(--text); font-size: clamp(24px, 3vw, 36px); line-height: 1.15; margin: 0 0 8px; }
-  :global(html:not(.mobile-runtime)) :is(.artist-label, .artist-alias, .artist-meta, .artist-work-count) { color: var(--text-secondary); }
-  :global(html:not(.mobile-runtime)) .artist-meta { margin-bottom: 0; }
-  :global(html:not(.mobile-runtime)) .artist-meta span { padding: 0; border: 0; background: transparent; backdrop-filter: none; }
-  :global(html:not(.mobile-runtime)) .artist-actions { position: relative; grid-column: 2; z-index: 1; }
-  :global(html:not(.mobile-runtime)) :is(.artist-follow-btn, .artist-profile-btn) { background: var(--bg-layer); color: var(--text); border: 1px solid var(--border); backdrop-filter: none; }
-  :global(html:not(.mobile-runtime)) .artist-follow-btn.active { color: var(--accent); background: var(--accent-bg); }
+  @media (max-width: 900px) { :global(html:not(.mobile-runtime)) .artist-page { --artist-gutter: 16px; } }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-hero { display: grid; grid-template-columns: 192px minmax(0, 1fr); grid-template-rows: auto auto; align-content: end; align-items: end; column-gap: 28px; row-gap: 20px; width: calc(100% + var(--artist-gutter) * 2); min-height: 312px; margin: -32px calc(-1 * var(--artist-gutter)) 22px; padding: 72px var(--artist-gutter) 28px; border: 0; border-radius: 0; background: var(--hero-page-bg); box-shadow: none; overflow: hidden; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-hero-bg { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); background-size: cover; background-position: center; filter: blur(70px) saturate(160%); -webkit-filter: blur(70px) saturate(160%); opacity: var(--hero-blur-opacity); transform: scale(1.12); }
+  :global(html:not(.mobile-runtime)) .artist-page :is(.artist-hero-mask, .artist-hero-grain) { display: none; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-avatar-wrap { position: relative; grid-column: 1; grid-row: 1 / span 2; align-self: end; z-index: 2; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-avatar { width: 192px; height: 192px; border-radius: 50%; object-fit: cover; border: 1px solid var(--hero-cover-border); box-shadow: var(--hero-cover-shadow); background: #1a1a1f; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-avatar-placeholder { display: grid; place-items: center; background: var(--hero-surface-pill); color: var(--hero-text-secondary); font-size: 56px; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-info { grid-column: 2; grid-row: 1; align-self: end; z-index: 2; color: var(--hero-text); text-shadow: none; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-label { margin-bottom: 6px; color: var(--hero-text-secondary); font-size: 12px; font-weight: 500; letter-spacing: .06em; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-label span { display: none; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-info h1 { margin: 0 0 8px; color: var(--hero-text); font-size: clamp(28px, 3.6vw, 44px); line-height: 1.12; letter-spacing: 0; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-alias { margin: 0 0 10px; color: var(--hero-text-secondary); font-size: 14px; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-meta { margin: 0; gap: 8px 12px; color: var(--hero-text-secondary); font-size: 13px; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-meta span { padding: 0; border: 0; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions { position: relative; grid-column: 2; grid-row: 2; align-self: start; z-index: 2; gap: 10px; margin-top: 0; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions :is(.artist-play-all, .artist-follow-btn) { min-height: 38px; height: 38px; padding: 0 18px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 500; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-play-all { padding: 0 22px; background: var(--accent); color: #fff; font-weight: 700; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-play-all:hover { background: var(--accent-hover); }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-follow-btn { background: var(--hero-surface-pill); color: var(--hero-text); }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-follow-btn:hover { background: var(--hero-surface-pill-hover); }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-follow-btn.active { background: var(--hero-text); color: var(--hero-page-bg); }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-work-count { color: var(--hero-text-tertiary); font-weight: 500; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-section { margin-bottom: 30px; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-section-header { align-items: center; margin-bottom: 10px; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-section-header h2 { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 700; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-section-actions { gap: 6px; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-section-action { height: 34px; min-height: 34px; padding: 0 14px; border-radius: 999px; gap: 6px; background: transparent; color: var(--text-secondary); font-size: 13px; font-weight: 500; }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-section-action:hover { background: var(--bg-hover); color: var(--text); }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-songs-section .artist-section-action:not(.secondary) { background: var(--accent-bg); color: var(--accent); }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-songs-section .artist-section-action:not(.secondary):hover { background: var(--accent-bg-hover); }
 </style>

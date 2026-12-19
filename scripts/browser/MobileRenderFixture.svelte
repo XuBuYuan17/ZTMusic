@@ -18,7 +18,6 @@
   import { discoveryPlayback } from '../../src/lib/stores/discovery-playback.svelte.ts'
   import { auth } from '../../src/lib/stores/auth.svelte.ts'
   import { ncm } from '../../src/lib/api/client.ts'
-  import { openUserRef } from '../../src/lib/app/nav-refs.ts'
   let { user }: { user: { userId: number; nickname: string; avatarUrl: string } } = $props()
   const pcSurface = new URLSearchParams(window.location.search).has('pcSurface')
   let desktopLayout = $state(pcSurface)
@@ -53,12 +52,11 @@
       toggleSurfaceQueue: () => { queueOpen = !queueOpen },
       setDesktopTitlebar: (enabled: boolean) => {
         desktopTitlebar = enabled
-        document.documentElement.classList.toggle('desktop-titlebar', enabled)
+        document.documentElement.classList.toggle('is-desktop', enabled)
       },
       seekForSurfaceTest: () => { player.seek = time => { player.currentTime = time } },
       setSurfaceArtwork: (value: string) => { player.cover = value === 'normal' ? user.avatarUrl : value },
       back: () => router.goBack(),
-      openUser: (id: number) => router.goUser(id),
       login: () => auth.setUser(user, 'account'),
       loginAs: (next: typeof user) => auth.setUser(next, 'account'),
       setPlaylistLoader: (loader: typeof ncm.userPlaylist) => { ncm.userPlaylist = loader },
@@ -94,13 +92,13 @@
     } })
   })
 </script>
-{#if desktopTitlebar}<WindowTitleBar immersive={playerMorph.active || showPlayer} />{/if}
+{#if desktopTitlebar}<WindowTitleBar preview />{/if}
 <div class="app-shell" use:desktopFeedback use:mobileFeedback>
   <main class="main-area">
     {#if desktopLayout}
       <DesktopPageHost theme="dark" accentTheme="red" onOpenLogin={() => {}} onSetTheme={() => {}} onSetAccentTheme={() => {}} />
     {:else}
-    <MobileApp activeView={router.activeView} theme="dark" accentTheme="red" onOpenUser={openUserRef}
+    <MobileApp activeView={router.activeView} theme="dark" accentTheme="red"
       onNavigate={router.handleNav} onBack={router.goBack}
       onOpenLogin={() => { (window as unknown as { loginRequests: number }).loginRequests = ((window as unknown as { loginRequests: number }).loginRequests || 0) + 1 }}
       onOpenPlaylist={(id, push, preview) => void router.goPlaylist(Number(id), push, preview as never)} />

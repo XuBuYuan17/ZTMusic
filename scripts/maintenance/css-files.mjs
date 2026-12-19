@@ -11,6 +11,7 @@ export const GLOBAL_CSS_FILES = [
   'src/styles/content.css',
   'src/styles/lyrics.css',
   'src/styles/explore.css',
+  'src/styles/daily-editorial.css',
   'src/styles/lyrics/player.css',
   'src/styles/lyrics/context.css',
   'src/styles/lyrics/controls.css',
@@ -22,4 +23,5 @@ export const GLOBAL_CSS_FILES = [
   'src/styles/mobile/library-appearance.css',
   'src/styles/product-polish.css',
   'src/styles/desktop-system.css',
+  'src/styles/local-music.css',
 ]

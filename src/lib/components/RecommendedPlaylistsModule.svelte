@@ -1,111 +1,114 @@
 <script lang="ts">
   import PreviewCard from './PreviewCard.svelte'
-  import DiscoveryRail from './DiscoveryRail.svelte'
+  import { coverUrl } from '../utils/image.ts'
 
-  // 推荐歌单预览（主列表与次级列表共用一个模块），数据与动作都由页面给。
+  // 推荐歌单与雷达歌单合并为一个轻量 Tab 区块；只接收数据与动作，不自己请求。
   interface PlaylistItem {
     id?: unknown
     name?: unknown
     picUrl?: unknown
-    copywriter?: unknown
-    trackCount?: unknown
+  }
+
+  interface PlaylistTab {
+    key: string
+    title: string
+    playlists?: PlaylistItem[]
   }
 
   let {
-    playlists = [],
+    tabs = [],
     loading = false,
     mobile = false,
     limit = 6,
-    title = '推荐歌单',
-    label = '推荐歌单',
+    label = '精选歌单',
     onOpenPlaylist,
+    onPlayPlaylist,
   }: {
-    playlists?: PlaylistItem[]
+    tabs?: PlaylistTab[]
     loading?: boolean
     mobile?: boolean
     limit?: number
-    title?: string
-    /** 无障碍用的分区名，移动端与桌面端共用 */
     label?: string
     onOpenPlaylist?: (playlist: PlaylistItem) => void
+    onPlayPlaylist?: (playlist: PlaylistItem) => void
   } = $props()
 
-  let collectionWidth = $state(0)
-  const shown = $derived(playlists.slice(0, limit))
-  // 一屏放得下全部歌单（每张至少 96px）就铺一行；放不下才拆成上下两行、两行各占一半。
-  // 歌单封面永远是正方形，行高只跟卡片宽走，所以两行正好填满左栏的高度。
-  const fitAll = $derived(Math.max(2, Math.floor((collectionWidth + 12) / 108)))
-  const twoRows = $derived(!mobile && shown.length > fitAll)
-  const columns = $derived(mobile
-    ? Math.min(6, Math.max(2, Math.round(collectionWidth / 126)))
-    : twoRows ? Math.ceil(shown.length / 2) : Math.min(6, Math.max(2, shown.length)))
-  // 手机上不翻页：一页装下全部，靠原生横滑 + 右侧露半张卡提示还有内容
-  const pageSize = $derived(mobile ? Math.max(1, shown.length) : columns)
-  const skeletonCount = $derived(mobile ? Math.min(limit, 4) : pageSize)
-  // 每行一条独立轨道：拖动 / 方向键只动自己这一行
-  const rows = $derived.by(() => {
-    if (!twoRows) return [shown]
-    const half = Math.ceil(shown.length / 2)
-    return [shown.slice(0, half), shown.slice(half)]
-  })
-
-  function metaOf(playlist: PlaylistItem): string {
-    const copywriter = String(playlist.copywriter ?? '')
-    if (copywriter && (!mobile || copywriter !== '歌单')) return copywriter
-    const count = Number(playlist.trackCount ?? 0)
-    return count > 0 ? `${count} 首歌曲` : mobile ? '' : '歌单'
-  }
+  let activeKey = $state('')
+  const activeTab = $derived(tabs.find(tab => tab.key === activeKey) ?? tabs[0] ?? null)
+  const shown = $derived((activeTab?.playlists ?? []).slice(0, limit))
+  const hasPlaylists = $derived(tabs.some(tab => (tab.playlists?.length ?? 0) > 0))
 </script>
 
-{#if loading || playlists.length}
-  <div class="collection-pager" bind:clientWidth={collectionWidth}>
-    <section class="music-discovery-section" aria-label={label}>
-      <div class="music-section-head"><h2>{title}</h2></div>
-
-      <div class="music-discovery-body">
-        {#if loading && !playlists.length}
-          <div class="collection-list" style:--collection-columns={columns} aria-hidden="true">
-            {#each Array(skeletonCount) as _, index (index)}
-              <div class="music-cover-card skeleton-row">
-                <span class="music-cover-placeholder skeleton-block"></span>
-                <strong class="skeleton-line"></strong>
-                <em class="skeleton-line narrow"></em>
-              </div>
-            {/each}
-          </div>
-        {:else}
-          {#each rows as row, rowIndex (rowIndex)}
-            <DiscoveryRail items={row} pageSize={pageSize} label={rowIndex ? `${label}第二行` : label}>
-              {#snippet children(page)}
-                <div class="collection-list" style:--collection-columns={columns}>
-                  {#each page as playlist (playlist.id)}
-                    <PreviewCard title={String(playlist.name ?? '')} meta={metaOf(playlist)} cover={String(playlist.picUrl ?? '')} onSelect={() => onOpenPlaylist?.(playlist)} />
-                  {/each}
-                </div>
-              {/snippet}
-            </DiscoveryRail>
+{#if loading || hasPlaylists}
+  <section class="music-discovery-section clean-playlists" class:is-mobile={mobile} aria-label={label} aria-busy={loading && !shown.length}>
+    <div class="music-section-head clean-pl-head">
+      {#if tabs.length}
+        <div class="pl-tabs" role="tablist" aria-label="歌单分类">
+          {#each tabs as tab (tab.key)}
+            <button type="button" class="pl-tab" class:active={tab.key === activeTab?.key} role="tab"
+              id={`pl-tab-${tab.key}`} aria-selected={tab.key === activeTab?.key} aria-controls={`pl-panel-${tab.key}`}
+              onclick={() => { activeKey = tab.key }}>{tab.title}</button>
           {/each}
-        {/if}
+        </div>
+      {:else}
+        <h2>推荐歌单</h2>
+      {/if}
+    </div>
+
+    {#if loading && !shown.length}
+      <div class="clean-grid-6" class:is-mobile={mobile} aria-hidden="true">
+        {#each Array(mobile ? 4 : limit) as _, index (index)}
+          <div class="clean-pl-skeleton">
+            <span class="skeleton-block"></span>
+            <span class="skeleton-line skeleton-block"></span>
+          </div>
+        {/each}
       </div>
-    </section>
-  </div>
+    {:else if activeTab}
+      {#key activeTab.key}
+        <div class="clean-grid-6" class:is-mobile={mobile} role="tabpanel"
+          id={`pl-panel-${activeTab.key}`} aria-labelledby={`pl-tab-${activeTab.key}`}>
+          {#each shown as playlist, index (String(playlist.id ?? index))}
+            <PreviewCard title={String(playlist.name ?? '')} cover={coverUrl(playlist.picUrl, 360)}
+              onSelect={() => onOpenPlaylist?.(playlist)}
+              onPlay={onPlayPlaylist ? () => onPlayPlaylist(playlist) : undefined} />
+          {/each}
+        </div>
+      {/key}
+    {/if}
+  </section>
 {/if}
 
 <style>
-  /* 右栏比左栏矮时把内容撑开：两行各自对齐，底边和左边的歌曲列表落在同一条线上 */
-  .collection-pager { min-width: 0; align-self: stretch; }
-  /* 卡片顶到和左栏同高：撑开的是卡里的内容，标题仍贴着卡上沿 */
-  .collection-pager > section { height: 100%; }
-  /* 歌单封面永远是正方形：卡片多宽，封面就多高。
-     卡片最宽 132px —— 两行加起来才和左边歌曲列表的高度对得上，封面也不会在宽栏里被拉大 */
-  .collection-list { display: grid; grid-template-columns: repeat(var(--collection-columns), minmax(0, 1fr)); gap: var(--discover-grid-gap); min-width: 0; justify-items: center; }
-  .collection-list :global(.music-cover-card) { width: 100%; max-width: 132px; }
-  /* 手机：不翻页，卡片改成定宽单行——右侧自然露出半张，提示还能往左滑 */
-  :global(html.mobile-runtime) .collection-list {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: min(38vw, 132px);
-    justify-items: stretch;
+  .clean-pl-head { align-items: center; }
+  .pl-tabs { display: flex; align-items: baseline; gap: 18px; min-width: 0; }
+  .pl-tab {
+    position: relative; padding: 0 0 4px; border: 0; background: transparent;
+    color: var(--text-tertiary); font: inherit; font-size: 20px; font-weight: 700;
+    line-height: 1.25; letter-spacing: -0.02em; white-space: nowrap; cursor: pointer;
+    transition: color 0.18s ease;
   }
-  :global(html.mobile-runtime) .collection-list :global(.music-cover-card) { max-width: none; }
+  .pl-tab:hover { color: var(--text-secondary); }
+  .pl-tab.active { color: var(--text); }
+  .pl-tab::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px;
+    border-radius: 999px; background: var(--accent);
+    opacity: 0; transform: scaleX(.35);
+    transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .pl-tab.active::after { opacity: 1; transform: scaleX(1); }
+  .pl-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-xs); }
+
+  .clean-playlists.is-mobile .pl-tabs { gap: 14px; overflow-x: auto; scrollbar-width: none; }
+  .clean-playlists.is-mobile .pl-tabs::-webkit-scrollbar { display: none; }
+  .clean-playlists.is-mobile .pl-tab { font-size: 17.5px; }
+
+  .clean-pl-skeleton { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .clean-pl-skeleton .skeleton-block:first-child { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: var(--radius-md); }
+  .clean-pl-skeleton .skeleton-line { display: block; width: 82%; height: 10px; border-radius: 999px; }
+  .clean-pl-skeleton .skeleton-line.skeleton-block { aspect-ratio: auto; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pl-tab, .pl-tab::after { transition: none; }
+  }
 </style>

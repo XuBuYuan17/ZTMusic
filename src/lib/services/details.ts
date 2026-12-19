@@ -179,8 +179,9 @@ export async function loadPlaylistDetail(
   extractColor: ColorExtractor,
   id: SongId,
   onProgress?: (result: PlaylistDetailResult) => void,
+  options: { refresh?: boolean } = {},
 ): Promise<PlaylistDetailResult> {
-  const detail = (await musicService.getPlaylist(id)) as unknown as PlaylistDetailRecord | null
+  const detail = (await musicService.getPlaylist(id, options)) as unknown as PlaylistDetailRecord | null
   if (detail?.trackIds?.length) {
     const activeDetail = detail
     const trackIds = activeDetail.trackIds!
