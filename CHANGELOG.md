@@ -7,6 +7,119 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-19
+
+### 新增
+- refine mobile transitions, quick menu and search polish
+- add physical playlist hand deck and editorial home cards
+- refine library and player surfaces across desktop and mobile
+- restore pure-CSS ambient background with darkroom vignette and vinyl sheen
+- draggable nav sheet with card-style layout
+- tighten surface spring and allow per-controller overrides
+- initialize optional Nagi bridge with app lifecycle
+- publish authoritative ZTMusic lyrics and known upcoming tracks
+- register local Nagi bridge
+- register local Nagi bridge
+- opt-in local Nagi snapshot publisher
+
+### 修复
+- refine carousel accessibility and image loading
+- restore spring option, guard gesture DOM access, and linearize interrupted drag
+- measure exact navigation exit travel
+- type the tween transition driver
+- restore legacy drag settle easing
+- restore original cover FLIP geometry
+- measure integrated dock as drag origin
+- restore legacy click easing
+- restore legacy swipe geometry
+- restore legacy drag commit thresholds
+- prevent duplicate integrated dock artwork
+- avoid idle resume event on mount
+- restore original sheet and cover transition
+- measure cover target without panel offset
+- keep translated panel visible at open endpoint
+- resolve menu source check regressions
+- align queue layout and entrance motion with runtime mode
+- publish known shuffle order when a fresh round is pending
+- clear dismissed nested picker and guard delayed focus restoration
+- restore desktop menu focus to originating action after back
+
+### 重构
+- name measured nav travel consistently
+- remove obsolete open tracking
+- remove obsolete direction state
+- remove obsolete translated sheet geometry
+- extract dedicated mobile surface component
+- use opaque translated surface and shared loading indicator
+- unify song and player menu surfaces
+- unify settings switches and login sheet handle
+- share visible menu action focus restoration across player shells
+- share secondary sheet handle and panel types
+- unify mobile panel state without changing motion
+- use shared context panels in PC player
+- share context and secondary panel state between shells
+- share mobile menu message lifecycle and timer reset
+- share PC menu message lifecycle and cleanup
+- share menu feedback lifecycle across desktop and mobile
+- use shared favorite action on Android player
+- use shared favorite action on desktop player
+- share like and Bilibili favorite button across player shells
+- use shared toggle control for feature switches
+- extract accessible shared settings toggle switch
+- reuse icon actions for queue header controls
+- let shared icon action buttons keep host geometry classes
+- share song menu action rows and sheet handle across runtimes
+- support menu details and legacy icon geometry in shared action rows
+- replace ambient background with static theme surfaces
+
+### 文档
+- clarify synchronous remeasure
+- expose shared runtime compatibility rules to Codex agents
+- require runtime-aware Windows WebView2 and Android WebView regression
+- document optional Nagi desktop integration
+
+### 其他
+- consolidate local UI and Android updates
+- update transition lifecycle wording
+- verify measured nav handoff distance
+- assert legacy sheet duration
+- assert legacy tween timing and easing
+- align controller test with legacy tween
+- verify measured mini travel distance
+- guard legacy transition easing
+- guard legacy gesture thresholds
+- verify legacy drag snap thresholds
+- verify integrated artwork handoff
+- assert integrated cover ownership
+- drop obsolete translated panel assertions
+- model dock navigation travel
+- cover legacy sheet transition lifecycle
+- assert restored panel after remeasure
+- parse panel offset in fixture
+- harden transformed cover fixture
+- cover translated target measurement
+- fix duplicate renderer binding
+- align geometry checks with translated surface
+- guard menu back order and focus restoration on both runtimes
+- exercise menu focus restoration with detached and hidden actions
+- guard shared panel state, nested back behavior and WebView gesture contracts
+- prevent stale menu feedback timers across player shells
+- guard shared favorite button and Android morph selectors
+- verify reduced motion in extracted toggle component
+- follow queue locator accessibility through shared icon action
+- guard shared queue icon actions and settings toggle semantics
+- correct literal regression assertions for shared song actions
+- lock shared song menu actions and platform-specific sheet contracts
+- Merge pull request #45: release sync DEV into main
+- Merge pull request #43: UI system refactor
+- Merge pull request #44 from XuBuYuan17/feature/mobile-player-surface-rebuild
+- ci: keep feature builds manual-only
+- ci: run source checks on feature branches
+- Merge remote-tracking branch 'origin/DEV' into refactor/ui-system
+- Merge pull request #40 from XuBuYuan17/feature/nagi-bridge
+- Merge remote-tracking branch 'origin/DEV' into feature/nagi-bridge
+- ci(android): omit Rust debug info from debug APKs
+
 ## [1.5.0] - 2026-12-08
 
 ### 新增
