@@ -28,6 +28,15 @@ export function isHibernated(): boolean {
   return shouldHibernate(hidden || occluded, playing, loading)
 }
 
+/**
+ * 只看窗口是否不再呈现（隐藏/最小化），不看播放状态。
+ * 交互型循环（拖拽卡堆）和暂停后仍要更新的对外桥接用这个，
+ * 否则用户暂停就再也拖不动、外部面板也停在最后一句。
+ */
+export function isWindowHidden(): boolean {
+  return hidden || occluded
+}
+
 /** 停机/唤醒的唯一入口：循环靠它挂起与恢复，不必各自监听 visibilitychange。 */
 export function onHibernationChange(listener: () => void): () => void {
   listeners.add(listener)

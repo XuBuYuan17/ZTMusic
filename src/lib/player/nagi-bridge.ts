@@ -3,7 +3,7 @@ import { player } from '../stores/player.svelte.ts'
 import { resolveLyrics, getLyricOffset } from '../services/lyrics/resolver.ts'
 import type { DisplayLyricLine, LyricTrack } from '../services/lyrics/lyrics-types.ts'
 import { knownUpcomingIndices } from './nagi-upcoming.ts'
-import { isHibernated } from '../app/idle-hibernation.ts'
+import { isWindowHidden } from '../app/idle-hibernation.ts'
 
 // Read only known playback order. Never mutate shuffle state or predict an ungenerated shuffle round.
 function upcoming(): string[] {
@@ -66,7 +66,7 @@ export function installNagiBridge(): () => void {
         if (!enabled || stopped) return
         // 窗口最小化/隐藏时外部面板看不到歌词，跳过逐 350ms 的歌词扫描与发布，
         // 但保留上面的开关轮询，重新可见后立刻恢复。
-        if (isHibernated()) return
+        if (isWindowHidden()) return
         if (!player.id || !player.title) {
           controller?.abort(); fetching = false; key = ''; lines = []; offset = 0
           if (lastPayload) { await invoke('nagi_bridge_publish', { snapshot: null }); lastPayload = '' }

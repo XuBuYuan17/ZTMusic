@@ -5,7 +5,7 @@
   import { responsive } from '../../utils/responsive.ts'
   import { createHandDeck, type HandDeckHost } from './hand-deck.ts'
   import { formatUpdated, type HandEnterMap } from './hand-motion.ts'
-  import { isHibernated, onHibernationChange } from '../../app/idle-hibernation.ts'
+  import { isWindowHidden, onHibernationChange } from '../../app/idle-hibernation.ts'
   import neteaseIcon from '../../../assets/brands/netease-music.png'
   import bilibiliIcon from '../../../assets/brands/bilibili.png'
 
@@ -141,7 +141,7 @@
 
   function frame(now: number): void {
     raf = 0
-    if (isHibernated()) { lastFrame = 0; return }
+    if (isWindowHidden()) { lastFrame = 0; return }
     // offsetParent 是强制布局读，降到 4Hz 探测；其余帧复用上一次结果
     if (now - lastProbe >= PROBE_INTERVAL) {
       lastProbe = now
@@ -160,7 +160,7 @@
   let wakeGate: (() => void) | null = null
   onMount(() => {
     raf = requestAnimationFrame(frame)
-    wakeGate = onHibernationChange(() => { if (!raf && !isHibernated()) raf = requestAnimationFrame(frame) })
+    wakeGate = onHibernationChange(() => { if (!raf && !isWindowHidden()) raf = requestAnimationFrame(frame) })
   })
 
   onDestroy(() => {

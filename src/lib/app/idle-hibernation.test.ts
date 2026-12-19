@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { installIdleHibernation, installWindowOcclusion, isHibernated, onHibernationChange, setWindowOccluded, shouldHibernate, syncPlaybackActivity } from './idle-hibernation.ts'
+import { installIdleHibernation, installWindowOcclusion, isHibernated, isWindowHidden, onHibernationChange, setWindowOccluded, shouldHibernate, syncPlaybackActivity } from './idle-hibernation.ts'
 
 assert.equal(shouldHibernate(true, true, false), true, 'hidden pages sleep even while playing')
 assert.equal(shouldHibernate(false, false, false), true, 'stopped playback sleeps')
@@ -48,6 +48,15 @@ notified = 0
 setWindowOccluded(true)
 assert.equal(notified, 0, 'unsubscribed listeners stop receiving notices')
 setWindowOccluded(false)
+
+// 交互型循环只跟"窗口不再呈现"走：暂停时必须还能拖卡堆、外部歌词面板还要能刷新
+syncPlaybackActivity(false, false)
+assert.equal(isHibernated(), true, 'paused counts as hibernated for decorative loops')
+assert.equal(isWindowHidden(), false, 'paused alone does not hide the window')
+setWindowOccluded(true)
+assert.equal(isWindowHidden(), true, 'minimizing hides the window regardless of playback')
+setWindowOccluded(false)
+syncPlaybackActivity(true, false)
 
 const win = {
   handler: null as ((event: { payload: boolean }) => void) | null,
