@@ -125,10 +125,10 @@
       rgba(255,255,255,.01) 1turn);
     transform:translate(-50%,-50%) rotate(0deg);
     transition:opacity 450ms ease;
-    animation:vinyl-sheen 28s linear infinite paused;
   }
+  /* 动画只在黑胶主题下声明：paused 的动画照样建层（实测 150vmax 见方 ≈23MB 常驻贴图） */
   :global(.vinyl-theme) .ambient-sheen,
-  :global(.player-morph:has(.vinyl-theme)) .ambient-sheen { opacity:1; animation-play-state:running; }
+  :global(.player-morph:has(.vinyl-theme)) .ambient-sheen { opacity:1; animation:vinyl-sheen 28s linear infinite; }
   /* Darkroom radial vignette keeps lyrics legible without dynamic blur. */
   .ambient-veil {
     position:absolute; inset:0; pointer-events:none;

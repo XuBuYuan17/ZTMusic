@@ -11,34 +11,46 @@ export function applyRowVisualTargets(
   activeIndex: number,
   desktop: boolean,
   reduce = false,
+  blur = true,
 ): void {
-  const blur = desktop ? BLUR_DESKTOP : BLUR_MOBILE
+  const radii = desktop ? BLUR_DESKTOP : BLUR_MOBILE
   for (let i = 0; i < nodes.length; i++) {
     const el = rowEls[i]
     if (!el) continue
     if (nodes[i]!.kind === 'interval') {
       el.style.opacity = '1'
-      el.style.setProperty('--ly-blur', '0px')
+      el.style.setProperty('--ly-filter', 'none')
       continue
     }
     const distance = Math.min(4, Math.abs(i - activeIndex))
     el.style.opacity = String(reduce ? 1 : OPACITY[distance]!)
-    el.style.setProperty('--ly-blur', reduce ? '0px' : `${blur[distance]!}px`)
+    const radius = reduce || !blur ? 0 : radii[distance]!
+    // 半径为 0 时必须给 filter:none 而不是 blur(0px)：后者在 Blink 里照样建渲染表面
+    el.style.setProperty('--ly-filter', radius > 0 ? `blur(${radius}px)` : 'none')
   }
 }
 
+/** 屏幕外超过一屏的行撤掉合成层。行是 position:absolute、位置完全由 transform 给出，
+ *  所以只能改 visibility：display:none 会让 measureRows() 的 offsetHeight 归零、布局塌掉。 */
 export function renderRowTransforms(
   rowEls: readonly (HTMLElement | undefined)[],
   rows: readonly LyricRowSpring[],
   nodes: readonly LyricNode[],
   manualOffset: number,
   cache: string[],
+  viewportHeight = 0,
 ): void {
   for (let i = 0; i < nodes.length; i++) {
     const el = rowEls[i]
     const row = rows[i]
     const node = nodes[i]
     if (!el || !row || !node) continue
+    if (viewportHeight > 0) {
+      const height = node.kind === 'interval' ? row.height : row.lineHeight
+      const top = row.y + manualOffset
+      const want = top + height < -viewportHeight || top > viewportHeight * 2 ? 'hidden' : ''
+      if (el.style.visibility !== want) el.style.visibility = want
+    }
     const transform = node.kind === 'interval'
       ? `translate3d(0, ${(row.y + row.height / 2 + manualOffset).toFixed(2)}px, 0)`
       : `translate3d(0, ${(row.y + manualOffset).toFixed(2)}px, 0) scale(${(row.scale * (1 - row.press)).toFixed(4)})`
@@ -48,18 +60,23 @@ export function renderRowTransforms(
   }
 }
 
+/** 返回屏上是否还有需要连续呼吸的间奏点，供调用方决定下一帧是否继续重写。 */
 export function renderIntervalDots(
   dotEls: readonly (readonly (HTMLElement | undefined)[] | undefined)[],
   nodes: readonly LyricNode[],
   time: number,
   now: number,
-): void {
+): boolean {
+  let live = false
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i]!
     if (node.kind !== 'interval') continue
     const dots = dotEls[i]
     if (!dots) continue
     const state = intervalState(node, time)
+    // presence 归零后点位已不可见，保留最后一次写入即可，不必再逐帧刷新
+    if (state.presence <= 0) continue
+    live = true
     for (let j = 0; j < 3; j++) {
       const el = dots[j]
       if (!el) continue
@@ -70,6 +87,7 @@ export function renderIntervalDots(
       el.style.opacity = (state.presence * (0.24 + 0.76 * lit)).toFixed(3)
     }
   }
+  return live
 }
 
 export function formatLyricClock(value: number): string {
