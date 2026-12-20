@@ -19,12 +19,14 @@ export function applyRowVisualTargets(
     if (!el) continue
     if (nodes[i]!.kind === 'interval') {
       el.style.opacity = '1'
-      el.style.setProperty('--ly-blur', '0px')
+      el.style.setProperty('--ly-filter', 'none')
       continue
     }
     const distance = Math.min(4, Math.abs(i - activeIndex))
     el.style.opacity = String(reduce ? 1 : OPACITY[distance]!)
-    el.style.setProperty('--ly-blur', reduce || !blur ? '0px' : `${radii[distance]!}px`)
+    const radius = reduce || !blur ? 0 : radii[distance]!
+    // 半径为 0 时必须给 filter:none 而不是 blur(0px)：后者在 Blink 里照样建渲染表面
+    el.style.setProperty('--ly-filter', radius > 0 ? `blur(${radius}px)` : 'none')
   }
 }
 

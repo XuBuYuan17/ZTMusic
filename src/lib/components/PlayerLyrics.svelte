@@ -10,6 +10,7 @@
   import { playerPresentation } from '../stores/player-presentation.svelte.ts';
   import { isHibernated, onHibernationChange } from '../app/idle-hibernation.ts';
   import { getSetting } from '../utils/settings.ts'
+  import { PLAYBACK } from '../utils/constants.ts'
   let { active = false, layout = 'mobile', lyricState }: {
     active?: boolean;
     layout?: 'mobile' | 'desktop';
@@ -30,7 +31,7 @@
   let rowEls: Array<HTMLElement | undefined> = [];
   let dotEls: Array<Array<HTMLElement | undefined> | undefined> = [];
   let lastTransforms: string[] = [];
-  let raf = 0, lastFrameAt = 0, timelineToken = 0, intervalLive = false, movingFlag = $state(false);
+  let raf = 0, lastFrameAt = 0, timelineToken = 0, intervalLive = false, lastDotPaint = 0, movingFlag = $state(false);
   let lastWidth = -1, lastHeight = -1, baseTime = 0, baseAt = 0;
   let manualOffset = 0, manualVelocity = 0;
   let returning = false, touching = false;
@@ -96,8 +97,7 @@
       }
     }
   }
-  function rowBlur(): boolean { return getSetting('lyrics_text_blur_effect') !== 'false'; }
-  function applyRowTargets(index: number): void { applyRowVisualTargets(rowEls, currentNodes, index, desktop, reducedMotion(), rowBlur()); }
+  function applyRowTargets(index: number): void { applyRowVisualTargets(rowEls, currentNodes, index, desktop, reducedMotion(), getSetting('lyrics_text_blur_effect') !== 'false'); }
   function renderRows(): void { renderRowTransforms(rowEls, engine.rows, currentNodes, manualOffset, lastTransforms); }
   function renderIntervals(time: number, now: number): boolean { return renderIntervalDots(dotEls, currentNodes, time, now); }
   function applyTimeline(list: LyricNode[]): void {
@@ -161,9 +161,9 @@
     const settled = engine.step(now);
     const manualBusy = touching || Math.abs(manualVelocity) > 0.01 || returning;
     // 静止时跳过整棵歌词的 O(n) 遍历与 style 写入：逐帧写 transform 会连带 backdrop 层每帧重光栅
-    const moving = lineChanged || manualBusy || !settled || intervalLive; movingFlag = moving;
+    const moving = lineChanged || manualBusy || !settled; movingFlag = moving;
     if (moving) renderRows();
-    intervalLive = moving ? renderIntervals(time, now) : false;
+    if (!moving && !intervalLive) intervalLive = false; else if (now - lastDotPaint >= PLAYBACK.LYRIC_DOT_INTERVAL) { lastDotPaint = now; intervalLive = renderIntervals(time, now) }
     if (active) raf = requestAnimationFrame(frame); else { raf = 0; lastFrameAt = 0; }
   }
   function handleResize(): void {
