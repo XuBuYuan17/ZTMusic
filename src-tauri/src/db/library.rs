@@ -8,6 +8,9 @@
 use rusqlite::{params, Connection, Result as SqlResult};
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+// 这个结构会整份存进 `playlist_tracks.meta_json`，也会原样返回给前端，
+// 所以两边共用一套键名（camelCase，与仓库里既有的 invoke DTO 一致）。
+#[serde(rename_all = "camelCase")]
 pub struct FavoriteMeta {
     pub title: String,
     pub artist: String,

@@ -3,6 +3,8 @@
 //! 设计约束：
 //! - 唯一键一律用 `track_uid`（`{source}:{source_id}`），跨源混排和回退换源都靠它。
 //! - 能力不支持必须返回明确的 `SourceError::Unsupported`，**不允许 panic**。
+//! - 跨边界（invoke / 落库 JSON）的字段一律 camelCase，与仓库既有的 DTO 命名一致；
+//!   Rust 侧仍用 snake_case 字段名。
 //! - 不引入服务端框架，Provider 只是纯请求/解析层。
 
 use serde::{Deserialize, Serialize};
@@ -50,6 +52,7 @@ impl SourceKind {
 pub type Quality = String;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TrackMeta {
     pub track_uid: String,
     pub source: SourceKind,
@@ -71,6 +74,7 @@ impl TrackMeta {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StreamInfo {
     pub track_uid: String,
     pub url: String,
@@ -85,6 +89,7 @@ pub struct StreamInfo {
 
 /// 纯行级 LRC。哲听的弹簧引擎只吃行级时间戳，不做逐字。
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LyricPayload {
     pub track_uid: String,
     pub lrc: String,
@@ -94,6 +99,7 @@ pub struct LyricPayload {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SearchQuery {
     pub keyword: String,
     pub limit: u32,
@@ -105,6 +111,7 @@ pub struct SearchPage {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlaylistRef {
     pub source: SourceKind,
     pub playlist_id: String,
