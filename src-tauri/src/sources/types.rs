@@ -8,9 +8,11 @@
 use serde::{Deserialize, Serialize};
 
 /// 音源标识。与 `db::TrackSource` 的字符串前缀保持一致，避免两套命名。
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SourceKind {
+    /// `TrackMeta` 派生了 Default，需要一个明确的零值档；网易云是本项目的主源。
+    #[default]
     Netease,
     Qq,
     Kuwo,

@@ -9,10 +9,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::sources::normalize::{same_track, TrackMetaLike};
-use crate::sources::provider::MusicSourceProvider;
+use crate::sources::provider::{BoxFuture, MusicSourceProvider};
 use crate::sources::types::{
-    LyricPayload, MultiSearch, PlaylistPage, PlaylistRef, ResolvedStream, SearchQuery, SourceError, SourceKind,
-    SourceOutcome, SourceStatus, StreamRequest, TrackMeta,
+    LyricPayload, MultiSearch, PlaylistPage, PlaylistRef, ResolvedStream, SearchPage, SearchQuery, SourceError,
+    SourceKind, SourceOutcome, SourceStatus, StreamRequest, TrackMeta,
 };
 
 /// 单个音源一次调用的时间预算。超时后该源记为 `Timeout`，其余源照常返回。
@@ -145,7 +145,9 @@ impl Registry {
                     continue;
                 }
                 if same_track(&wanted, &TrackMetaLike::from(&track)) {
-                    found.push((track, (track.duration_ms - want.duration_ms).abs()));
+                    // 必须先算差值：写成 (track, ...track.duration_ms) 会把 track 先移入元组再读字段
+                    let delta = (track.duration_ms - want.duration_ms).abs();
+                    found.push((track, delta));
                 }
             }
         }
