@@ -13,7 +13,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::db::{self, Db};
-use crate::sources::{LyricPayload, MusicSourceProvider, Registry, SourceError, TrackMeta};
+use crate::sources::{LyricPayload, Registry, SourceError, TrackMeta};
 
 /// 命中层级。`rank` 越小优先级越高；顺序写死在枚举里，因为它就是这套逻辑的语义。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -215,7 +215,7 @@ fn lyric_source_kind(lyric_uid: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sources::{BoxFuture, SearchPage, SearchQuery, SourceKind, StreamInfo, PlaylistRef, PlaylistPage};
+    use crate::sources::{BoxFuture, MusicSourceProvider, PlaylistPage, PlaylistRef, SearchPage, SearchQuery, SourceKind, StreamInfo};
     use std::sync::Arc;
 
     const BUDGET: Duration = Duration::from_millis(500);
