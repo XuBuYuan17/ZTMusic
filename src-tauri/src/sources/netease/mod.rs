@@ -326,10 +326,13 @@ impl PickedStream {
 /// 等音质徽标改走 Provider 链路时再一起加，不在这里造没人读的结构。
 fn parse_stream_item(item: &Value, at_ms: i64) -> Option<PickedStream> {
     let url = item.get("url").and_then(Value::as_str).filter(|u| !u.is_empty())?.to_string();
+    // 扩展名要从 url 推，必须先算再移动进结构体：结构体字段初始化是按顺序求值的，
+    // 写成 `url, ... format_from_url(&url)` 是「移动后再借用」。
+    let format = format_from_url(&url);
     Some(PickedStream {
         url,
         quality: item.get("level").and_then(Value::as_str).unwrap_or_default().to_string(),
-        format: format_from_url(&url),
+        format,
         expires_at_ms: expiry_ms(item.get("expireTime").and_then(Value::as_i64).unwrap_or(0), at_ms),
     })
 }
@@ -624,10 +627,8 @@ mod tests {
             "album": { "name": " Ald ", "picUrl": "p" }, "duration": 1000
         });
         let meta = song_to_meta(&legacy).expect("legacy mapped");
-        assert_eq!(
-            (meta.artists.as_slice(), meta.album.as_str(), meta.duration_ms, meta.cover_url.as_str()),
-            (["A".to_string()][..], "Ald", 1000, "p")
-        );
+        assert_eq!(meta.artists, vec!["A".to_string()]);
+        assert_eq!((meta.album.as_str(), meta.duration_ms, meta.cover_url.as_str()), ("Ald", 1000, "p"));
 
         // cloudsearch 的嵌套形状
         let nested = song_to_meta(&json!({ "song": { "id": 7, "name": "n" } })).expect("nested mapped");
