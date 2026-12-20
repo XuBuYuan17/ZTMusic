@@ -709,7 +709,7 @@ mod tests {
                        "mark": 0, "status": 1 },
             "fee": 1, "duration": 255000, "rtype": 0, "ftype": 0,
             "artists": [{ "name": "周杰伦" }], "copyrightId": 685, "mvid": 0,
-            "name": "晴天", "alias": [], "id": 2668397359, "mark": 0, "status": 0
+            "name": "晴天", "alias": [], "id": 2668397359i64, "mark": 0, "status": 0
         });
         let meta = song_to_meta(&raw).expect("legacy shape maps");
         assert_eq!(meta.track_uid, "ncm:2668397359");
