@@ -10,16 +10,25 @@
 use serde::{Deserialize, Serialize};
 
 /// 音源标识。与 `db::TrackSource` 的字符串前缀保持一致，避免两套命名。
+/// 序列化名**必须**与 `as_str()`（即 `track_uid` 的前缀）一致，所以逐变体写
+/// `rename` 而不是 `rename_all`：`rename_all = "lowercase"` 会把 `Netease` 发成
+/// `netease`、`Bilibili` 发成 `bilibili`，与 `ncm` / `bili` 对不上——真机取证时
+/// 前端按 `ncm` 传参直接被 `unknown variant` 拒掉，就是这么发现的。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub enum SourceKind {
     /// `TrackMeta` 派生了 Default，需要一个明确的零值档；网易云是本项目的主源。
     #[default]
+    #[serde(rename = "ncm")]
     Netease,
+    #[serde(rename = "qq")]
     Qq,
+    #[serde(rename = "kuwo")]
     Kuwo,
+    #[serde(rename = "bili")]
     Bilibili,
+    #[serde(rename = "local")]
     Local,
+    #[serde(rename = "webdav")]
     WebDav,
 }
 
@@ -253,6 +262,17 @@ mod tests {
             assert_eq!(SourceKind::from_prefix(kind.as_str()), Some(kind));
         }
         assert_eq!(SourceKind::from_prefix("tidal"), None);
+    }
+
+    /// 同一套源标识只能有一份拼写。`as_str` 决定 `track_uid` 前缀，serde 决定
+    /// 跨边界 JSON 里写什么；两者一旦分叉，调用方就得记两套名字。
+    #[test]
+    fn serde_names_are_the_same_strings_as_uid_prefixes() {
+        for kind in [SourceKind::Netease, SourceKind::Qq, SourceKind::Kuwo, SourceKind::Bilibili, SourceKind::Local, SourceKind::WebDav] {
+            let json = serde_json::to_value(kind).expect("serializable");
+            assert_eq!(json.as_str(), Some(kind.as_str()), "serde name drifted for {kind:?}");
+            assert_eq!(serde_json::from_value::<SourceKind>(json).expect("deserializable"), kind);
+        }
     }
 
     #[test]

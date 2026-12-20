@@ -20,6 +20,7 @@ pub struct FavoriteMeta {
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Favorite {
     pub track_uid: String,
     pub meta: FavoriteMeta,
@@ -27,6 +28,7 @@ pub struct Favorite {
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Playlist {
     pub id: i64,
     pub name: String,
@@ -37,6 +39,7 @@ pub struct Playlist {
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlaylistItem {
     pub track_uid: String,
     pub position: i64,
