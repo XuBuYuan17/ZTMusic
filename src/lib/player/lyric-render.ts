@@ -30,18 +30,27 @@ export function applyRowVisualTargets(
   }
 }
 
+/** 屏幕外超过一屏的行撤掉合成层。行是 position:absolute、位置完全由 transform 给出，
+ *  所以只能改 visibility：display:none 会让 measureRows() 的 offsetHeight 归零、布局塌掉。 */
 export function renderRowTransforms(
   rowEls: readonly (HTMLElement | undefined)[],
   rows: readonly LyricRowSpring[],
   nodes: readonly LyricNode[],
   manualOffset: number,
   cache: string[],
+  viewportHeight = 0,
 ): void {
   for (let i = 0; i < nodes.length; i++) {
     const el = rowEls[i]
     const row = rows[i]
     const node = nodes[i]
     if (!el || !row || !node) continue
+    if (viewportHeight > 0) {
+      const height = node.kind === 'interval' ? row.height : row.lineHeight
+      const top = row.y + manualOffset
+      const want = top + height < -viewportHeight || top > viewportHeight * 2 ? 'hidden' : ''
+      if (el.style.visibility !== want) el.style.visibility = want
+    }
     const transform = node.kind === 'interval'
       ? `translate3d(0, ${(row.y + row.height / 2 + manualOffset).toFixed(2)}px, 0)`
       : `translate3d(0, ${(row.y + manualOffset).toFixed(2)}px, 0) scale(${(row.scale * (1 - row.press)).toFixed(4)})`
