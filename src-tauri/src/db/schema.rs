@@ -120,17 +120,19 @@ mod tests {
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(
-            names,
-            vec![
-                "favorites",
-                "lyric_match_prefs",
-                "local_users",
-                "playlist_tracks",
-                "playlists",
-                "sync_outbox"
-            ]
-        );
+        // 两边都排序再比，免得断言本身依赖手写顺序（上一轮就是这么错的）
+        let mut got = names;
+        got.sort();
+        let mut want = vec![
+            "favorites",
+            "local_users",
+            "lyric_match_prefs",
+            "playlist_tracks",
+            "playlists",
+            "sync_outbox",
+        ];
+        want.sort();
+        assert_eq!(got, want);
     }
 
     #[test]
