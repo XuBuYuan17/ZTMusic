@@ -256,6 +256,9 @@
     pointer-events: none;
     will-change: transform;
   }
+  /* 进度写入降到 10Hz 后交给合成器插值补回连续感（时长与写入间隔一致）。
+     拖拽时必须关掉，否则指针跟手会慢 100ms。 */
+  .pb-track:not(.dragging) :is(.pb-fill, .pb-thumb-track) { transition: transform 100ms linear; }
   .pb-thumb {
     display: block;
     position: absolute;

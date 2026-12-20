@@ -293,6 +293,8 @@
   .mini-player-seek:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .mini-player-seek__fill { display: block; width: 100%; height: 100%; border-radius: 0 999px 999px 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; will-change: transform; }
   .mini-player-seek__thumb-track { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
+  /* 同 ProgressBar：10Hz 写入 + 合成器插值，拖拽时关掉以保持跟手 */
+  .mini-player-seek:not(.dragging) :is(.mini-player-seek__fill, .mini-player-seek__thumb-track) { transition: transform 100ms linear; }
   .mini-player-seek__thumb {
     position: absolute; left: 0; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
     transform: translate3d(-50%, -50%, 0); opacity: 0; pointer-events: none; transition: opacity 140ms ease;
