@@ -20,7 +20,8 @@
   import PlayerSecondarySheet from './PlayerSecondarySheet.svelte';
   import PlayerLikeButton from './PlayerLikeButton.svelte';
   import LyricsDock from './LyricsDock.svelte';
-  import LyricsVolumeControl from './LyricsVolumeControl.svelte';;
+  import LyricsVolumeControl from './LyricsVolumeControl.svelte';
+  import { chrome, wakeChrome, holdChrome, releaseChrome, registerChromeZone } from '../app/chrome-visibility.svelte.ts';
   import BiliFavoritePicker from './BiliFavoritePicker.svelte';
   import SongPlaylistPanel from './SongPlaylistPanel.svelte';
   import MoreButton from './ui/MoreButton.svelte';
@@ -50,58 +51,37 @@
   let firstArtist = $derived(trackInfo.firstArtist);
   const panelState = useSurfacePanelState();
   let volumeRailEl = $state<HTMLElement | null>(null);
-  let volumeVisible = $state(false);
   let volumeOpen = $state(false);
   let volumeHovered = false;
-  let volumeHideTimer: ReturnType<typeof setTimeout> | null = null;
+  let volumeFocused = false;
   const volumeReveal = createHoverReveal();
+  const CHROME_HOLD = 'lyrics-volume';
 
-  function clearVolumeHide(): void {
-    if (!volumeHideTimer) return;
-    clearTimeout(volumeHideTimer);
-    volumeHideTimer = null;
-  }
-  function scheduleVolumeHide(): void {
-    clearVolumeHide();
-    if (!volumeVisible) return;
-    volumeHideTimer = setTimeout(() => {
-      volumeHideTimer = null;
-      const focused = document.activeElement;
-      if (!volumeHovered && !volumeOpen && !(focused instanceof Node && volumeRailEl?.contains(focused))) {
-        volumeVisible = false;
-        volumeReveal.reset();
-      }
-    }, 2600);
-  }
-  function wakeVolume(): void {
-    volumeVisible = true;
-    scheduleVolumeHide();
+  // 与右上角窗户控制按钮共用同一套显隐时钟：一起出现、一起消失、同一延时。
+  const volumeVisible = $derived(chrome.visible);
+
+  function syncVolumeHold(): void {
+    // 注意不含 volumeOpen：弹窗打开时也必须跟着整组收起，否则两边不同步
+    if (volumeHovered || volumeFocused) holdChrome(CHROME_HOLD);
+    else releaseChrome(CHROME_HOLD);
   }
   function handleVolumeOpen(next: boolean): void {
     volumeOpen = next;
-    if (next) wakeVolume();
-    else scheduleVolumeHide();
+    if (next) wakeChrome();
+    syncVolumeHold();
   }
   function volumeInZone(event: PointerEvent): boolean {
     const rect = volumeRailEl?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return false;
-    return event.clientX >= rect.left - 72 && event.clientX <= rect.right + 48 &&
+    if (!rect || rect.width <= 0) { volumeReveal.reset(); return false; }
+    const inside = event.clientX >= rect.left - 72 && event.clientX <= rect.right + 48 &&
       event.clientY >= rect.top - 64 && event.clientY <= rect.bottom + 48;
+    if (!inside) { volumeReveal.reset(); return false; }
+    return volumeReveal.move(true, event.clientX, event.clientY);
   }
   $effect(() => {
-    volumeVisible = false;
     volumeReveal.reset();
-    const onMove = (event: PointerEvent) => {
-      const inside = volumeInZone(event);
-      if (!inside) { volumeReveal.reset(); return; }
-      if (volumeVisible) return;
-      if (volumeReveal.move(true, event.clientX, event.clientY)) wakeVolume();
-    };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      clearVolumeHide();
-    };
+    const unregister = registerChromeZone(volumeInZone);
+    return () => { releaseChrome(CHROME_HOLD); unregister(); };
   });
 
   let showLyricTools = $state(false);
@@ -251,12 +231,12 @@
 <!-- PC Layout: Two Columns -->
 <div class="ly-pc-player" style:--pc-scale={fitScale}>
   <div class="ly-back-rail morph-in" role="group" aria-label="音量" class:visible={volumeVisible} style="--s:0.2;--d:0.55" bind:this={volumeRailEl}
-    onpointerenter={() => { volumeHovered = true; wakeVolume() }}
-    onpointerleave={() => { volumeHovered = false; scheduleVolumeHide() }}
-    onfocusin={() => wakeVolume()}
+    onpointerenter={() => { volumeHovered = true; wakeChrome(); syncVolumeHold() }}
+    onpointerleave={() => { volumeHovered = false; syncVolumeHold() }}
+    onfocusin={() => { volumeFocused = true; wakeChrome(); syncVolumeHold() }}
     onfocusout={(event) => {
       const next = event.relatedTarget;
-      if (!(next instanceof Node) || !volumeRailEl?.contains(next)) scheduleVolumeHide();
+      if (!(next instanceof Node) || !volumeRailEl?.contains(next)) { volumeFocused = false; syncVolumeHold() }
     }}>
     <div class="ly-back-pill ly-volume-pill" data-no-window-drag>
       <LyricsVolumeControl onOpenChange={handleVolumeOpen} />
