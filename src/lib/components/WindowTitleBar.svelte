@@ -26,7 +26,7 @@
 
   /** 只要 hover 或焦点还落在组内任一浮层上，就不许隐藏。 */
   function syncHold(): void {
-    if (hovered || focusedInside) holdChrome(CHROME_HOLD)
+    if (hovered || focusedInside) holdChrome(CHROME_HOLD, pillEl ?? undefined)
     else releaseChrome(CHROME_HOLD)
   }
 

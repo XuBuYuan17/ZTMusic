@@ -19,7 +19,7 @@
 
   function syncHold(): void {
     // menuOpen 仍然挂起隐藏：词源面板打开时不该整组消失
-    if (hovered || menuOpen) holdChrome(CHROME_HOLD)
+    if (hovered || menuOpen) holdChrome(CHROME_HOLD, dockEl ?? undefined)
     else releaseChrome(CHROME_HOLD)
   }
   function enter(): void {

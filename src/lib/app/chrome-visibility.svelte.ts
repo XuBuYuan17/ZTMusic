@@ -18,7 +18,7 @@ export const chrome = new ChromeVisibility()
 type Zone = (event: PointerEvent) => boolean
 
 const zones = new Set<Zone>()
-const holds = new Set<string>()
+const holds = new Map<string, Element | undefined>()
 let timer: ReturnType<typeof setTimeout> | null = null
 let listening = false
 
@@ -48,15 +48,25 @@ export function hideChromeNow(): void {
   chrome.visible = false
 }
 
-/** hover 或焦点落在某个浮层内部时挂起隐藏，reason 用调用方的稳定标识。 */
-export function holdChrome(reason: string): void {
-  holds.add(reason)
+/** hover 或焦点落在某个浮层内部时挂起隐藏；root 用于在"组外按下"时自动解除。
+ *  点击页面空白处不会触发 focusout，焦点会一直留在浮层里，
+ *  没有这条解除路径整组浮层就永不隐藏（真机实测复现过）。 */
+export function holdChrome(reason: string, root?: Element): void {
+  holds.set(reason, root)
   clearTimer()
 }
 
 export function releaseChrome(reason: string): void {
   holds.delete(reason)
   scheduleChromeHide()
+}
+
+function onPointerDown(event: PointerEvent): void {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  for (const [reason, root] of [...holds]) {
+    if (root && !root.contains(target)) releaseChrome(reason)
+  }
 }
 
 function onPointerMove(event: PointerEvent): void {
@@ -78,6 +88,7 @@ export function registerChromeZone(zone: Zone): () => void {
   if (!listening) {
     listening = true
     window.addEventListener('pointermove', onPointerMove, { passive: true })
+    window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true })
     document.documentElement.addEventListener('pointerleave', onPointerLeave)
   }
   return () => {
@@ -85,6 +96,7 @@ export function registerChromeZone(zone: Zone): () => void {
     if (zones.size === 0 && listening) {
       listening = false
       window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true } as EventListenerOptions)
       document.documentElement.removeEventListener('pointerleave', onPointerLeave)
       clearTimer()
     }

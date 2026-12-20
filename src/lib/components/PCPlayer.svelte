@@ -62,7 +62,7 @@
 
   function syncVolumeHold(): void {
     // 注意不含 volumeOpen：弹窗打开时也必须跟着整组收起，否则两边不同步
-    if (volumeHovered || volumeFocused) holdChrome(CHROME_HOLD);
+    if (volumeHovered || volumeFocused) holdChrome(CHROME_HOLD, volumeRailEl ?? undefined);
     else releaseChrome(CHROME_HOLD);
   }
   function handleVolumeOpen(next: boolean): void {
