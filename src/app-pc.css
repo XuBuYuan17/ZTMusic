@@ -207,11 +207,8 @@ html:not(.mobile-runtime) .player-morph .lyric-row {
 }
 html:not(.mobile-runtime) .player-morph .lyric-row:hover { background-color: rgba(255, 255, 255, .06); }
 html:not(.mobile-runtime) .player-morph .lyric-row:focus-visible { outline: 2px solid var(--accent, #e13b4b); outline-offset: -2px; }
-/* 运动中的逐行 filter: blur() 是播放页主要 GPU 开销（隔离实测：背景动画单独跑 0%，
-   叠加模糊滚动 30.7%，去掉模糊 17.5%）。静止时保留景深，滚动时降级为无模糊。
-   !important 是为了压过行内 --ly-filter。 */
+/* 拖动/悬停时撤掉景深。!important 是为了压过行内 --ly-filter。 */
 html:not(.mobile-runtime) .player-morph .lyric-viewport.is-scanning .lyric-row,
-html:not(.mobile-runtime) .player-morph .lyric-viewport.is-moving .lyric-row,
 html:not(.mobile-runtime) .player-morph .lyric-viewport:hover .lyric-row { filter: none !important; -webkit-filter: none !important; }
 html:not(.mobile-runtime) .player-morph .lyric-text {
   display: block;
