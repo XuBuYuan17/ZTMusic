@@ -8,18 +8,30 @@
 pub const MAX_DURATION_DIFF_MS: i64 = 3_000;
 
 /// 去掉括号及其内容：各源习惯在标题后挂 (Live)（正式版）【DJ版】 等后缀。
+/// 只移除**配对成功**的括号段；未闭合的左括号不能把后面的正文一起吞掉
+/// （`unmatched_brackets_do_not_swallow_the_rest` 就是守这条的）。
 fn strip_brackets(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut depth = 0i32;
-    for ch in text.chars() {
+    let chars: Vec<char> = text.chars().collect();
+    let mut removed = vec![false; chars.len()];
+    let mut opens: Vec<usize> = Vec::new();
+    for (i, ch) in chars.iter().enumerate() {
         match ch {
-            '(' | '（' | '[' | '【' | '{' | '｛' => depth += 1,
-            ')' | '）' | ']' | '】' | '}' | '｝' => depth = (depth - 1).max(0),
-            _ if depth == 0 => out.push(ch),
+            '(' | '（' | '[' | '【' | '{' | '｛' => {
+                opens.push(i);
+                removed[i] = true;
+            }
+            ')' | '）' | ']' | '】' | '}' | '｝' => {
+                removed[i] = true;
+                if let Some(start) = opens.pop() {
+                    for j in start..=i {
+                        removed[j] = true;
+                    }
+                }
+            }
             _ => {}
         }
     }
-    out
+    chars.iter().enumerate().filter(|(i, _)| !removed[*i]).map(|(_, ch)| *ch).collect()
 }
 
 /// 只保留字母数字（含中日韩），丢掉标点、符号与空白。
