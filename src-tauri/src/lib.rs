@@ -4,6 +4,8 @@ mod bilibili;
 // 本地 SQLite 底座（账号/收藏/歌单/歌词偏好/出站队列）。
 // 声明为 pub：本 crate 是 rlib，私有且暂未被 run() 使用的模块会被判成 dead_code。
 pub mod db;
+// 多音源抽象层：统一模型 / Provider 契约 / 注册表调度与回退。
+pub mod sources;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 mod media_metadata;
