@@ -104,17 +104,22 @@ impl NeteaseProvider {
         Arc::clone(&self.auth)
     }
 
+    /// 两条链路共用同一组头。少任一项服务端都会按别的口径下发（漏 `os=pc` 掉到
+    /// 移动 Web，漏 UA 直接被限流），所以不给人分别漏的机会。
+    fn with_headers(&self, builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        builder
+            .timeout(NCM_TIMEOUT)
+            .header(reqwest::header::USER_AGENT, NCM_UA)
+            .header(reqwest::header::REFERER, NCM_REFERER)
+            .header(reqwest::header::COOKIE, self.auth.cookie_header())
+    }
+
     /// WEAPI 加密 POST。业务码在 JSON body 里，这里只映射传输层与 HTTP 层错误。
     async fn weapi(&self, path: &str, payload: &Value) -> Result<Value, SourceError> {
         let body = crypto::weapi_body(&payload.to_string());
         let response = self
-            .http
-            .post(format!("{API_BASE}{path}"))
-            .timeout(NCM_TIMEOUT)
-            .header(reqwest::header::USER_AGENT, NCM_UA)
-            .header(reqwest::header::REFERER, NCM_REFERER)
+            .with_headers(self.http.post(format!("{API_BASE}{path}")))
             .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .header(reqwest::header::COOKIE, self.auth.cookie_header())
             .body(body)
             .send()
             .await
@@ -126,12 +131,7 @@ impl NeteaseProvider {
     /// 唯一的外部输入是已经校验过的数字 id。
     async fn plain_get(&self, path_and_query: &str) -> Result<Value, SourceError> {
         let response = self
-            .http
-            .get(format!("{API_BASE}{path_and_query}"))
-            .timeout(NCM_TIMEOUT)
-            .header(reqwest::header::USER_AGENT, NCM_UA)
-            .header(reqwest::header::REFERER, NCM_REFERER)
-            .header(reqwest::header::COOKIE, self.auth.cookie_header())
+            .with_headers(self.http.get(format!("{API_BASE}{path_and_query}")))
             .send()
             .await
             .map_err(map_send_error)?;
@@ -158,7 +158,9 @@ impl NeteaseProvider {
     /// 不能因为补图把整次搜索判死。
     ///
     /// 代价是搜索变成两次往返。条目数受 `limit ≤ 100` 限制，在 `SONG_DETAIL_BATCH`
-    /// 之内，所以只会多一次请求。
+    /// 之内，所以只会多一次请求。回退换源那条路径（`find_candidates`，limit=10）
+    /// 其实用不到封面——真要省这一次往返，等 PR-E 的命令面定型后在 `SearchQuery`
+    /// 上加个开关，而不是在这里按 limit 猜调用方意图。
     async fn attach_covers(&self, tracks: &mut [TrackMeta]) {
         let missing: Vec<i64> = tracks
             .iter()
