@@ -210,7 +210,10 @@ pub fn list_users(conn: &Connection) -> SqlResult<Vec<LocalUser>> {
         "SELECT id, email, display_name, created_at, updated_at
          FROM local_users WHERE deleted_at IS NULL ORDER BY created_at, id",
     )?;
-    stmt.query_map([], row_to_user)?.collect()
+    // 必须先 `let` 绑住 rows 再 collect：写成 `stmt.query_map(..)?.collect()` 当尾表达式，
+    // 会让 stmt 在借用仍生效时就离开作用域（E0597）。
+    let rows = stmt.query_map([], row_to_user)?;
+    rows.collect()
 }
 
 /// 改口令：必须先证明知道旧口令，且新摘要用**新盐**重算。
