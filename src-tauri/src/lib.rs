@@ -1,6 +1,9 @@
 mod api;
 mod bili_audio;
 mod bilibili;
+// 本地 SQLite 底座（账号/收藏/歌单/歌词偏好/出站队列）。
+// 声明为 pub：本 crate 是 rlib，私有且暂未被 run() 使用的模块会被判成 dead_code。
+pub mod db;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 mod media_metadata;

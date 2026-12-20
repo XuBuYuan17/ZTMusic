@@ -28,6 +28,9 @@ log = "0.4"
 tauri = { version = "2.11.2", features = ["tray-icon"] }
 tauri-plugin-log = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "rustls-tls"] }
+# 本地账号/曲库存储。bundled 自带 SQLite 源码，不依赖系统库，
+# 便于 aarch64-linux-android 交叉编译（同 RustMusic 的选型）。
+rusqlite = { version = "0.32", features = ["bundled"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-window-state = "2"
