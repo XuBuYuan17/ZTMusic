@@ -210,7 +210,15 @@ impl SourceError {
     pub fn is_switchable(&self) -> bool {
         matches!(
             self,
-            SourceError::Timeout | SourceError::NoPlayableStream | SourceError::HttpStatus(403) | SourceError::HttpStatus(404) | SourceError::HttpStatus(429) | SourceError::HttpStatus(500..=599)
+            SourceError::Timeout
+                | SourceError::NoPlayableStream
+                // 「这一源明确说不行」正是要换源的信号；`AuthExpired` 不同，
+                // 它坏在我们的凭证上，换源也一样拿不到。
+                | SourceError::Upstream(..)
+                | SourceError::HttpStatus(403)
+                | SourceError::HttpStatus(404)
+                | SourceError::HttpStatus(429)
+                | SourceError::HttpStatus(500..=599)
         )
     }
 }
