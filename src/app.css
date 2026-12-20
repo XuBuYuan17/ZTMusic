@@ -88,9 +88,13 @@ html.is-desktop .skip-link:focus {
   --radius-editorial: 18px;
   --radius-xl: 20px;
   --radius-poster: 22px;
-  --dock-glass-bg: rgba(245,245,247,.72);
+  /* 不透明度按"没有模糊也必须完全读不出背后的内容"来定：Chromium 159 / WebView2 已不支持
+     -webkit-backdrop-filter 别名，而 Lightning CSS 压缩时只保留最后一条同值声明，
+     生产包里这些面板实际拿不到模糊。见 --dock-glass-filter 的注释。 */
+  --dock-glass-bg: rgba(245,245,247,.98);
   --dock-glass-border: rgba(255,255,255,.62);
   --dock-glass-shadow: 0 10px 30px rgba(15,23,42,.14), inset 0 1px 0 rgba(255,255,255,.72);
+  /* 仅作渐进增强：WebKitGTK 仍会应用它，Chromium 下静默失效，面板靠上面的不透明度自持。 */
   --dock-glass-filter: blur(24px) saturate(160%);
 
   --bg: #d2d6df;
@@ -161,7 +165,8 @@ html.is-desktop .skip-link:focus {
   --bg-active: rgba(255,255,255,0.1);
   --bg-elevated: #242424;
 
-  --dock-glass-bg: rgba(30,30,34,.70);
+  /* 暗色下亮色封面/文字更容易透出，同样按无模糊可读来定不透明度 */
+  --dock-glass-bg: rgba(30,30,34,.98);
   --dock-glass-border: rgba(255,255,255,.14);
   --dock-glass-shadow: 0 10px 30px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.12);
 
