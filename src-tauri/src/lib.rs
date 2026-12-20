@@ -1,6 +1,8 @@
 mod api;
 mod bili_audio;
 mod bilibili;
+// 本地优先能力的 invoke 命令面（账号 / 曲库 / 音源 / 歌词偏好）。
+pub mod commands;
 // 本地 SQLite 底座（账号/收藏/歌单/歌词偏好/出站队列）。
 // 声明为 pub：本 crate 是 rlib，私有且暂未被 run() 使用的模块会被判成 dead_code。
 pub mod db;
@@ -200,6 +202,36 @@ pub fn run() {
         })
         .plugin(native_media_plugin())
         .setup(|app| {
+            // 本地优先底座：SQLite 曲库 + 音源注册表 + 本地会话。
+            // 打开失败不 panic——本地库写坏不该让应用起不来，命令层会统一回明确错误。
+            let netease_auth = std::sync::Arc::new(sources::NeteaseAuth::default());
+            let netease = std::sync::Arc::new(sources::NeteaseProvider::new(
+                app.state::<AppState>().client.clone(),
+                std::sync::Arc::clone(&netease_auth),
+            ));
+            let registry = std::sync::Arc::new(sources::Registry::new(vec![netease]));
+            // create_dir_all 是 io::Result、Db::open 是 rusqlite::Result，两者不能
+            // 串在一条 and_then 上；先各自映射成同一种 String 错误再合并。
+            let dir = app.path().app_data_dir().map_err(|e| format!("cannot resolve app data dir: {e}"));
+            let opened = match &dir {
+                Ok(path) => std::fs::create_dir_all(path)
+                    .map_err(|e| format!("cannot create app data dir: {e}"))
+                    .and_then(|()| db::Db::open(path.join("local-library.db")).map_err(|e| format!("cannot open local library: {e}")))
+                    .map(std::sync::Arc::new),
+                Err(error) => Err(error.clone()),
+            };
+            let local = match opened {
+                Ok(handle) => {
+                    log::info!("local library ready");
+                    commands::LocalState::ready(handle, std::sync::Arc::clone(&registry), std::sync::Arc::clone(&netease_auth))
+                }
+                Err(error) => {
+                    log::error!("{error}");
+                    commands::LocalState::broken(error, std::sync::Arc::clone(&registry), std::sync::Arc::clone(&netease_auth))
+                }
+            };
+            app.manage(local);
+
             #[cfg(target_os = "windows")]
             {
                 let window = app.get_webview_window("main").ok_or_else(|| {
@@ -265,6 +297,32 @@ pub fn run() {
             webdav::webdav_list_audio,
             webdav::webdav_cache_audio,
             playback_capture::playback_capture,
+            commands::account_create,
+            commands::account_login,
+            commands::account_current,
+            commands::account_logout,
+            commands::account_change_password,
+            commands::account_delete,
+            commands::favorites_list,
+            commands::favorite_status,
+            commands::favorite_add,
+            commands::favorite_remove,
+            commands::playlist_create,
+            commands::playlist_list,
+            commands::playlist_tracks,
+            commands::playlist_add_tracks,
+            commands::playlist_remove_track,
+            commands::playlist_rename,
+            commands::playlist_delete,
+            commands::sources_status,
+            commands::source_set_token,
+            commands::source_search,
+            commands::source_stream,
+            commands::source_lyrics,
+            commands::source_lyric_bind,
+            commands::source_lyric_offset,
+            commands::source_lyric_unbind,
+            commands::local_pending_changes,
             dev_report_client_error,
             dev_open_devtools,
             open_external_url

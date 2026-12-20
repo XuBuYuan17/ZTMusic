@@ -16,14 +16,14 @@ pub struct FavoriteMeta {
     pub cover_url: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Favorite {
     pub track_uid: String,
     pub meta: FavoriteMeta,
     pub added_at: i64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Playlist {
     pub id: i64,
     pub name: String,
@@ -33,7 +33,7 @@ pub struct Playlist {
     pub updated_at: i64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct PlaylistItem {
     pub track_uid: String,
     pub position: i64,

@@ -134,14 +134,15 @@ pub struct SourceStatus {
 }
 
 /// 聚合搜索中单个音源的结果：成功带条目，失败带明确错误，两者互斥。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SourceOutcome {
     pub kind: SourceKind,
     pub tracks: Vec<TrackMeta>,
     pub error: Option<SourceError>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct MultiSearch {
     pub outcomes: Vec<SourceOutcome>,
 }
@@ -157,7 +158,8 @@ impl MultiSearch {
 }
 
 /// 回退换源成功时，`actual_source` 会与请求源不同，前端据此提示。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ResolvedStream {
     pub stream: StreamInfo,
     pub requested_source: SourceKind,
@@ -166,7 +168,8 @@ pub struct ResolvedStream {
 }
 
 /// 明确的错误分类：调用方可以据此决定重试、换源还是直接提示用户。
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// 带 `Serialize` 是因为聚合搜索要把"这一源失败的原因"原样交给前端区分展示。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SourceError {
     /// 该源不支持这个能力（例如本地库没有搜索）。
     Unsupported(&'static str),
