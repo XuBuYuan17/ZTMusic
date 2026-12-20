@@ -19,6 +19,18 @@ export const PLAYBACK = {
   NATIVE_POSITION_THRESHOLD: 0.5,
   /** MPRIS 媒体键轮询间隔 (ms) */
   NATIVE_POLL_INTERVAL: 500,
+  /**
+   * 进度条重绘间隔 (ms)。760px 宽的进度条整轨只走 760px，100ms 一步约 0.4px，
+   * 肉眼无感；按刷新率逐帧写 transform 会连带整屏 backdrop-filter 每帧重新光栅。
+   */
+  PROGRESS_PAINT_INTERVAL: 100,
+  /** 歌词静止后的巡检间隔 (ms)，仅用于等下一句切换，不再逐帧重排整棵歌词 */
+  LYRICS_IDLE_POLL_INTERVAL: 100,
+  /**
+   * 间奏点重绘间隔 (ms)。呼吸项是 sin(挂钟)，永不收敛，逐帧写会让歌词循环被顶在
+   * 满刷新率（实测 377 次 style 写入/秒，占全部 DOM 变更 95%）；1.8s 周期的脉动降到 15Hz 无感。
+   */
+  LYRIC_DOT_INTERVAL: 66,
 }
 
 export const LIMITS = {

@@ -2,6 +2,8 @@
   import { getBooleanSetting, setBooleanSetting } from '../utils/settings.ts'
   import { untrack } from 'svelte'
   import { interpolatePlaybackTime, progressPercent } from '../player/progress-motion.ts'
+  import { isHibernated, onHibernationChange } from '../app/idle-hibernation.ts'
+  import { PLAYBACK } from '../utils/constants.ts'
   let { currentTime = 0, duration = 0, disabled = false, remaining = true, variant = 'desktop', trackKey = '', qualityLabel = '', playing = false, onseek }: {
     currentTime?: number
     duration?: number
@@ -64,37 +66,39 @@
     if (typeof window === 'undefined' || reduced || !available || !playing || dragging) return
     let frame = 0
     let lastSecond = -1
-    const render = () => {
-      const next = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
+    let lastPaint = 0
+    const render = (now: number) => {
+      const next = interpolatePlaybackTime(baseTime, now - baseAt, true, duration)
       applyProgress(progressPercent(next, duration))
       const second = Math.floor(next)
       if (second !== lastSecond) { lastSecond = second; clockTime = second }
     }
     const loop = () => {
       frame = 0
-      if (typeof document !== 'undefined' && document.hidden) return
-      render()
+      if (isHibernated()) return
+      const now = performance.now()
+      // 整条进度在 760px 上每秒只走几像素，逐帧写 transform 会连带整屏 backdrop 每帧重光栅
+      if (now - lastPaint >= PLAYBACK.PROGRESS_PAINT_INTERVAL) { lastPaint = now; render(now) }
       frame = requestAnimationFrame(loop)
     }
-    const start = () => { if (!frame && !(typeof document !== 'undefined' && document.hidden)) frame = requestAnimationFrame(loop) }
-    const onVisibility = () => {
-      if (typeof document !== 'undefined' && document.hidden) {
-        if (frame) { cancelAnimationFrame(frame); frame = 0 }
-      } else {
-        const resumed = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
-        baseTime = resumed
-        baseAt = performance.now()
-        latestTime = resumed
-        clockTime = Math.floor(resumed)
-        applyProgress(progressPercent(resumed, duration))
-        start()
-      }
+    const gate = () => {
+      if (frame && isHibernated()) { cancelAnimationFrame(frame); frame = 0; return }
+      if (frame || isHibernated()) return
+      // 停机期间 rAF 冻结，baseAt 已过期，重启前必须按挂钟补算一次进度
+      const resumed = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
+      baseTime = resumed
+      baseAt = performance.now()
+      latestTime = resumed
+      clockTime = Math.floor(resumed)
+      applyProgress(progressPercent(resumed, duration))
+      lastPaint = 0
+      frame = requestAnimationFrame(loop)
     }
-    document.addEventListener('visibilitychange', onVisibility)
-    start()
+    const wake = onHibernationChange(gate)
+    gate()
     return () => {
       if (frame) cancelAnimationFrame(frame)
-      document.removeEventListener('visibilitychange', onVisibility)
+      wake()
     }
   })
 
@@ -252,6 +256,9 @@
     pointer-events: none;
     will-change: transform;
   }
+  /* 进度写入降到 10Hz 后交给合成器插值补回连续感（时长与写入间隔一致）。
+     拖拽时必须关掉，否则指针跟手会慢 100ms。 */
+  .pb-track:not(.dragging) :is(.pb-fill, .pb-thumb-track) { transition: transform 100ms linear; }
   .pb-thumb {
     display: block;
     position: absolute;

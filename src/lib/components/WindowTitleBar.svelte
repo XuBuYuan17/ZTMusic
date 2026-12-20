@@ -2,7 +2,11 @@
   import { untrack } from 'svelte'
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { isTauriDesktop } from '../utils/runtime.ts'
+  import { installWindowOcclusion, setWindowOccluded } from '../app/idle-hibernation.ts'
+  import { chrome, wakeChrome, scheduleChromeHide, holdChrome, releaseChrome, registerChromeZone, hideChromeNow } from '../app/chrome-visibility.svelte.ts'
   import Icon from './ui/Icon.svelte'
+
+  const CHROME_HOLD = 'window-controls'
 
   let { preview = false }: { preview?: boolean } = $props()
   const tauriDesktop = isTauriDesktop()
@@ -10,39 +14,20 @@
   const appWindow = tauriDesktop ? getCurrentWindow() : undefined
   let maximized = $state(false)
   let pillEl = $state<HTMLDivElement | null>(null)
-  let visible = $state(true)
   let hovered = false
-  let hideTimer: ReturnType<typeof setTimeout> | null = null
-  const WINDOW_CTRL_HIDE_DELAY = 5000
+  let focusedInside = false
 
-  function clearHide(): void {
-    if (!hideTimer) return
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
-
-  function scheduleHide(): void {
-    clearHide()
-    if (!visible) return
-    hideTimer = setTimeout(() => {
-      hideTimer = null
-      const focused = document.activeElement
-      if (!hovered && !(focused instanceof Node && pillEl?.contains(focused))) visible = false
-    }, WINDOW_CTRL_HIDE_DELAY)
-  }
-
-  function wake(): void {
-    visible = true
-    scheduleHide()
-  }
+  // 显隐状态与歌词页音量条共用同一套时钟，两者在右上角一起出现、一起消失
+  const visible = $derived(chrome.visible)
 
   function inRevealZone(event: PointerEvent): boolean {
     return event.clientY <= 64 && event.clientX >= window.innerWidth - 240
   }
 
-  function focusInsidePill(): boolean {
-    const focused = document.activeElement
-    return focused instanceof Node && Boolean(pillEl?.contains(focused))
+  /** 只要 hover 或焦点还落在组内任一浮层上，就不许隐藏。 */
+  function syncHold(): void {
+    if (hovered || focusedInside) holdChrome(CHROME_HOLD, pillEl ?? undefined)
+    else releaseChrome(CHROME_HOLD)
   }
 
   function runWindowAction(action: () => Promise<void>, name: string): void {
@@ -80,6 +65,12 @@
     return () => unlisten?.()
   })
 
+  // WebView2 最小化不会触发 visibilitychange，这里把原生窗口状态喂给休眠总闸
+  $effect(() => {
+    if (!appWindow) return
+    return installWindowOcclusion(appWindow)
+  })
+
   $effect(() => {
     if (!desktop) return
     window.addEventListener('mousedown', handleDragStart)
@@ -88,44 +79,19 @@
 
   $effect(() => {
     if (!desktop) return
-    untrack(() => {
-      visible = true
-      scheduleHide()
-    })
-    let wasInZone = false
-    const onMove = (event: PointerEvent) => {
-      if (inRevealZone(event)) {
-        wasInZone = true
-        wake()
-        return
-      }
-      if (wasInZone) {
-        wasInZone = false
-        scheduleHide()
-      }
-    }
-    const onLeave = () => {
-      wasInZone = false
-      scheduleHide()
-    }
+    const unregister = registerChromeZone(inRevealZone)
+    // 开/关转场期间整组收起，避免浮层被舞台拖着走；落定后一起唤回
     const onStage = (event: Event) => {
       const active = Boolean((event as CustomEvent<{ active?: boolean }>).detail?.active)
-      if (active) {
-        clearHide()
-        if (!hovered && !focusInsidePill()) visible = false
-        return
-      }
-      wasInZone = false
-      wake()
+      if (active) { if (!hovered && !focusedInside) hideChromeNow(); return }
+      wakeChrome()
     }
-    window.addEventListener('pointermove', onMove, { passive: true })
-    document.documentElement.addEventListener('pointerleave', onLeave)
     window.addEventListener('pc-lyrics-stage', onStage)
+    untrack(() => { wakeChrome() })
     return () => {
-      window.removeEventListener('pointermove', onMove)
-      document.documentElement.removeEventListener('pointerleave', onLeave)
       window.removeEventListener('pc-lyrics-stage', onStage)
-      clearHide()
+      releaseChrome(CHROME_HOLD)
+      unregister()
     }
   })
 </script>
@@ -140,12 +106,12 @@
     data-win-ctrl
     role="group"
     aria-label="窗口控制"
-    onpointerenter={() => { hovered = true; wake() }}
-    onpointerleave={() => { hovered = false; scheduleHide() }}
-    onfocusin={() => { wake() }}
-    onfocusout={() => scheduleHide()}
+    onpointerenter={() => { hovered = true; wakeChrome(); syncHold() }}
+    onpointerleave={() => { hovered = false; syncHold() }}
+    onfocusin={() => { focusedInside = true; wakeChrome(); syncHold() }}
+    onfocusout={() => { focusedInside = false; syncHold() }}
   >
-    <button type="button" aria-label="最小化" title="最小化" onclick={() => { if (appWindow) runWindowAction(() => appWindow.minimize(), 'minimize') }}>
+    <button type="button" aria-label="最小化" title="最小化" onclick={() => { if (appWindow) runWindowAction(async () => { await appWindow.minimize(); setWindowOccluded(true) }, 'minimize') }}>
       <Icon name="minimize" size={19} strokeWidth={3} />
     </button>
     <button

@@ -197,17 +197,19 @@ html:not(.mobile-runtime) .player-morph .lyric-row {
   cursor: pointer;
   text-align: left;
   transform-origin: left center;
-  backface-visibility: hidden;
   opacity: 0;
-  filter: blur(var(--ly-blur, 0px));
-  -webkit-filter: blur(var(--ly-blur, 0px));
+  /* 变量在 none 与 blur(Npx) 之间切换：blur(0px) 在 Blink 里照样建渲染表面，none 不建。
+     不能用 class 翻转来切（实测 class 切换 + filter 过渡让 RecalcStyle 从 3.4% 涨到 14.5%）。 */
+  filter: var(--ly-filter, none);
+  -webkit-filter: var(--ly-filter, none);
   transition: opacity .28s var(--ease-out), filter .2s var(--ease-out);
   text-shadow: 0 1px 14px rgba(0, 0, 0, .16);
 }
 html:not(.mobile-runtime) .player-morph .lyric-row:hover { background-color: rgba(255, 255, 255, .06); }
 html:not(.mobile-runtime) .player-morph .lyric-row:focus-visible { outline: 2px solid var(--accent, #e13b4b); outline-offset: -2px; }
+/* 拖动/悬停时撤掉景深。!important 是为了压过行内 --ly-filter。 */
 html:not(.mobile-runtime) .player-morph .lyric-viewport.is-scanning .lyric-row,
-html:not(.mobile-runtime) .player-morph .lyric-viewport:hover .lyric-row { filter: none; -webkit-filter: none; }
+html:not(.mobile-runtime) .player-morph .lyric-viewport:hover .lyric-row { filter: none !important; -webkit-filter: none !important; }
 html:not(.mobile-runtime) .player-morph .lyric-text {
   display: block;
   font-size: clamp(24px, calc(30px * var(--pc-scale, 1)), 34px);

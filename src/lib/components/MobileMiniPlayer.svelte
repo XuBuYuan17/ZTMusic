@@ -12,6 +12,8 @@
   import { engine } from '../player/engine.ts'
   import { miniTrackPreview } from '../player/mini-track-preview.ts'
   import { interpolatePlaybackTime, progressPercent } from '../player/progress-motion.ts'
+  import { isHibernated, onHibernationChange } from '../app/idle-hibernation.ts'
+  import { PLAYBACK } from '../utils/constants.ts'
 
   let { controller, onOpenSheet, onToggleQueue, showQueuePanel = false, desktop = false, morphHidden = false, lyric, showLyricTranslation = false, beforePlay, afterPlay }: {
     controller: PlayerGestureController
@@ -93,20 +95,22 @@
     if (typeof window === 'undefined' || reduced || !player.playing || !Number.isFinite(duration) || duration <= 0 || seekPointer !== null) return
     let frame = 0
     let lastSecond = -1
-    const render = () => {
-      const next = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
+    let lastPaint = 0
+    const render = (now: number) => {
+      const next = interpolatePlaybackTime(baseTime, now - baseAt, true, duration)
       applySeek(progressPercent(next, duration))
       const second = Math.floor(next)
       if (second !== lastSecond) { lastSecond = second; clockTime = second }
     }
     const loop = () => {
       frame = 0
-      if (typeof document !== 'undefined' && document.hidden) return
-      render()
+      if (isHibernated()) return
+      const now = performance.now()
+      // 迷你条整轨每秒只推进几个像素，逐帧写 transform 会连带整屏 backdrop 每帧重光栅
+      if (now - lastPaint >= PLAYBACK.PROGRESS_PAINT_INTERVAL) { lastPaint = now; render(now) }
       frame = requestAnimationFrame(loop)
     }
-    const start = () => { if (!frame && !(typeof document !== 'undefined' && document.hidden)) frame = requestAnimationFrame(loop) }
-    if (desktop && !(typeof document !== 'undefined' && document.hidden)) {
+    if (desktop && !isHibernated()) {
       const resumed = untrack(() => currentSeekTime())
       baseTime = resumed
       baseAt = performance.now()
@@ -114,24 +118,24 @@
       clockTime = Math.floor(resumed)
       applySeek(progressPercent(resumed, duration))
     }
-    const onVisibility = () => {
-      if (typeof document !== 'undefined' && document.hidden) {
-        if (frame) { cancelAnimationFrame(frame); frame = 0 }
-      } else {
-        const resumed = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
-        baseTime = resumed
-        baseAt = performance.now()
-        latestTime = resumed
-        clockTime = Math.floor(resumed)
-        applySeek(progressPercent(resumed, duration))
-        start()
-      }
+    const gate = () => {
+      if (frame && isHibernated()) { cancelAnimationFrame(frame); frame = 0; return }
+      if (frame || isHibernated()) return
+      // 停机期间 rAF 冻结，baseAt 已过期，重启前必须按挂钟补算一次进度
+      const resumed = interpolatePlaybackTime(baseTime, performance.now() - baseAt, true, duration)
+      baseTime = resumed
+      baseAt = performance.now()
+      latestTime = resumed
+      clockTime = Math.floor(resumed)
+      applySeek(progressPercent(resumed, duration))
+      lastPaint = 0
+      frame = requestAnimationFrame(loop)
     }
-    document.addEventListener('visibilitychange', onVisibility)
-    start()
+    const wake = onHibernationChange(gate)
+    gate()
     return () => {
       if (frame) cancelAnimationFrame(frame)
-      document.removeEventListener('visibilitychange', onVisibility)
+      wake()
     }
   })
 
@@ -289,6 +293,8 @@
   .mini-player-seek:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .mini-player-seek__fill { display: block; width: 100%; height: 100%; border-radius: 0 999px 999px 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; will-change: transform; }
   .mini-player-seek__thumb-track { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
+  /* 同 ProgressBar：10Hz 写入 + 合成器插值，拖拽时关掉以保持跟手 */
+  .mini-player-seek:not(.dragging) :is(.mini-player-seek__fill, .mini-player-seek__thumb-track) { transition: transform 100ms linear; }
   .mini-player-seek__thumb {
     position: absolute; left: 0; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
     transform: translate3d(-50%, -50%, 0); opacity: 0; pointer-events: none; transition: opacity 140ms ease;

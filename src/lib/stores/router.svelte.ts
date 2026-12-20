@@ -159,7 +159,8 @@ let recommendationCacheOwner: unknown = null, _recommendationCovers = $state<Par
 let _detailRequestId = 0, _artistRequestId = 0
 const artistFollowRequests = new Map<SongId, object>()
 // 详情缓存覆盖一次常见的“浏览资料库 → 进歌单 → 返回 → 再进入”会话，命中先展示缓存再 SWR。
-const detailCache = createLruCache<DetailCacheValue>({ maxEntries: 32, ttlMs: PLAYLIST_CACHE_TTL_MS })
+// 单条值可能是一整个翻到底的歌单 tracks（万人群集可达数 MB），所以限条数要小。
+const detailCache = createLruCache<DetailCacheValue>({ maxEntries: 8, ttlMs: PLAYLIST_CACHE_TTL_MS })
 const playlistRequests = new Map<number, PlaylistRequestEntry>()
 const playlistPageRequests = new WeakMap<PlaylistDetail, Promise<PlaylistDetailResult>>()
 let playlistFillRequestId = 0, activePlaylistFillId: number | null = null

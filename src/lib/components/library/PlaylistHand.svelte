@@ -5,6 +5,7 @@
   import { responsive } from '../../utils/responsive.ts'
   import { createHandDeck, type HandDeckHost } from './hand-deck.ts'
   import { formatUpdated, type HandEnterMap } from './hand-motion.ts'
+  import { isWindowHidden, onHibernationChange } from '../../app/idle-hibernation.ts'
   import neteaseIcon from '../../../assets/brands/netease-music.png'
   import bilibiliIcon from '../../../assets/brands/bilibili.png'
 
@@ -52,6 +53,9 @@
   let enterTimer: ReturnType<typeof setTimeout> | undefined
   let raf = 0
   let lastFrame = 0
+  let lastProbe = 0
+  let onStage = false
+  const PROBE_INTERVAL = 250
 
   const host: HandDeckHost = {
     stage: () => stage,
@@ -136,19 +140,34 @@
   })
 
   function frame(now: number): void {
+    raf = 0
+    if (isWindowHidden()) { lastFrame = 0; return }
+    // offsetParent 是强制布局读，降到 4Hz 探测；其余帧复用上一次结果
+    if (now - lastProbe >= PROBE_INTERVAL) {
+      lastProbe = now
+      onStage = !!stage && stage.offsetParent !== null
+    }
+    if (onStage) {
+      const dt = Math.min(0.032, Math.max(0.001, (now - (lastFrame || now)) / 1000))
+      lastFrame = now
+      deck.tick(now, dt)
+    } else {
+      lastFrame = 0
+    }
     raf = requestAnimationFrame(frame)
-    // 详情页缓冲在后台（display:none）时不继续写样式，返回时恢复
-    if (!stage || stage.offsetParent === null) { lastFrame = 0; return }
-    const dt = Math.min(0.032, Math.max(0.001, (now - (lastFrame || now)) / 1000))
-    lastFrame = now
-    deck.tick(now, dt)
   }
 
-  onMount(() => { raf = requestAnimationFrame(frame) })
+  let wakeGate: (() => void) | null = null
+  onMount(() => {
+    raf = requestAnimationFrame(frame)
+    wakeGate = onHibernationChange(() => { if (!raf && !isWindowHidden()) raf = requestAnimationFrame(frame) })
+  })
 
   onDestroy(() => {
     cancelAnimationFrame(raf)
     raf = 0
+    wakeGate?.()
+    wakeGate = null
     clearTimeout(enterTimer)
     deck.destroy()
   })

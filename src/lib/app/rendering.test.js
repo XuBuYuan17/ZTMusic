@@ -80,7 +80,7 @@ assert.ok(app.indexOf('<WindowTitleBar') < app.indexOf('<main class="app-shell"'
 assert.ok(windowTitleBar.includes('isTauriDesktop()'), 'floating pill must only render on Tauri desktop')
 assert.ok(windowTitleBar.includes('data-tauri-drag-region') && windowTitleBar.includes('global-drag-strip'), 'top area should provide a transparent drag strip')
 assert.ok(windowTitleBar.includes('class="win-ctrl-pill"') && windowTitleBar.includes('data-win-ctrl'), 'window controls should be a floating glass pill')
-assert.ok(windowTitleBar.includes('WINDOW_CTRL_HIDE_DELAY = 5000') && windowTitleBar.includes('is-hidden'), 'window controls should smart-hide with a longer visible delay')
+assert.ok(windowTitleBar.includes('chrome.visible') && windowTitleBar.includes('is-hidden') && !windowTitleBar.includes('WINDOW_CTRL_HIDE_DELAY'), 'window controls smart-hide through the shared top-chrome clock rather than a private timer')
 assert.ok(windowTitleBar.includes('appWindow.minimize()'), 'desktop pill should minimize the window')
 assert.ok(windowTitleBar.includes('appWindow.toggleMaximize()'), 'desktop pill should maximize or restore the window')
 assert.ok(windowTitleBar.includes('appWindow.close()'), 'desktop pill should close the window')
