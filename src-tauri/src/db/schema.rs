@@ -3,20 +3,31 @@
 
 use rusqlite::{Connection, Result as SqlResult};
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
+/// 逐级往前推。`user_version` 只增不减，所以旧库升上来会依次补齐缺的版本，
+/// 已经到 2 的库直接返回。
 pub fn migrate(conn: &Connection) -> SqlResult<()> {
     let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version >= SCHEMA_VERSION {
         return Ok(());
     }
     if version == 0 {
-        let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(V1)?;
-        tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-        tx.commit()?;
+        apply_step(conn, V1, 1)?;
+    }
+    if version < 2 {
+        apply_step(conn, V2, 2)?;
     }
     Ok(())
+}
+
+/// 每个版本一个事务：要么整段生效并推进 `user_version`，要么整体回滚，
+/// 不留"表建了但版本号没动"的半成品。
+fn apply_step(conn: &Connection, sql: &str, to_version: i64) -> SqlResult<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(sql)?;
+    tx.pragma_update(None, "user_version", to_version)?;
+    tx.commit()
 }
 
 /// 时间戳统一为 INTEGER 毫秒（排序、比较、体积都优于 ISO 文本，且无时区歧义）。
@@ -105,6 +116,14 @@ CREATE INDEX IF NOT EXISTS idx_outbox_pending
   ON sync_outbox (user_id, sent_at);
 "#;
 
+/// v2：歌词偏好要能区分「用户手动指定」与「引擎自动记下的跨源命中」——两者都存在
+/// 同一条 `(user_id, track_uid)` 记录里，靠 `is_manual` 分级（手动永远压过自动）。
+/// `ADD COLUMN … NOT NULL DEFAULT 0` 在 SQLite 里是纯元数据操作，不重写既有行，
+/// 所以老用户升级不产生一次性写放大。
+const V2: &str = r#"
+ALTER TABLE lyric_match_prefs ADD COLUMN is_manual INTEGER NOT NULL DEFAULT 0;
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +152,46 @@ mod tests {
         ];
         want.sort();
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn v2_adds_the_manual_flag_and_keeps_existing_rows() {
+        // 手搭一个 v1 库（版本号停在 1），再让它升上来，验的是真迁移路径而不是新建路径
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO lyric_match_prefs (user_id, track_uid, source_kind, binding_id, offset_ms, updated_at)
+             VALUES (1, 'ncm:1', 'qq', 'qq:7', -900, 5)",
+            [],
+        )
+        .unwrap();
+
+        migrate(&conn).unwrap();
+
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let (is_manual, offset, binding): (i64, i64, String) = conn
+            .query_row("SELECT is_manual, offset_ms, binding_id FROM lyric_match_prefs WHERE track_uid = 'ncm:1'", [], |r| (r.get(0), r.get(1), r.get(2)))
+            .unwrap();
+        assert_eq!((is_manual, offset, binding.as_str()), (0, -900, "qq:7"), "旧行必须补 0 而不是丢掉");
+
+        // 再跑一次必须幂等：ALTER 重复执行会报 duplicate column，说明版本判断真的挡住了
+        migrate(&conn).unwrap();
+    }
+
+    #[test]
+    fn a_failing_step_does_not_bump_the_version() {
+        // user_version=1 但 lyric_match_prefs 不见了：v2 的 ALTER 必然失败。
+        // 版本号必须停在 1——推进了下次开机就以为"升过了"，库永远修不好。
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute_batch("DROP TABLE lyric_match_prefs;").unwrap();
+
+        assert!(migrate(&conn).is_err(), "ALTER 打不存在的表必须报错，不能被吞掉");
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, 1, "失败的事务不能推进版本号");
     }
 
     #[test]

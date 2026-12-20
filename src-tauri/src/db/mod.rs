@@ -17,7 +17,7 @@ pub use library::{
     Favorite, FavoriteMeta, Playlist, PlaylistItem,
 };
 pub use outbox::{enqueue, peek_pending, pending_count, OutboxEntry, OutboxOp, OutboxTarget};
-pub use prefs::{get_lyric_pref, set_lyric_pref, LyricPref};
+pub use prefs::{get_lyric_pref, remember_auto_pref, set_lyric_pref, LyricPref};
 pub use schema::SCHEMA_VERSION;
 pub use track_uid::{build_track_uid, parse_track_uid, TrackSource};
 
