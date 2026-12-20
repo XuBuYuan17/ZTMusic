@@ -52,9 +52,26 @@ pub struct NeteaseAuth {
 
 impl NeteaseAuth {
     /// 传入 `None` 或空白串表示登出。
+    ///
+    /// token 会拼进 `Cookie` 头，而 reqwest 对非法 header 值是**直接 panic**，
+    /// 所以这里先把控制符、空格和 cookie 分隔符挡掉：这个入口的字符串来自
+    /// 本地存储/上游响应，不能假设它干净。不合格的当作没有凭证。
     pub fn set_token(&self, token: Option<&str>) {
-        let normalized = token.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
-        *self.music_u.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = normalized;
+        *self.music_u.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = token
+            .map(str::trim)
+            .filter(|t| Self::is_safe_value(t))
+            .map(str::to_string);
+    }
+
+    /// 只放行 cookie 值里可能出现的字符（RFC 6265 的 cookie-value 排除了
+    /// 控制符、空格、制表符、`" , ; \` 和 DEL）。分隔符一旦放过就是 header 注入，
+    /// 控制符放过则是 reqwest panic。
+    fn is_safe_value(token: &str) -> bool {
+        !token.is_empty()
+            && token.len() <= 512
+            && token
+                .bytes()
+                .all(|b| (b >= 0x21 && b <= 0x7e) && !matches!(b, b'"' | b',' | b';' | b'\\'))
     }
 
     pub fn token(&self) -> Option<String> {
@@ -514,6 +531,38 @@ mod tests {
         assert!(!auth.is_anonymous());
         auth.set_token(None);
         assert_eq!(auth.cookie_header(), "os=pc; appver=2.10.13");
+    }
+
+    #[test]
+    fn hostile_tokens_are_dropped_not_forwarded() {
+        let auth = NeteaseAuth::default();
+        let oversized_bad = "a".repeat(513);
+        let oversized_good = "k".repeat(512);
+        // 控制符会让 reqwest 在 header 构造处 panic，分隔符会造成 cookie 注入
+        for bad in [
+            "abc\r\nX-Injected: 1",
+            "abc def",
+            "abc;MUSIC_V=1",
+            "abc,def",
+            "abc\"def",
+            "abc\\def",
+            "非法中文",
+            oversized_bad.as_str(),
+        ] {
+            auth.set_token(Some(bad));
+            assert_eq!(auth.token(), None, "不合格 token 必须当成无凭证：{bad:?}");
+            assert_eq!(auth.cookie_header(), "os=pc; appver=2.10.13");
+        }
+        // 正常形态（base64 / url-safe base64，可能带 = 和 - _ . ~ % +）要留着
+        for good in [
+            "token-abc",
+            "QXJtbQ==",
+            "a_b.c~d%2Be/f",
+            oversized_good.as_str(),
+        ] {
+            auth.set_token(Some(good));
+            assert_eq!(auth.token().as_deref(), Some(good), "合法 token 不该被误杀：{good:?}");
+        }
     }
 
     #[test]
