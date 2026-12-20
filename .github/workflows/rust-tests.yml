@@ -1,0 +1,55 @@
+name: Rust Tests
+
+on:
+  push:
+    branches: [main, DEV, UI]
+    paths:
+      - 'src-tauri/**'
+      - '.github/workflows/rust-tests.yml'
+  pull_request:
+    paths:
+      - 'src-tauri/**'
+      - '.github/workflows/rust-tests.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: 1.88.0
+
+concurrency:
+  group: rust-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: cargo test (windows-x64)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: rust-tests
+
+      # 本机没有 MSVC Build Tools 时无法在本地跑 cargo，
+      # 这段是 src-tauri 侧唯一可靠的编译+单测入口。
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --lib --color=never
+
+      - name: cargo check (all targets)
+        working-directory: src-tauri
+        run: cargo check --color=never
