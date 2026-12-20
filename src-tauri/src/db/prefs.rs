@@ -66,14 +66,14 @@ mod tests {
 
     #[test]
     fn missing_pref_reads_back_as_none() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         assert_eq!(get_lyric_pref(&conn, user, "ncm:1").unwrap(), None);
     }
 
     #[test]
     fn set_is_an_upsert_and_keeps_negative_offset() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         set_lyric_pref(&conn, user, "ncm:1", "ncm", "track-9", -1500, 10).unwrap();
         set_lyric_pref(&conn, user, "ncm:1", "qq", "mid-77", 250, 20).unwrap();
@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn prefs_are_isolated_per_user_and_uid() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let a = seed_user(&conn);
         conn.execute("INSERT INTO local_users (email, password_hash, created_at, updated_at) VALUES ('b@e.com','x',1,1)", [])
             .unwrap();

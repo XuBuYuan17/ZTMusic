@@ -47,9 +47,20 @@ impl Db {
         Ok(Db { conn: Mutex::new(conn) })
     }
 
-    pub fn conn(&self) -> SqlResult<MutexGuard<'_, Connection>> {
-        self.conn.lock().map_err(|_| rusqlite::Error::PoisonError)
+    pub fn conn(&self) -> MutexGuard<'_, Connection> {
+        // 只有持锁线程 panic 才会毒化 Mutex；SQLite 连接本身没有跨调用的不变量，
+        // 取回内部值继续用比抛错更安全。
+        self.conn.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+}
+
+/// 建好 schema 的内存库，供各子模块测试复用（直接 open_in_memory 会没有表）。
+#[cfg(test)]
+pub(crate) fn test_conn() -> SqlResult<Connection> {
+    let conn = Connection::open_in_memory()?;
+    configure(&conn)?;
+    schema::migrate(&conn)?;
+    Ok(conn)
 }
 
 fn configure(conn: &Connection) -> SqlResult<()> {
@@ -68,9 +79,9 @@ mod tests {
     #[test]
     fn foreign_keys_are_enforced() {
         let db = Db::open_in_memory().unwrap();
-        let conn = db.conn().unwrap();
+        let conn = db.conn();
         // 开启外键后，指向不存在用户的收藏必须写入失败
-        let err = library::add_favorite(
+        let err = add_favorite(
             &conn,
             999,
             &build_track_uid(TrackSource::Netease, "1"),
@@ -83,7 +94,7 @@ mod tests {
     #[test]
     fn schema_is_idempotent_and_versioned() {
         let db = Db::open_in_memory().unwrap();
-        let conn = db.conn().unwrap();
+        let conn = db.conn();
         schema::migrate(&conn).expect("second migrate must be a no-op");
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION);

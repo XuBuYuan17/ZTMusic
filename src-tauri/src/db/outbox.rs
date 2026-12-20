@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn enqueue_is_append_only_and_stays_pending() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         enqueue(&conn, user, OutboxTarget::Favorites, 11, OutboxOp::Upsert, "{\"a\":1}", 10).unwrap();
         enqueue(&conn, user, OutboxTarget::Favorites, 11, OutboxOp::Delete, "{}", 20).unwrap();
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn nothing_is_ever_marked_sent_in_local_only_mode() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         enqueue(&conn, user, OutboxTarget::LyricMatchPrefs, 3, OutboxOp::Upsert, "{}", 10).unwrap();
         let total: i64 = conn.query_row("SELECT COUNT(*) FROM sync_outbox", [], |r| r.get(0)).unwrap();
@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn outbox_is_scoped_per_user() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let a = seed_user(&conn);
         conn.execute("INSERT INTO local_users (email, password_hash, created_at, updated_at) VALUES ('b@e.com','x',1,1)", [])
             .unwrap();

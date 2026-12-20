@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn favorite_survives_readd_after_soft_delete() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         let uid = build_track_uid(TrackSource::Netease, "123");
 
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn removing_twice_reports_noop() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         let uid = build_track_uid(TrackSource::Qq, "1");
         add_favorite(&conn, user, &uid, &meta("t"), 10).unwrap();
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn favorites_are_isolated_per_user() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let a = seed_user(&conn);
         conn.execute(
             "INSERT INTO local_users (email, password_hash, created_at, updated_at) VALUES ('b@example.com','x',1,1)",
@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn playlist_orders_by_position_and_reorders() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         let pl = create_playlist(&conn, user, "混合歌单", 10).unwrap();
 
@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn mixed_sources_coexist_in_one_playlist() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         let pl = create_playlist(&conn, user, "跨源", 10).unwrap();
         let uids = [
@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn playlist_track_readd_revives_and_restores_meta_snapshot() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         let pl = create_playlist(&conn, user, "p", 10).unwrap();
         let uid = build_track_uid(TrackSource::Netease, "9");
@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn deleting_playlist_hides_its_tracks() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let user = seed_user(&conn);
         let pl = create_playlist(&conn, user, "要删的", 10).unwrap();
         let uid = build_track_uid(TrackSource::Netease, "1");
@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn playlist_is_not_touchable_by_another_user() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = crate::db::test_conn().unwrap();
         let owner = seed_user(&conn);
         conn.execute("INSERT INTO local_users (email, password_hash, created_at, updated_at) VALUES ('other@e.com','x',1,1)", [])
             .unwrap();
