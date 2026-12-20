@@ -160,6 +160,12 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(V1).unwrap();
         conn.pragma_update(None, "user_version", 1).unwrap();
+        // rusqlite 0.32 起 `foreign_keys` 默认就是 ON，所以先要有父行
+        conn.execute(
+            "INSERT INTO local_users (id, email, password_hash, created_at, updated_at) VALUES (1, 'm@x.com', 'x', 1, 1)",
+            [],
+        )
+        .unwrap();
         conn.execute(
             "INSERT INTO lyric_match_prefs (user_id, track_uid, source_kind, binding_id, offset_ms, updated_at)
              VALUES (1, 'ncm:1', 'qq', 'qq:7', -900, 5)",
