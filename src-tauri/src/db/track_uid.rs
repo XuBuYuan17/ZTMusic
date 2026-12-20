@@ -3,9 +3,6 @@
 //! 这是混排歌单、收藏和回退换源的地基，所以解析规则必须明确：
 //! **只按第一个冒号切分**，其余部分原样保留——`webdav` 的 id 本身可能是含冒号的 URL。
 
-use rusqlite::types::FromSqlError;
-use rusqlite::FromSql;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TrackSource {
     Netease,
@@ -52,14 +49,6 @@ pub fn parse_track_uid(uid: &str) -> Option<(TrackSource, &str)> {
         return None;
     }
     Some((TrackSource::from_prefix(prefix)?, source_id))
-}
-
-/// 供 TEXT 列直接 `get::<_, TrackSource>` 使用；未知前缀按协议错误处理。
-impl FromSql for TrackSource {
-    fn column_result(value: rusqlite::types::ValueRef<'_>) -> Result<Self, FromSqlError> {
-        let text = value.as_str()?;
-        TrackSource::from_prefix(text).ok_or_else(|| FromSqlError::InvalidType)
-    }
 }
 
 #[cfg(test)]

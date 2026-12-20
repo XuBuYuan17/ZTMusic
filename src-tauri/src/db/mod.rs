@@ -9,8 +9,12 @@ mod prefs;
 mod schema;
 mod track_uid;
 
-pub use library::{add_favorite, create_playlist, delete_playlist, is_favorite, list_favorite_uids, list_favorites, list_playlist_tracks, list_playlists, rename_playlist, reorder_playlist_tracks, add_playlist_track, remove_playlist_track, Favorite, FavoriteMeta, Playlist, PlaylistItem};
-pub use outbox::{enqueue, pending_count, OutboxOp, OutboxTarget};
+pub use library::{
+    add_favorite, add_playlist_track, create_playlist, delete_playlist, is_favorite, list_favorite_uids, list_favorites,
+    list_playlist_tracks, list_playlists, remove_favorite, remove_playlist_track, rename_playlist, reorder_playlist_tracks,
+    Favorite, FavoriteMeta, Playlist, PlaylistItem,
+};
+pub use outbox::{enqueue, peek_pending, pending_count, OutboxEntry, OutboxOp, OutboxTarget};
 pub use prefs::{get_lyric_pref, set_lyric_pref, LyricPref};
 pub use schema::SCHEMA_VERSION;
 pub use track_uid::{build_track_uid, parse_track_uid, TrackSource};
