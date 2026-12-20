@@ -635,7 +635,9 @@ mod tests {
         let user = logic::account_create(&s, "s@x.com", "password-long", "").unwrap();
         // 账号在别处被删（直接操作库），会话指针不能继续指向一条不存在的行
         {
-            let conn = s.db().unwrap().conn();
+            // `s.db().unwrap().conn()` 会把锁守卫借给一个已经出作用域的临时 Arc
+            let db = s.db().unwrap();
+            let conn = db.conn();
             db::delete_user(&conn, user.id, 99).unwrap();
         }
         assert_eq!(logic::account_current(&s).unwrap(), None);
