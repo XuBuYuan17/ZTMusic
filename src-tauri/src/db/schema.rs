@@ -172,7 +172,9 @@ mod tests {
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         let (is_manual, offset, binding): (i64, i64, String) = conn
-            .query_row("SELECT is_manual, offset_ms, binding_id FROM lyric_match_prefs WHERE track_uid = 'ncm:1'", [], |r| (r.get(0), r.get(1), r.get(2)))
+            .query_row("SELECT is_manual, offset_ms, binding_id FROM lyric_match_prefs WHERE track_uid = 'ncm:1'", [], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))
+            })
             .unwrap();
         assert_eq!((is_manual, offset, binding.as_str()), (0, -900, "qq:7"), "旧行必须补 0 而不是丢掉");
 

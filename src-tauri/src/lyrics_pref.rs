@@ -124,7 +124,7 @@ impl<'a> LyricResolver<'a> {
     pub fn bind(&self, user_id: i64, track_uid: &str, lyric_uid: &str, offset_ms: i64, now_ms: i64) -> Result<(), SourceError> {
         let source_kind = lyric_source_kind(lyric_uid);
         let conn = self.db.conn();
-        self.map_storage(db::set_lyric_pref(&conn, user_id, track_uid, source_kind, lyric_uid, offset_ms, true, now_ms))
+        self.map_storage(db::set_lyric_pref(&conn, user_id, track_uid, &source_kind, lyric_uid, offset_ms, true, now_ms))
     }
 
     /// 只改偏移，不动绑定关系与手动标记（播放页拖歌词轴的场景）。
@@ -246,9 +246,9 @@ mod tests {
             let yields = self.yields.clone();
             Box::pin(async move { Ok(SearchPage { tracks: yields }) })
         }
-        fn get_stream_url(&self, track_uid: &str, _quality: &str) -> BoxFuture<'_, Result<StreamInfo, SourceError>> {
-            let uid = track_uid.to_string();
-            Box::pin(async move { Err(SourceError::Unsupported(format!("no stream for {uid}"))) })
+        fn get_stream_url(&self, _track_uid: &str, _quality: &str) -> BoxFuture<'_, Result<StreamInfo, SourceError>> {
+            // `Unsupported` 带的是 &'static str（能力名，不是运行期拼的字符串）
+            Box::pin(async { Err(SourceError::Unsupported("stream")) })
         }
         fn get_lyrics(&self, track_uid: &str) -> BoxFuture<'_, Result<LyricPayload, SourceError>> {
             let uid = track_uid.to_string();
@@ -434,7 +434,7 @@ mod tests {
     async fn exhausted_when_no_layer_has_a_usable_lyric() {
         let db = db_with_user();
         let ncm = Arc::new(Fake::new(SourceKind::Netease, ""));
-        let registry = Registry::new(providers(vec![ncm]));
+        let registry = Registry::new(providers(vec![Arc::clone(&ncm)]));
         let r = LyricResolver::new(&db, &registry, BUDGET);
 
         assert_eq!(r.resolve(1, &track("ncm:1", SourceKind::Netease)).await.unwrap_err(), SourceError::Exhausted);
