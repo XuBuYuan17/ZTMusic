@@ -86,9 +86,6 @@ impl NeteaseAuth {
         }
     }
 
-    fn is_anonymous(&self) -> bool {
-        self.token().is_none()
-    }
 }
 
 pub struct NeteaseProvider {
@@ -154,6 +151,33 @@ impl NeteaseProvider {
         }
         Ok(id)
     }
+
+    /// 补齐封面。实测 `/weapi/search/get` 返回的是旧字段形状，`album` 里只有
+    /// `picId`/`publishTime` 这类，**没有 `picUrl`**，所以搜索结果的封面必须再问一次
+    /// v3 详情（那边是 `al.picUrl`）。这是纯增益请求：失败就维持无封面，
+    /// 不能因为补图把整次搜索判死。
+    ///
+    /// 代价是搜索变成两次往返。条目数受 `limit ≤ 100` 限制，在 `SONG_DETAIL_BATCH`
+    /// 之内，所以只会多一次请求。
+    async fn attach_covers(&self, tracks: &mut [TrackMeta]) {
+        let missing: Vec<i64> = tracks
+            .iter()
+            .filter(|t| t.cover_url.is_empty())
+            .filter_map(|t| t.source_id.parse::<i64>().ok())
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let ids_json = serde_json::to_string(&missing).unwrap_or_default();
+        let c_json = serde_json::to_string(&missing.iter().map(|id| json!({ "id": id })).collect::<Vec<_>>()).unwrap_or_default();
+        let Ok(resp) = self
+            .weapi("/weapi/v3/song/detail", &json!({ "c": c_json, "ids": ids_json, "csrf_token": "" }))
+            .await
+        else {
+            return;
+        };
+        apply_covers(tracks, &covers_from_detail(&resp));
+    }
 }
 
 fn map_send_error(error: reqwest::Error) -> SourceError {
@@ -207,9 +231,9 @@ impl MusicSourceProvider for NeteaseProvider {
                 return Err(SourceError::Upstream(code, "search rejected".to_string()));
             }
             let songs = resp.pointer("/result/songs").and_then(Value::as_array).cloned().unwrap_or_default();
-            // 不再跑一轮 v3 详情补封面：那会让搜索逼近注册表的 4s 预算，
-            // 而缺封面时前端本来就有占位图。
-            Ok(SearchPage { tracks: songs.iter().filter_map(song_to_meta).collect() })
+            let mut tracks: Vec<TrackMeta> = songs.iter().filter_map(song_to_meta).collect();
+            self.attach_covers(&mut tracks).await;
+            Ok(SearchPage { tracks })
         })
     }
 
@@ -220,7 +244,7 @@ impl MusicSourceProvider for NeteaseProvider {
         let quality = quality.to_string();
         Box::pin(async move {
             let id = self.numeric_source_id(&uid)?;
-            let levels = level_ladder(&quality, self.auth.is_anonymous());
+            let levels = level_ladder(&quality);
             let mut best: Option<PickedStream> = None;
             for (index, &level) in levels.iter().enumerate() {
                 let payload = json!({
@@ -342,7 +366,14 @@ impl PickedStream {
 ///  ponytail: 接口还给了 `br`/`size`，但 `StreamInfo` 目前没有码率字段，
 /// 等音质徽标改走 Provider 链路时再一起加，不在这里造没人读的结构。
 fn parse_stream_item(item: &Value, at_ms: i64) -> Option<PickedStream> {
-    let url = item.get("url").and_then(Value::as_str).filter(|u| !u.is_empty())?.to_string();
+    let raw = item.get("url").and_then(Value::as_str).filter(|u| !u.is_empty())?;
+    // 实测接口下发的是 `http://m701.music.126.net/...`，同一 CDN 也支持 https
+    // （HEAD 回 200 `audio/mpeg`）。移动端 WebView 的源是 `https://tauri.localhost`，
+    // http 媒体会被当混合内容拦掉，所以一律升级。
+    let url = match raw.strip_prefix("http://") {
+        Some(rest) => format!("https://{rest}"),
+        None => raw.to_string(),
+    };
     // 扩展名要从 url 推，必须先算再移动进结构体：结构体字段初始化是按顺序求值的，
     // 写成 `url, ... format_from_url(&url)` 是「移动后再借用」。
     let format = format_from_url(&url);
@@ -397,11 +428,11 @@ fn level_rank(level: &str) -> i32 {
 }
 
 /// 请求档位 → 实际要依次尝试的 level 阶梯。
-/// 匿名只问 standard：更高档没有权益必然降级，白耗一次往返。
-fn level_ladder(quality: &str, anonymous: bool) -> &'static [&'static str] {
-    if anonymous {
-        return STANDARD_ONLY;
-    }
+///
+/// 匿名也照请求档位问。参考实现里「匿名必然被降到 standard，所以只问 standard」
+/// 这条与实测不符：匿名要 lossless，服务端会如实降级并回 `exhigh` + `br=320000`，
+/// 也就是白省一次往返却把音质压到 128k。降级由阶梯本身处理。
+fn level_ladder(quality: &str) -> &'static [&'static str] {
     // 链路里会出现 `standard+unblock` 这类派生值，取 `+` 前的基档
     let base = quality.split('+').next().unwrap_or(quality);
     match base {
@@ -461,6 +492,35 @@ fn song_to_meta(song: &Value) -> Option<TrackMeta> {
         duration_ms,
         cover_url: album.get("picUrl").and_then(Value::as_str).unwrap_or_default().to_string(),
     })
+}
+
+/// v3 详情响应里的 `(id, al.picUrl)` 对。缺图或形状不对的条目跳过。
+fn covers_from_detail(resp: &Value) -> Vec<(i64, String)> {
+    resp.get("songs")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|song| {
+                    let id = song.get("id").and_then(Value::as_i64)?;
+                    let pic = song
+                        .pointer("/al/picUrl")
+                        .and_then(Value::as_str)
+                        .filter(|p| !p.is_empty())?;
+                    Some((id, pic.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// 只填还空着的封面，已有的不覆盖（详情接口偶发下发空串）。
+fn apply_covers(tracks: &mut [TrackMeta], covers: &[(i64, String)]) {
+    for track in tracks.iter_mut().filter(|t| t.cover_url.is_empty()) {
+        let Ok(id) = track.source_id.parse::<i64>() else { continue };
+        if let Some((_, pic)) = covers.iter().find(|(cid, _)| *cid == id) {
+            track.cover_url = pic.clone();
+        }
+    }
 }
 
 /// 歌词响应 → `LyricPayload`。`tlyric` 只有含时间标签时才算译文：
@@ -523,12 +583,10 @@ mod tests {
     fn auth_cookie_omits_token_when_anonymous() {
         let auth = NeteaseAuth::default();
         assert_eq!(auth.cookie_header(), "os=pc; appver=2.10.13");
-        assert!(auth.is_anonymous());
         auth.set_token(Some("  "));
         assert!(auth.token().is_none(), "空白串不能算已登录");
         auth.set_token(Some("token-abc"));
         assert_eq!(auth.cookie_header(), "os=pc; appver=2.10.13; MUSIC_U=token-abc");
-        assert!(!auth.is_anonymous());
         auth.set_token(None);
         assert_eq!(auth.cookie_header(), "os=pc; appver=2.10.13");
     }
@@ -580,19 +638,18 @@ mod tests {
     }
 
     #[test]
-    fn ladder_respects_quality_and_anonymity() {
-        let names = |q: &str, anon: bool| level_ladder(q, anon).to_vec();
-        assert_eq!(names("lossless", false), vec!["lossless", "exhigh", "higher", "standard"]);
-        assert_eq!(names("exhigh", false), vec!["exhigh", "higher", "standard"]);
-        assert_eq!(names("high", false), vec!["exhigh", "higher", "standard"]);
-        assert_eq!(names("higher", false), vec!["higher", "standard"]);
-        assert_eq!(names("standard", false), vec!["standard"]);
+    fn ladder_follows_requested_quality() {
+        let names = |q: &str| level_ladder(q).to_vec();
+        assert_eq!(names("lossless"), vec!["lossless", "exhigh", "higher", "standard"]);
+        assert_eq!(names("exhigh"), vec!["exhigh", "higher", "standard"]);
+        assert_eq!(names("high"), vec!["exhigh", "higher", "standard"]);
+        assert_eq!(names("higher"), vec!["higher", "standard"]);
+        assert_eq!(names("standard"), vec!["standard"]);
         // 派生档位取基档
-        assert_eq!(names("standard+unblock", false), vec!["standard"]);
+        assert_eq!(names("standard+unblock"), vec!["standard"]);
         // 未暴露的高阶按无损上限处理，未知档位退回极高：阶梯不能为空
-        assert_eq!(names("jymaster", false), vec!["lossless", "exhigh", "higher", "standard"]);
-        assert_eq!(names("", false), vec!["exhigh", "higher", "standard"]);
-        assert_eq!(names("lossless", true), vec!["standard"], "匿名不该白耗高档往返");
+        assert_eq!(names("jymaster"), vec!["lossless", "exhigh", "higher", "standard"]);
+        assert_eq!(names(""), vec!["exhigh", "higher", "standard"]);
     }
 
     #[test]
@@ -628,6 +685,59 @@ mod tests {
         // 老响应没有 level：留空串，由调用方回填请求档位
         let no_level = parse_stream_item(&json!({ "url": "https://x/a.flac" }), 0).expect("url present");
         assert_eq!((no_level.quality.as_str(), no_level.format.as_str()), ("", "flac"));
+    }
+
+    #[test]
+    fn stream_url_is_upgraded_to_https() {
+        // 实测下发 http://，CDN 同样支持 https；移动端 https 源下 http 媒体是混合内容
+        let http = parse_stream_item(&json!({ "url": "http://m701.music.126.net/2026/a/b.mp3?ae=1" }), 0).expect("url present");
+        assert_eq!(http.url, "https://m701.music.126.net/2026/a/b.mp3?ae=1");
+        assert_eq!(http.format, "mp3");
+        let https = parse_stream_item(&json!({ "url": "https://h/a.flac" }), 0).expect("url present");
+        assert_eq!(https.url, "https://h/a.flac");
+    }
+
+    #[test]
+    fn real_search_shape_needs_cover_enrichment() {
+        // 2026-12-20 匿名实测 `/weapi/search/get` 首条的原始形状（字段名照抄，值脱敏）：
+        // 走的是 artists/album/duration 旧字段，且 album 里没有 picUrl。
+        let raw = json!({
+            "album": { "publishTime": 1222704000000i64, "size": 11, "artist": { "name": "周杰伦" },
+                       "copyrightId": 685, "name": "叶惠美", "id": 32307044, "picId": 1099511662057650i64,
+                       "mark": 0, "status": 1 },
+            "fee": 1, "duration": 255000, "rtype": 0, "ftype": 0,
+            "artists": [{ "name": "周杰伦" }], "copyrightId": 685, "mvid": 0,
+            "name": "晴天", "alias": [], "id": 2668397359, "mark": 0, "status": 0
+        });
+        let meta = song_to_meta(&raw).expect("legacy shape maps");
+        assert_eq!(meta.track_uid, "ncm:2668397359");
+        assert_eq!(meta.title, "晴天");
+        assert_eq!(meta.duration_ms, 255000);
+        assert_eq!(meta.album, "叶惠美");
+        assert_eq!(meta.cover_url, "", "旧形状拿不到封面，靠 attach_covers 补");
+    }
+
+    #[test]
+    fn cover_enrichment_only_fills_gaps() {
+        let mut tracks = vec![
+            TrackMeta { track_uid: "ncm:1".into(), source_id: "1".into(), cover_url: String::new(), ..Default::default() },
+            TrackMeta { track_uid: "ncm:2".into(), source_id: "2".into(), cover_url: "keep".into(), ..Default::default() },
+            TrackMeta { track_uid: "ncm:3".into(), source_id: "3".into(), cover_url: String::new(), ..Default::default() },
+        ];
+        let resp = json!({ "songs": [
+            { "id": 1, "al": { "picUrl": "https://p/1.jpg" } },
+            { "id": 2, "al": { "picUrl": "https://p/2.jpg" } },
+            { "id": 3, "al": { "picUrl": "" } },
+            { "id": 4, "al": { "picUrl": "https://p/4.jpg" } }
+        ]});
+        let covers = covers_from_detail(&resp);
+        assert_eq!(covers.len(), 3, "空 picUrl 不该进补图表");
+        apply_covers(&mut tracks, &covers);
+        assert_eq!(tracks[0].cover_url, "https://p/1.jpg");
+        assert_eq!(tracks[1].cover_url, "keep", "已有封面不被详情接口的值覆盖");
+        assert_eq!(tracks[2].cover_url, "", "接口没给就留空");
+        assert_eq!(covers_from_detail(&json!({})).len(), 0);
+        assert_eq!(covers_from_detail(&Value::Null).len(), 0);
     }
 
     #[test]
