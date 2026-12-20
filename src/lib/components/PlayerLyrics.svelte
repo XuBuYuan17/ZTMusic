@@ -30,7 +30,7 @@
   let rowEls: Array<HTMLElement | undefined> = [];
   let dotEls: Array<Array<HTMLElement | undefined> | undefined> = [];
   let lastTransforms: string[] = [];
-  let raf = 0, lastFrameAt = 0, timelineToken = 0, intervalLive = false;
+  let raf = 0, lastFrameAt = 0, timelineToken = 0, intervalLive = false, movingFlag = $state(false);
   let lastWidth = -1, lastHeight = -1, baseTime = 0, baseAt = 0;
   let manualOffset = 0, manualVelocity = 0;
   let returning = false, touching = false;
@@ -161,7 +161,7 @@
     const settled = engine.step(now);
     const manualBusy = touching || Math.abs(manualVelocity) > 0.01 || returning;
     // 静止时跳过整棵歌词的 O(n) 遍历与 style 写入：逐帧写 transform 会连带 backdrop 层每帧重光栅
-    const moving = lineChanged || manualBusy || !settled || intervalLive;
+    const moving = lineChanged || manualBusy || !settled || intervalLive; movingFlag = moving;
     if (moving) renderRows();
     intervalLive = moving ? renderIntervals(time, now) : false;
     if (active) raf = requestAnimationFrame(frame); else { raf = 0; lastFrameAt = 0; }
@@ -358,7 +358,7 @@
 </script>
 <div inert={!active} aria-hidden={!active} class:am-lyrics-area={!desktop} class:ly-lyrics-scroll={desktop}
   class="lyric-viewport" class:lyric-viewport--desktop={desktop} class:lyric-viewport--mobile={!desktop}
-  class:is-scanning={scanning} class:empty={lyricState.loading || timelineNodes.length === 0}
+  class:is-scanning={scanning} class:is-moving={movingFlag} class:empty={lyricState.loading || timelineNodes.length === 0}
   bind:this={viewportEl} use:gestures
   aria-live={desktop ? undefined : 'polite'} aria-atomic={desktop ? undefined : 'false'}>
   <div class:am-lyrics-inner={!desktop} class:ly-lyrics-inner={desktop} class="lyric-stage">
