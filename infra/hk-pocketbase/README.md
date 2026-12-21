@@ -15,14 +15,21 @@ deploy/          systemd 单元、部署/回滚/备份脚本、反代模板（�
 
 ## 数据模型
 
+表结构以 **`1797900003_align_local_wire.js` 的结果为准**（v1 的 `(source, trackId)` 建模已废弃，
+因为它与端侧 `track_uid` 单键不同构）。
+
 | 集合 | 作用 | 唯一键（含墓碑过滤） |
 | --- | --- | --- |
 | `users`（内置 auth 集合扩展） | 同步开关与端信息 | — |
-| `favorites` | 跨音源收藏 | `(user, source, trackId)` |
-| `playlists` | 歌单 | `(user, name)` |
-| `playlist_tracks` | 歌单曲目（冗余 title/artist 以便跨音源展示） | `(playlist, source, trackId)` |
-| `lyric_match_prefs` | 歌词匹配偏好，`source=''` 为全局默认 | `(user, source)` |
-| `user_secrets` | 音源凭证的**端侧密文信封** | `(user, source)` |
+| `favorites` | 跨音源收藏，键是端侧 `trackUid` | `(user, trackUid)` |
+| `playlists` | 歌单：`kind=user` 自建 / `kind=mirror` 原平台公开歌单快照 | `(user, name)` 与 `(user, sourceKind, sourcePlaylistId)` 分区 |
+| `playlist_tracks` | 歌单曲目，`meta` 存标题/艺人/时长快照 | `(playlist, trackUid)` |
+| `lyric_match_prefs` | **逐曲**歌词绑定（`bindingId/offsetMs/isManual`），与端侧同名同义 | `(user, trackUid)` |
+| `account_prefs` | 账号级偏好（换源顺序、默认音质、歌词语言等），每人一行 | `(user)` |
+| `user_secrets` | 音源凭证的**端侧密文信封** | `(user, sourceKind)` |
+
+`sourceKind` 一律是端侧 `TrackSource::as_str()` 的取值（`ncm/qq/kuwo/bili/local/webdav`），
+由传输层从 `trackUid` 前缀派生后落列——**必须落列**，原因见下面坑 5。
 
 每张表带 `created` / `updated`（autodate）与软删除 `deletedAt`；所有规则都是
 `@request.auth.id != '' && user = @request.auth.id`。
@@ -36,7 +43,7 @@ deploy/          systemd 单元、部署/回滚/备份脚本、反代模板（�
 - **凭证**：`user_secrets.ciphertext` 存的是端侧 AES-256-GCM 密文，主密钥由用户口令派生，服务端不持有明文与密钥。
   刻意**不用** PocketBase 的 `secret`/hash 字段选项——那种字段落库即哈希不可取回，而端侧必须把密文读回来自己解密。
 
-## 在 v0.40.6 上实测确认的四个坑（写规则前先看这里）
+## 在 v0.40.6 上实测确认的六个坑（写规则/迁移前先看这里）
 
 1. **filter 里的字符串字面量必须用单引号**。`@request.auth.id != ""` 会被解析成空标识符，
    实测匿名请求 `GET /api/collections/favorites/records` 返回 **200**，owner 隔离直接失效。正确写法：`!= ''`。
@@ -47,6 +54,16 @@ deploy/          systemd 单元、部署/回滚/备份脚本、反代模板（�
    `auth-refresh`、`request-verification` 等。建号只能由超管 `POST /api/collections/users/records`，
    且**必须带 `passwordConfirm`**（漏了会报 `passwordConfirm: Cannot be blank`）。
 4. **登录字段名是 `identity`**（不是 `identify`）；**DELETE 成功返回 204**，不是 200。
+5. **没有可用的前缀匹配**：`~startsWith(field,'x')` 与 `contains(field,'x')` 都返回 400，而 `field~'x'` 是
+   **包含**匹配（实测 `source~'etea'` 命中了 `netease`）。所以"按音源过滤"不能靠 `trackUid` 前缀表达式，
+   必须显式存 `sourceKind` 列并单独建索引。
+6. **迁移的两个结构性坑**（`1797900003` 的分阶段写法就是为绕开它们）：
+   - `app.importCollections(defs, false)` 对已存在的集合**只增不减字段**，不会删掉 defs 里没有的旧列。
+     不显式 `fields.removeByName()` 的话，v1 的 `source`/`trackId`（required）会一直挂着，新模型根本写不进去。
+   - 在**有数据的表**上"加 required 列 + 建唯一索引"会失败：旧行新列全是空串，建索引时撞
+     `UNIQUE constraint failed`。必须先加列 → 回填 → 再建索引，所以 003 分三阶段。
+   - 附带一条：字段 **id 由「类型+名称」派生**，同名改类型（`url`→`text`）会被当成新增同名列，
+     报 `duplicate column name`。要么保持类型不变（playlists.coverUrl 就因此仍是 `url`），要么先摘掉旧字段。
 
 ## 本地验证（无需 docker，不需要 C 编译器）
 

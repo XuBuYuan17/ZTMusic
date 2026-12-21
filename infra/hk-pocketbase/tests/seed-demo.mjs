@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 给本机开发实例灌演示数据，便于在 PocketBase 后台（http://127.0.0.1:8090/_/）直接看到表结构与规则效果。
-// 重复执行安全：同一 demo 账号存在时先删旧数据再灌。
+// 给本机开发实例灌 v2 结构的演示数据，便于在 PocketBase 后台（http://127.0.0.1:8090/_/）直接看效果。
+// 重复执行安全：同名 demo 账号存在时先删（级联带走子记录）再灌。
 // 用法：PB_URL=http://127.0.0.1:8090 PB_SUPERUSER_EMAIL=... PB_SUPERUSER_PASS=... node infra/hk-pocketbase/tests/seed-demo.mjs
 
 const PB_URL = (process.env.PB_URL || "http://127.0.0.1:8090").replace(/\/+$/, "")
@@ -17,10 +17,7 @@ if (!SU_EMAIL || !SU_PASS) {
 async function api(path, { method = "GET", token, body } = {}) {
   const res = await fetch(`${PB_URL}${path}`, {
     method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: token } : {}),
-    },
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: token } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(20000),
   })
@@ -29,26 +26,28 @@ async function api(path, { method = "GET", token, body } = {}) {
   try {
     json = JSON.parse(text)
   } catch {}
-  if (res.status >= 400) {
-    throw new Error(`${method} ${path} -> ${res.status}: ${text.slice(0, 200)}`)
-  }
+  if (res.status >= 400) throw new Error(`${method} ${path} -> ${res.status}: ${text.slice(0, 200)}`)
   return json
 }
 
-const su = (await api("/api/collections/_superusers/auth-with-password", {
-  method: "POST",
-  body: { identity: SU_EMAIL, password: SU_PASS },
-})).token
+const iso = (d = new Date()) => d.toISOString().replace("T", " ").slice(0, 19)
+const su = (
+  await api("/api/collections/_superusers/auth-with-password", {
+    method: "POST",
+    body: { identity: SU_EMAIL, password: SU_PASS },
+  })
+).token
+const H = { token: su }
 
-// 先清掉上一轮的 demo 用户（级联带走所有子记录）
-const existing = await api(`/api/collections/users/records?filter=(email='${DEMO_EMAIL}')`, { token: su })
+// 先清掉上一轮的 demo 用户（外键 CASCADE 会带走五张表的记录）
+const existing = await api(`/api/collections/users/records?filter=(email='${DEMO_EMAIL}')`, H)
 for (const u of existing.items || []) {
-  await api(`/api/collections/users/records/${u.id}`, { method: "DELETE", token: su })
+  await api(`/api/collections/users/records/${u.id}`, { method: "DELETE", ...H })
 }
 
 const user = await api("/api/collections/users/records", {
   method: "POST",
-  token: su,
+  ...H,
   body: {
     email: DEMO_EMAIL,
     password: DEMO_PASS,
@@ -58,118 +57,134 @@ const user = await api("/api/collections/users/records", {
     syncEnabled: true,
     platform: "windows",
     clientVersion: "1.6.0-dev",
-    lastSyncAt: new Date().toISOString().replace("T", " ").slice(0, 19),
+    lastSyncAt: iso(),
   },
 })
 
-const H = { token: su }
-const now = () => new Date().toISOString().replace("T", " ").slice(0, 19)
-
+// 1) 收藏：trackUid 是端侧唯一键，sourceKind 由前缀派生（实测无前缀匹配，只能存列）
 const favorites = [
-  { source: "netease", trackId: "186016", title: "晴天", artist: "周杰伦", album: "叶惠美", duration: 269 },
-  { source: "netease", trackId: "347230", title: "稻香", artist: "周杰伦", album: "魔杰座", duration: 223 },
-  { source: "qq", trackId: "003ah1aS0yU1WT", title: "平凡之路", artist: "朴树", album: "猎", duration: 301 },
-  { source: "qq", trackId: "002pwrNy1rZLaK", title: "起风了", artist: "买辣椒也用券", album: "起风了", duration: 325 },
-  { source: "bilibili", trackId: "BV1GK4y1Y7hS", title: "演唱会现场片段", artist: "UP主", duration: 180 },
+  ["ncm:186016", "ncm", "晴天", "周杰伦", "叶惠美", 269000],
+  ["ncm:347230", "ncm", "稻香", "周杰伦", "魔杰座", 223000],
+  ["qq:003ah1aS0yU1WT", "qq", "平凡之路", "朴树", "猎", 301000],
+  ["qq:002pwrNy1rZLaK", "qq", "起风了", "买辣椒也用券", "起风了", 325000],
+  ["bili:BV1GK4y1Y7hS", "bili", "演唱会现场片段", "某 UP 主", "", 180000],
+  ["webdav:https://nas.local/music/-demo.mp3", "webdav", "NAS 上的歌", "自己", "本地库", 240000],
 ]
-for (const [i, f] of favorites.entries()) {
+for (const [trackUid, sourceKind, title, artist, album, durationMs] of favorites) {
   await api("/api/collections/favorites/records", {
     method: "POST",
     ...H,
-    body: {
-      user: user.id,
-      ...f,
-      payload: { quality: i % 2 ? "exhigh" : "lossless", addedFrom: "local-seed" },
-    },
+    body: { user: user.id, trackUid, sourceKind, title, artist, album, durationMs, originAdded: iso() },
   })
 }
 
-const pl1 = await api("/api/collections/playlists/records", {
+// 2) 自建歌单 + 曲目（曲目带 meta 快照，源不可达时也能渲染列表）
+const pl = await api("/api/collections/playlists/records", {
   method: "POST",
   ...H,
-  body: { user: user.id, name: "通勤", kind: "user", sortOrder: 1, description: "本地演示歌单 A" },
+  body: { user: user.id, name: "通勤", kind: "user", note: "端侧自建歌单" },
 })
-const pl2 = await api("/api/collections/playlists/records", {
-  method: "POST",
-  ...H,
-  body: { user: user.id, name: "深夜", kind: "user", sortOrder: 2, coverUrl: "https://example.invalid/cover.jpg" },
-})
-
-const tracks = [
-  [pl1.id, "netease", "186016", "晴天", "周杰伦"],
-  [pl1.id, "qq", "003ah1aS0yU1WT", "平凡之路", "朴树"],
-  [pl1.id, "netease", "347230", "稻香", "周杰伦"],
-  [pl2.id, "qq", "002pwrNy1rZLaK", "起风了", "买辣椒也用券"],
-  [pl2.id, "bilibili", "BV1GK4y1Y7hS", "演唱会现场片段", "UP主"],
+const plTracks = [
+  ["ncm:186016", "ncm", { title: "晴天", artist: "周杰伦", album: "叶惠美", durationMs: 269000 }],
+  ["qq:003ah1aS0yU1WT", "qq", { title: "平凡之路", artist: "朴树", album: "猎", durationMs: 301000 }],
+  ["ncm:347230", "ncm", { title: "稻香", artist: "周杰伦", album: "魔杰座", durationMs: 223000 }],
 ]
-for (const [playlist, source, trackId, title, artist] of tracks) {
+for (const [i, [trackUid, sourceKind, meta]] of plTracks.entries()) {
   await api("/api/collections/playlist_tracks/records", {
     method: "POST",
     ...H,
-    body: {
-      user: user.id,
-      playlist,
-      source,
-      trackId,
-      title,
-      artist,
-      position: tracks.findIndex((t) => t[0] === playlist && t[2] === trackId),
-    },
+    body: { user: user.id, playlist: pl.id, trackUid, sourceKind, position: i, meta, originAdded: iso() },
   })
 }
 
-await api("/api/collections/lyric_match_prefs/records", {
+// 3) 镜像歌单：原平台公开歌单的快照，源账号未登录也能浏览（只存元数据，无播放地址/Cookie）
+const mirror = await api("/api/collections/playlists/records", {
   method: "POST",
   ...H,
   body: {
     user: user.id,
-    source: "",
-    strategy: ["exact", "duration_close", "artist_title", "fuzzy"],
-    flags: { preferExact: true, allowTranslation: true, allowKaraoke: true, maxDurationDiffSec: 15 },
+    name: "云音乐公有云独立音乐选",
+    kind: "mirror",
+    sourceKind: "ncm",
+    sourcePlaylistId: "912345678",
+    ownerUid: "demo-owner",
+    ownerName: "某歌手",
+    visibility: "public",
+    trackCount: 3,
+    mirroredAt: iso(),
+    sourceMeta: { fetchedFrom: "public playlist api", hasCookie: false, note: "演示：未登录源账号也可浏览" },
   },
+})
+const mirrorTracks = [
+  ["ncm:553583209", "ncm", { title: "梦中的婚礼", artist: "理查德·克莱德曼", album: "梦中的婚礼", durationMs: 168000 }],
+  ["ncm:186016", "ncm", { title: "晴天", artist: "周杰伦", album: "叶惠美", durationMs: 269000 }],
+  ["qq:003ah1aS0yU1WT", "qq", { title: "平凡之路", artist: "朴树", album: "猎", durationMs: 301000 }],
+]
+for (const [i, [trackUid, sourceKind, meta]] of mirrorTracks.entries()) {
+  await api("/api/collections/playlist_tracks/records", {
+    method: "POST",
+    ...H,
+    body: { user: user.id, playlist: mirror.id, trackUid, sourceKind, position: i, meta },
+  })
+}
+
+// 4) 歌词偏好：逐曲绑定，isManual=true 表示用户手工绑的，同步不得覆盖
+await api("/api/collections/lyric_match_prefs/records", {
+  method: "POST",
+  ...H,
+  body: { user: user.id, trackUid: "ncm:186016", sourceKind: "ncm", bindingId: "lr-186016-manual", offsetMs: -1200, isManual: true },
 })
 await api("/api/collections/lyric_match_prefs/records", {
   method: "POST",
   ...H,
+  body: { user: user.id, trackUid: "qq:003ah1aS0yU1WT", sourceKind: "qq", bindingId: "lr-003ah-auto", offsetMs: 0, isManual: false },
+})
+
+// 5) 账号级偏好（换源顺序 / 默认音质 / 歌词语言），每用户一行
+await api("/api/collections/account_prefs/records", {
+  method: "POST",
+  ...H,
   body: {
     user: user.id,
-    source: "qq",
-    strategy: ["exact", "artist_title"],
-    flags: { preferExact: true, allowTranslation: false, allowKaraoke: false },
+    schemaVersion: 1,
+    payload: {
+      switchOrder: ["ncm", "qq", "kuwo", "bili"],
+      defaultQuality: "exhigh",
+      allowAutoSwitch: true,
+      lyricLang: ["zh", "en"],
+      allowTranslation: true,
+    },
   },
 })
 
+// 6) 端侧密文信封（服务端只见这一串）
 await api("/api/collections/user_secrets/records", {
   method: "POST",
   ...H,
   body: {
     user: user.id,
-    source: "netease",
+    sourceKind: "ncm",
     alg: "AES-256-GCM",
     kdf: "argon2id",
     salt: "c2VlZC1zYWx0LW5ldmVyLXVzZWQtcmVhbA==",
     nonce: "bG9jYWwtb25seQ==",
     ciphertext: Buffer.from("这是演示用的假密文，端侧才会放真的 AES-GCM 结果").toString("base64"),
     envelopeVersion: 1,
-    meta: { note: "服务端只见这一串，拿不到明文与主密钥" },
   },
 })
 
-// 一条墓碑，用来直观看「软删除 + 部分唯一索引」的效果
+// 7) 一条墓碑，直观看「软删除 + 部分唯一索引」：删过的歌可以重新收藏而不撞键
 const tomb = await api("/api/collections/favorites/records", {
   method: "POST",
   ...H,
-  body: { user: user.id, source: "netease", trackId: "999999", title: "已取消收藏（墓碑示例）", duration: 200 },
+  body: { user: user.id, trackUid: "ncm:999999", sourceKind: "ncm", title: "已取消收藏（墓碑示例）", durationMs: 200000 },
 })
-await api(`/api/collections/favorites/records/${tomb.id}`, {
-  method: "PATCH",
-  ...H,
-  body: { deletedAt: now() },
-})
+await api(`/api/collections/favorites/records/${tomb.id}`, { method: "PATCH", ...H, body: { deletedAt: iso() } })
 
-console.log(`demo user   : ${user.id}  ${DEMO_EMAIL} / ${DEMO_PASS}`)
-console.log(`favorites   : ${favorites.length} + 1 墓碑`)
-console.log(`playlists   : 2（${pl1.id}, ${pl2.id}）  playlist_tracks: ${tracks.length}`)
-console.log(`lyric prefs : 2（全局 + qq 覆盖）`)
-console.log(`user_secrets: 1`)
-console.log(`后台地址     : ${PB_URL}/_/`)
+console.log(`demo 账号   : ${user.id}  ${DEMO_EMAIL} / ${DEMO_PASS}`)
+console.log(`收藏        : ${favorites.length} 条 + 1 条墓碑（含 ncm/qq/bili/webdav 四种源）`)
+console.log(`自建歌单    : ${pl.id}（含 ${plTracks.length} 首）`)
+console.log(`镜像歌单    : ${mirror.id}（ncm 公开歌单 912345678，${mirrorTracks.length} 首，未登录源也能看）`)
+console.log(`歌词偏好    : 2 条逐曲绑定（1 手动 + 1 自动）`)
+console.log(`账号偏好    : 1 行  密文信封: 1 条`)
+console.log(`后台         : ${PB_URL}/_/`)
