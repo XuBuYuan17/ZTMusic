@@ -59,6 +59,11 @@ async function api(path, { method = "GET", token, body, expect } = {}) {
   return { status: res.status, json, text }
 }
 
+// filter 一律 encodeURIComponent：表达式里的 & / 空格 / 引号 直接拼进 URL 会改变查询语义
+function fpath(coll, filter, extra = "") {
+  return `/api/collections/${coll}/records?${extra}${filter ? `filter=${encodeURIComponent(filter)}` : ""}`
+}
+
 const rand = (n = 6) => Math.random().toString(36).slice(2, 2 + n)
 const iso = (d = new Date()) => d.toISOString().replace("T", " ").slice(0, 19)
 
@@ -272,11 +277,11 @@ await step("11 软删除墓碑后可重新收藏同一 trackUid", async () => {
 await step("12 增量拉取（服务端 updated 游标 + filter）", async () => {
   const latest = await api("/api/collections/favorites/records?perPage=1&sort=-updated", { token: tokenA, expect: 200 })
   const cursor = latest.json.items[0].updated
-  const all = await api(`/api/collections/favorites/records?filter=(updated>'2000-01-01 00:00:00.000Z')`, {
+  const all = await api(fpath('favorites', "(updated>'2000-01-01 00:00:00.000Z')"), {
     token: tokenA,
     expect: 200,
   })
-  const future = await api(`/api/collections/favorites/records?filter=(updated>'${cursor}')`, {
+  const future = await api(fpath('favorites', `(updated>'${cursor}')`), {
     token: tokenA,
     expect: 200,
   })
@@ -295,8 +300,8 @@ await step("13 按 sourceKind 过滤可用（实测无前缀匹配函数，故�
     expect: 200,
   })
   cleanup.push({ coll: "favorites", id: bFav.json.id, token: tokenA })
-  const onlyNcm = await api(`/api/collections/favorites/records?filter=(sourceKind='ncm')`, { token: tokenA, expect: 200 })
-  const onlyBili = await api(`/api/collections/favorites/records?filter=(sourceKind='bili')`, { token: tokenA, expect: 200 })
+  const onlyNcm = await api(fpath('favorites', "(sourceKind='ncm')"), { token: tokenA, expect: 200 })
+  const onlyBili = await api(fpath('favorites', "(sourceKind='bili')"), { token: tokenA, expect: 200 })
   record(
     "13 按 sourceKind 过滤可用（实测无前缀匹配函数，故必须留这一列）",
     onlyNcm.json.totalItems >= 1 && onlyBili.json.totalItems === 1 && onlyBili.json.items[0].sourceKind === "bili",
@@ -377,7 +382,7 @@ await step("16 歌单 -> 曲目 级联删除（曲目用 trackUid + meta 快照�
   })
   cleanup.push({ coll: "playlist_tracks", id: tr.json.id, token: tokenA })
   await api(`/api/collections/playlists/records/${pl.json.id}`, { method: "DELETE", token: tokenA, expect: [200, 204] })
-  const left = await api(`/api/collections/playlist_tracks/records?filter=(playlist='${pl.json.id}')`, {
+  const left = await api(fpath('playlist_tracks', `(playlist='${pl.json.id}')`), {
     token: tokenA,
     expect: 200,
   })

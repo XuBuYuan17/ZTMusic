@@ -31,6 +31,13 @@ async function api(path, { method = "GET", token, body } = {}) {
 }
 
 const iso = (d = new Date()) => d.toISOString().replace("T", " ").slice(0, 19)
+
+// filter 一律走 encodeURIComponent：表达式里的 & ' 空格 直接拼进 URL 会改变查询语义
+// （实测未编码时服务端只收到表达式的第一段，直接 400）
+function fpath(coll, filter, extra = "") {
+  return `/api/collections/${coll}/records?${extra}${filter ? `filter=${encodeURIComponent(filter)}` : ""}`
+}
+
 const su = (
   await api("/api/collections/_superusers/auth-with-password", {
     method: "POST",
@@ -40,7 +47,7 @@ const su = (
 const H = { token: su }
 
 // 先清掉上一轮的 demo 用户（外键 CASCADE 会带走五张表的记录）
-const existing = await api(`/api/collections/users/records?filter=(email='${DEMO_EMAIL}')`, H)
+const existing = await api(fpath('users', `(email='${DEMO_EMAIL}')`), H)
 for (const u of existing.items || []) {
   await api(`/api/collections/users/records/${u.id}`, { method: "DELETE", ...H })
 }

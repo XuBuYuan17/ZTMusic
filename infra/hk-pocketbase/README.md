@@ -9,7 +9,9 @@
 
 ```
 pb_migrations/   迁移：users 扩展字段 + 5 张业务集合（含 owner 规则与索引）
-tests/smoke.mjs  17 项冒烟验证，可打本机实例也可打远端实例
+tests/smoke.mjs        24 项冒烟验证（可打本机，加 ZT_SMOKE_ALLOW_REMOTE=1 打远端）
+tests/dual-device.mjs  双设备同步收敛演示，同时是协议的可执行定义
+tests/seed-demo.mjs    本机演示数据（含镜像歌单与墓碑样例）
 deploy/          systemd 单元、部署/回滚/备份脚本、反代模板（第 2 轮补齐）
 ```
 
@@ -65,6 +67,28 @@ deploy/          systemd 单元、部署/回滚/备份脚本、反代模板（�
    - 附带一条：字段 **id 由「类型+名称」派生**，同名改类型（`url`→`text`）会被当成新增同名列，
      报 `duplicate column name`。要么保持类型不变（playlists.coverUrl 就因此仍是 `url`），要么先摘掉旧字段。
 
+## 同步协议不变式（`tests/dual-device.mjs` 18 项已实测）
+
+参考实现在 `tests/dual-device.mjs`：两台设备登录同一账号，各自本地表 + `sync_outbox` + 游标。
+将来 Rust 侧 `RemotePocketBaseTransport` 必须让这个脚本全绿——它是协议的可执行定义。
+
+1. **游标用服务端 `updated`**，不用端侧时间。两台设备时钟不同也不会乱序；`originUpdated` 只用于展示。
+2. **删除只写墓碑** `deletedAt`，永不硬删。对端拉到的墓碑要把本地记录标删，而不是"远端没有就删掉"
+   —— 后者会让离线设备的数据被误清。
+3. **墓碑复活而不是新插**：远端只剩墓碑、本地要重新收藏时，必须 `PATCH deletedAt=""`。
+   部分唯一索引允许同一 `trackUid` 同时存在墓碑行与活行，一旦新插，pull 侧就无法判断哪条是当前状态
+   （实测服务端始终只有 1 行）。与端侧 `ON CONFLICT DO UPDATE` 清回 `deleted_at=NULL` 的行为一致。
+4. **手动绑定压过自动命中**：`lyric_match_prefs.isManual` 在 push 与 pull 两侧都要让位规则成立——
+   本地自动命中遇到远端手动绑定时**不推送，反过来采纳远端**（对应端侧
+   `remember_auto_pref … WHERE is_manual = 0`）。只在 pull 侧设防是不够的，实测会收敛不到一起。
+5. **pull 不得覆盖 outbox 里未发送的键**：离线期间的本地变更优先，重连后由 push 补发（实测离线 3 条不丢、
+   重连后全部发出，且再次同步为 0 变更 = 幂等）。
+6. **filter 不能裸拼 URL**：`(a='x' && b='y')` 未编码时服务端只收到表达式的第一段并报 400，
+   且错误信息不带任何线索。三个脚本现在统一走 `fpath()/listPath()` 做 `encodeURIComponent`。
+7. **镜像歌单（`kind=mirror`）只存元数据**：`sourceKind/sourcePlaylistId/ownerUid/visibility/trackCount/
+   mirroredAt/sourceMeta` + 曲目 `meta` 快照。实测对端在**没有任何源登录**的情况下能列出镜像歌单与曲目；
+   记录里不含播放地址与 Cookie，音频仍由端侧直连源解析。
+
 ## 本地验证（无需 docker，不需要 C 编译器）
 
 ```bash
@@ -80,7 +104,8 @@ sha256sum -c <(grep windows_amd64 checksums.txt)
 ./pocketbase.exe serve --dir=tmp/pb-verify/pb_data --http=127.0.0.1:8092 \
   --migrationsDir=infra/hk-pocketbase/pb_migrations &
 PB_URL=http://127.0.0.1:8092 PB_SUPERUSER_EMAIL=... PB_SUPERUSER_PASS=... \
-  node infra/hk-pocketbase/tests/smoke.mjs        # 期望 17/17
+  node infra/hk-pocketbase/tests/smoke.mjs        # 期望 24/24
+  node infra/hk-pocketbase/tests/dual-device.mjs  # 期望 18/18（同一账号两台设备的收敛）
 ```
 
 打远端实例需显式加 `ZT_SMOKE_ALLOW_REMOTE=1`；脚本只创建 `__zt_smoke_*` 前缀的临时账号与数据并在结尾删除，
