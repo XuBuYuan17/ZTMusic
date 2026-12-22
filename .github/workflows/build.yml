@@ -276,7 +276,10 @@ jobs:
         env:
           VITE_APP_CHANNEL: dev
           VITE_BUILD_SHA: ${{ github.sha }}
-        run: pnpm tauri build --ci --verbose --config src-tauri/tauri.dev.conf.json --features dev-channel --bundles deb,rpm
+        # dev 通道只出 deb：dev 的 productName 是中文「哲听 Dev」，而 RPM 的包名规范要求
+        # 以字母数字/_/% 开头（Tauri 2.13 起会拒绝并中断整个 Linux 打包）；deb 接受中文名，
+        # 实测能正常产出 哲听 Dev_1.6.0_amd64.deb。稳定通道 productName 是 ASCII，deb+rpm 照旧。
+        run: pnpm tauri build --ci --verbose --config src-tauri/tauri.dev.conf.json --features dev-channel --bundles deb
 
       - name: Build Linux packages
         if: needs.source-check.outputs.channel == 'stable'
