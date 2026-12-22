@@ -1,6 +1,8 @@
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
+// 方法名是 autolaunch()（插件源码里写着 v3 才改名成 autostart），且要在作用域内才能当方法调
+use tauri_plugin_autostart::ManagerExt;
 
 use crate::TrayState;
 
@@ -22,10 +24,10 @@ fn queue_action<R: Runtime>(app: &AppHandle<R>, action: &str) {
 
 /// 切换开机自启，并把结果反映回菜单项的勾。
 /// 失败时不动勾——显示一个和实际不符的状态比不显示更糟。
-fn toggle_autostart<R: Runtime>(app: &AppHandle<R>, item: &MenuItem<R>) {
-    use tauri_plugin_autostart::ManagerExt;
-
-    let Ok(manager) = app.autostart() else { return };
+fn toggle_autostart<R: Runtime>(app: &AppHandle<R>, item: &CheckMenuItem<R>) {
+    // autolaunch() 返回 State，不是 Result——插件没注册时这里是 panic 而不是 Err，
+    // 所以调用方必须保证 setup 里已在 tray::setup 之前注册过插件（见 lib.rs 的顺序）
+    let manager = app.autolaunch();
     let want_enabled = !manager.is_enabled().unwrap_or(false);
     let result = if want_enabled {
         manager.enable()
@@ -43,15 +45,15 @@ pub fn setup<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     let prev = MenuItem::with_id(app, "tray-prev", "上一首", true, None::<&str>)?;
     let next = MenuItem::with_id(app, "tray-next", "下一首", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", "退出哲听", true, None::<&str>)?;
-    let autostart = MenuItem::with_id(app, "tray-autostart", "开机自启动", true, None::<&str>)?;
-    // 打开菜单前先反映系统里的真实状态（用户可能直接在注册表 / XDG 里改过）
-    autostart
-        .set_checked(
-            tauri_plugin_autostart::ManagerExt::autostart(app)
-                .and_then(|manager| manager.is_enabled())
-                .unwrap_or(false),
-        )
-        .ok();
+    // 初值取系统里的真实状态，而不是本地变量——用户可能直接在注册表 / XDG autostart 里改过
+    let autostart = CheckMenuItem::with_id(
+        app,
+        "tray-autostart",
+        "开机自启动",
+        true,
+        app.autolaunch().is_enabled().unwrap_or(false),
+        None::<&str>,
+    )?;
     let autostart_handler = autostart.clone();
     let separator_top = PredefinedMenuItem::separator(app)?;
     let separator_bottom = PredefinedMenuItem::separator(app)?;
