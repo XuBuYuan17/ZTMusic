@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# 一次受控发布：备份 → 停服务 → migrate up → 起服务 → 验收；任何一步失败自动回到刚才的快照。
+# 幂等：没有新迁移时 `migrate up` 不产生任何变更，重跑安全。
+#
+#   sudo bash /opt/pocketbase/repo/deploy/deploy.sh
+#   sudo bash /opt/pocketbase/repo/deploy/deploy.sh --repo /opt/pocketbase/repo   # 顺带同步迁移目录
+#   sudo bash /opt/pocketbase/repo/deploy/deploy.sh --with-auto-backup           # 打开 PB 自带的 cron 备份
+#
+# 红线：不提供「跳过备份」的开关。远端变更前必须整库快照并记下回滚点。
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$HERE/lib.sh"
+
+require_linux
+require_root
+load_env
+
+REPO_DIR=""
+WITH_AUTO_BACKUP=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repo) REPO_DIR=${2:-}; shift 2 ;;
+    --with-auto-backup) WITH_AUTO_BACKUP=1; shift ;;
+    *) die "未知参数：$1" ;;
+  esac
+done
+
+need curl
+need systemctl
+need sha256sum
+
+EXPECTED_COLLECTIONS="favorites playlists playlist_tracks lyric_match_prefs account_prefs user_secrets"
+port=$(pb_http_port)
+base=http://127.0.0.1:$port
+
+if [ -n "$REPO_DIR" ]; then
+  [ -d "$REPO_DIR/pb_migrations" ] || die "$REPO_DIR 下面没有 pb_migrations"
+  log "同步迁移文件 $REPO_DIR/pb_migrations → $PB_MIGRATIONS_DIR"
+  # 只增不改不删：迁移文件一旦上过线就永远保留，删它会让 _migrations 历史对不上
+  cp -an "$REPO_DIR/pb_migrations/." "$PB_MIGRATIONS_DIR/" 2>/dev/null ||
+    cp -p "$REPO_DIR/pb_migrations"/*.js "$PB_MIGRATIONS_DIR"/
+  ls -l "$PB_MIGRATIONS_DIR"
+fi
+
+log "1/5 整库快照"
+snap=$("$HERE/backup.sh" --label pre-deploy | sed -n 's/^SNAPSHOT_DIR=//p' | tail -1)
+[ -d "$snap" ] || die "backup.sh 没给出快照目录"
+log "   回滚点：$snap"
+
+log "2/5 停服务（迁移期间只允许一个写库进程）"
+systemctl stop "$PB_SERVICE"
+
+log "3/5 migrate up"
+if ! pb migrate up 2>&1 | tee /tmp/pb-migrate.$$.log; then
+  warn "迁移失败，自动回滚到 $snap"
+  "$HERE/rollback.sh" "$snap" --yes
+  die "已回到迁移前的状态；失败输出留在 /tmp/pb-migrate.$$.log"
+fi
+applied=$(grep -c '^Applied ' /tmp/pb-migrate.$$.log || true)
+log "   本次实际应用 $applied 个迁移"
+
+log "4/5 起服务"
+systemctl start "$PB_SERVICE"
+if ! wait_health "$base/api/health" 30; then
+  warn "health 不通，自动回滚"
+  systemctl --no-pager -n 30 status "$PB_SERVICE" 2>&1 | tail -20 || true
+  "$HERE/rollback.sh" "$snap" --yes
+  die "已回滚"
+fi
+
+log "5/5 验收"
+curl -sS "$base/api/health"; echo
+canbackup=$(curl -sS "$base/api/health" | sed -n 's/.*"canBackup":\([a-z]*\).*/\1/p')
+[ -n "$canbackup" ] && log "   canBackup=$canbackup"
+
+if [ -r "$PB_ROOT/env/backup.env" ]; then
+  # shellcheck disable=SC1091
+  { set -a; . "$PB_ROOT/env/backup.env"; set +a; } || true
+  token=$(curl -fsS --max-time 10 -X POST "$base/api/collections/_superusers/auth-with-password" \
+    -H 'Content-Type: application/json' \
+    -d "{\"identity\":\"${PB_ADMIN_EMAIL:-}\",\"password\":\"${PB_ADMIN_PASS:-}\"}" |
+    sed -n 's/.*"token":"\([^"]*\)".*/\1/p' || true)
+  if [ -n "$token" ]; then
+    present=$(curl -fsS -H "Authorization: $token" "$base/api/collections?perPage=100" |
+      grep -o '"name":"[^"]*"' | sed 's/.*:"//;s/"//' | sort | tr '\n' ' ')
+    missing=""
+    for c in $EXPECTED_COLLECTIONS; do
+      case " $present " in *" $c "*) ;; *) missing="$missing $c" ;; esac
+    done
+    if [ -n "$missing" ]; then
+      die "集合缺失：$missing —— 迁移没生效或被改过，回滚点 $snap"
+    fi
+    log "   6 张业务集合齐备：$EXPECTED_COLLECTIONS"
+  else
+    warn "超管登录失败，跳过集合校验（不影响本次发布结论，但契约检查没做）"
+  fi
+else
+  warn "没有 $PB_ROOT/env/backup.env，跳过集合校验"
+fi
+
+if [ "$WITH_AUTO_BACKUP" -eq 1 ]; then
+  if [ -n "${token:-}" ]; then
+    # 实测：PATCH /api/settings 200，PUT 404；字段名是 cron / cronMaxKeep（不是 maxFiles）
+    curl -fsS -o /dev/null -w 'PB cron 备份 -> %{http_code}\n' -X PATCH -H "Authorization: $token" \
+      -H 'Content-Type: application/json' \
+      -d '{"backups":{"cron":"0 3 * * *","cronMaxKeep":3}}' "$base/api/settings" \
+      || warn "cron 备份设置失败（PB 的 cron 快照只会留在 pb_data/backups 里，仍然需要 backup.sh 做脱目录拷贝）"
+  else
+    warn "--with-auto-backup 需要超管凭据"
+  fi
+fi
+
+cat <<EOF
+
+发布完成。
+  快照/回滚点：$snap
+  回滚命令：   sudo bash $HERE/rollback.sh $snap --yes
+  看日志：     journalctl -u $PB_SERVICE -f
+  外网验收：   工作机上跑 deploy/verify.sh
+EOF

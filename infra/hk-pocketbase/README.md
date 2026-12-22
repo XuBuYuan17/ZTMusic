@@ -12,7 +12,8 @@ pb_migrations/   迁移：users 扩展字段 + 5 张业务集合（含 owner 规
 tests/smoke.mjs        24 项冒烟验证（可打本机，加 ZT_SMOKE_ALLOW_REMOTE=1 打远端）
 tests/dual-device.mjs  双设备同步收敛演示，同时是协议的可执行定义
 tests/seed-demo.mjs    本机演示数据（含镜像歌单与墓碑样例）
-deploy/          systemd 单元、部署/回滚/备份脚本、反代模板（第 2 轮补齐）
+deploy/          部署与守护：锁版本+SHA256、systemd 单元、装机/发布/备份/回滚/验收脚本、反代模板
+                 主机事实、实测的 API 形状与执行顺序都在 deploy/README.md
 ```
 
 ## 数据模型
@@ -113,6 +114,7 @@ PB_URL=http://127.0.0.1:8092 PB_SUPERUSER_EMAIL=... PB_SUPERUSER_PASS=... \
 
 ## 安全默认值
 
-- 监听 `127.0.0.1`，公网只经 openresty 反代 + HTTPS 暴露，**不裸奔**。
+- 监听 `127.0.0.1`，公网只经 openresty 反代 + HTTPS 暴露，**不裸奔**；后台 `/_/` 默认 `return 404`。
 - 不放开公开注册（见坑 3），首批账号由服务端发放。
+- 快照落在 `pb_data` **之外**（`/var/backups/pocketbase/`），回滚才不会把回滚点一起换掉。
 - 仓库内任何脚本/文档都不出现真实口令、Token、私钥；部署参数一律走环境变量。
