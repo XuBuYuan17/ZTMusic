@@ -43,7 +43,10 @@ assert.ok(workflow.includes('--features dev-channel') && workflow.includes('VITE
 assert.ok(workflow.includes('node scripts/validate-release-tag.mjs'), 'official tags must be validated before packaging')
 assert.notEqual(stable.identifier, dev.identifier, 'development storage should use a separate app identifier')
 assert.equal(dev.identifier, 'com.zheting.music.dev')
-assert.equal(dev.productName, '哲听 Dev')
+// Tauri 2.13 的打包器要求包名以字母数字/_/% 开头，而包名直接由 productName 推导
+// （桌面模板里的 Name={{name}} 也是同一个值，没有独立的 packageName 字段可覆盖）。
+// 原值 '哲听 Dev' 会让 Linux dev 包构建失败，故改为 ASCII；显示名与稳定通道保持同一套做法。
+assert.equal(dev.productName, 'zheting-dev')
 assert.equal(dev.mainBinaryName, 'zheting-dev')
 assert.equal(dev.app.windows[0].devtools, true)
 assert.equal(stable.app.windows[0].devtools, false)
