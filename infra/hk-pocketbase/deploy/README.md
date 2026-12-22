@@ -21,6 +21,21 @@ openresty/site.conf.in    兜底：不经 1Panel 建站的整站 server 块
 openresty/install-proxy.sh 渲染 → openresty -t 通过才 reload
 ```
 
+## 换行符是部署产物的一部分
+
+仓库里 `core.autocrlf=true` 且原先没有属性文件，**一次 checkout 就会把 `.sh` 变成 CRLF**，
+推到目标机上表现为 `bash\r` / `$'\r': command not found`——而且是装机那一步才炸。
+本轮已用 `infra/hk-pocketbase/.gitattributes`（只约束这棵子树）把 `*.sh *.js *.mjs *.md *.in *.env *.conf`
+钉成 `text eol=lf`，并把 `pb_migrations/` 与 `tests/` 归一重跑验证（见下面的验证矩阵）。
+
+`sync-to-host.sh` 推送前会按字节再查一遍。**检测方式本身是个坑，别再换回去**：
+
+| 写法 | 实测结果 |
+| --- | --- |
+| `grep -cU $'\r' f` | 纯 LF 文件也报「每行都命中」——CR 进 argv 被 MSYS 吞掉，模式变成空 |
+| `awk '/\r/'` | 真 CRLF 文件反而报无——gawk 文本模式先把行尾 CR 吃掉了 |
+| `tr -d -c '\r' < f \| wc -c` | 正确（LF→0，CRLF→行数）；`\r` 是 tr 自己的转义，不经 shell 传参 |
+
 ## 主机事实（2026-12-22 只读 SSH 实测）
 
 | 项 | 实测值 |
@@ -169,8 +184,10 @@ sudo bash /opt/pocketbase/repo/deploy/rollback.sh <快照目录> --yes --binary 
 | 主机事实（SELinux、端口、1Panel 布局、DNS、证书 SAN） | **PASS** | 只读 SSH 取证 |
 | systemd unit 真正生效 | **SKIPPED** | 工作机是 Windows，没有 systemd。只做到了模板渲染 + 静态检查 |
 | nginx 配置语义 | **SKIPPED** | 按现网 `music.xubuyuan.top` 的配置同构改写；真正的门禁是 `install-proxy.sh` 里的 `openresty -t`（不过就不 reload） |
+| 换行归一后迁移与协议没坏 | **PASS** | 全新库重跑：`Applied` 三行 → `smoke.mjs` **24/24**、`dual-device.mjs` **18/18**（exit 0） |
+| `sync-to-host.sh` 换行门禁 | **PASS** | 干跑打印「14 个待执行文件，0 个含 CR」；临时塞一个 CRLF 文件后确实 FATAL 且 rc=1 |
+| 匿名与坏输入的返回码 | **PASS** | 实测无 token 读 `/api/collections` = **401**、坏 filter = **400**、裸实例 `/_/` = **200**（⇒ 反代那个 404 才真说明 deny 生效）。`verify.sh` 已改成断言确切码 |
 | `install/deploy/backup/rollback` 的运行时分支 | **SKIPPED** | 需要 Linux + root，且**本轮未对 hk 做任何写操作**（只读勘察） |
-| 匿名读集合的确切状态码（401 还是 403） | **SKIPPED** | 本机探测那一步被工具拦了；`verify.sh` 因此只断言「必须被拒」，不写死具体码 |
 
 ## 待裁决（没定之前不推远端）
 

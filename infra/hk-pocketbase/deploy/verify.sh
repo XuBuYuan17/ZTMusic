@@ -34,19 +34,15 @@ printf '%s\n' "$health" | grep -q '"code":200' && echo "  PASS  /api/health 经�
   { echo "  FAIL  /api/health：$health"; fails=$((fails + 1)); }
 check 404 "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/_/")" \
   "后台 /_/ 默认不暴露"
-# 401 还是 403 取决于 PB 的鉴权阶段，本轮没重新实测（本机探测被工具拦了），
-# 所以只断言「一定要被拒」——真正的危险信号是它返回 200。
-denied() { # denied <实际码> <说明>
-  case "$1" in
-    401 | 403 | 404) printf '  PASS  %-42s %s\n' "$2" "$1" ;;
-    *) printf '  FAIL  %-42s %s（期望被拒 401/403）\n' "$2" "$1"; fails=$((fails + 1)) ;;
-  esac
-}
-denied "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/api/collections")" \
+# 2026-12-22 本机 v0.40.6 实测：无 token 读集合定义 = 401（requires valid record authorization token）、
+# 坏 filter = 400、裸实例的 /_/ = 200（所以上面那个 404 才真的证明了 deny 规则在生效）。
+# 注意别把「匿名读业务记录」当鉴权探针：受规则约束时它返回 200 + totalItems=0，不是 403；
+# owner 隔离的证据在 tests/smoke.mjs 与 tests/dual-device.mjs 里。
+check 401 "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/api/collections")" \
   "匿名读集合定义被拒"
-denied "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 \
+check 400 "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 \
   "https://$DOMAIN/api/collections/favorites/records?filter=%28bad%20expr")" \
-  "坏 filter 表达式没被静默放过"
+  "坏 filter 表达式透传 400"
 
 echo "== 协议不变式 =="
 if [ "$RUN_SMOKE" -eq 1 ]; then

@@ -18,6 +18,29 @@ for f in "${PUSH[@]}"; do
   [ -e "$SRC/$f" ] || { echo "FATAL: 待推内容缺失 $SRC/$f" >&2; exit 1; }
 done
 
+# 换行门禁：CRLF 的 shell 脚本推上去只会得到 `$'\r': command not found`，等目标机报错就晚了。
+# .gitattributes 已经强制 LF，这条是最后一道（手改、绕过 git 时兜底）。
+#
+# 检测必须按字节数 CR，不能用 grep '$\r' 或 awk /\r/：前者在 MSYS 下 CR 进 argv 会被吞成空模式
+# （纯 LF 文件也全行命中），后者 gawk 文本模式先把行尾 CR 吃掉（真 CRLF 文件反而报无）。
+# `tr -d -c '\r'` 里的 \r 是 tr 自己的转义，不经过 shell 传参，两种坑都绕开了。
+cd "$SRC"
+# 只管会被 bash / systemd / nginx 加载的那几类——JS 与 Markdown 带 CRLF 不影响语义，
+# 拦它们只会让人把这个门禁当成噪音。
+crlf=""
+checked=0
+while IFS= read -r -d '' f; do
+  checked=$((checked + 1))
+  [ "$(tr -d -c '\r' <"$f" | wc -c)" = "0" ] || crlf="$crlf
+  $f"
+done < <(find "${PUSH[@]}" -type f \( -name '*.sh' -o -name '*.in' -o -name '*.env' -o -name '*.conf' \) -print0)
+if [ -n "$crlf" ]; then
+  echo "FATAL: 下列文件含 CR，到 Linux 上跑不起来（跑 git add --renormalize infra/hk-pocketbase && 重新 checkout）：" >&2
+  printf '%s\n' "$crlf" >&2
+  exit 1
+fi
+echo "换行检查：$checked 个待执行文件，0 个含 CR"
+
 echo "本地源：$SRC"
 echo "目标：  $HOST:$REMOTE_DIR（不删除远端已有文件）"
 echo "--- 文件清单 ---"
