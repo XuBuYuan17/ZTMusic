@@ -48,14 +48,14 @@ fn tray_image() -> tauri::image::Image<'static> {
     // SM_CXSMICON 已经是 DPI 感知后的像素宽（100% 下 16，150% 下 24）
     let px = small_icon_px();
     match (light, px) {
-        (false, 0..=17) => tauri::include_image!("../icons/tray/tray-dark-16.png"),
-        (false, 18..=22) => tauri::include_image!("../icons/tray/tray-dark-20.png"),
-        (false, 23..=28) => tauri::include_image!("../icons/tray/tray-dark-24.png"),
-        (false, _) => tauri::include_image!("../icons/tray/tray-dark-32.png"),
-        (true, 0..=17) => tauri::include_image!("../icons/tray/tray-light-16.png"),
-        (true, 18..=22) => tauri::include_image!("../icons/tray/tray-light-20.png"),
-        (true, 23..=28) => tauri::include_image!("../icons/tray/tray-light-24.png"),
-        (true, _) => tauri::include_image!("../icons/tray/tray-light-32.png"),
+        (false, 0..=17) => tauri::include_image!("icons/tray/tray-dark-16.png"),
+        (false, 18..=22) => tauri::include_image!("icons/tray/tray-dark-20.png"),
+        (false, 23..=28) => tauri::include_image!("icons/tray/tray-dark-24.png"),
+        (false, _) => tauri::include_image!("icons/tray/tray-dark-32.png"),
+        (true, 0..=17) => tauri::include_image!("icons/tray/tray-light-16.png"),
+        (true, 18..=22) => tauri::include_image!("icons/tray/tray-light-20.png"),
+        (true, 23..=28) => tauri::include_image!("icons/tray/tray-light-24.png"),
+        (true, _) => tauri::include_image!("icons/tray/tray-light-32.png"),
     }
 }
 
