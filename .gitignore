@@ -79,3 +79,6 @@ AGENTS.md
 /pb_data/
 /pb_hooks/
 /pb_public/
+
+# svelte-check 的原生编译器缓存
+/.svelte-check/
