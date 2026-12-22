@@ -26,9 +26,9 @@
     "tauri:build:linux": "tauri build --bundles deb,rpm"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.1.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.1",
-    "@types/node": "^22.20.2",
+    "@types/node": "^22.20.8",
     "@typescript-eslint/parser": "8.76.0",
     "autoprefixer": "10.7.1",
     "browserslist": "4.29.6",
@@ -37,16 +37,16 @@
     "eslint-plugin-compat": "7.0.2",
     "postcss": "8.5.35",
     "postcss-html": "2.0.1",
-    "svelte": "^5.55.5",
-    "svelte-check": "^4.7.6",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
     "svelte-eslint-parser": "1.4.0",
     "typescript": "^6.0.3",
-    "vite": "^8.0.12"
+    "vite": "^8.4.5"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
     "motion": "14.6.0",
-    "node-forge": "^1.4.2",
+    "node-forge": "^1.4.5",
     "qrcode": "^1.5.4",
     "quickjs-emscripten": "0.32.0",
     "sqlocal": "^0.18.0"
