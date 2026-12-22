@@ -91,9 +91,7 @@ else
   find "$stage_data" -mindepth 1 -maxdepth 1 -not -name backups -exec cp -a {} "$PB_DATA_DIR/" \;
 fi
 [ -d "$keep" ] && { install -d -m 0750 "$PB_DATA_DIR/backups"; cp -a "$keep/." "$PB_DATA_DIR/backups/"; }
-chown -R "$PB_USER:$PB_GROUP" "$PB_DATA_DIR"
-find "$PB_DATA_DIR" -type d -exec chmod 0750 {} \;
-find "$PB_DATA_DIR" -type f -exec chmod 0640 {} \;
+chown_data
 
 if [ "$FLIP_BINARY" -eq 1 ] && [ -n "$snap_bin" ] && [ -x "$snap_bin" ]; then
   ln -sfn "$(dirname "$snap_bin")" "$PB_ROOT/current"

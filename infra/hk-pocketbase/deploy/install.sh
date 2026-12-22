@@ -132,6 +132,7 @@ if [ -n "$ADMIN_EMAIL" ]; then
     --dir="$PB_DATA_DIR" --migrationsDir="$PB_MIGRATIONS_DIR" 2>&1 | grep -v '^$' ||
     warn "创建超管返回非 0——如果它本来就存在，这条可以忽略"
   unset PB_ADMIN_PASS
+  chown_data   # 同上：root 跑 CLI 建的文件要归还给服务账号，否则起服务后写不进去
 fi
 
 cat <<EOF

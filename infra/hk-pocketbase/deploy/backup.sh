@@ -88,7 +88,8 @@ cp -p "/etc/systemd/system/$PB_SERVICE.service" "$snap/$PB_SERVICE.service" 2>/d
   echo "pb_bin=$(readlink -f "$PB_BIN" 2>/dev/null || echo unknown)"
   echo "data_dir=$PB_DATA_DIR"
   echo "service_state=$(systemctl is-active "$PB_SERVICE" 2>/dev/null || echo unknown)"
-  echo "data_db_bytes=$(wc -c <"$PB_DATA_DIR/data.db" 2>/dev/null || echo 0)"
+  if [ -r "$PB_DATA_DIR/data.db" ]; then db_bytes=$(wc -c <"$PB_DATA_DIR/data.db"); else db_bytes=0; fi
+  echo "data_db_bytes=$db_bytes"
   echo "migrations=$(ls -1 "$PB_MIGRATIONS_DIR" 2>/dev/null | tr '\n' ' ')"
   (cd "$snap" && sha256sum pb-backup.zip cold.tar.gz 2>/dev/null) >"$snap/sha256sums.txt" || true
 } >"$snap/meta.txt"

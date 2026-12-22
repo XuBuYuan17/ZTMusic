@@ -20,6 +20,7 @@ load_env
 # shellcheck disable=SC1091
 { set -a; . "$PB_ROOT/env/backup.env"; set +a; }
 need curl
+need awk   # extract_key 靠它做花括号配对
 
 APPLY=0
 [ "${1:-}" = "--apply" ] && APPLY=1
@@ -33,9 +34,10 @@ token=$(curl -fsS --max-time 10 -X POST "$base/api/collections/_superusers/auth-
 [ -n "$token" ] || die "超管登录失败（确认服务在跑、backup.env 里的凭据对）"
 
 show() {
-  curl -s -H "Authorization: $token" "$base/api/settings" |
-    sed -n 's/.*"rateLimits":\(.\{0,260\}\).*/  rateLimits: \1/p;
-            s/.*"trustedProxy":\([^}]*}\).*/  trustedProxy: \1/p'
+  local cur
+  cur=$(curl -s -H "Authorization: $token" "$base/api/settings")
+  printf '  rateLimits: %s\n' "$(extract_key "$cur" rateLimits)"
+  printf '  trustedProxy: %s\n' "$(extract_key "$cur" trustedProxy)"
 }
 
 echo "=== 当前值 ==="
@@ -68,7 +70,12 @@ payload=$(printf '%s' "$PAYLOAD" | tr -d '\n ')
 code=$(curl -s -o /tmp/harden.json -w '%{http_code}' -X PATCH -H "Authorization: $token" \
   -H 'Content-Type: application/json' -d "$payload" "$base/api/settings") || code=000
 [ "$code" = 200 ] || die "PATCH /api/settings 返回 $code：$(head -c 300 /tmp/harden.json)"
-grep -o '"rateLimits":{"enabled":[a-z]*' /tmp/harden.json || die "响应里没有 rateLimits.enabled，写得不对"
+check=$(curl -s -H "Authorization: $token" "$base/api/settings") || check=""
+rl=$(extract_key "$check" rateLimits)
+tp=$(extract_key "$check" trustedProxy)
+printf '%s' "$rl" | grep -q '"enabled":true' || die "读回显示 rateLimits 未启用：$rl"
+printf '%s' "$tp" | grep -q 'X-Forwarded-For' || die "读回显示 trustedProxy 没有 X-Forwarded-For：$tp"
+[ "$(printf '%s' "$rl" | grep -o '"label"' | wc -l)" = "4" ] || die "读回的规则数不是 4 条：$rl"
 
 echo "=== 写后读回 ==="
 show

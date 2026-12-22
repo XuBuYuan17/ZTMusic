@@ -69,6 +69,17 @@ render() {
   mv "$dst.tmp" "$dst"
 }
 
+# 把数据目录归还给服务账号。
+# 必须每次 root 跑 CLI 之后都调一次：install/deploy 都以 root 执行 `migrate up` 与 `superuser create`，
+# 新建出来的 data.db / auxiliary.db / types.d.ts 就归 root，而服务以 $PB_USER 运行，
+# 结果是「/api/health 正常 200 但任何写入都失败」——2026-12-22 在 hk 上真实踩过（readonly database (8)）。
+chown_data() {
+  [ -d "$PB_DATA_DIR" ] || return 0
+  chown -R "$PB_USER:$PB_GROUP" "$PB_DATA_DIR"
+  find "$PB_DATA_DIR" -type d -exec chmod 0750 {} +
+  find "$PB_DATA_DIR" -type f -exec chmod 0640 {} +
+}
+
 # 服务在跑就用 PocketBase 自己的备份接口（保证 SQLite 一致性快照）；
 # 没在跑才允许冷拷贝数据目录。
 service_active() {
@@ -86,6 +97,23 @@ wait_health() {
 }
 
 pb_http_port() { printf '%s\n' "${PB_HTTP##*:}"; }
+
+# 按花括号配对从 JSON 里取出某个顶层对象的完整值（只依赖 awk，目标机不保证有 jq/python）。
+# 不要按 `"键":{"紧邻字段"` 去 grep：PB 的序列化顺序不稳定，实测 rateLimits 里
+# `enabled` 排在 `rules`/`excludedIPs` 之后，按顺序写校验会误判成"没写进去"。
+extract_key() { # extract_key <json> <键>
+  printf '%s' "$1" | awk -v k="\"$2\":{" '
+    { i = index($0, k) }
+    i > 0 {
+      s = substr($0, i + length(k) - 1); d = 0; out = ""
+      for (c = 1; c <= length(s); c++) {
+        ch = substr(s, c, 1); out = out ch
+        if (ch == "{") d++
+        else if (ch == "}") { d--; if (d == 0) break }
+      }
+      print out; exit
+    }'
+}
 
 # ---------------------------------------------------------------------------
 # 本地自检：只验证模板渲染这一步（不 systemd、不 nginx、不 SSH）

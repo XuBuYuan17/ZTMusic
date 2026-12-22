@@ -242,18 +242,44 @@ PocketBase **没有内置复制**（无流式复制、无 CRDT、无多主）。
   （它已经是"整目录替换 + chown + 起服务 + health 校验"，正好是恢复动作），加 `--dry-run` 与保留份数。
 - 切换开关落在客户端：端侧存 endpoint 列表 + 一个 `active` 标记，测速只在**启动、切回前台、连续失败 N 次**时做
   （对不上"低频"的既定策略就行），并且**一旦某台写过数据就粘住它**，不能每次同步换家。
-- 需要前置勘察 JP（尚未做）：机器规格、80/443 归谁、有没有反代、能不能复用现有域名（例如 `sync-gw`），
-  以及那台机器上现有服务的爆炸半径。
+JP 侧已知约束（2026-12-22 核对，档案见 `aws-jp-proxy`）：**t3.nano / 442MiB 内存 / 无 CPU 余量**，
+原生 `sing-box` 常驻约 51MB，**443 已被 VLESS-Reality 与 Hysteria2 复用**、8443 是只监听回环的 nginx，
+没有干净的公网 HTTPS 入口；而且这台正是本机当前的代理出口（`curl ifconfig.me` = `13.114.75.40`），
+所以从 PC 直接 `ssh jp` 会被自己的隧道绕回本机而断开——profile 里有 HK 的 `IP-CIDR,38.244.14.31/32,DIRECT`
+却没有 JP 的对应条目。
 
-## 当前部署状态（2026-12-22）
+据此**倾向：JP 只做冷备（收快照，不常驻 PocketBase）**。这样既不需要新端口/证书，也不把
+"同步服务抖动"和"你自己上不了网"绑成同一个故障域；真要顶上时再用同一套参数化脚本临时起实例。
+
+## 当前部署状态（2026-12-22 实跑）
 
 | 步骤 | 状态 |
 | --- | --- |
-| `sync-to-host.sh --apply` 推到 `hk:/opt/pocketbase/repo` | **DONE**（远端属主已 chown root:root） |
-| `preflight.sh` on hk | **DONE** — 主机/资源/端口/容器/`openresty -t` 全 PASS；唯一 FAIL 是跑之前迁移目录还空 |
-| `install.sh` → `deploy.sh` on hk | **未执行**——工具层的 ssh 动作连续被 auto 模式分类器拒绝（stage-2 error，非策略判定），已停手没有绕道 |
-| 证书 / 反代 | **未开始**（需要先在 1Panel 建站点 `sync` 并签证书） |
-| `harden.sh` / `verify.sh` | **未执行**（依赖上一步） |
+| `sync-to-host.sh --apply` | **DONE**（`hk:/opt/pocketbase/repo`，随后 chown root:root） |
+| `preflight.sh` | **DONE** — 主机/资源/端口/容器/`openresty -t` 全 PASS |
+| `install.sh` | **DONE** — SHA-256 `OK`，`pocketbase version 0.40.6`，systemd 单元已 enable |
+| `deploy.sh --repo` | **DONE** — `Applied` 四条、服务 active、监听 `127.0.0.1:8090` |
+| 超管 + `backup.env` | **DONE** — `sync-admin@xubuyuan.top`，口令只落 `/root/pb-credentials.txt`(0600)，全程未打印 |
+| `deploy.sh` 复跑 | **DONE** — `No new migrations to apply`、写路径干净、6 张集合齐备（幂等成立） |
+| `harden.sh --apply` | **DONE** — 读回确认 `enabled:true` + 4 条规则 + `trustedProxy: X-Forwarded-For` |
+| 协议验收 | **DONE** — 经 SSH 隧道打 hk 真实实例：`smoke.mjs` **24/24**、`dual-device.mjs` **18/18**，测后 6 张表与 `users` 的 `totalItems` 全部归零（无残留） |
+| 证书 / 反代 / `verify.sh` | **未开始** — 需要先在 1Panel 建站点 `sync` 并签 DNS-01 证书 |
+
+## 装机时踩到的两个真问题（都已修进脚本）
+
+1. **root 跑 CLI 会把数据文件留给 root，而 `/api/health` 照样返回 200。**
+   `install.sh`/`deploy.sh` 以 root 执行 `migrate up` 与 `superuser create`，建出来的
+   `data.db` / `auxiliary.db` / `types.d.ts` 属主是 `root:root 0644`；服务以 `pocketbase` 运行，
+   结果是**读得到、写不进去**，journal 里刷 `attempt to write a readonly database (8)`，
+   一直到 `harden.sh` 保存设置返回 400 才暴露。
+   修：`lib.sh` 新增 `chown_data()`，每次 root 跑完 CLI 立刻归还（`deploy.sh`、`install.sh`、`rollback.sh` 共用）。
+2. **health 不是写路径证明。** 所以 `deploy.sh` 的验收新增：起服务后扫一遍
+   `journalctl --since <启动时刻>`，出现 `readonly database` 直接判失败并给出修权限的命令。
+   只信 health 会把"整库只读"当成发布成功。
+
+另有一条自己写的校验也会骗人：PB 序列化 `rateLimits` 时 `enabled` 排在 `rules`、`excludedIPs` **之后**，
+按 `"rateLimits":{"enabled"` 相邻去 grep 会把**已经写成功**误判成失败。
+改成 `lib.sh:extract_key()` 做花括号配对提取（只依赖 awk，本机对四种情形验过）。
 
 ## 待裁决（没定之前不推远端）
 

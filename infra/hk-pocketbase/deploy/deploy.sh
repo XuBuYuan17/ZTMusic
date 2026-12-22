@@ -60,8 +60,11 @@ if ! pb migrate up 2>&1 | tee /tmp/pb-migrate.$$.log; then
 fi
 applied=$(grep -c '^Applied ' /tmp/pb-migrate.$$.log || true)
 log "   本次实际应用 $applied 个迁移"
+# 上面这条 CLI 是 root 跑的，新建/改动的库文件会归 root，服务账号就写不进去了
+chown_data
 
 log "4/5 起服务"
+started_at=$(date '+%Y-%m-%d %H:%M:%S')
 systemctl start "$PB_SERVICE"
 if ! wait_health "$base/api/health" 30; then
   warn "health 不通，自动回滚"
@@ -72,6 +75,11 @@ fi
 
 log "5/5 验收"
 curl -sS "$base/api/health"; echo
+# 光看 health 不够：它是只读接口。2026-12-22 在 hk 上，数据目录被 root 占有时 /api/health 照样 200，
+# 而每一次写入都在报 `attempt to write a readonly database (8)`，直到 harden 保存设置才暴露。
+ro=$(journalctl -u "$PB_SERVICE" --since "$started_at" --no-pager 2>/dev/null | grep -ci 'readonly database') || ro=0
+[ "${ro:-0}" -eq 0 ] || die "启动后有 $ro 条 readonly database —— 数据目录属主/权限不对（多半是 root 跑 CLI 留下的）。手工修：chown -R $PB_USER:$PB_GROUP $PB_DATA_DIR && systemctl restart $PB_SERVICE"
+log "   写路径干净（journal 无 readonly database）"
 canbackup=$(curl -sS "$base/api/health" | sed -n 's/.*"canBackup":\([a-z]*\).*/\1/p') || canbackup=""
 [ -n "$canbackup" ] && log "   canBackup=$canbackup"
 
