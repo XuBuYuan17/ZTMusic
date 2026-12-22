@@ -76,7 +76,13 @@ else
   skip "数据目录" "还没有 $PB_DATA_DIR"
 fi
 mcount=$(ls -1 "$PB_MIGRATIONS_DIR"/*.js 2>/dev/null | wc -l) || mcount=0
-[ "$mcount" -ge 3 ] && ok "迁移文件" "$mcount 个" || bad "迁移文件" "只有 $mcount 个（期望 ≥3：1797900001/2/3）"
+[ "$mcount" -ge 5 ] && ok "迁移文件" "$mcount 个" || bad "迁移文件" "只有 $mcount 个（期望 ≥5：001..005）"
+hcount=$(ls -1 "${PB_HOOKS_DIR:-$PB_ROOT/pb_hooks}"/*.js 2>/dev/null | wc -l) || hcount=0
+if [ "$hcount" -ge 1 ]; then
+  ok "pb_hooks" "$hcount 个文件（邀请码闸门靠它，缺了注册就是全开）"
+else
+  bad "pb_hooks" "$PB_ROOT/pb_hooks 里没有 .js —— invite_codes 表会形同虚设"
+fi
 
 echo "== 反代 =="
 cname=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i openresty | head -1) || cname=""

@@ -12,6 +12,7 @@ pb_migrations/   迁移：users 扩展字段 + 5 张业务集合（含 owner 规
 tests/smoke.mjs        24 项冒烟验证（可打本机，加 ZT_SMOKE_ALLOW_REMOTE=1 打远端）
 tests/dual-device.mjs  双设备同步收敛演示，同时是协议的可执行定义
 tests/seed-demo.mjs    本机演示数据（含镜像歌单与墓碑样例）
+pb_hooks/main.pb.js    注册准入钩子：校验并占用邀请码（0.40.6 的 API 形状见 deploy/README）
 deploy/          部署与守护：锁版本+SHA256、systemd 单元、装机/发布/备份/回滚/验收脚本、反代模板
                  主机事实、实测的 API 形状与执行顺序都在 deploy/README.md
 ```
@@ -119,8 +120,10 @@ PB_URL=http://127.0.0.1:8092 PB_SUPERUSER_EMAIL=... PB_SUPERUSER_PASS=... \
 ## 安全默认值
 
 - 监听 `127.0.0.1`，公网只经 openresty 反代 + HTTPS 暴露，**不裸奔**；后台 `/_/` 默认 `return 404`。
-- 自助注册（邮箱 + 密码）由 `1797900004` **显式**开启，不依赖出厂默认；配套限流与真实 IP 见
-  `deploy/harden.sh`。「未验证邮箱不能登录」那一档要等 SMTP 就位后追加一条迁移切过去（见坑 3 末尾）。
+- 自助注册走**邮箱 + 密码**，但必须由 `deploy/issue-invites.sh` 发放的**一次性邀请码**才能建号
+  （`1797900004` 开启注册、`1797900005` + `pb_hooks/main.pb.js` 加邀请码闸门）。
+  按用户决定**不做邮箱验证**，所以邀请码就是唯一准入；配套限流与真实 IP 见 `deploy/harden.sh`。
+  并发双花由 `users(inviteCode)` 的部分唯一索引挡住（实测 8 路并发抢同一个码只有 1 个成功）。
 - 客户端每次 create 必须**显式带 `user` 字段**：实测漏了是 `400 Failed to create record`，
   冒用别人的 `user` 同样 400 —— PocketBase 不会自动把 owner 填成当前身份。
 - 快照落在 `pb_data` **之外**（`/var/backups/pocketbase/`），回滚才不会把回滚点一起换掉。

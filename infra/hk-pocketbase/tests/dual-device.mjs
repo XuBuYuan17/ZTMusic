@@ -339,11 +339,22 @@ const su = (
 const rnd = Math.random().toString(36).slice(2, 8)
 const acctEmail = `__zt_dual_${rnd}@example.invalid`
 const acctPass = `Dual!${rnd}${Math.random().toString(36).slice(2, 12)}`
+// 有迁移 005 的实例上，建号必须带未用过的邀请码；没有则 404，返回空串按旧版走
+async function mintInvite(note) {
+  const code = `DUAL-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36)}`.toUpperCase().slice(0, 60)
+  const { status } = await pb("/api/collections/invite_codes/records", { method: "POST", token: su, body: { code, note } })
+  return status === 404 ? "" : code
+}
+
+const inviteA = await mintInvite("dual-A")
 const acct = (
   await pb("/api/collections/users/records", {
     method: "POST",
     token: su,
-    body: { email: acctEmail, password: acctPass, passwordConfirm: acctPass, name: `双设备-${rnd}`, verified: true, syncEnabled: true },
+    body: {
+      email: acctEmail, password: acctPass, passwordConfirm: acctPass,
+      ...(inviteA ? { inviteCode: inviteA } : {}), name: `双设备-${rnd}`, verified: true, syncEnabled: true,
+    },
   })
 ).json
 const tokA = (
@@ -453,11 +464,15 @@ ok("镜像记录里不含播放地址与 Cookie", !mirrorJson.includes("music.16
 
 // ================= 场景 7：另一台设备永远看不到别人的数据 =================
 scene("场景 7  另建一个账号 C，确认拿不到上面这个账号的任何数据")
+const inviteC = await mintInvite("dual-C")
 const acctC = (
   await pb("/api/collections/users/records", {
     method: "POST",
     token: su,
-    body: { email: `__zt_dual_c_${rnd}@example.invalid`, password: acctPass, passwordConfirm: acctPass, verified: true },
+    body: {
+      email: `__zt_dual_c_${rnd}@example.invalid`, password: acctPass, passwordConfirm: acctPass,
+      ...(inviteC ? { inviteCode: inviteC } : {}), verified: true,
+    },
   })
 ).json
 const C = new Device("陌生人", (await pb("/api/collections/users/auth-with-password", { method: "POST", body: { identity: acctC.email, password: acctPass } })).json.token, acctC.id)

@@ -120,12 +120,12 @@ extract_key() { # extract_key <json> <键>
 # ---------------------------------------------------------------------------
 if [ "${1:-}" = "--selftest" ]; then
   PB_RENDER_KEYS='PB_VERSION PB_ROOT PB_BIN PB_DATA_DIR PB_MIGRATIONS_DIR PB_BACKUP_DIR
-    PB_USER PB_GROUP PB_HTTP PB_HTTP_PORT PB_SERVICE PB_SERVE_ARGS PB_BACKUP_KEEP PB_ENCRYPTION_ENV
+    PB_USER PB_GROUP PB_HTTP PB_HTTP_PORT PB_SERVICE PB_SERVE_ARGS PB_BACKUP_KEEP PB_ENCRYPTION_ENV PB_HOOKS_DIR
     PB_SITE PB_DOMAIN PB_SITE_DIR PB_SITE_DIR_NGINX PB_WEBSITE_DIR PB_UPSTREAM_URL PB_ADMIN_PATH_POLICY'
   export PB_VERSION=0.40.6 PB_ROOT=/opt/pocketbase PB_BIN=/opt/pocketbase/current/pocketbase \
     PB_DATA_DIR=/var/lib/pocketbase/pb_data PB_MIGRATIONS_DIR=/opt/pocketbase/pb_migrations \
     PB_BACKUP_DIR=/var/backups/pocketbase PB_USER=pocketbase PB_GROUP=pocketbase PB_BACKUP_KEEP=7 \
-    PB_HTTP=127.0.0.1:8090 PB_HTTP_PORT=8090 PB_SERVICE=pocketbase PB_ENCRYPTION_ENV= \
+    PB_HTTP=127.0.0.1:8090 PB_HTTP_PORT=8090 PB_SERVICE=pocketbase PB_ENCRYPTION_ENV= PB_HOOKS_DIR=/opt/pocketbase/pb_hooks \
     PB_SERVE_ARGS='--dir=/var/lib/pocketbase/pb_data --migrationsDir=/opt/pocketbase/pb_migrations --http=127.0.0.1:8090 --automigrate=false' \
     PB_SITE=sync PB_DOMAIN=sync.xubuyuan.top PB_SITE_DIR=/opt/1panel/www/sites/sync \
     PB_SITE_DIR_NGINX=/www/sites/sync \

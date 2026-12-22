@@ -30,7 +30,7 @@ need curl
 need systemctl
 need sha256sum
 
-EXPECTED_COLLECTIONS="favorites playlists playlist_tracks lyric_match_prefs account_prefs user_secrets"
+EXPECTED_COLLECTIONS="favorites playlists playlist_tracks lyric_match_prefs account_prefs user_secrets invite_codes"
 port=$(pb_http_port)
 base=http://127.0.0.1:$port
 
@@ -41,6 +41,11 @@ if [ -n "$REPO_DIR" ]; then
   cp -an "$REPO_DIR/pb_migrations/." "$PB_MIGRATIONS_DIR/" 2>/dev/null ||
     cp -p "$REPO_DIR/pb_migrations"/*.js "$PB_MIGRATIONS_DIR"/
   ls -l "$PB_MIGRATIONS_DIR"
+  # 钩子是邀请码的执行方：只同步迁移不同步钩子，schema 说要码但没人拦，等于注册全开
+  if [ -d "$REPO_DIR/pb_hooks" ]; then
+    log "同步钩子 $REPO_DIR/pb_hooks → $PB_HOOKS_DIR"
+    cp -p "$REPO_DIR/pb_hooks"/*.js "$PB_HOOKS_DIR"/ 2>/dev/null || warn "$REPO_DIR/pb_hooks 里没有 .js 文件"
+  fi
 fi
 
 log "1/5 整库快照"
@@ -100,7 +105,11 @@ if [ -r "$PB_ROOT/env/backup.env" ]; then
     if [ -n "$missing" ]; then
       die "集合缺失：$missing —— 迁移没生效或被改过，回滚点 $snap"
     fi
-    log "   6 张业务集合齐备：$EXPECTED_COLLECTIONS"
+    log "   业务集合齐备：$EXPECTED_COLLECTIONS"
+    # 有 invite_codes 却没有钩子 = 邀请码只是张空表，注册其实仍然全开，必须当场判失败
+    if ! ls "${PB_HOOKS_DIR:-/opt/pocketbase/pb_hooks}"/*.js >/dev/null 2>&1; then
+      die "invite_codes 已建但 $PB_HOOKS_DIR 里没有钩子文件——注册不受邀请码约束，先同步 pb_hooks"
+    fi
   else
     warn "超管登录失败，跳过集合校验（不影响本次发布结论，但契约检查没做）"
   fi

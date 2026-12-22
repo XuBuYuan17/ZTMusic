@@ -148,16 +148,31 @@ await step("03 集合与字段符合 v2 契约（且 v1 残留字段已摘净）
   )
 })
 
-await step("04 超管建两个测试账号（v0.40 无自助注册路由）", async () => {
+// 迁移 005 之后，创建 users 必须带一个**未用过**的邀请码（pb_hooks/main.pb.js 在 onRecordCreate 里拦）。
+// 目标实例若还没有 005（比如本机老库），建码会 404 —— 这时返回空串、不带该字段，行为退回旧版。
+async function mintInvite(note) {
+  const code = `SMK-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36)}`.toUpperCase().slice(0, 60)
+  const { status } = await api("/api/collections/invite_codes/records", {
+    method: "POST",
+    token: suToken,
+    body: { code, note },
+    expect: [200, 204, 404],
+  })
+  return status === 404 ? "" : code
+}
+
+await step("04 超管建两个测试账号（带邀请码；无自助注册端点，注册走通用记录接口）", async () => {
   for (const [email, pass] of [
     [emailA, passA],
     [emailB, passB],
   ]) {
+    const invite = await mintInvite("smoke")
     const { json } = await api("/api/collections/users/records", {
       method: "POST",
       token: suToken,
       body: {
         email,
+        ...(invite ? { inviteCode: invite } : {}),
         password: pass,
         passwordConfirm: pass,
         name: `smoke-${suffix}`,

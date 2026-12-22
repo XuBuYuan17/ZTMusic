@@ -9,7 +9,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$HERE/.." && pwd)        # infra/hk-pocketbase
 HOST=${PB_SSH_HOST:-hk}
 REMOTE_DIR=${PB_REMOTE_REPO:-/opt/pocketbase/repo}
-PUSH=(pb_migrations deploy tests README.md)
+PUSH=(pb_migrations pb_hooks deploy tests README.md)
 APPLY=0
 [ "${1:-}" = "--apply" ] && APPLY=1
 [ $# -gt 0 ] && [ "$APPLY" -eq 0 ] && { echo "未知参数：$1（可用 --apply）" >&2; exit 2; }
