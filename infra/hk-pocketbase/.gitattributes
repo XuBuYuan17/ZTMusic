@@ -1,0 +1,17 @@
+# 这一棵子树全部是文本，而且最终要在 Linux 上被执行/被加载：
+#   pb_migrations/*.js  → PocketBase(goja) 读
+#   deploy/*.sh         → bash 读
+#   *.in / *.env        → systemd EnvironmentFile 与 unit、nginx include
+#   tests/*.mjs         → node 读
+# 仓库 core.autocrlf=true，没有这些规则时一次 checkout 就把它们变成 CRLF；
+# shell 脚本会直接以 `$'\r': command not found` 失败，JS 只是恰好容忍——所以统一成 LF，不留“看运气”的部分。
+# 只约束 infra/hk-pocketbase/ 以下，不动仓库其他部分的换行策略。
+*.sh    text eol=lf
+*.js    text eol=lf
+*.mjs   text eol=lf
+*.md    text eol=lf
+*.in    text eol=lf
+*.env   text eol=lf
+*.conf  text eol=lf
+
+.gitattributes text eol=lf
