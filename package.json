@@ -26,6 +26,7 @@
     "tauri:build:linux": "tauri build --bundles deb,rpm"
   },
   "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^22.20.8",
@@ -40,7 +41,7 @@
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "svelte-eslint-parser": "1.4.0",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vite": "^8.4.5"
   },
   "dependencies": {
