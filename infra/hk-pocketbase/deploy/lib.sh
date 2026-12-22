@@ -135,7 +135,7 @@ if [ "${1:-}" = "--selftest" ]; then
   out=$(mktemp -d)
   rc=0
   for t in systemd/pocketbase.service.in env/pocketbase.env.in \
-           openresty/proxy.conf.in openresty/site.conf.in; do
+           openresty/proxy.conf.in openresty/site.conf.in openresty/acme-bootstrap.conf.in; do
     if [ ! -r "$PB_DEPLOY_DIR/$t" ]; then echo "FAIL  模板缺失 $t"; rc=1; continue; fi
     if ! render "$PB_DEPLOY_DIR/$t" "$out/$(basename "$t")" 2>/dev/null; then
       echo "FAIL  渲染失败 $t"; rc=1; continue

@@ -92,4 +92,4 @@ if ! docker exec "$cname" /usr/local/openresty/bin/openresty -t 2>&1 | tail -3; 
 fi
 docker exec "$cname" /usr/local/openresty/bin/openresty -s reload
 echo "已 reload。落地文件：$target"
-echo "自证：curl -sSo /dev/null -w '%{http_code}\\n' https://$DOMAIN/api/health   # 期望 200"
+echo "自证：curl -sSo /dev/null -w '%{http_code}\\n' https://$PB_DOMAIN/api/health   # 期望 200"

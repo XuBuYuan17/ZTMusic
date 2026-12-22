@@ -20,6 +20,8 @@ env/pocketbase.env.in
 openresty/proxy.conf.in   首选：只写进 1Panel 站点的 proxy/ 目录
 openresty/site.conf.in    兜底：不经 1Panel 建站的整站 server 块
 openresty/install-proxy.sh 渲染 → openresty -t 通过才 reload
+openresty/acme-bootstrap.conf.in 签发窗口只开 80 + acme-challenge，其余 404
+openresty/issue-cert.sh   acme.sh HTTP-01 签发 → 装证书 → 换整站 → 核对续期 cron
 ```
 
 ## 换行符是部署产物的一部分
@@ -262,8 +264,28 @@ JP 侧已知约束（2026-12-22 核对，档案见 `aws-jp-proxy`）：**t3.nano
 | 超管 + `backup.env` | **DONE** — `sync-admin@xubuyuan.top`，口令只落 `/root/pb-credentials.txt`(0600)，全程未打印 |
 | `deploy.sh` 复跑 | **DONE** — `No new migrations to apply`、写路径干净、6 张集合齐备（幂等成立） |
 | `harden.sh --apply` | **DONE** — 读回确认 `enabled:true` + 4 条规则 + `trustedProxy: X-Forwarded-For` |
-| 协议验收 | **DONE** — 经 SSH 隧道打 hk 真实实例：`smoke.mjs` **24/24**、`dual-device.mjs` **18/18**，测后 6 张表与 `users` 的 `totalItems` 全部归零（无残留） |
-| 证书 / 反代 / `verify.sh` | **未开始** — 需要先在 1Panel 建站点 `sync` 并签 DNS-01 证书 |
+| 证书 | **DONE**（走 acme.sh，见下一节） — `CN=sync.xubuyuan.top`、`issuer=Let's Encrypt YE1`、`notAfter=2027-03-22`；续期 cron `40 4,10,16,22 * * * acme.sh --cron` 已核对在位 |
+| 公网反代 | **DONE** — `conf.d/sync.conf` + `sites/sync/proxy/pocketbase.conf`，`openresty -t` 通过才 reload |
+| 协议验收 | **DONE** — 先经 SSH 隧道打内网实例，再从工作机经公网复跑：`smoke.mjs` **24/24**、`dual-device.mjs` **18/18**，测后 6 张表与 `users` 的 `totalItems` 全部归零（无残留） |
+| `verify.sh --smoke`（公网侧） | **DONE** — http 301、https `/api/health` 200、`/_/` 404、`/api/collections` 401，与断言逐项吻合（裸实例 `/_/` 实测 200，所以这个 404 确实证明 deny 规则在生效） |
+
+## 证书走的是 acme.sh，不是 1Panel——这是明知有代价的选择
+
+2026-12-22 用户裁决：授权用机器上那套 acme.sh 自签自续。原因很实际——1Panel 建站点要在面板里手点，
+证书才会进它的 `website_ssls` 表并由 DNS-01 自动续期；而当时 `sync` 站点还不存在。
+
+**代价必须写明白**：这台机上从此有**两条互不知情的续期通道**（1Panel 管 blog/music，acme.sh 管 sync）。
+`x` 证书当年差点过期就是这个成因。所以 `issue-cert.sh` 把三件事固化下来降低风险：
+
+- 证书装在 `sites/sync/ssl/{fullchain,privkey}.pem`，与 1Panel 的目录约定**完全一致**——
+  将来想在面板里建同名站点接管，不用挪文件；
+- `--install-cert` 带 `--reloadcmd`，续期后自动 reload，不依赖人记着；
+- 收尾强制核对 `crontab -l` 里有 `acme.sh --cron`，缺了当场 exit 1，而不是"应该会续"。
+
+实测留下的证据：`notAfter=2027-03-22`，cron 为 `40 4,10,16,22 * * * acme.sh --cron --home /root/.acme.sh`，
+acme.sh 自己按 ARI 选的下次续期时间是 `2027-02-19`。
+**注意**：签发用的是这台机原有的 ACME 账户邮箱（`account.conf` 里的 `admin@…`），到期提醒会发到那里；
+要换成你自己的邮箱，`PB_ACME_EMAIL=... bash issue-cert.sh --yes` 重跑一次即可。
 
 ## 装机时踩到的两个真问题（都已修进脚本）
 
@@ -283,8 +305,7 @@ JP 侧已知约束（2026-12-22 核对，档案见 `aws-jp-proxy`）：**t3.nano
 
 ## 待裁决（没定之前不推远端）
 
-1. **域名与证书**：`sync.xubuyuan.top` 的 DNS 已经指到这台机（实测），但没有站点目录也没有证书，
-   现有 LE 证书都是单域名、不含它 ⇒ 必须新签一枚（1Panel DNS-01）。要不要用这个名字？
+1. ~~域名与证书~~ **已定并已装**：用 `sync.xubuyuan.top`，证书走 acme.sh HTTP-01（原因与代价见上一节）。
 2. ~~首批账号发放~~ **已定**：邮箱 + 密码自助注册（`1797900004` 已显式开启并本机验证）。
 3. **SMTP**：不配就只能停在"陌生人建号即可用"这一档；配了才能追加 005 切 `verified` 闸门。
    用哪家（阿里云 DirectMail / SES / 现成邮箱的 SMTP）需要你给凭据与选择。
