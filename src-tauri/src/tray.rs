@@ -77,7 +77,8 @@ pub fn setup<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
         .menu(&menu)
         .tooltip("哲听")
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
+        // move：on_menu_event 要求闭包 'static，借用的 autostart_handler 必须移进去（E0373）
+        .on_menu_event(move |app, event| match event.id().as_ref() {
             "tray-show" => show_main_window(app),
             "tray-toggle" => queue_action(app, "toggle"),
             "tray-prev" => queue_action(app, "prev"),
