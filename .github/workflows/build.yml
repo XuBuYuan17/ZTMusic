@@ -39,9 +39,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  NODE_VERSION: 24
+  NODE_VERSION: 26
   PNPM_VERSION: 10.28.1
-  RUST_TOOLCHAIN: 1.88.0
+  RUST_TOOLCHAIN: 1.100.1
   ANDROID_API_LEVEL: '36'
   ANDROID_BUILD_TOOLS: '36.0.0'
   ANDROID_NDK_VERSION: '27.2.12479018'
