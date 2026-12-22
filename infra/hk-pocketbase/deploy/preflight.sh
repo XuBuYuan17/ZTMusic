@@ -35,14 +35,20 @@ grep -qiE 'rocky|centos|alma|rhel' /etc/os-release 2>/dev/null &&
 se=$(getenforce 2>/dev/null || echo N/A)
 case "$se" in
   Enforcing) skip "SELinux" "Enforcing——反代打 127.0.0.1 需要 setsebool httpd_can_network_connect，且 /var/lib 路径要打标签" ;;
-  *) ok "SELinux" "$se" ;;
+  Disabled | Permissive) ok "SELinux" "$se" ;;
+  *) skip "SELinux" "$se（读不到，按最坏情况处理：装 httpd 相关布尔与文件标签时要确认）" ;;
 esac
 systemctl --version >/dev/null 2>&1 && ok "systemd" "$(systemctl --version | head -1 | cut -d' ' -f2)" || bad "systemd" "不可用"
 
 echo "== 资源 =="
-avail=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
+avail=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null) || avail=""
+avail=${avail:-0}
 [ "$avail" -ge 256 ] && ok "可用内存" "${avail}M" || bad "可用内存" "${avail}M（<256M）"
-kb=$(df -Pk "$(dirname "$PB_DATA_DIR")" 2>/dev/null | awk 'NR==2 {print $4}')
+# 数据目录还没建时 dirname 会指向一个不存在的路径；往上找到第一个存在的目录再看它落在哪块盘。
+# 另外：set -e + pipefail 下 `x=$(失败的命令)` 会直接把脚本打死，所以每条都可能失败的赋值都要兜底。
+df_path=$PB_DATA_DIR
+while [ ! -e "$df_path" ] && [ "$df_path" != "/" ]; do df_path=$(dirname "$df_path"); done
+kb=$(df -Pk "$df_path" 2>/dev/null | awk 'NR==2 {print $4}') || kb=""
 if [ -n "$kb" ]; then
   gb=$((kb / 1024 / 1024))
   [ "$gb" -ge 2 ] && ok "磁盘余量" "${gb}G" || bad "磁盘余量" "${gb}G（快照+日志至少留 2G）"
@@ -52,7 +58,7 @@ timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes &&
 
 echo "== PocketBase =="
 if [ -x "$PB_ROOT/current/pocketbase" ] 2>/dev/null; then
-  v=$("$PB_ROOT/current/pocketbase" --version 2>&1 | head -1)
+  v=$("$PB_ROOT/current/pocketbase" --version 2>&1 | head -1) || v="读取失败"
   [ "${v#*"$PB_VERSION"}" != "$v" ] && ok "二进制版本" "$v" || bad "二进制版本" "$v（versions.env 锁的是 $PB_VERSION）"
 else
   skip "二进制版本" "没装（先跑 install.sh）"
@@ -69,11 +75,11 @@ if [ -d "$PB_DATA_DIR" ]; then
 else
   skip "数据目录" "还没有 $PB_DATA_DIR"
 fi
-mcount=$(ls -1 "$PB_MIGRATIONS_DIR"/*.js 2>/dev/null | wc -l)
+mcount=$(ls -1 "$PB_MIGRATIONS_DIR"/*.js 2>/dev/null | wc -l) || mcount=0
 [ "$mcount" -ge 3 ] && ok "迁移文件" "$mcount 个" || bad "迁移文件" "只有 $mcount 个（期望 ≥3：1797900001/2/3）"
 
 echo "== 反代 =="
-cname=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i openresty | head -1)
+cname=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i openresty | head -1) || cname=""
 if [ -n "$cname" ]; then
   ok "openresty 容器" "$cname"
   docker exec "$cname" /usr/local/openresty/bin/openresty -t >/dev/null 2>&1 &&

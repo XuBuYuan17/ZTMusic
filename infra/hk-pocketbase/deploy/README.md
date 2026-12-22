@@ -13,6 +13,7 @@ deploy.sh                 发布：备份 → 停服务 → migrate up → 起�
 backup.sh                 整库快照到 pb_data 之外
 rollback.sh               用快照还原（从不 migrate down）
 sync-to-host.sh           工作机侧：把本目录 + 迁移推到目标机（只增不删）
+harden.sh                 目标机：限流 + trustedProxy + 备份 cron（开自助注册的前提，幂等）
 verify.sh                 工作机侧：打 https 的验收，可选跑冒烟/双设备
 systemd/pocketbase.service.in
 env/pocketbase.env.in
@@ -129,12 +130,16 @@ sudo bash /opt/pocketbase/repo/deploy/install.sh --admin-email you@example.com
 #    printf 'PB_ADMIN_EMAIL=...\nPB_ADMIN_PASS=...\n' | sudo tee /opt/pocketbase/env/backup.env
 #    sudo chmod 600 /opt/pocketbase/env/backup.env
 
-# 4) 目标机：首次发布 = 建库 + 跑迁移 + 起服务
-sudo bash /opt/pocketbase/repo/deploy/deploy.sh
+# 4) 目标机：首次发布 = 整库快照 → 建库 + 跑迁移 → 起服务 → 集合校验
+sudo bash /opt/pocketbase/repo/deploy/deploy.sh --repo /opt/pocketbase/repo
+
+# 4.5) 目标机：自助注册的前提（限流 + trustedProxy + 备份 cron）；先干跑看 diff
+sudo bash /opt/pocketbase/repo/deploy/harden.sh
+sudo bash /opt/pocketbase/repo/deploy/harden.sh --apply
 ```
 
-预期输出（第 4 步）：`3/5 migrate up` 段落里 `Applied 1797900001…/002…/003…` 三行 →
-`本次实际应用 3 个迁移` → `/api/health` 返回 `{"message":"API is healthy.","code":200,…}` →
+预期输出（第 4 步）：`3/5 migrate up` 段落里 `Applied 1797900001…/002…/003…/004…` 四行 →
+`本次实际应用 4 个迁移` → `/api/health` 返回 `{"message":"API is healthy.","code":200,…}` →
 `6 张业务集合齐备`。之后再跑 `deploy.sh`，`本次实际应用 0 个迁移` 是正常的（幂等）。
 
 ```bash
@@ -187,11 +192,75 @@ sudo bash /opt/pocketbase/repo/deploy/rollback.sh <快照目录> --yes --binary 
 | 换行归一后迁移与协议没坏 | **PASS** | 全新库重跑：`Applied` 三行 → `smoke.mjs` **24/24**、`dual-device.mjs` **18/18**（exit 0） |
 | `sync-to-host.sh` 换行门禁 | **PASS** | 干跑打印「14 个待执行文件，0 个含 CR」；临时塞一个 CRLF 文件后确实 FATAL 且 rc=1 |
 | 匿名与坏输入的返回码 | **PASS** | 实测无 token 读 `/api/collections` = **401**、坏 filter = **400**、裸实例 `/_/` = **200**（⇒ 反代那个 404 才真说明 deny 生效）。`verify.sh` 已改成断言确切码 |
-| `install/deploy/backup/rollback` 的运行时分支 | **SKIPPED** | 需要 Linux + root，且**本轮未对 hk 做任何写操作**（只读勘察） |
+| `sync-to-host.sh --apply` 与 `preflight.sh` 在 hk 实跑 | **PASS** | 推到 `/opt/pocketbase/repo` 并 chown root:root；体检跑到汇总，主机/资源/端口/容器全 PASS |
+| `install/deploy/backup/rollback/harden` 的运行时分支 | **SKIPPED** | ssh 执行装机那一步被工具层连续拒绝（见「当前部署状态」），**除推送 repo 目录外未对 hk 做任何写操作** |
+| 迁移 004（自助注册开关） | **PASS** | 全新库 4 个 Applied；规则读回 `createRule:""` / `authRule:""`；匿名注册 200；冒烟 **24/24**、双设备 **18/18**；`migrate down` 在非交互下停在 `y/N` 确认（多一道误操作保险） |
+
+## 自助注册（邮箱 + 密码）——实测结论
+
+先纠正一条早期记录：**开放注册是 PocketBase 的开箱默认**，`users.createRule` 出厂就是 `""`，
+匿名 `POST /api/collections/users/records` 带 `email/password/passwordConfirm` 直接 200。
+`1797900004` 只是把它显式钉死（升级不会偷偷变回去），并让 diff 可审。
+
+| 事项 | 实测结果 |
+| --- | --- |
+| 匿名建号 | 200；新记录 `verified:false`；缺 `passwordConfirm` → 400；密码 <8 → 400；重复邮箱 → 400 |
+| 未验证能否登录 | `authRule=""` 时**能**（拿到 224 长度 token）⇒ 光有限流挡不住"建号即用" |
+| `authRule = "verified = true"` | 未验证账号登录 → **403** `The request doesn't satisfy the collection requirements to authenticate.`；超管把 `verified` 置真后 → 200 |
+| 无 SMTP 时的验证邮件 | `request-verification` / `request-password-reset` 都返回 **204 但不发信**（假成功）⇒ 直接切 `verified` 闸门会把所有人锁在门外，**SMTP 是前提** |
+| 内置限流器 | 默认 `rateLimits.enabled:false`。开启后 `*:create` 压到 2/60s：8 次注册 → 建成 2、**429 六个**；`*:auth` 2/3s：6 次登录 → 成功 2、**429 四个** |
+| 限流标签格式 | 只接受 `*:动作`（`*:auth` / `*:create` / …）和路径前缀（`/api/`）；`*`、`POST:/path`、`*/path` 一律 400。路径前缀虽被接受，**但实测对注册 POST 不生效**，闸门只能挂在 `*:create` 上 |
+| 字段名坑 | 开关是 `enabled`，写成 `enable` 会被**静默忽略且返回 200**；规则字段是 `maxRequests`/`duration`（秒）/`audience`，写 `allow` 会 400 |
+| 灌水成本 | 默认设置下 30 个号 / 6 秒，全部成功，无验证码 |
+
+分两档走，`harden.sh` 是第一档：
+
+1. **现在（无 SMTP）**：`createRule=""` + `authRule=""` + `harden.sh`（限流 + `trustedProxy`）。
+   陌生人能建号，但建了就能用——接受这个代价换取无需外部邮件服务。
+2. **SMTP 就位后**：追加 `1797900005` 把 `authRule` 改成 `"verified = true"`。此后灌水建的号拿不到任何数据。
+
+## 分布式（HK + JP）——能装两台，但语义要先定
+
+PocketBase **没有内置复制**（无流式复制、无 CRDT、无多主）。两台各跑一个实例就是两个互不可见的库，
+而本底座的三条地基都建立在"单写者"上：游标用服务端 `updated`（两台给出的游标互不兼容，客户端在 HK 拿到的
+游标带到 JP 会重放或漏拉）、删除靠墓碑合并（跨库墓碑无法收敛）、`(user, trackUid)` 部分唯一索引
+（同一个人按 `users` 在两库各自建号，是两个不同的 user id，收藏行根本不通）。
+
+所以"哪个能连上走哪"有三种落法，只前两种能实现：
+
+| 方案 | 数据一致性 | 代价 | 判断 |
+| --- | --- | --- | --- |
+| **A. 主备单活**（HK 主，JP 冷备，定时搬运整库快照） | 强（同一时刻只有一个写者） | RPO = 快照间隔；切换需人工或半自动 | 推荐。改动最小，`backup.sh` 产出就是可搬运单元 |
+| **B. 按账号分片**（首次登录时测速定 `home`，之后所有读写固定打那一台） | 单库内一致，跨片不共享 | `home` 必须绑**账号**而不是绑网络，否则手机在 4G 走 JP、桌面在家走 HK，同一账号看到两份数据——直接违背同步底座的目的；还需要一个"查 home"的入口，那入口本身又得全局可达 | 可行但需要新增一个账号目录，收益只在用户量大且跨地域时才成立 |
+| **C. 双活（两台都能写，后台互相同步）** | 需要跨库 last-write-wins + 墓碑收敛 + id 冲突处理 | 等于把同步协议在服务端再写一遍，还要改 id 方案 | **不做**，当前用户量下没有收益 |
+
+方案 A 具体长什么样（要装才写代码）：
+
+- JP 复用同一套 `deploy/`：脚本已经是参数化的（`PB_ROOT/PB_DATA_DIR/PB_HTTP/PB_SERVICE` 全覆盖），
+  只差 `ssh jp` 上换一份 env 与站点名。
+- 新增 `deploy/replicate.sh`：HK 上 `backup.sh` 产出的 zip → scp 到 JP → JP 走 `rollback.sh` 同一条还原路径
+  （它已经是"整目录替换 + chown + 起服务 + health 校验"，正好是恢复动作），加 `--dry-run` 与保留份数。
+- 切换开关落在客户端：端侧存 endpoint 列表 + 一个 `active` 标记，测速只在**启动、切回前台、连续失败 N 次**时做
+  （对不上"低频"的既定策略就行），并且**一旦某台写过数据就粘住它**，不能每次同步换家。
+- 需要前置勘察 JP（尚未做）：机器规格、80/443 归谁、有没有反代、能不能复用现有域名（例如 `sync-gw`），
+  以及那台机器上现有服务的爆炸半径。
+
+## 当前部署状态（2026-12-22）
+
+| 步骤 | 状态 |
+| --- | --- |
+| `sync-to-host.sh --apply` 推到 `hk:/opt/pocketbase/repo` | **DONE**（远端属主已 chown root:root） |
+| `preflight.sh` on hk | **DONE** — 主机/资源/端口/容器/`openresty -t` 全 PASS；唯一 FAIL 是跑之前迁移目录还空 |
+| `install.sh` → `deploy.sh` on hk | **未执行**——工具层的 ssh 动作连续被 auto 模式分类器拒绝（stage-2 error，非策略判定），已停手没有绕道 |
+| 证书 / 反代 | **未开始**（需要先在 1Panel 建站点 `sync` 并签证书） |
+| `harden.sh` / `verify.sh` | **未执行**（依赖上一步） |
 
 ## 待裁决（没定之前不推远端）
 
 1. **域名与证书**：`sync.xubuyuan.top` 的 DNS 已经指到这台机（实测），但没有站点目录也没有证书，
    现有 LE 证书都是单域名、不含它 ⇒ 必须新签一枚（1Panel DNS-01）。要不要用这个名字？
-2. **首批账号发放**：v0.40.6 没有自助注册路由（实测），只能超管建号。是你手工建，还是要一个建号脚本？
-3. **同步开关**：`users.syncEnabled` 默认给不给新账号开；`/_/` 管理后台保持 404 还是按 IP 白名单放开。
+2. ~~首批账号发放~~ **已定**：邮箱 + 密码自助注册（`1797900004` 已显式开启并本机验证）。
+3. **SMTP**：不配就只能停在"陌生人建号即可用"这一档；配了才能追加 005 切 `verified` 闸门。
+   用哪家（阿里云 DirectMail / SES / 现成邮箱的 SMTP）需要你给凭据与选择。
+4. **分布式语义**：A 主备 + 快照搬运（推荐）还是 B 按账号分片？C 双活不做，理由见上一节。
+5. **同步开关与后台**：`users.syncEnabled` 新账号默认值；`/_/` 保持 404 还是按你的固定 IP 放开。

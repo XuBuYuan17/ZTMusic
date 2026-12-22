@@ -44,8 +44,9 @@ if [ -n "$REPO_DIR" ]; then
 fi
 
 log "1/5 整库快照"
-snap=$("$HERE/backup.sh" --label pre-deploy | sed -n 's/^SNAPSHOT_DIR=//p' | tail -1)
-[ -d "$snap" ] || die "backup.sh 没给出快照目录"
+snap=$("$HERE/backup.sh" --label pre-deploy | sed -n 's/^SNAPSHOT_DIR=//p' | tail -1) ||
+  die "整库快照失败——没有回滚点就不动库（这是红线，不要用 --force 绕）"
+[ -n "$snap" ] && [ -d "$snap" ] || die "backup.sh 没给出快照目录"
 log "   回滚点：$snap"
 
 log "2/5 停服务（迁移期间只允许一个写库进程）"
@@ -71,7 +72,7 @@ fi
 
 log "5/5 验收"
 curl -sS "$base/api/health"; echo
-canbackup=$(curl -sS "$base/api/health" | sed -n 's/.*"canBackup":\([a-z]*\).*/\1/p')
+canbackup=$(curl -sS "$base/api/health" | sed -n 's/.*"canBackup":\([a-z]*\).*/\1/p') || canbackup=""
 [ -n "$canbackup" ] && log "   canBackup=$canbackup"
 
 if [ -r "$PB_ROOT/env/backup.env" ]; then
@@ -83,7 +84,7 @@ if [ -r "$PB_ROOT/env/backup.env" ]; then
     sed -n 's/.*"token":"\([^"]*\)".*/\1/p' || true)
   if [ -n "$token" ]; then
     present=$(curl -fsS -H "Authorization: $token" "$base/api/collections?perPage=100" |
-      grep -o '"name":"[^"]*"' | sed 's/.*:"//;s/"//' | sort | tr '\n' ' ')
+      grep -o '"name":"[^"]*"' | sed 's/.*:"//;s/"//' | sort | tr '\n' ' ') || present=""
     missing=""
     for c in $EXPECTED_COLLECTIONS; do
       case " $present " in *" $c "*) ;; *) missing="$missing $c" ;; esac

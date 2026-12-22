@@ -23,7 +23,7 @@ check() { # check <期望> <实际> <说明>
 
 echo "== TLS（$DOMAIN:443）=="
 cert=$(echo | timeout 10 openssl s_client -servername "$DOMAIN" -connect "$DOMAIN:443" 2>/dev/null |
-  openssl x509 -noout -subject -issuer -enddate 2>/dev/null | tr '\n' ' ')
+  openssl x509 -noout -subject -issuer -enddate 2>/dev/null | tr '\n' ' ') || cert=""
 [ -n "$cert" ] && printf '  %s\n' "$cert" || { echo "  FAIL  拿不到证书"; fails=$((fails + 1)); }
 
 echo "== HTTP 层 =="

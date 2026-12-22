@@ -51,18 +51,18 @@ if service_active && [ "$FORCE_COLD" -eq 0 ]; then
   token=$(curl -fsS --max-time 10 -X POST "$base/api/collections/_superusers/auth-with-password" \
     -H 'Content-Type: application/json' \
     -d "{\"identity\":\"$PB_ADMIN_EMAIL\",\"password\":\"$PB_ADMIN_PASS\"}" |
-    sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+    sed -n 's/.*"token":"\([^"]*\)".*/\1/p') || token=""
   [ -n "$token" ] || die "超管登录失败（检查 PB_ADMIN_EMAIL / PB_ADMIN_PASS，或看 $base 是否就是本实例）"
 
-  before=$(ls -1 "$PB_DATA_DIR/backups" 2>/dev/null | sort)
-  code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: $token" "$base/api/backups")
+  before=$(ls -1 "$PB_DATA_DIR/backups" 2>/dev/null | sort) || before=""
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: $token" "$base/api/backups") || code=000
   [ "$code" = 204 ] || [ "$code" = 200 ] || die "POST /api/backups 返回 $code（实测成功是 204）"
 
   newest=""
   for _ in $(seq 1 60); do
     sleep 1
-    after=$(ls -1 "$PB_DATA_DIR/backups" 2>/dev/null | sort)
-    newest=$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | tail -1)
+    after=$(ls -1 "$PB_DATA_DIR/backups" 2>/dev/null | sort) || after=""
+    newest=$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | tail -1) || newest=""
     [ -n "$newest" ] && break
   done
   [ -n "$newest" ] || die "等了 60s，$PB_DATA_DIR/backups 里没出现新快照"
@@ -90,7 +90,7 @@ cp -p "/etc/systemd/system/$PB_SERVICE.service" "$snap/$PB_SERVICE.service" 2>/d
   echo "service_state=$(systemctl is-active "$PB_SERVICE" 2>/dev/null || echo unknown)"
   echo "data_db_bytes=$(wc -c <"$PB_DATA_DIR/data.db" 2>/dev/null || echo 0)"
   echo "migrations=$(ls -1 "$PB_MIGRATIONS_DIR" 2>/dev/null | tr '\n' ' ')"
-  (cd "$snap" && sha256sum pb-backup.zip cold.tar.gz 2>/dev/null) >"$snap/sha256sums.txt"
+  (cd "$snap" && sha256sum pb-backup.zip cold.tar.gz 2>/dev/null) >"$snap/sha256sums.txt" || true
 } >"$snap/meta.txt"
 chmod 0640 "$snap"/* 2>/dev/null || true
 ln -sfn "$snap" "$PB_BACKUP_DIR/latest"

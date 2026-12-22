@@ -53,9 +53,13 @@ deploy/          部署与守护：锁版本+SHA256、systemd 单元、装机/�
 2. **date 字段空值落库是空串 `''`，不是 NULL**。所以部分唯一索引的谓词必须写
    `WHERE (\`deletedAt\` IS NULL OR \`deletedAt\` = '')`；只写 `IS NULL` 时索引整条落空，重复记录照插（实测返回 200）。
    另注：索引校验器从 0.40.3 起才允许 WHERE 里带括号表达式。
-3. **没有自助注册路由**。二进制里搜不到 `auth-up` / `register`；可用的是 `auth-with-password`、`auth-with-otp`、
-   `auth-refresh`、`request-verification` 等。建号只能由超管 `POST /api/collections/users/records`，
-   且**必须带 `passwordConfirm`**（漏了会报 `passwordConfirm: Cannot be blank`）。
+3. **没有专门的注册端点，但自助注册是开箱就开着的**。二进制里搜不到 `auth-up` / `register` 这类路由，
+   注册走的是通用记录接口：`POST /api/collections/users/records`。实测 `users.createRule` 出厂默认就是 `""`，
+   所以**匿名带 `email` + `password` + `passwordConfirm` 直接 200 建号**（早期版本这里记的是"建号只能由超管"，
+   那是被漏传 `passwordConfirm` 的 400 误导了——缺它确实报 `Cannot be blank`，但不是权限问题）。
+   配套实测：密码 <8 位 400、重复邮箱 400、新号 `verified:false` 且 `authRule=""` 时**照样能登录**。
+   要真正拦住灌水见 `deploy/README.md` 的「自助注册」一节：把 `authRule` 改成 `verified = true` 后
+   未验证账号登录返回 403（实测），而这件事依赖 SMTP。开关已由 `1797900004` 显式钉死，不再依赖默认值。
 4. **登录字段名是 `identity`**（不是 `identify`）；**DELETE 成功返回 204**，不是 200。
 5. **没有可用的前缀匹配**：`~startsWith(field,'x')` 与 `contains(field,'x')` 都返回 400，而 `field~'x'` 是
    **包含**匹配（实测 `source~'etea'` 命中了 `netease`）。所以"按音源过滤"不能靠 `trackUid` 前缀表达式，
@@ -115,6 +119,9 @@ PB_URL=http://127.0.0.1:8092 PB_SUPERUSER_EMAIL=... PB_SUPERUSER_PASS=... \
 ## 安全默认值
 
 - 监听 `127.0.0.1`，公网只经 openresty 反代 + HTTPS 暴露，**不裸奔**；后台 `/_/` 默认 `return 404`。
-- 不放开公开注册（见坑 3），首批账号由服务端发放。
+- 自助注册（邮箱 + 密码）由 `1797900004` **显式**开启，不依赖出厂默认；配套限流与真实 IP 见
+  `deploy/harden.sh`。「未验证邮箱不能登录」那一档要等 SMTP 就位后追加一条迁移切过去（见坑 3 末尾）。
+- 客户端每次 create 必须**显式带 `user` 字段**：实测漏了是 `400 Failed to create record`，
+  冒用别人的 `user` 同样 400 —— PocketBase 不会自动把 owner 填成当前身份。
 - 快照落在 `pb_data` **之外**（`/var/backups/pocketbase/`），回滚才不会把回滚点一起换掉。
 - 仓库内任何脚本/文档都不出现真实口令、Token、私钥；部署参数一律走环境变量。
