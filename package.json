@@ -12,7 +12,7 @@
     "dev:clean": "rm -rf node_modules/.vite && vite",
     "dev:5177": "vite --host 127.0.0.1 --port 5177 --strictPort --clearScreen false",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json --tsgo && tsc -p tsconfig.json --noEmit",
     "lint:compat": "eslint src && node scripts/check-css-compat.mjs",
     "check:versions": "node scripts/verify-versions.mjs",
     "test": "node scripts/run-tests.mjs",
@@ -30,6 +30,7 @@
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^22.20.2",
     "@typescript-eslint/parser": "8.76.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "autoprefixer": "10.7.1",
     "browserslist": "4.29.6",
     "doiuse": "6.0.6",
@@ -40,7 +41,7 @@
     "svelte": "^5.55.5",
     "svelte-check": "^4.7.6",
     "svelte-eslint-parser": "1.4.0",
-    "typescript": "^6.0.3",
+    "typescript": "~6.0.3",
     "vite": "^8.0.12"
   },
   "dependencies": {
