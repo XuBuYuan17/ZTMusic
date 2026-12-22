@@ -44,6 +44,12 @@ assert.ok(workflow.includes('node scripts/validate-release-tag.mjs'), 'official 
 assert.notEqual(stable.identifier, dev.identifier, 'development storage should use a separate app identifier')
 assert.equal(dev.identifier, 'com.zheting.music.dev')
 assert.equal(dev.productName, '哲听 Dev')
+// dev 的 productName 是中文，而 RPM 包名必须以字母数字/_/% 开头（Tauri 2.13 起直接拒绝并
+// 中断整个 Linux 打包），所以 dev 只出 deb；deb 接受中文名。要恢复 dev 的 rpm，必须先把
+// dev.productName 换成 ASCII —— 这两处是一个决定，不能只改一边。稳定通道 productName 是
+// 'zheting'，deb+rpm 都照旧。
+assert.match(workflow, /--features dev-channel --bundles deb(?!,rpm)/, 'dev Linux build must not request rpm')
+assert.ok(stable.productName === 'zheting', 'stable package name must stay ASCII so deb and rpm both build')
 assert.equal(dev.mainBinaryName, 'zheting-dev')
 assert.equal(dev.app.windows[0].devtools, true)
 assert.equal(stable.app.windows[0].devtools, false)
