@@ -28,6 +28,7 @@ done
 PB_ROOT=${PB_ROOT:-/opt/pocketbase}
 PB_DATA_DIR=${PB_DATA_DIR:-/var/lib/pocketbase/pb_data}
 PB_MIGRATIONS_DIR=${PB_MIGRATIONS_DIR:-$PB_ROOT/pb_migrations}
+PB_HOOKS_DIR=${PB_HOOKS_DIR:-$PB_ROOT/pb_hooks}
 PB_BACKUP_DIR=${PB_BACKUP_DIR:-/var/backups/pocketbase}
 PB_USER=${PB_USER:-pocketbase}
 PB_GROUP=${PB_GROUP:-pocketbase}
@@ -53,7 +54,7 @@ getent group "$PB_GROUP" >/dev/null || groupadd --system "$PB_GROUP"
 id -u "$PB_USER" >/dev/null 2>&1 ||
   useradd --system --gid "$PB_GROUP" --home-dir "$PB_DATA_DIR" --shell /usr/sbin/nologin --no-create-home "$PB_USER"
 
-install -d -m 0755 -o root -g root "$PB_ROOT" "$PB_ROOT/releases" "$PB_ROOT/env" "$PB_MIGRATIONS_DIR"
+install -d -m 0755 -o root -g root "$PB_ROOT" "$PB_ROOT/releases" "$PB_ROOT/env" "$PB_MIGRATIONS_DIR" "$PB_HOOKS_DIR"
 install -d -m 0750 -o "$PB_USER" -g "$PB_GROUP" "$PB_DATA_DIR"
 # 快照必须落在 pb_data **外面**：rollback.sh 会整目录替换 pb_data，
 # 快照放在里面会被自己回滚掉。
@@ -98,16 +99,16 @@ fi
 
 log "渲染运行时参数与 systemd unit"
 export PB_VERSION PB_ROOT PB_DATA_DIR PB_MIGRATIONS_DIR PB_BACKUP_DIR PB_USER PB_GROUP \
-  PB_HTTP PB_SERVICE PB_BACKUP_KEEP PB_BIN PB_ENCRYPTION_ENV
+  PB_HTTP PB_SERVICE PB_BACKUP_KEEP PB_BIN PB_ENCRYPTION_ENV PB_HOOKS_DIR
 PB_HTTP_PORT=${PB_HTTP##*:}
 export PB_HTTP_PORT
-PB_SERVE_ARGS="--dir=$PB_DATA_DIR --migrationsDir=$PB_MIGRATIONS_DIR --http=$PB_HTTP --automigrate=false"
+PB_SERVE_ARGS="--dir=$PB_DATA_DIR --migrationsDir=$PB_MIGRATIONS_DIR --hooksDir=$PB_HOOKS_DIR --http=$PB_HTTP --automigrate=false"
 if [ -n "${PB_ENCRYPTION_ENV:-}" ]; then
   PB_SERVE_ARGS="$PB_SERVE_ARGS --encryptionEnv=$PB_ENCRYPTION_ENV"
 fi
 export PB_SERVE_ARGS
 PB_RENDER_KEYS='PB_VERSION PB_ROOT PB_DATA_DIR PB_MIGRATIONS_DIR PB_BACKUP_DIR PB_USER PB_GROUP
-  PB_HTTP PB_HTTP_PORT PB_SERVICE PB_BIN PB_SERVE_ARGS PB_BACKUP_KEEP PB_ENCRYPTION_ENV'
+  PB_HTTP PB_HTTP_PORT PB_SERVICE PB_BIN PB_SERVE_ARGS PB_BACKUP_KEEP PB_ENCRYPTION_ENV PB_HOOKS_DIR'
 
 render "$HERE/env/pocketbase.env.in" "$PB_ROOT/env/pocketbase.env.tmp"
 install -m 0640 -o root -g "$PB_GROUP" "$PB_ROOT/env/pocketbase.env.tmp" "$PB_ROOT/env/pocketbase.env"

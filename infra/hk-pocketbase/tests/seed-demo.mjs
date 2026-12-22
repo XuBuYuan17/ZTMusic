@@ -52,11 +52,23 @@ for (const u of existing.items || []) {
   await api(`/api/collections/users/records/${u.id}`, { method: "DELETE", ...H })
 }
 
+// 有迁移 005 的实例上，建号必须带一个没用过的邀请码（钩子拦）；
+// 集合不存在时 api 会抛/返回 404，此时退回不带该字段的旧行为。
+let demoInvite = ""
+try {
+  const code = `DEMO-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36)}`.toUpperCase().slice(0, 60)
+  const created = await api("/api/collections/invite_codes/records", { method: "POST", ...H, body: { code, note: "local demo" } })
+  if (created && created.id) demoInvite = code
+} catch {
+  demoInvite = ""
+}
+
 const user = await api("/api/collections/users/records", {
   method: "POST",
   ...H,
   body: {
     email: DEMO_EMAIL,
+    ...(demoInvite ? { inviteCode: demoInvite } : {}),
     password: DEMO_PASS,
     passwordConfirm: DEMO_PASS,
     name: "本地演示账号",

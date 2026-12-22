@@ -14,6 +14,7 @@ backup.sh                 整库快照到 pb_data 之外
 rollback.sh               用快照还原（从不 migrate down）
 sync-to-host.sh           工作机侧：把本目录 + 迁移推到目标机（只增不删）
 harden.sh                 目标机：限流 + trustedProxy + 备份 cron（开自助注册的前提，幂等）
+issue-invites.sh          目标机：批量发放一次性邀请码
 verify.sh                 工作机侧：打 https 的验收，可选跑冒烟/双设备
 systemd/pocketbase.service.in
 env/pocketbase.env.in
@@ -252,6 +253,44 @@ JP 侧已知约束（2026-12-22 核对，档案见 `aws-jp-proxy`）：**t3.nano
 
 据此**倾向：JP 只做冷备（收快照，不常驻 PocketBase）**。这样既不需要新端口/证书，也不把
 "同步服务抖动"和"你自己上不了网"绑成同一个故障域；真要顶上时再用同一套参数化脚本临时起实例。
+
+## 邀请码准入（pb_hooks）
+
+不做邮箱验证，所以注册的唯一闸门是**一次性邀请码**（`1797900005` + `pb_hooks/main.pb.js`）。
+
+设计要点：
+
+- `invite_codes`：`code` 唯一、`usedBy` 关系、`usedAt`、`note`；**所有 API 规则留空** → 匿名 `GET /records` 实测 403。
+- 真正的并发闸门是 **`users(inviteCode)` 上的部分唯一索引**，不是钩子里的"先查后写"。
+  钩子读 `usedBy` 再写回存在竞态（两个请求同时读到未使用）；而"同一个码出现在两行 users 上"
+  会被 SQLite 直接拒。实测：8 路并发抢同一个新码，**只有 1 个建成**。
+- `invite_codes.usedBy` 只是记账。注意它的语义：**删号会让 `usedBy` 变空、码重新可用**
+  （关系字段指向已删记录时读回空串，而 users 是硬删、唯一索引不再约束它）。要"码永久作废"就另加状态位。
+
+### 0.40.6 的 JSVM 钩子 API（实测，别照旧文档抄）
+
+| 事项 | 实测结果 |
+| --- | --- |
+| 事件名 | `onRecordCreate` / `onRecordCreateRequest` / `onRecordCreateExecute` 等都在；`routerAdd` 在这份构建里是 **undefined** |
+| 事件对象可用成员 | 只有 `next()` 和 `record`（`record.get/getString` 都能读到已定义字段的提交值） |
+| **不存在**的成员 | `e.data`、`e.collection`、`e.authRecord`、`e.eventData`、`e.httpContext`、`e.rejectBadRequest/Unauthorized/Forbidden` 全是 undefined |
+| 中止注册的方式 | `throw new ApiError(400, "...")`；全局有 `ApiError` 构造函数。实测四种情形的状态码与文案都能透传给客户端 |
+| 未定义字段 | 提交集合上不存在的键会被 API 层先丢掉，钩子里读不到 ⇒ **`inviteCode` 必须是真字段** |
+| 占用记账的时机 | 必须在 `e.next()` **之后**。在 next 之前写 `usedBy` 会报 `validation_missing_rel_records`——被引用的 users 行那时还不存在（实测踩过） |
+
+发码：`sudo bash /opt/pocketbase/repo/deploy/issue-invites.sh 5 [--note "给谁"]`（明文打印，这些串本来就要交给别人）。
+
+### hk 上线后的公网实测
+
+| 场景 | 结果 |
+| --- | --- |
+| 带未用过的码注册 | **200**，用户建成 |
+| 同一个码再用 | **400 `邀请码已被使用`** |
+| 随便填一个不存在的码 | **400 `邀请码无效`** |
+| 不带码 | **400 `缺少邀请码`** |
+| 8 路并发抢同一个码 | 只有 **1** 个 200，其余失败；用户数只 +1 |
+| 匿名读 `invite_codes` | **403** |
+| 带钩子实例上的协议回归 | `smoke.mjs` **24/24**、`dual-device.mjs` **18/18**（两个脚本都会先自己发码再注册） |
 
 ## 当前部署状态（2026-12-22 实跑）
 
