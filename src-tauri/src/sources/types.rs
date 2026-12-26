@@ -178,6 +178,9 @@ pub enum SourceError {
     HttpStatus(u16),
     /// 需要登录/凭证已失效。
     AuthExpired,
+    /// HTTP 200 但上游业务码不是成功（`code` 原样带上，`message` 供日志与提示）。
+    /// 与 `HttpStatus` 区分开：后者是链路问题，重试可能好；这里是服务端明确说不行。
+    Upstream(i64, String),
     /// 版权或地区限制导致无源可播。
     NoPlayableStream,
     /// 响应结构变了，解析失败。
@@ -193,6 +196,7 @@ impl std::fmt::Display for SourceError {
             SourceError::Timeout => write!(f, "source timed out"),
             SourceError::Network(e) => write!(f, "network error: {e}"),
             SourceError::HttpStatus(c) => write!(f, "unexpected status: {c}"),
+            SourceError::Upstream(c, m) => write!(f, "upstream code {c}: {m}"),
             SourceError::AuthExpired => write!(f, "credential expired"),
             SourceError::NoPlayableStream => write!(f, "no playable stream"),
             SourceError::Parse(e) => write!(f, "parse error: {e}"),
@@ -206,7 +210,15 @@ impl SourceError {
     pub fn is_switchable(&self) -> bool {
         matches!(
             self,
-            SourceError::Timeout | SourceError::NoPlayableStream | SourceError::HttpStatus(403) | SourceError::HttpStatus(404) | SourceError::HttpStatus(429) | SourceError::HttpStatus(500..=599)
+            SourceError::Timeout
+                | SourceError::NoPlayableStream
+                // 「这一源明确说不行」正是要换源的信号；`AuthExpired` 不同，
+                // 它坏在我们的凭证上，换源也一样拿不到。
+                | SourceError::Upstream(..)
+                | SourceError::HttpStatus(403)
+                | SourceError::HttpStatus(404)
+                | SourceError::HttpStatus(429)
+                | SourceError::HttpStatus(500..=599)
         )
     }
 }
@@ -235,6 +247,7 @@ mod tests {
         assert!(SourceError::Timeout.is_switchable());
         assert!(SourceError::NoPlayableStream.is_switchable());
         assert!(SourceError::HttpStatus(403).is_switchable());
+        assert!(SourceError::Upstream(404, "no copyright".into()).is_switchable(), "换源可能正好有这首歌");
         assert!(!SourceError::AuthExpired.is_switchable(), "switching cannot fix a dead credential");
         assert!(!SourceError::Unsupported("search").is_switchable());
         assert!(!SourceError::HttpStatus(400).is_switchable(), "a malformed request fails on every source");

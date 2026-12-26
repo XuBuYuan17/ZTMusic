@@ -35,6 +35,14 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 # （tokio 1.52 / futures-util 0.3.32），这里只是显式声明并限定特性，不新增 crate。
 tokio = { version = "1", default-features = false, features = ["time", "rt", "macros"] }
 futures-util = "0.3"
+# 网易云 WEAPI 请求体加密（sources/netease/crypto.rs）。后三个已在现有依赖树里
+# （base64 0.21 / hex 0.4 / getrandom 0.2），这里只是显式声明，不新增编译单元；
+# 真正新增的只有 aes 与 num-bigint，两个都是纯 Rust、无 C 依赖，Android 交叉编译无障碍。
+aes = "0.8"
+num-bigint = "0.4"
+base64 = "0.21"
+hex = "0.4"
+getrandom = "0.2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-window-state = "2"
