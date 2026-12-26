@@ -152,6 +152,10 @@
   [data-ambient-motion="full"] .ambient-sheen { animation-duration:18s; }
   .paused .ambient-field,.ambient-layer:not(.active) .ambient-field,:global([data-player-mode-moving]) .ambient-field,
   .paused .ambient-sheen,.ambient-layer:not(.active) .ambient-sheen,:global([data-player-mode-moving]) .ambient-sheen { animation-play-state:paused !important; }
+  /* Android WebView: 大面积渐变场持续动画会占满 GPU 填充率；移动端保留静态渐变。 */
+  :global(html.mobile-runtime) .ambient-field,
+  :global(html.mobile-runtime) .ambient-sheen,
+  :global(html.mobile-runtime) .liquid-blob { animation: none !important; }
   /* Android Chrome keeps paused gradient animations on compositor layers, and
      the clipped mobile sheet flickers between frames while they remain active.
      Drop the animations for the sheet transition instead of only pausing them. */

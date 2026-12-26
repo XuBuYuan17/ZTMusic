@@ -45,26 +45,26 @@ export function mobilePageFrames(
   entering: boolean,
   sharedCover = false,
   surface = false,
-  surfaceClip?: string | null,
+  _surfaceClip?: string | null,
   bottomEntrance = false,
   tabDirection: -1 | 1 = 1,
 ): [Keyframe, Keyframe, ...Keyframe[]] {
   if (surface) {
-    const fullSurface = { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0 0 round 0px)' }
+    const fullSurface = { opacity: 1, transform: 'none' }
     if (bottomEntrance && kind === 'pop') return entering
-      ? [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'none' }]
-      : [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'translate3d(0,100vh,0)' }]
+      ? [fullSurface, fullSurface]
+      : [fullSurface, { opacity: 1, transform: 'translate3d(0,100vh,0)' }]
     if (kind === 'push' && bottomEntrance) return entering
-      ? [{ opacity: 1, transform: 'translate3d(0,100vh,0)' }, { opacity: 1, transform: 'none' }]
-      : [{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'none' }]
+      ? [{ opacity: 1, transform: 'translate3d(0,100vh,0)' }, fullSurface]
+      : [fullSurface, fullSurface]
     if (kind === 'pop') {
       return entering
         ? [fullSurface, fullSurface]
-        : [fullSurface, surfaceClip ? { opacity: 1, transform: 'none', clipPath: surfaceClip } : { opacity: 0, transform: 'translate3d(0,12px,0)', clipPath: fullSurface.clipPath }]
+        : [fullSurface, { opacity: 0, transform: 'translate3d(0,12px,0)' }]
     }
     return entering
-      ? [surfaceClip ? { opacity: 1, transform: 'none', clipPath: surfaceClip } : { opacity: 0, transform: 'translate3d(0,12px,0)', clipPath: fullSurface.clipPath }, fullSurface]
-      : [fullSurface, { opacity: .96, transform: 'none', clipPath: fullSurface.clipPath }]
+      ? [{ opacity: 0, transform: 'translate3d(0,12px,0)' }, fullSurface]
+      : [fullSurface, { opacity: .96, transform: 'none' }]
   }
 
   if (kind === 'tab') {
@@ -96,29 +96,6 @@ function copyRect(rect: RectLike): RectLike {
   return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
 }
 
-function clipInsets(page: RectLike, rect: RectLike) {
-  return {
-    top: Math.max(0, rect.top - page.top),
-    right: Math.max(0, page.right - rect.right),
-    bottom: Math.max(0, page.bottom - rect.bottom),
-    left: Math.max(0, rect.left - page.left),
-  }
-}
-
-function clipToRect(page: HTMLElement, rect: RectLike, radius: string): string | null {
-  const box = page.getBoundingClientRect()
-  if (!box.width || !box.height || !rect.width || !rect.height) return null
-  const inset = clipInsets(box, rect)
-  return `inset(${inset.top}px ${inset.right}px ${inset.bottom}px ${inset.left}px round ${radius})`
-}
-
-function interpolatedClip(page: RectLike, rect: RectLike, radius: string, progress: number): string {
-  const inset = clipInsets(page, rect)
-  const p = Math.max(0, Math.min(1, progress))
-  const radiusPx = (Number.parseFloat(radius) || 22) * p
-  return `inset(${inset.top * p}px ${inset.right * p}px ${inset.bottom * p}px ${inset.left * p}px round ${radiusPx}px)`
-}
-
 function clearSharedCoverReturn(): void {
   if (typeof document === 'undefined') return
   document.querySelector<HTMLElement>('[data-shared-cover-return="true"]')?.removeAttribute('data-shared-cover-return')
@@ -147,10 +124,8 @@ export function attachPlaylistDismiss(
   let committing = false
   let gestureGeneration = 0
 
-  const fullClip = 'inset(0px 0px 0px 0px round 0px)'
   const reset = () => {
     if (committing) return
-    page.style.removeProperty('clip-path')
     page.style.removeProperty('transform')
     page.style.removeProperty('will-change')
   }
@@ -184,13 +159,11 @@ export function attachPlaylistDismiss(
       suppressClick = true
       box = copyRect(page.getBoundingClientRect())
       travel = Math.max(240, Math.min(box.height * .68, window.innerHeight * .62))
-      page.style.willChange = sheet ? 'transform' : 'clip-path'
+      page.style.willChange = 'transform'
       try { page.setPointerCapture(event.pointerId) } catch {}
     }
     if (!box) return
-    const progress = playlistDismissProgress(dy, travel)
-    if (sheet) page.style.transform = `translate3d(0,${Math.max(0, dy)}px,0)`
-    else page.style.clipPath = interpolatedClip(box, geometry.rect, geometry.radius, progress)
+    page.style.transform = `translate3d(0,${Math.max(0, dy)}px,0)`
     event.preventDefault()
     event.stopPropagation()
   }
@@ -209,15 +182,15 @@ export function attachPlaylistDismiss(
 
     if (!active || !box) { active = false; return }
     active = false
-    const from = sheet ? page.style.transform || 'translate3d(0,0,0)' : page.style.clipPath || interpolatedClip(box, geometry.rect, geometry.radius, progress)
-    const frames = (start: string, end: string): Keyframe[] => sheet ? [{ transform: start }, { transform: end }] : [{ clipPath: start }, { clipPath: end }]
-    const full = sheet ? 'translate3d(0,0,0)' : fullClip
+    const from = page.style.transform || 'translate3d(0,0,0)'
+    const frames = (start: string, end: string): Keyframe[] => [{ transform: start }, { transform: end }]
+    const full = 'translate3d(0,0,0)'
     const version = gestureGeneration
     const isCurrent = () => version === gestureGeneration
     const resetCurrent = () => { if (isCurrent()) reset() }
     if (complete) {
       committing = true
-      const target = sheet ? `translate3d(0,${Math.max(0, window.innerHeight - box.top)}px,0)` : interpolatedClip(box, geometry.rect, geometry.radius, 1)
+      const target = `translate3d(0,${Math.max(0, window.innerHeight - box.top)}px,0)`
       animation = page.animate(frames(from, target), {
         duration: Math.max(120, Math.round((sheet ? mobileSheetTiming.exit : mobileMotion.dismiss) * (1 - progress))),
         easing: sheet ? 'cubic-bezier(.55,.055,.675,.19)' : mobileMotion.shared,
@@ -225,8 +198,7 @@ export function attachPlaylistDismiss(
       })
       animation.finished.then(() => {
         if (!isCurrent()) return
-        if (sheet) page.style.transform = target
-        else page.style.clipPath = target
+        page.style.transform = target
         void commit(isCurrent).catch(() => {
           if (!isCurrent()) return
           committing = false
@@ -360,13 +332,11 @@ export function createMobileNavigationMotion() {
       const source = sharedSurface ? sharedCoverSource() : null
       const sourceRect = sharedSurface && kind === 'push' && snapshot?.origin ? snapshot.origin.rect : source?.getBoundingClientRect() ?? null
       const sourceRadius = source ? (getComputedStyle(source).borderRadius || getComputedStyle(source.parentElement!).borderRadius || '22px') : '22px'
-      const incomingClip = sourceRect ? clipToRect(incoming, sourceRect, sourceRadius) : null
-      const outgoingClip = outgoing && sourceRect ? clipToRect(outgoing, sourceRect, sourceRadius) : null
       const duration = surface
         ? playlistTransition ? kind === 'pop' ? mobileMotion.playlistExit : mobileMotion.playlistEnter
           : kind === 'pop' ? mobileMotion.dismiss : mobileMotion.expand
         : kind === 'tab' ? mobileMotion.tab : mobileMotion.page
-      const hasSharedGeometry = Boolean(sourceRect && (kind === 'pop' ? outgoingClip : incomingClip))
+      const hasSharedGeometry = Boolean(sourceRect)
       const easing = surface && playlistTransition ? mobileMotion.playlistEasing : surface && hasSharedGeometry ? mobileMotion.shared : surface && kind === 'pop' ? mobileMotion.exit : kind === 'tab' ? mobileMotion.tabEasing : mobileMotion.standard
       const returnRect = kind === 'pop' && incomingSheet
         ? incoming.getBoundingClientRect()
@@ -414,12 +384,12 @@ export function createMobileNavigationMotion() {
           const heroOpacity = hero.style.opacity
           const sx = from.width / to.width
           const sy = from.height / to.height
-          const fromRadius = kind === 'push' ? snapshot?.origin?.radius || sourceRadius : snapshot?.heroRadius || getComputedStyle(hero).borderRadius
           const toRadius = kind === 'push' ? getComputedStyle(hero).borderRadius : sourceRadius
           Object.assign(flightCover.style, {
             position: 'fixed', inset: 'auto', left: `${to.left}px`, top: `${to.top}px`,
             width: `${to.width}px`, height: `${to.height}px`, margin: '0', padding: '0', border: '0',
             display: 'block', objectFit: 'cover', maxWidth: 'none', maxHeight: 'none',
+            borderRadius: toRadius,
             pointerEvents: 'none', transformOrigin: '0 0', willChange: 'transform',
             opacity: '1', visibility: 'visible', zIndex: '1100', transition: 'none',
           })
@@ -427,8 +397,8 @@ export function createMobileNavigationMotion() {
           hero.style.opacity = '0'
           document.body.append(flightCover)
           const flight = flightCover.animate([
-            { transform: `translate3d(${from.left - to.left}px,${from.top - to.top}px,0) scale(${sx},${sy})`, borderRadius: `calc(${fromRadius} / ${sx})` },
-            { transform: 'translate3d(0,0,0) scale(1)', borderRadius: toRadius },
+            { transform: `translate3d(${from.left - to.left}px,${from.top - to.top}px,0) scale(${sx},${sy})` },
+            { transform: 'translate3d(0,0,0) scale(1)' },
           ], { duration, easing: mobileMotion.shared, fill: 'both' })
           animations.add(flight)
           sharedCleanup = () => {
@@ -444,8 +414,7 @@ export function createMobileNavigationMotion() {
         const entering = index === 0
         if (surface && playlistTransition && ((kind === 'pop' && entering) || (kind === 'push' && bottomEntrance && !entering))) return Promise.resolve()
         layers.promote(node)
-        const clip = entering ? incomingClip : outgoingClip
-        const frames = playlistTransition && surface ? playlistSheetFrames(kind !== 'pop') : mobilePageFrames(kind, entering, sharedCover, surface, clip, bottomEntrance, tabDirection)
+        const frames = playlistTransition && surface ? playlistSheetFrames(kind !== 'pop') : mobilePageFrames(kind, entering, sharedCover, surface, null, bottomEntrance, tabDirection)
         const animation = node.animate(frames, {
           duration,
           easing,

@@ -56,7 +56,7 @@ assert.match(settings,/setPlayerBackgroundMotion\(option\.value\)/,'background s
 assert.match(morph,/<PlayerBackground\b/,'desktop player mounts PlayerBackground')
 assert.match(mobilePlayer,/<PlayerBackground\b/,'mobile player mounts PlayerBackground')
 assert.doesNotMatch(mobilePlayer,/surface-transitioning\) \.am-bg/,'mobile player owns background opacity through the transition timeline only')
-assert.match(renderer,/freezeAmbientBackground\(\)\s+root\.classList\.add\('surface-transitioning'\)/,'ambient poses are snapshotted before transition-only animation removal')
+assert.match(bg,/:global\(html\.mobile-runtime\) \.ambient-field[\s\S]*animation: none !important/,'mobile runtime keeps the ambient gradient static instead of animating large layers')
 assert.match(pcPlayer,/<PlayerSecondarySheet\b/,'desktop secondary panels reuse the shared sheet')
 assert.match(secondarySheet,/<BackgroundSettings\b/,'shared theme sheet mounts BackgroundSettings')
 
