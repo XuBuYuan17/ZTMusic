@@ -19,6 +19,7 @@
   import SettingsSources from '../components/SettingsSources.svelte'
   import PlaylistGroupsSettings from '../components/PlaylistGroupsSettings.svelte'
   import ZtAccountSettings from '../components/ZtAccountSettings.svelte'
+  import AutostartSetting from '../components/AutostartSetting.svelte'
   import AboutPage from './AboutPage.svelte'
   import MobileDockSettings from '../components/MobileDockSettings.svelte'
   import DevicePairing from '../components/DevicePairing.svelte'
@@ -163,6 +164,7 @@
               </div>
             {/if}
           {/each}
+          {#if category === 'general'}<AutostartSetting />{/if}
           {#if category === 'playback'}
             <div class="m-settings-row">
               <div class="m-settings-copy"><strong>音量均衡（实验）</strong><span>根据歌曲响度信息降低音量，不支持的音源保持原音量</span>{#if loudnessError}<span role="alert">{loudnessError}</span>{/if}</div>
