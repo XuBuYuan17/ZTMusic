@@ -18,6 +18,7 @@
   import AndroidPlayerSettings from '../components/AndroidPlayerSettings.svelte'
   import SettingsSources from '../components/SettingsSources.svelte'
   import PlaylistGroupsSettings from '../components/PlaylistGroupsSettings.svelte'
+  import ZtAccountSettings from '../components/ZtAccountSettings.svelte'
   import AutostartSetting from '../components/AutostartSetting.svelte'
   import AboutPage from './AboutPage.svelte'
   import MobileDockSettings from '../components/MobileDockSettings.svelte'
@@ -286,6 +287,7 @@
       {/if}
     </section>
   {/if}
+  {#if category === 'data'}<ZtAccountSettings />{/if}
   {#if category === 'data'}<PlaylistGroupsSettings />{/if}
   {#if category === 'playback'}<p class="m-settings-note">{t('settings.playbackNote')}</p>{/if}
   {#if category === 'data' && auth.isLoggedIn}
