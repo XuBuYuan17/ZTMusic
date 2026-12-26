@@ -7,6 +7,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -65,6 +66,13 @@ class MainActivity : TauriActivity(), ZtStartupHost {
         super.onWebViewCreate(view)
         webView = view
         view.setBackgroundColor(baseColor())
+        // 渲染层：保持硬件层、预光栅化滚动区域、提升渲染进程优先级，去掉边缘回弹光晕避免与自绘手势冲突。
+        view.overScrollMode = View.OVER_SCROLL_NEVER
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        view.settings.offscreenPreRaster = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
         // Do not hide the WebView behind a second branded transition. The mounted shell
         // can paint as soon as its JS/CSS are ready.
         view.postDelayed({
