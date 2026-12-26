@@ -13,7 +13,7 @@
     "dev:5177": "vite --host 127.0.0.1 --port 5177 --strictPort --clearScreen false",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "lint:compat": "eslint src && node scripts/check-css-compat.mjs",
+    "lint:compat": "node scripts/eslint-with-ts6.mjs && node scripts/check-css-compat.mjs",
     "check:versions": "node scripts/verify-versions.mjs",
     "test": "node scripts/run-tests.mjs",
     "preview": "vite preview",
@@ -42,6 +42,7 @@
     "svelte-check": "^4.8.2",
     "svelte-eslint-parser": "1.4.0",
     "typescript": "^7.1.2",
+    "typescript6": "npm:typescript@6.0.3",
     "vite": "^8.4.5"
   },
   "dependencies": {
