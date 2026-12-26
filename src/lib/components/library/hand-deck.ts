@@ -26,6 +26,7 @@ export interface HandDeckHost {
   isMobile: () => boolean
   open: () => void
   orbs?: () => { primary: HTMLElement | null; secondary: HTMLElement | null }
+  wake?: () => void
 }
 
 interface PointerState {
@@ -58,8 +59,9 @@ export function createHandDeck(host: HandDeckHost) {
   let glowKey = ''
   let tucked = false
   let disposed = false
+  let lastStyle: Array<string | undefined> = []
 
-  const cards = () => host.cards()
+  const wake = () => host.wake?.(); const cards = () => host.cards()
   const total = () => cards().length
   const clampIndex = (index: number) => {
     const n = total()
@@ -103,7 +105,7 @@ export function createHandDeck(host: HandDeckHost) {
     hovered = null
     hoverCandidate = null
     lastTickIndex = targetIndex
-    physics = new Array<HandCardPhysics>(n)
+    physics = new Array<HandCardPhysics>(n); lastStyle = []
     for (let i = 0; i < n; i++) {
       const rest = getRestingPose(i, targetIndex, mobile)
       if (mode === 'return') {
@@ -125,14 +127,14 @@ export function createHandDeck(host: HandDeckHost) {
     const cab = node?.closest('.cab')?.getBoundingClientRect()
     const center = rect ? { x: rect.left + rect.width / 2 - (cab?.left ?? 0), y: rect.top + rect.height / 2 - (cab?.top ?? 0) } : null
     deckPos = target; deckVel = 0; hovered = null; hoverCandidate = null; lastTickIndex = target
-    physics = buildEnterPhysics(cards(), rects, center, target, isMobile(), performance.now())
+    physics = buildEnterPhysics(cards(), rects, center, target, isMobile(), performance.now()); lastStyle = []
   }
 
   function resetTuck(): void {
     tucked = false
     const node = stage()
     if (!node) return
-    for (let i = 0; i < node.children.length; i++) (node.children[i] as HTMLElement).style.visibility = ''
+    for (let i = 0; i < node.children.length; i++) (node.children[i] as HTMLElement).style.visibility = ''; wake()
   }
 
   function sync(nextSignature: string): void {
@@ -157,14 +159,14 @@ export function createHandDeck(host: HandDeckHost) {
     const node = stage()
     const active = clampIndex(host.focus())
     const el = node?.children[active] as HTMLElement | undefined
-    if (el) el.style.visibility = 'hidden'
+    if (el) el.style.visibility = 'hidden'; wake()
   }
 
-  function tick(now: number, dt: number): void {
-    if (disposed) return
+  function tick(now: number, dt: number): boolean {
+    if (disposed) return false
     const node = stage()
     const n = total()
-    if (!node || !n) return
+    if (!node || !n) return false
     const mobile = isMobile()
     const active = clampIndex(host.focus())
     if (!pointer?.dragging) {
@@ -176,6 +178,7 @@ export function createHandDeck(host: HandDeckHost) {
     if (wasMoving && !moving) settleHover()
     wasMoving = moving
     if (!moving && hoverCandidate !== hovered && now - hoverCandidateAt >= HOVER_INTENT_MS) hovered = hoverCandidate
+    let wrote = false, glowPending = false
     const focusCard = cards()[active]
     if (focusCard) {
       const target = glowForCard(focusCard)
@@ -186,24 +189,28 @@ export function createHandDeck(host: HandDeckHost) {
       const pr = Math.round(glowPrimary[0]), pg = Math.round(glowPrimary[1]), pb = Math.round(glowPrimary[2])
       const sr = Math.round(glowSecondary[0]), sg = Math.round(glowSecondary[1]), sb = Math.round(glowSecondary[2])
       const key = `${pr},${pg},${pb}|${sr},${sg},${sb}`
+      const targetKey = `${Math.round(target.primary[0])},${Math.round(target.primary[1])},${Math.round(target.primary[2])}|${Math.round(target.secondary[0])},${Math.round(target.secondary[1])},${Math.round(target.secondary[2])}`
       if (key !== glowKey) {
         glowKey = key
+        wrote = true
         const orbs = host.orbs?.()
         if (orbs?.primary) orbs.primary.style.backgroundColor = `rgb(${pr}, ${pg}, ${pb})`
         if (orbs?.secondary) orbs.secondary.style.backgroundColor = `rgb(${sr}, ${sg}, ${sb})`
         node.style.setProperty('--hand-glow-a', `rgba(${pr}, ${pg}, ${pb}, .22)`)
         node.style.setProperty('--hand-glow-b', `rgba(${sr}, ${sg}, ${sb}, .16)`)
       }
+      glowPending = key !== targetKey
     }
     const hov = !pointer?.dragging && !mobile && !tucked ? hovered : null
     const nodes = node.children
+    let dealPending = false
     for (let i = 0; i < n && i < nodes.length; i++) {
       const el = nodes[i] as HTMLElement
       const p = physics[i]
       if (!p) continue
       if (now < p.dealAt) {
-        el.classList.remove('is-hovered', 'is-center-hovered')
-        el.style.opacity = '0'
+        dealPending = true; el.classList.remove('is-hovered', 'is-center-hovered')
+        if (el.style.opacity !== '0') { el.style.opacity = '0'; wrote = true }
         continue
       }
       const rest = getRestingPose(i, deckPos, mobile)
@@ -234,11 +241,11 @@ export function createHandDeck(host: HandDeckHost) {
       p.br = damp(p.br, targetBr, HAND_DAMP_SPEED, dt)
       const z = String(rest.z)
       if (el.style.zIndex !== z) el.style.zIndex = z
-      el.style.opacity = Math.max(0, Math.min(1, p.op)).toFixed(3)
-      el.style.filter = `brightness(${p.br.toFixed(3)})`
-      el.style.transform = handPoseTransform(p)
-      el.style.pointerEvents = rest.op <= 0.05 ? 'none' : ''
+      const opacity = Math.max(0, Math.min(1, p.op)).toFixed(3), filter = `brightness(${p.br.toFixed(3)})`
+      const transform = handPoseTransform(p), pe = rest.op <= 0.05 ? 'none' : '', key = `${opacity}|${filter}|${transform}|${pe}`
+      if (lastStyle[i] !== key) { lastStyle[i] = key; wrote = true; el.style.opacity = opacity; el.style.filter = filter; el.style.transform = transform; el.style.pointerEvents = pe }
     }
+    return Boolean(pointer?.dragging) || moving || dealPending || wrote || glowPending || (!moving && hoverCandidate !== hovered)
   }
 
   function pointerDown(event: PointerEvent): void {
@@ -259,7 +266,7 @@ export function createHandDeck(host: HandDeckHost) {
       lastTime: performance.now(),
       dragVel: 0,
       dragging: false,
-    }
+    }; wake()
   }
 
   function pointerMove(event: PointerEvent): void {
@@ -269,7 +276,7 @@ export function createHandDeck(host: HandDeckHost) {
       if (tucked || event.pointerType === 'touch' || isMobile()) return
       pointerPos = { x: event.clientX, y: event.clientY }
       if (isMoving()) return
-      queueHover(hitAt(event.clientX, event.clientY), performance.now())
+      queueHover(hitAt(event.clientX, event.clientY), performance.now()); wake()
       return
     }
     if (event.pointerId !== pointer.id) return
@@ -304,7 +311,7 @@ export function createHandDeck(host: HandDeckHost) {
     if (nearest !== lastTickIndex) {
       lastTickIndex = nearest
       host.setFocus(nearest)
-    }
+    }; wake()
   }
 
   function pointerUp(event: PointerEvent | null, cancelled = false): void {
@@ -337,12 +344,12 @@ export function createHandDeck(host: HandDeckHost) {
     }
     deckVel = cancelled ? 0 : releaseDeckVelocity(deckPos, state.dragVel, target, HAND_SPRING_OMEGA)
     lastTickIndex = target
-    host.setFocus(target)
+    host.setFocus(target); wake()
   }
 
   function pointerLeave(): void {
     pointerPos = null
-    if (!pointer?.dragging) { hovered = null; hoverCandidate = null }
+    if (!pointer?.dragging) { hovered = null; hoverCandidate = null; wake() }
   }
 
   function move(step: number): void {

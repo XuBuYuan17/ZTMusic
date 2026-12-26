@@ -4,8 +4,7 @@ import type { PlayerSurfaceController } from './controller.ts'
 import type { SurfaceRect } from './geometry.ts'
 
 const SHEET_DURATION = 300
-const SHEET_CORNER = 28
-const FULL_CLIP = 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)'
+const SHEET_EASING = 'cubic-bezier(.2,.78,.15,1)'
 
 export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurfaceController) {
   const sheet = root.querySelector<HTMLElement>('.ly-container')!
@@ -25,7 +24,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let miniSource: SurfaceRect | undefined
   let coverSource: SurfaceRect | undefined
   let coverTarget: SurfaceRect | undefined
-  let dismissTravel = 0
   let navBaseTransform = 'none'
   let navTravel = 0
   let ghost: HTMLElement | undefined
@@ -34,7 +32,10 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let destroyed = false
   let animations: Animation[] = []
   let timelineEasing = 'linear'
+  let builtEasing = ''
+  let lastMeasureKey = ''
   let content: Array<{ node: HTMLElement; opacity: number; transform: string }> = []
+  let frozenAmbient: Array<{ node: HTMLElement; animation: string; animationPriority: string; transform: string; transformPriority: string }> = []
 
   function cancelAnimations() {
     for (const animation of animations) animation.cancel()
@@ -74,7 +75,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     for (const animation of animations) animation.currentTime = time
   }
 
-  function measure() {
+  function measure(): boolean {
     const classes = document.documentElement.classList
     const wasExpanded = classes.contains('mobile-player-expanded')
     const transition = nav?.style.getPropertyValue('transition') ?? ''
@@ -116,13 +117,24 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     coverTarget = to?.width && to.height
       ? { left: to.left, top: to.top, width: to.width, height: to.height }
       : undefined
-    dismissTravel = Math.max(0, source.top - (dismiss?.getBoundingClientRect().top ?? 0))
 
     if (wasExpanded) classes.add('mobile-player-expanded')
     if (nav) {
       if (transition) nav.style.setProperty('transition', transition, transitionPriority)
       else nav.style.removeProperty('transition')
     }
+
+    const rectKey = (rect: SurfaceRect | undefined) => rect
+      ? `${rect.left},${rect.top},${rect.width},${rect.height}`
+      : ''
+    const key = [
+      viewport.width, viewport.height,
+      rectKey(source), rectKey(miniSource), rectKey(coverSource), rectKey(coverTarget),
+      navTravel, navBaseTransform,
+    ].join('|')
+    const changed = key !== lastMeasureKey
+    lastMeasureKey = key
+    return changed
   }
 
   function measureContent() {
@@ -141,7 +153,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
   function createGhost() {
     if (!mini || integratedInNav || !miniSource) return
-    const parent = sheet.getBoundingClientRect()
+    const parent = root.getBoundingClientRect()
     const ghostNode = mini.cloneNode(true) as HTMLElement
     ghostNode.classList.add('player-surface-mini')
     ghostNode.setAttribute('aria-hidden', 'true')
@@ -164,34 +176,28 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       zIndex: '20',
       pointerEvents: 'none',
     })
-    sheet.append(ghostNode)
+    // Lay the ghost above the moving sheet, pinned to the mini-player's viewport slot.
+    root.append(ghostNode)
     ghost = ghostNode
   }
 
-  function miniClip() {
-    if (!source.height) return 'inset(100% 0px 0px 0px round 0px)'
-    const top = Math.max(0, source.top)
-    const right = Math.max(0, viewport.width - source.left - source.width)
-    const bottom = Math.max(0, viewport.height - source.top - source.height)
-    const left = Math.max(0, source.left)
-    const corner = Math.min(SHEET_CORNER, source.height / 2)
-    return 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round ' + corner + 'px ' + corner + 'px 0px 0px)'
-  }
-
   function buildTimeline() {
+    const sheetOffset = Math.max(0, source.top)
+    // Only transform/opacity: full-screen clip-path rounds repaint on Android WebView.
     addAnimation(sheet, [
-      { clipPath: miniClip() },
-      { clipPath: 'inset(0px 0px 0px 0px round ' + SHEET_CORNER + 'px ' + SHEET_CORNER + 'px 0px 0px)', offset: .86 },
-      { clipPath: FULL_CLIP },
+      { transform: `translate3d(0, ${sheetOffset}px, 0)` },
+      { transform: 'translate3d(0, 0, 0)' },
     ])
 
     // The original mobile player moves the real artwork node. It does not create
     // a second cover layer, so the mini cover and fullscreen cover never race.
+    // sheetOffset compensates for the sheet's own translate so the cover lands on
+    // the mini artwork at progress 0 and on its layout slot at progress 1.
     if (cover && coverSource && coverTarget) {
       addAnimation(cover, [
         {
           transformOrigin: '0 0',
-          transform: sheetCoverTransform(coverTarget, coverSource),
+          transform: sheetCoverTransform(coverTarget, coverSource, sheetOffset),
         },
         { transformOrigin: '0 0', transform: 'none' },
       ])
@@ -203,11 +209,11 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       { opacity: 0 },
     ])
 
-    // The dismiss handle rides the clipped top edge as the sheet falls, then fades out.
+    // The dismiss handle already sits at the sheet's top edge, so it only fades in.
     if (dismiss) addAnimation(dismiss, [
-      { transform: 'translateY(' + dismissTravel + 'px)', opacity: 0 },
-      { transform: 'translateY(0px)', opacity: 1, offset: .86 },
-      { transform: 'translateY(0px)', opacity: 1 },
+      { opacity: 0 },
+      { opacity: 1, offset: .86 },
+      { opacity: 1 },
     ])
 
     if (nav) {
@@ -232,12 +238,13 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
         { opacity: item.opacity, transform: item.transform },
       ])
     }
+    builtEasing = timelineEasing
   }
 
   function render() {
     if (destroyed || !captured) return
     seek(controller.sheetProgress.get())
-    // Publish visibility only after the clip, artwork, scrim and content all
+    // Publish visibility only after the sheet, artwork, scrim and content all
     // share the same progress value.
     root.classList.add('surface-ready')
   }
@@ -249,6 +256,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     ghost?.remove()
     ghost = undefined
     restoreIntegratedMiniCover()
+    restoreAmbientBackground()
     captured = false
     root.classList.remove('surface-transitioning')
     if (hadCapture) player.dispatchEvent(new Event('mobile-player-resume'))
@@ -259,17 +267,39 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const background = root.querySelector<HTMLElement>('.ambient-background')
     if (!background || background.dataset.transitionFrozen === 'true') return
     background.dataset.transitionFrozen = 'true'
-    for (const node of background.querySelectorAll<HTMLElement>('.ambient-field, .ambient-sheen, .liquid-blob')) {
+    frozenAmbient = [...background.querySelectorAll<HTMLElement>('.ambient-field, .ambient-sheen, .liquid-blob')].map(node => {
+      const saved = {
+        node,
+        animation: node.style.getPropertyValue('animation'),
+        animationPriority: node.style.getPropertyPriority('animation'),
+        transform: node.style.getPropertyValue('transform'),
+        transformPriority: node.style.getPropertyPriority('transform'),
+      }
       const transform = getComputedStyle(node).transform
       node.style.setProperty('animation', 'none', 'important')
       if (transform && transform !== 'none') node.style.setProperty('transform', transform, 'important')
+      return saved
+    })
+  }
+
+  function restoreAmbientBackground() {
+    const background = root.querySelector<HTMLElement>('.ambient-background')
+    if (!background || background.dataset.transitionFrozen !== 'true') return
+    for (const saved of frozenAmbient) {
+      if (!saved.node.style) continue
+      if (saved.animation) saved.node.style.setProperty('animation', saved.animation, saved.animationPriority)
+      else saved.node.style.removeProperty('animation')
+      if (saved.transform) saved.node.style.setProperty('transform', saved.transform, saved.transformPriority)
+      else saved.node.style.removeProperty('transform')
     }
+    frozenAmbient = []
+    delete background.dataset.transitionFrozen
   }
 
   function capture() {
     if (captured) return
     captured = true
-    timelineEasing = controller.phase === 'dragging' ? 'linear' : 'cubic-bezier(.2,.78,.15,1)'
+    timelineEasing = controller.phase === 'dragging' ? 'linear' : SHEET_EASING
     // Snapshot the ambient field poses before disabling their animations. Removing
     // CSS animations only for the transition makes Android Chrome jump to the base
     // pose at both transition boundaries, which reads as a dark flash.
@@ -293,10 +323,12 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   function remeasure() {
     if (destroyed || !captured) return
     const progress = controller.sheetProgress.get()
+    const easingChanged = timelineEasing !== builtEasing
+    const geometryChanged = measure()
+    if (!geometryChanged && !easingChanged) { seek(progress); return }
     cancelAnimations()
     ghost?.remove()
     ghost = undefined
-    measure()
     measureContent()
     hideIntegratedMiniCover()
     createGhost()

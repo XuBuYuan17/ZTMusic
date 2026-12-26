@@ -7,14 +7,14 @@ html.mobile-runtime .ly-fullscreen {
 html.mobile-runtime .ly-fullscreen::before, html.mobile-runtime .ly-fullscreen::after { display: none; }
 html.is-desktop.mobile-runtime .ly-fullscreen { --player-titlebar-offset: var(--win-ctrl-safe-top); }
 html.mobile-runtime .ly-fullscreen .ly-container { position: relative; display: block; width: 100%; height: 100%; padding: 0; margin: 0; max-width: none; transform: none; transform-origin: 50% 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; scale: 1; transition: none; opacity: 1; overflow: hidden; background: var(--bg); }
+html.mobile-runtime .surface-transitioning .ly-container { will-change: transform; }
 html.mobile-runtime .surface-transitioning .player-surface-mini {
   border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
-  background: color-mix(in srgb, var(--bg) 92%, transparent) !important;
-  backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  background: var(--bg) !important;
 }
 html.mobile-runtime.mobile-floating-dock .surface-transitioning .player-surface-mini {
   border-radius: 999px !important; border: 1px solid var(--border) !important;
-  background: color-mix(in srgb, var(--bg-surface) 94%, transparent) !important;
+  background: var(--bg-surface) !important;
   box-shadow: 0 4px 18px rgb(0 0 0 / .14) !important;
 }
 html.mobile-runtime.mobile-floating-dock .surface-transitioning .player-surface-mini .mini-player-open { height: 48px; }
