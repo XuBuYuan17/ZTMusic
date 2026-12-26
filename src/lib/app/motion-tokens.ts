@@ -11,13 +11,16 @@ export const mobileMotion = {
   page: 360,
   expand: 460,
   dismiss: 400,
-  enter: 'cubic-bezier(.2,0,0,1)',
-  exit: 'cubic-bezier(.32,0,.2,1)',
+  // Decelerating expo curve: settles softly into place instead of dead-stopping.
+  enter: 'cubic-bezier(.22,1,.36,1)',
+  exit: 'cubic-bezier(.4,0,.8,1)',
   // Gentle acceleration avoids finishing almost the whole flight in its first frames.
   shared: 'cubic-bezier(.3,0,.2,1)',
-  standard: 'cubic-bezier(.2,0,0,1)',
+  standard: 'cubic-bezier(.22,1,.36,1)',
+  tabEasing: 'cubic-bezier(.22,1,.36,1)',
   playlistEnter: mobileSheetTiming.enter,
   playlistExit: mobileSheetTiming.exit,
+  // 采样出来的弹簧帧本身已带阻尼曲线，帧间只能线性插值，改成非线性会失真。
   playlistEasing: 'linear',
 } as const
 

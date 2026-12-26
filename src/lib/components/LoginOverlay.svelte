@@ -7,14 +7,15 @@
   import { fade } from 'svelte/transition'
   import Spinner from './Spinner.svelte'
   import DevicePairing from './DevicePairing.svelte'
+  import ZtAccountForm from './ZtAccountForm.svelte'
   import { biliCall, biliPreviewAvailable } from '../player/bilibili-transport.ts'
   import { BILI_FOLDERS_CHANGE } from '../player/bilibili-folders.ts'
 
-  type LoginMode = 'qr' | 'phone' | 'email' | 'device' | 'bili'
+  type LoginMode = 'qr' | 'phone' | 'email' | 'device' | 'zt' | 'bili'
 
   // B 站只在桌面端 / 本地预览可用；浏览器直连公网版没有这套 IPC
   const biliAvailable = biliPreviewAvailable()
-  // 每个来源单独成组，各有各的颜色（网易云红 / 哲听蓝 / B 站粉）
+  // 每个来源单独成组，各有各的颜色（网易云红 / 哲听蓝 / ZT 青 / B 站粉）
   const loginGroups = [
     { id: 'netease', label: '网易云', modes: [
       { id: 'qr' as const, label: '扫码登录' },
@@ -22,14 +23,11 @@
       { id: 'email' as const, label: '邮箱' },
     ] },
     { id: 'zheting', label: '哲听', modes: [{ id: 'device' as const, label: '扫码登录' }] },
+    { id: 'zt', label: 'ZT 账户', modes: [{ id: 'zt' as const, label: '邮箱登录' }] },
     { id: 'bili', label: 'B 站', modes: [{ id: 'bili' as const, label: '扫码登录' }] },
   ].filter(group => group.id !== 'bili' || biliAvailable)
 
-  let { showLogin = false, onClose, onLoginSuccess }: {
-    showLogin?: boolean
-    onClose?: () => void
-    onLoginSuccess?: () => void
-  } = $props()
+  let { showLogin = false, onClose, onLoginSuccess }: { showLogin?: boolean; onClose?: () => void; onLoginSuccess?: () => void } = $props()
 
   let mode = $state<LoginMode>('qr')
   let phone = $state('')
@@ -67,10 +65,8 @@
   })
 
   async function cancelBili(): Promise<void> {
-    biliRequestId += 1
-    clearTimeout(biliTimer)
-    const generation = biliGeneration
-    biliGeneration = null
+    biliRequestId += 1; clearTimeout(biliTimer)
+    const generation = biliGeneration; biliGeneration = null
     if (generation !== null) await biliCall('bili_qr_cancel', { generation }).catch(() => {})
   }
 
@@ -291,6 +287,8 @@
       <div class="login-body">
         {#if mode === 'device'}
           <DevicePairing role="receive" onComplete={() => { onLoginSuccess?.(); onClose?.() }} />
+        {:else if mode === 'zt'}
+          <ZtAccountForm onDone={() => { onLoginSuccess?.(); onClose?.() }} />
         {:else if mode === 'qr'}
           <div class="qr-section">
             <div class="qr-frame">
@@ -393,6 +391,7 @@
   /* --group 用于圆点/边框等装饰色；--group-ink 是给文字用的加深版，保证对比度 */
   .login-group--netease { --group: var(--accent); --group-ink: var(--accent); }
   .login-group--zheting { --group: #2f7cf6; --group-ink: #1f63d0; }
+  .login-group--zt { --group: #0e9f8a; --group-ink: #0a7a6a; }
   .login-group--bili { --group: #fb7299; --group-ink: #c9335f; }
   .login-group__label { display: inline-flex; align-items: center; gap: 6px; padding-top: 10px; color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
   .login-group__label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--group); }
@@ -437,6 +436,7 @@
   .login-error { font-size: 12px; color: #ff4444; text-align: center; margin-top: 8px; }
   .close-btn:focus-visible, .chip:focus-visible, .retry-btn:focus-visible, .login-btn:focus-visible, .qr-fallback summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .login-group--zheting .chip:focus-visible { outline-color: #2f7cf6; }
+  .login-group--zt .chip:focus-visible { outline-color: #0e9f8a; }
   .login-group--bili .chip:focus-visible { outline-color: #d8356b; }
   :global(html.mobile-runtime) .login-card { background: var(--bg-surface); }
   /* 移动端跟播放器那些面板一样从底栏位置滑上来，带把手 */

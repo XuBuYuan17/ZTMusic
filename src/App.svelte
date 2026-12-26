@@ -76,7 +76,8 @@
   if (isMobileRuntime()) void loadMobileApp()
   // ── UI 状态 ──
   // PC 外壳窄于这个宽度时，260px 展开侧栏会把内容挤成一条，先收成图标栏
-  const NARROW_SHELL_WIDTH = 900
+  // 与 design-system.css 的桌面档位对齐：<1120 自动收为图标栏，给内容让出空间
+  const NARROW_SHELL_WIDTH = 1120
   const isNarrowShell = (width: number): boolean => width > 0 && width < NARROW_SHELL_WIDTH
   let sidebarCollapsed = $state(isMobileRuntime() || isNarrowShell(window.innerWidth))
   let showSheet = $state(false)

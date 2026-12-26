@@ -59,7 +59,7 @@ Windows 端提供可选的 [Nagi](https://github.com/XuBuYuan17/Nagi) 本地数�
 
 ## 从源码开始
 
-需要 Node.js 24 或更高版本，以及 pnpm 10.28.1。
+需要 Node.js 24 或更高版本，以及 pnpm 12.30.1。
 
 ```bash
 git clone https://github.com/XuBuYuan17/ZTMusic.git
