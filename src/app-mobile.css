@@ -17,32 +17,35 @@ html.mobile-runtime {
   --motion-press: 100ms;
   --motion-release: 180ms;
   -webkit-tap-highlight-color: transparent;
-  --md-surface-base: #ffffff;
-  --md-container-base: #f5f5f7;
-  --md-high-base: #ececef;
-  --md-highest-base: #e2e2e7;
+  --md-surface-base: #d2d6df;
+  --md-container-base: #dde1e9;
+  --md-high-base: #e7eaf0;
+  --md-highest-base: #f1f3f7;
   --md-surface: var(--md-surface-base);
   --md-container: var(--md-container-base);
   --md-container-high: var(--md-high-base);
   --md-container-highest: var(--md-highest-base);
-  --md-primary: #b8323a;
+  --md-primary: var(--accent);
   --md-on-primary: #ffffff;
-  --md-primary-container: #f1d9da;
-  --md-text: #171719;
-  --md-text-secondary: #58585e;
-  --md-shadow: 0 3px 12px rgb(33 26 29 / .1);
+  --md-primary-container: var(--accent-bg);
+  --md-text: #1a1b1f;
+  --md-text-secondary: #4b4c52;
+  --md-text-tertiary: #5f6167;
+  --md-shadow: 0 4px 16px rgba(0, 0, 0, .08), 0 0 0 1px rgba(0, 0, 0, .04);
 }
 
 html.mobile-runtime[data-theme="dark"] {
-  --md-surface-base: #111113;
-  --md-container-base: #1c1c1e;
-  --md-high-base: #2c2c2e;
-  --md-highest-base: #3a3a3c;
-  --md-primary: #ff8f85;
-  --md-on-primary: #28151e;
-  --md-text: #f5f5f7;
-  --md-text-secondary: #a7a7ac;
-  --md-shadow: 0 3px 12px rgb(0 0 0 / .2);
+  --md-surface-base: #0a0a0a;
+  --md-container-base: #141414;
+  --md-high-base: #1a1a1a;
+  --md-highest-base: #242424;
+  --md-primary: var(--accent);
+  --md-on-primary: #ffffff;
+  --md-primary-container: var(--accent-bg);
+  --md-text: #f2f2f7;
+  --md-text-secondary: #b4b4ba;
+  --md-text-tertiary: #96969d;
+  --md-shadow: 0 4px 12px rgba(0, 0, 0, .3);
 }
 
 html.mobile-runtime,
@@ -50,22 +53,29 @@ html.mobile-runtime .app-shell {
   --radius-xs: 6px;
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 24px;
-  --radius-xl: 28px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
   --bg: var(--md-surface);
   --bg-layer: var(--md-surface);
   --bg-surface: var(--md-container);
   --bg-elevated: var(--md-container-high);
-  --bg-hover: rgba(128, 128, 128, .1);
+  --bg-hover: rgba(0, 0, 0, .06);
   --text: var(--md-text);
   --text-secondary: var(--md-text-secondary);
-  --text-tertiary: var(--md-text-secondary);
-  --border: rgba(128, 128, 128, .18);
-  --border-strong: rgba(128, 128, 128, .32);
+  --text-tertiary: var(--md-text-tertiary);
+  --border: rgba(0, 0, 0, .1);
+  --border-strong: rgba(0, 0, 0, .16);
   --shadow-sm: none;
   --shadow-md: var(--md-shadow);
   --shadow-lg: var(--md-shadow);
   --shadow-xl: var(--md-shadow);
+}
+
+html.mobile-runtime[data-theme="dark"],
+html.mobile-runtime[data-theme="dark"] .app-shell {
+  --bg-hover: rgba(255, 255, 255, .06);
+  --border: rgba(255, 255, 255, .09);
+  --border-strong: rgba(255, 255, 255, .14);
 }
 
 html.mobile-runtime,
@@ -819,7 +829,7 @@ html.mobile-runtime [data-mobile-pressed] { transition-timing-function: ease-out
 }
 
 html.mobile-runtime .library-page .library-card .library-card-info { display: block; min-height: 0; margin-top: 8px; }
-html.mobile-runtime .library-card .library-card-name { font-size: 16px; line-height: 22px; font-weight: 400; }
+html.mobile-runtime .library-card .library-card-name { font-size: 16px; line-height: 22px; font-weight: 500; }
 html.mobile-runtime .library-card :is(.library-card-meta, .library-card-more) { display: none; }
 html.mobile-runtime .library-page .library-grid { row-gap: 28px; }
 html.mobile-runtime .mobile-detail-actions { grid-column: 2 / 4; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
@@ -828,7 +838,7 @@ html.mobile-runtime .mobile-detail-actions > .back-button { order: 1; }
 html.mobile-runtime .mobile-detail-actions button:not(.back-button) { width: 48px; height: 48px; display: grid; place-items: center; background: transparent; color: var(--text); }
 html.mobile-runtime .mobile-page-bar h1.mobile-playlist-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr { grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: 20px 16px; min-height: 58px; padding: 8px 44px 8px 8px; gap: 1px 10px; }
-html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: 400; line-height: 20px; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: 500; line-height: 20px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-artist { grid-column: 2; grid-row: 2; font-size: 12px; line-height: 16px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-cover { grid-row: 1 / 3; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table :is(.col-album, .col-dur) { display: none; }
@@ -855,9 +865,3 @@ html.android-runtime.mobile-runtime .app-shell {
 }
 html.android-runtime.mobile-runtime .mobile-app { padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }
 html.android-runtime.mobile-runtime .mobile-app .primary-content { padding-top: 16px; }
-
-/* Chrome < 111 不认识 color-mix，上面的静态色是一档可读的兜底。 */
-@supports (color: color-mix(in srgb, red, blue)) {
-  html.mobile-runtime { --md-primary: color-mix(in srgb, var(--accent) 42%, #24181c); --md-primary-container: color-mix(in srgb, var(--accent) 18%, var(--md-container-base)); --bg-hover: color-mix(in srgb, var(--md-text) 8%, transparent); --border: color-mix(in srgb, var(--md-text-secondary) 16%, transparent); --border-strong: color-mix(in srgb, var(--md-text-secondary) 32%, transparent); }
-  html.mobile-runtime[data-theme="dark"] { --md-primary: color-mix(in srgb, var(--accent) 55%, #ffffff); }
-}
