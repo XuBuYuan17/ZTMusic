@@ -44,6 +44,11 @@ assert.ok(workflow.includes('node scripts/validate-release-tag.mjs'), 'official 
 assert.notEqual(stable.identifier, dev.identifier, 'development storage should use a separate app identifier')
 assert.equal(dev.identifier, 'com.zheting.music.dev')
 assert.equal(dev.productName, '哲听 Dev')
+// pnpm 版本只由 package.json 的 packageManager 决定。以前 workflow 里另有一个
+// PNPM_VERSION 传给 pnpm/action-setup，两处一漂移 CI 就报 ERR_PNPM_BAD_PM_VERSION
+// （#61 只改 packageManager 时正是这样挂的），所以这里禁止再引入第二个版本源。
+assert.doesNotMatch(workflow, /PNPM_VERSION/, 'pnpm version must come only from package.json packageManager')
+assert.doesNotMatch(releasePrepare, /pnpm\/action-setup@v\d+\s*\n\s*with:\s*\n\s*version:/, 'release workflows must not pin a second pnpm version')
 // dev 的 productName 是中文，而 RPM 包名必须以字母数字/_/% 开头（Tauri 2.13 起直接拒绝并
 // 中断整个 Linux 打包），所以 dev 只出 deb；deb 接受中文名。要恢复 dev 的 rpm，必须先把
 // dev.productName 换成 ASCII —— 这两处是一个决定，不能只改一边。稳定通道 productName 是
