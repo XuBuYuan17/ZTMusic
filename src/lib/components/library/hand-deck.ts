@@ -202,8 +202,7 @@ export function createHandDeck(host: HandDeckHost) {
       glowPending = key !== targetKey
     }
     const hov = !pointer?.dragging && !mobile && !tucked ? hovered : null
-    const nodes = node.children
-    let dealPending = false
+    const nodes = node.children; let dealPending = false
     for (let i = 0; i < n && i < nodes.length; i++) {
       const el = nodes[i] as HTMLElement
       const p = physics[i]
@@ -239,13 +238,15 @@ export function createHandDeck(host: HandDeckHost) {
       p.scale = damp(p.scale, targetScale, speed, dt)
       p.op = damp(p.op, targetOp, tucked ? 13 : HAND_DAMP_SPEED, dt)
       p.br = damp(p.br, targetBr, HAND_DAMP_SPEED, dt)
-      const z = String(rest.z)
-      if (el.style.zIndex !== z) el.style.zIndex = z
+      const z = String(rest.z); if (el.style.zIndex !== z) el.style.zIndex = z
       const opacity = Math.max(0, Math.min(1, p.op)).toFixed(3), dimOpacity = (1 - p.br).toFixed(3)
+      if (opacity === '0.000' && lastStyle[i]?.startsWith('0.000|')) { if (el.style.willChange) el.style.willChange = ''; continue }
       const transform = handPoseTransform(p), pe = rest.op <= 0.05 ? 'none' : '', key = `${opacity}|${dimOpacity}|${transform}|${pe}`
-      if (lastStyle[i] !== key) { lastStyle[i] = key; wrote = true; el.style.opacity = opacity; el.style.transform = transform; el.style.pointerEvents = pe; const dim = ((el as unknown as { __handDim?: HTMLElement | null }).__handDim ??= (el.querySelector?.('.hand-dim') as HTMLElement | null) ?? null); if (dim) dim.style.opacity = dimOpacity }
+      if (lastStyle[i] !== key) { lastStyle[i] = key; wrote = true; el.style.opacity = opacity; el.style.transform = transform; el.style.pointerEvents = pe; const dim = ((el as unknown as { __handDim?: HTMLElement | null }).__handDim ??= (el.querySelector?.('.hand-dim') as HTMLElement | null) ?? null); if (dim) dim.style.opacity = dimOpacity; if (p.op > 0.05) { if (el.style.willChange !== 'transform, opacity') el.style.willChange = 'transform, opacity'; if (dim && dim.style.willChange !== 'opacity') dim.style.willChange = 'opacity' } }
     }
-    return Boolean(pointer?.dragging) || moving || dealPending || wrote || glowPending || (!moving && hoverCandidate !== hovered)
+    const keep = Boolean(pointer?.dragging) || moving || dealPending || wrote || glowPending || (!moving && hoverCandidate !== hovered)
+    if (!keep) for (let i = 0; i < n && i < nodes.length; i++) { const el = nodes[i] as HTMLElement; if (el.style.willChange) el.style.willChange = ''; const d = (el as unknown as { __handDim?: HTMLElement | null }).__handDim; if (d?.style.willChange) d.style.willChange = '' }
+    return keep
   }
 
   function pointerDown(event: PointerEvent): void {
