@@ -32,7 +32,7 @@ node src/lib/player/fallback.test.ts   # Node 自动类型擦除；Node 22 早�
 
 ## 工具链基线与兼容验证
 
-- CI/锁文件基线：Node 26、pnpm 10.28.1、Svelte 5.56.3、Vite 8.0.16、TypeScript 6.0.3、Tauri 2.11.2、Rust 1.100.1；
+- CI/锁文件基线：Node 26、pnpm 12.30.1、Svelte 5.56.3、Vite 8.0.16、TypeScript 6.0.3、Tauri 2.11.2、Rust 1.100.1；
   `src-tauri/Cargo.toml` 的 `rust-version = "1.88.0"` 是 **MSRV 下限**，与 CI 实际用的 `RUST_TOOLCHAIN` 是两件事：
   下限保持不变好让别人用旧工具链也能构建，但 cargo 会按 MSRV 解析依赖，所以升 `RUST_TOOLCHAIN` 不会自动带高依赖版本；Android 使用 Java 17、compileSdk/targetSdk 36、NDK 27.2.12479018、minSdk 24、Media3 1.10.0。版本来源分别是 `package.json` / `pnpm-lock.yaml`、`src-tauri/Cargo.toml` / `Cargo.lock`、`.github/workflows/build.yml`、Tauri CLI 2.11.2 Android 模板及插件 `android/build.gradle.kts`；调整时以这些文件为准。
 - Web 构建目标在 `vite.config.js` 明确设为 `chrome100`，但它只约束构建转译，不保证 Web API 或 CSS 特性兼容。`.browserslistrc` 的 `production` 环境是 Chrome 100 硬门禁/Autoprefixer 目标；`android-webview-risk` 单独以 Chrome 80 筛查旧 WebView 风险，不代表设备实际 provider。`pnpm lint:compat` 会将旧基线问题作为提示，不让它们遮盖 Chrome 100 的不兼容错误。Autoprefixer 只补前缀，不会为不支持的 CSS 特性生成语义回退。
