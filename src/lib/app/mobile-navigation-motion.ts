@@ -69,8 +69,14 @@ export function mobilePageFrames(
 
   if (kind === 'tab') {
     return entering
-      ? [{ opacity: .55, transform: `translate3d(${tabDirection * 12}px,0,0)` }, { opacity: 1, transform: 'none' }]
-      : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(${tabDirection * -8}px,0,0)` }]
+      ? [
+          { opacity: .72, transform: `translate3d(${tabDirection * 12}px,0,0) scale(.992)` },
+          { opacity: 1, transform: 'none' },
+        ]
+      : [
+          { opacity: 1, transform: 'none' },
+          { opacity: 0, transform: `translate3d(${tabDirection * -12}px,0,0) scale(.992)` },
+        ]
   }
 
   const offset = kind === 'pop' ? 'translate3d(-24px,0,0)' : 'translate3d(24px,0,0)'
@@ -361,7 +367,7 @@ export function createMobileNavigationMotion() {
           : kind === 'pop' ? mobileMotion.dismiss : mobileMotion.expand
         : kind === 'tab' ? mobileMotion.tab : mobileMotion.page
       const hasSharedGeometry = Boolean(sourceRect && (kind === 'pop' ? outgoingClip : incomingClip))
-      const easing = surface && playlistTransition ? mobileMotion.playlistEasing : surface && hasSharedGeometry ? mobileMotion.shared : surface && kind === 'pop' ? mobileMotion.exit : mobileMotion.standard
+      const easing = surface && playlistTransition ? mobileMotion.playlistEasing : surface && hasSharedGeometry ? mobileMotion.shared : surface && kind === 'pop' ? mobileMotion.exit : kind === 'tab' ? mobileMotion.tabEasing : mobileMotion.standard
       const returnRect = kind === 'pop' && incomingSheet
         ? incoming.getBoundingClientRect()
         : kind === 'push' && surface && (incomingSheet || incoming.querySelector('.playlist-detail-page'))

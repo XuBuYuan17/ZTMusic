@@ -1,0 +1,26 @@
+/* 设计系统收口层：桌面五档密度、24 栏栅格、4px 间距；只动画 transform/opacity，hover 只存在于鼠标环境 */
+html:not(.mobile-runtime) { --content-max: 1280px; --content-gutter: 40px; --grid-gap: 16px; --grid-columns: 24; }
+@media (min-width: 1600px) { html:not(.mobile-runtime) { --content-max: 1440px; --content-gutter: 48px; --grid-gap: 24px; } }
+@media (max-width: 1279px) { html:not(.mobile-runtime) { --content-max: 1160px; --content-gutter: 32px; --sidebar-w: 236px; } }
+@media (max-width: 1119px) { html:not(.mobile-runtime) { --content-gutter: 24px; } }
+@media (max-width: 899px) { html:not(.mobile-runtime) { --content-gutter: 16px; --grid-gap: 12px; } }
+html:not(.mobile-runtime) .content-inner { padding-top: clamp(24px, 2.5vw, 40px); }
+@media (max-height: 560px) { html:not(.mobile-runtime) .content-inner { padding-top: var(--space-3); padding-bottom: calc(var(--player-h) + var(--space-4)); } }
+html:not(.mobile-runtime) .library-guest-content { grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr)); gap: var(--space-6); }
+html:not(.mobile-runtime) .library-guest-recent { grid-column: span 16; min-width: 0; }
+html:not(.mobile-runtime) .library-guest-links { grid-column: span 8; min-width: 0; }
+@media (max-width: 1279px) { html:not(.mobile-runtime) :is(.library-guest-recent, .library-guest-links) { grid-column: 1 / -1; } html:not(.mobile-runtime) .music-discovery .clean-grid-6 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--grid-gap); } }
+@media (max-width: 1023px) { html:not(.mobile-runtime) .music-discovery .clean-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--grid-gap); } html:not(.mobile-runtime) .music-discovery { --discover-section-space: var(--space-6); --discover-content-gap: var(--space-2); } }
+html:not(.mobile-runtime) .home-section-title { font-size: clamp(22px, 1.2vw + 14px, 28px); }
+html:not(.mobile-runtime) :is(button, [role="button"], a, input, textarea, select, [role="slider"]):focus-visible { outline: var(--focus-ring-width) solid var(--accent); outline-offset: var(--focus-ring-offset); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { html:not(.mobile-runtime) .music-discovery .clean-grid-6 > * { transition: transform var(--dur-base) var(--ease-out-expo); } }
+html.mobile-runtime .mobile-sidebar-backdrop { animation: mobileBackdropIn 220ms var(--ease-out-expo) both; }
+@keyframes mobileBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+html.mobile-runtime .player-bar-wrap:not(.floating-dock) { transition: transform var(--dur-base) var(--ease-out-expo); }
+html.mobile-runtime.mobile-floating-dock .mobile-tab-bar.floating { transition: transform 360ms var(--ease-out-expo), opacity 240ms var(--ease-out-expo); }
+html.mobile-runtime .mobile-tab { transition: background-color var(--dur-fast) var(--ease-out-expo), color var(--dur-fast) var(--ease-out-expo), scale 180ms var(--ease-out-expo); }
+html.mobile-runtime .mobile-tab:active { scale: .96; }
+html.mobile-runtime .liked-falls-track { will-change: auto; }
+html.mobile-runtime :is(.back-button, .icon-btn) { min-width: var(--control-touch); min-height: var(--control-touch); }
+html.mobile-runtime :is(.mobile-choice-sheet, .am-more-menu[data-bottom-panel], .am-secondary-sheet[data-bottom-panel]) { padding-bottom: calc(var(--space-4) + var(--safe-bottom)); }
+@media (prefers-reduced-motion: reduce) { html.mobile-runtime .mobile-tab:active { scale: 1; } }

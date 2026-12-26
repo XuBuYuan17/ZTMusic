@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { compileModule } from 'svelte/compiler'
-import ts from 'typescript'
+import { stripTypeScriptTypes } from 'node:module'
 import { createMobileSwipe, mobileDrag, mobileSheet, mobileLongPress } from './mobile-interaction.ts'
 
 const swipe = createMobileSwipe(true)
@@ -280,7 +280,7 @@ try {
 
 // Compile the real router, replacing only network/player dependencies.
 const source = new URL('../stores/router.svelte.ts', import.meta.url)
-let js = ts.transpileModule(await readFile(source, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } }).outputText
+let js = stripTypeScriptTypes(await readFile(source, 'utf8'), { mode: 'strip' })
 js = js.replace(/^import[\s\S]*?from ['"][^'"]+['"];?\r?\n/gm, '')
 js = `const isMobileDevice = () => !!globalThis.testMobileLayout;
 const ncm = {}, player = {}, auth = {}, extractColor = () => '#141414';

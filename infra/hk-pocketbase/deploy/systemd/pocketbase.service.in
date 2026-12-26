@@ -1,0 +1,48 @@
+[Unit]
+Description=PocketBase @PB_VERSION@ (ZTmusic 低频同步底座)
+Documentation=https://pocketbase.io/docs/
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=@PB_USER@
+Group=@PB_GROUP@
+UMask=0027
+WorkingDirectory=@PB_ROOT@
+EnvironmentFile=@PB_ROOT@/env/pocketbase.env
+# 前缀 - 表示文件不存在也不报错：只有启用设置加密时才会生成它（0600 root:root，
+# 里面就一行 PB_ENCRYPTION_KEY=<32字符>）。systemd 以 root 读取它，再降权跑服务。
+EnvironmentFile=-@PB_ROOT@/env/encryption.env
+# --automigrate=false 是刻意的：迁移由 deploy.sh 显式执行（先备份再 migrate up）。
+# 交给 automigrate 的话，一次失败的迁移会被 Restart=always 反复重试，把故障放大成重启循环。
+# 整串参数由 install.sh 渲染（启用设置加密时会在末尾追加 --encryptionEnv=...）。
+ExecStart=@PB_BIN@ serve @PB_SERVE_ARGS@
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+KillMode=mixed
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=@PB_DATA_DIR@
+LimitNOFILE=65535
+# 不设 PrivateDevices：Go 运行时会用 /dev/urandom，收紧后一旦出问题很难在 journald 里区分开。
+# 资源上限先留空，观察一周实际 RSS 再定（整机只有 3.6G，还有 5 个容器在跑）：
+# MemoryHigh=512M
+# MemoryMax=768M
+# CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target
