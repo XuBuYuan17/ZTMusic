@@ -252,7 +252,7 @@
         {#key player.id}
           <span class="mini-player-track" in:fly={{ x: trackDirection * 22, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 190 }}>
             <span class="mini-player-artwork lcd-artwork" class:lcd-artwork--empty={!cover || coverFailed} bind:this={artwork}>
-              {#if cover && !coverFailed}<img class="lcd-artwork__img" use:progressiveCover={{ source: coverSource, size: 88 }} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} />
+              {#if cover && !coverFailed}<img class="lcd-artwork__img" use:progressiveCover={{ source: coverSource, size: 88 }} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} decoding="async" />
               {:else}<Icon name="music" size={22} />{/if}
             </span>
             <span class="mini-player-info">
@@ -275,7 +275,7 @@
       </span>
       {#if (draggingTrack || switchingTrack) && swipeX !== 0}
         <span class="mini-player-preview" aria-hidden="true">
-          <span class="mini-player-preview__art">{#if previewTrack?.picUrl}<img src={coverUrl(previewTrack.picUrl, 88)} alt="" referrerpolicy="no-referrer" />{:else}<Icon name="music" size={20} />{/if}</span>
+          <span class="mini-player-preview__art">{#if previewTrack?.picUrl}<img src={coverUrl(previewTrack.picUrl, 88)} alt="" referrerpolicy="no-referrer" decoding="async" />{:else}<Icon name="music" size={20} />{/if}</span>
           <span class="mini-player-preview__copy"><small>{previewDirection === 1 ? '下一首' : '上一首'}</small><strong>{previewTrack?.name || '松开切换'}</strong>{#if previewArtist}<span>{previewArtist}</span>{/if}</span>
         </span>
       {/if}

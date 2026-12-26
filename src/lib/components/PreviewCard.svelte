@@ -26,7 +26,7 @@
 <article class="clean-card">
   <div class="clean-cover-box">
     <button type="button" class="clean-cover-open" data-motion="card" aria-label={`打开 ${title}`} onclick={() => onSelect?.()}>
-      {#if cover}<img use:progressiveCover={{ source: cover, size: 360 }} alt="" onerror={hideBrokenImage} loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="clean-cover-placeholder">♪</span>{/if}
+      {#if cover}<img use:progressiveCover={{ source: cover, size: 360 }} alt="" onerror={hideBrokenImage} loading="lazy" referrerpolicy="no-referrer" decoding="async" />{:else}<span class="clean-cover-placeholder">♪</span>{/if}
     </button>
     {#if onPlay}
       <button type="button" class="clean-play-fab" aria-label={`播放 ${title}`}
@@ -93,6 +93,7 @@
     transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, border-color 0.15s ease;
   }
   .clean-play-fab:hover { background: var(--accent); border-color: var(--accent); }
+  :global(html.mobile-runtime) .clean-play-fab { background: rgba(18, 18, 22, 0.82); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .clean-play-fab:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 
   @media (hover: hover) and (pointer: fine) {

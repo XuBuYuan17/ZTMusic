@@ -131,7 +131,7 @@
             style={`--row-delay:${Math.min(index, 8) * 16}ms`} onclick={() => toggle(folder.id)}>
             <span class="bili-picker-cover" class:is-fallback={!cover}>
               {#if cover}
-                <img src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => coverFailed(folder.id)} />
+                <img src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => coverFailed(folder.id)} decoding="async" />
               {:else}
                 <span class="bili-picker-cover__initial" aria-hidden="true">{coverInitial(folder.title)}</span>
               {/if}

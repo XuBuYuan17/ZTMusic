@@ -85,7 +85,7 @@
     {#if liked}
       <LikedCoverFalls {covers} />
     {:else if pl.picUrl && !coverFailed}
-      <img use:progressiveCover={{ source: pl.picUrl, size: 400 }} alt={pl.name as string} loading="lazy" referrerpolicy="no-referrer" onerror={() => coverFailed = true} />
+      <img use:progressiveCover={{ source: pl.picUrl, size: 400 }} alt={pl.name as string} loading="lazy" referrerpolicy="no-referrer" onerror={() => coverFailed = true} decoding="async" />
     {:else}
       <div class="library-card-placeholder">
         <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>

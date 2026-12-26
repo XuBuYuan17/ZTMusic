@@ -46,7 +46,7 @@
         onclick={() => onOpenPlaylist?.(playlist.id, true, playlist)}
       >
         {#if coverOf(playlist)}
-          <img src={imageCoverUrl(coverOf(playlist), 280)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+          <img src={imageCoverUrl(coverOf(playlist), 280)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
         {:else}
           <span class="sr-playlist-ph"><Icon name="music-note" size={22} strokeWidth={1.5} /></span>
         {/if}
@@ -72,7 +72,7 @@
   <button type="button" class="sr-creator-card" onclick={() => onOpenArtist?.(artist.id)}>
     <span class="sr-creator-avatar">
       {#if avatarOf(artist)}
-        <img src={imageCoverUrl(avatarOf(artist), 160)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+        <img src={imageCoverUrl(avatarOf(artist), 160)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
       {:else}
         <span>{artist.name?.charAt(0) || '?'}</span>
       {/if}

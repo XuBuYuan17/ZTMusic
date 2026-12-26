@@ -162,7 +162,7 @@
   <section class="editorial-hero playlist-detail-hero" class:editorial-hero--compact={$responsive.isMobile} class:is-syncing={loading} style={`--playlist-hero-color:${heroColor}`} aria-label={detail.name}>
     <div class="editorial-poster" aria-hidden="true">
       {#if cover && !coverFailed}
-        <img class="editorial-hero-bg active" src={resolvedCover(96)} alt="" referrerpolicy="no-referrer" />
+        <img class="editorial-hero-bg active" src={resolvedCover(96)} alt="" referrerpolicy="no-referrer" decoding="async" />
       {:else}
         <div class="playlist-hero-fallback"><Icon name="music" size={220} strokeWidth={1} /></div>
       {/if}
@@ -186,7 +186,7 @@
         {:else}
           <div class="playlist-cover-open">
             {#if cover && !coverFailed}
-              <img class="playlist-cover editorial-cover-img active" use:loadCover={{ source: cover, size: $responsive.isMobile ? 480 : 720, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover onerror={() => coverFailed = true} />
+              <img class="playlist-cover editorial-cover-img active" use:loadCover={{ source: cover, size: $responsive.isMobile ? 480 : 720, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover onerror={() => coverFailed = true} decoding="async" />
             {:else}
               <span class="playlist-cover playlist-cover--empty"><Icon name="music" size={160} strokeWidth={1} /></span>
             {/if}
@@ -198,7 +198,7 @@
         <div class="editorial-tag">{detailType}</div>
         <h1 class="editorial-title">{detail.name}</h1>
         <p class="editorial-meta playlist-meta">
-          {#if creator?.avatarUrl}<img class="playlist-meta-avatar" src={coverUrl(creator.avatarUrl as string, 48)} alt="" referrerpolicy="no-referrer" />{/if}
+          {#if creator?.avatarUrl}<img class="playlist-meta-avatar" src={coverUrl(creator.avatarUrl as string, 48)} alt="" referrerpolicy="no-referrer" decoding="async" />{/if}
           {#if creatorName}<span class="playlist-mobile-creator">{creatorName}</span><span aria-hidden="true">·</span>{/if}
           <span>{metaSummary}</span>
         </p>

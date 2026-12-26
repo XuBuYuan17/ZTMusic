@@ -114,7 +114,7 @@
 
 <div class="playlist-toolbar" class:is-stuck={stuck} class:is-open={expanded}>
   <div class="playlist-toolbar-title" inert={!stuck}>
-    {#if cover}<img src={cover} alt="" referrerpolicy="no-referrer" />{/if}
+    {#if cover}<img src={cover} alt="" referrerpolicy="no-referrer" decoding="async" />{/if}
     <strong>{title}</strong>
     <button type="button" onclick={() => onPlayAll?.()} disabled={!canPlay} aria-label="播放全部">
       <Icon name="play" size={14} fill="currentColor" />

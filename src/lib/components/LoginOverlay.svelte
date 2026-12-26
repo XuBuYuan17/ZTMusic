@@ -293,7 +293,7 @@
           <div class="qr-section">
             <div class="qr-frame">
               {#if qrImg}
-                <img class="qr-img" src={qrImg} alt="网易云音乐登录二维码" />
+                <img class="qr-img" src={qrImg} alt="网易云音乐登录二维码" decoding="async" />
               {:else if qrStatus && !error}
                   <Spinner size="lg" />
               {:else}
@@ -321,7 +321,7 @@
             {:else}
               <div class="qr-frame">
                 {#if biliQr}
-                  <img class="qr-img" src={biliQr} alt="B 站登录二维码" />
+                  <img class="qr-img" src={biliQr} alt="B 站登录二维码" decoding="async" />
                 {:else if biliStatus && !biliError}
                   <Spinner size="lg" />
                 {:else}

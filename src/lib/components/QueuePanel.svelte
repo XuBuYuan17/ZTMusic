@@ -169,8 +169,7 @@
                   src={coverUrl(cover, 100)}
                   alt={track.name}
                   loading="lazy"
-                  referrerpolicy="no-referrer"
-                />
+                  referrerpolicy="no-referrer" decoding="async" />
               {:else}
                 <div class="queue-item-cover-placeholder">
                   <Icon name="music" size={20} strokeWidth={1.5} />

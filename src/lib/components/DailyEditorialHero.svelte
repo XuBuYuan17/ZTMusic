@@ -61,12 +61,12 @@
   <div class="editorial-poster" aria-hidden="true">
     {#if posterBack?.url}
       {#key posterBack.key}
-        <img class="editorial-hero-bg" class:active={!posterOnFront} src={posterBack.url} alt="" referrerpolicy="no-referrer" loading="lazy" />
+        <img class="editorial-hero-bg" class:active={!posterOnFront} src={posterBack.url} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" />
       {/key}
     {/if}
     {#if posterFront?.url}
       {#key posterFront.key}
-        <img class="editorial-hero-bg" class:active={posterOnFront} src={posterFront.url} alt="" referrerpolicy="no-referrer" fetchpriority="high" />
+        <img class="editorial-hero-bg" class:active={posterOnFront} src={posterFront.url} alt="" referrerpolicy="no-referrer" fetchpriority="high" decoding="async" />
       {/key}
     {/if}
   </div>
@@ -79,12 +79,12 @@
     <div class="editorial-cover">
       {#if posterBack?.url}
         {#key posterBack.key}
-          <img class="editorial-cover-img" class:active={!posterOnFront} src={posterBack.url} alt="" referrerpolicy="no-referrer" loading="lazy" />
+          <img class="editorial-cover-img" class:active={!posterOnFront} src={posterBack.url} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" />
         {/key}
       {/if}
       {#if posterFront?.url}
         {#key posterFront.key}
-          <img class="editorial-cover-img" class:active={posterOnFront} src={posterFront.url} alt="" referrerpolicy="no-referrer" fetchpriority="high" />
+          <img class="editorial-cover-img" class:active={posterOnFront} src={posterFront.url} alt="" referrerpolicy="no-referrer" fetchpriority="high" decoding="async" />
         {/key}
       {/if}
       {#if !posterFront?.url && !posterBack?.url}
@@ -140,7 +140,7 @@
                   onblur={hideTip}
                 >
                   <span class="filmstrip-thumb">
-                    <img src={thumbUrls[date] || fallbackCover} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                    <img src={thumbUrls[date] || fallbackCover} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
                   </span>
                   <span class="filmstrip-date">{date === todayKey ? '今天' : formatShortDate(date)}</span>
                 </button>

@@ -67,7 +67,7 @@
 
       <button class="qmenu-account" type="button" onclick={account}>
         <span class="qmenu-avatar">
-          {#if auth.user?.avatarUrl}<img src={coverUrl(auth.user.avatarUrl, 96)} alt="" referrerpolicy="no-referrer" />{:else}<Icon name="user" size={22} />{/if}
+          {#if auth.user?.avatarUrl}<img src={coverUrl(auth.user.avatarUrl, 96)} alt="" referrerpolicy="no-referrer" decoding="async" />{:else}<Icon name="user" size={22} />{/if}
         </span>
         <span class="qmenu-account__copy">
           <strong>{auth.user?.nickname ?? '未登录'}</strong>

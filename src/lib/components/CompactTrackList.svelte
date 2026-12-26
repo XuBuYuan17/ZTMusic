@@ -64,7 +64,7 @@
         {#if row.rank !== undefined}
           <span class="profile-home__rank">{String(row.rank).padStart(2, '0')}</span>
         {:else if row.cover}
-          <img src={coverUrl(row.cover, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" draggable={onRowMenu ? false : undefined} />
+          <img src={coverUrl(row.cover, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" draggable={onRowMenu ? false : undefined} decoding="async" />
         {:else}
           <span class="profile-home__track-empty">♫</span>
         {/if}

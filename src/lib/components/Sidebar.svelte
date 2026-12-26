@@ -78,9 +78,9 @@
   {#if !inDrawer}
   <button class="sidebar-avatar-btn sidebar-avatar-btn--brand" type="button" onclick={toggleCollapsed} aria-label={collapsed ? '展开侧栏' : '收起侧栏'} title={collapsed ? '展开侧栏' : '收起侧栏'}>
     {#if auth.isLoggedIn && auth.user?.avatarUrl}
-      <img class="sidebar-brand-mark sidebar-brand-mark--avatar" src={`${coverUrl(auth.user.avatarUrl, 96)}&_=${refreshKey}`} alt="" referrerpolicy="no-referrer" />
+      <img class="sidebar-brand-mark sidebar-brand-mark--avatar" src={`${coverUrl(auth.user.avatarUrl, 96)}&_=${refreshKey}`} alt="" referrerpolicy="no-referrer" decoding="async" />
     {:else}
-      <img class="sidebar-brand-mark" src={appIcon} alt="" />
+      <img class="sidebar-brand-mark" src={appIcon} alt="" decoding="async" />
     {/if}
     {#if !collapsed}
       <span class="sidebar-avatar-name">哲听</span>
@@ -90,7 +90,7 @@
   <!-- 抽屉模式下：头像+昵称+登录按钮 -->
   <div class="sidebar-avatar-btn">
     {#if auth.isLoggedIn && auth.user?.avatarUrl}
-      <img class="sidebar-avatar" src={`${coverUrl(auth.user.avatarUrl, 96)}&_=${refreshKey}`} alt="" referrerpolicy="no-referrer" />
+      <img class="sidebar-avatar" src={`${coverUrl(auth.user.avatarUrl, 96)}&_=${refreshKey}`} alt="" referrerpolicy="no-referrer" decoding="async" />
     {:else}
       <div class="sidebar-avatar sidebar-avatar--placeholder">
         <Icon name="user" size={28} strokeWidth={1.6} />

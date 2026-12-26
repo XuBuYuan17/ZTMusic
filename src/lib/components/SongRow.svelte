@@ -89,7 +89,7 @@
   <td class="col-cover">
     <span class="track-cover">
       {#if row.cover}
-        <img class="track-cover-img" src={coverUrl(row.cover, 80)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+        <img class="track-cover-img" src={coverUrl(row.cover, 80)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
       {:else}
         <div class="track-cover-placeholder">
           <Icon name="music-note" size={16} strokeWidth={1.5} />
@@ -97,11 +97,11 @@
       {/if}
       {#if isBilibili}
         <em class="track-cover-badge track-cover-badge--bili" title="Bilibili" aria-label="Bilibili">
-          <img src={bilibiliIcon} alt="" loading="lazy" />
+          <img src={bilibiliIcon} alt="" loading="lazy" decoding="async" />
         </em>
       {:else if showSource}
         <em class="track-cover-badge track-cover-badge--netease" title="网易云音乐" aria-label="网易云音乐">
-          <img src={neteaseIcon} alt="" loading="lazy" />
+          <img src={neteaseIcon} alt="" loading="lazy" decoding="async" />
         </em>
       {/if}
     </span>

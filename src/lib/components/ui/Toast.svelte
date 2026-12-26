@@ -22,9 +22,7 @@
     font-size: 14px;
     font-weight: 500;
     color: #fff;
-    background: rgba(0, 0, 0, 0.85);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(0, 0, 0, 0.9);
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
     cursor: pointer;
     max-width: 80vw;

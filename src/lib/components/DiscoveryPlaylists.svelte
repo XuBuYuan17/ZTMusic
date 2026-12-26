@@ -94,8 +94,8 @@
         <article class="editorial-card" class:is-playing={isPlaying(playlist.key)} style={`--card-glow:${meta.glow}`} data-discovery={playlist.key}>
           <button type="button" class="editorial-card__open" data-motion="card" data-discovery={playlist.key}
             aria-label={`打开${playlist.name}`} onclick={() => open(playlist.key)}>
-            <img class="card-art-main" src={cover(playlist.key, playlist.coverImgUrl)} alt="" loading="eager" referrerpolicy="no-referrer" onerror={(event) => coverFailed(event, playlist.coverImgUrl)} />
-            <img class="card-art-blur" src={blurCover(playlist.key, playlist.coverImgUrl)} alt="" aria-hidden="true" loading="eager" referrerpolicy="no-referrer" onerror={(event) => coverFailed(event, playlist.coverImgUrl)} />
+            <img class="card-art-main" src={cover(playlist.key, playlist.coverImgUrl)} alt="" loading="eager" referrerpolicy="no-referrer" onerror={(event) => coverFailed(event, playlist.coverImgUrl)} decoding="async" />
+            <img class="card-art-blur" src={blurCover(playlist.key, playlist.coverImgUrl)} alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror={(event) => coverFailed(event, playlist.coverImgUrl)} decoding="async" />
             <span class="card-bottom-scrim" aria-hidden="true"></span>
             <span class="card-specular" aria-hidden="true"></span>
             <span class="card-footer">
@@ -260,6 +260,7 @@
   .editorial-card:focus-within .editorial-play,
   .editorial-card.is-playing .editorial-play { opacity: 1; transform: translateY(0) scale(1); }
   .editorial-play:hover { background: var(--accent); border-color: var(--accent); transform: scale(1.07); }
+  :global(html.mobile-runtime) .editorial-play { background: rgba(24, 24, 30, 0.82); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .editorial-card.is-playing .editorial-play { background: var(--accent); border-color: rgba(255, 255, 255, 0.3); }
 
   .eq-wave { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }

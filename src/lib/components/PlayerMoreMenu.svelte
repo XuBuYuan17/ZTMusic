@@ -99,7 +99,7 @@
     <span class="pc-menu-handle" aria-hidden="true"></span>
     {/if}
       <header class="am-more-track">
-        {#if cover}<img src={cover} alt="" referrerpolicy="no-referrer" />{/if}
+        {#if cover}<img src={cover} alt="" referrerpolicy="no-referrer" decoding="async" />{/if}
         <span><strong>{title}</strong><small>{artist}</small></span>
       </header>
       <div class="am-more-body">

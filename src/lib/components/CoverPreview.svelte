@@ -19,7 +19,7 @@
     {#if failed}
       <div class="cover-preview-error" role="status"><Icon name="music" size={48} /><span>封面暂时无法加载</span></div>
     {:else}
-      <img class="cover-preview-image" {src} alt={title} referrerpolicy="no-referrer" onerror={() => failed = true} />
+      <img class="cover-preview-image" {src} alt={title} referrerpolicy="no-referrer" onerror={() => failed = true} decoding="async" />
     {/if}
   </div>
 </div>

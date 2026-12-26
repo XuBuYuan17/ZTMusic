@@ -149,7 +149,7 @@
         {#each currentList as item (item.id)}
           <article class="follow-user-row">
             {#if item.avatar}
-              <img class="follow-avatar" src={coverUrl(item.avatar, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+              <img class="follow-avatar" src={coverUrl(item.avatar, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
             {:else}
               <span class="follow-avatar follow-avatar-ph">人</span>
             {/if}
