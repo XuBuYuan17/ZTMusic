@@ -422,7 +422,7 @@
     display: block; width: calc(100% / var(--dock-count)); height: 100%;
     border-radius: 999px; background: var(--md-primary-container); box-shadow: inset 0 0 0 1px var(--accent-bg-hover);
     transform: translateX(calc(var(--dock-active) * 100%));
-    transition: transform 320ms cubic-bezier(.22, .72, .24, 1), opacity 160ms ease;
+    transition: transform 320ms var(--ease-spring-soft), opacity 160ms var(--ease-out-expo);
   }
   .dock-selection.unselected { opacity: 0; }
   .mobile-tab-bar > .mobile-tab { position: relative; z-index: 1; }

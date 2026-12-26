@@ -74,5 +74,11 @@ AGENTS.md
 # Browser tooling artifacts (console logs may contain session URLs)
 .playwright-mcp/
 
-# 本地评估用临时克隆，不入库（评估完清理）
+# 本地试验与通宵循环的临时产物（含本机一次性凭据），不入库
 /tmp/
+/pb_data/
+/pb_hooks/
+/pb_public/
+
+# svelte-check 的原生编译器缓存
+/.svelte-check/

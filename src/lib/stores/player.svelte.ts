@@ -12,6 +12,9 @@
  */
 
 import { engine } from '../player/engine.ts'
+// prettier-ignore
+import { armTimeout, clearLoadingTimer, cancelAdvance, scheduleAdvance, decideFailureAdvance, failureAdvanceNotice, isStaleSourceError, type GuardTimers } from '../player/playback-failure-guard.ts'
+import { reportPlaybackError, reportNoUrlError, type FailureReportDeps } from '../player/playback-failure-report.ts'
 import { playbackDiagnostics } from '../player/playback-diagnostics.ts'
 import { createPlaybackSession } from '../player/playback-session.ts'
 import { observeNativeDiagnostics, type NativeDiagnosticTarget } from '../player/native-playback-diagnostics.ts'
@@ -64,6 +67,16 @@ interface PlayerAuthProvider {
 }
 
 type TimerHandle = ReturnType<typeof setTimeout>
+
+/** 传给 playback-failure-guard 的定时器原语；测试用注入的假计时器替换全局版 */
+const GUARD_TIMERS: GuardTimers = { set: (cb, ms) => setTimeout(cb, ms), clear: h => clearTimeout(h) }
+
+/** 播放失败上报的副作用注入（见 playback-failure-report.ts 的注释） */
+const REPORT_DEPS: FailureReportDeps = {
+  createErrorSnapshot, debugLog, toastError: m => toast.error(m), isNativeEngine: () => !!engine.native,
+  recordFailure: (id, context, err, kind) => playbackDiagnostics.recordFailure(id, context, err, kind),
+  markFailed: id => playbackDiagnostics.mark(id, 'failed'),
+}
 type ProgressFrame = number | TimerHandle
 
 class PlayerState {
@@ -120,7 +133,7 @@ class PlayerState {
   _loadingTimer: TimerHandle | null = null
   /** 播放请求 ID（用于竞态控制） */
   get _playRequestId() { return this._session.revision }
-  private _diagnosticNativeTarget: NativeDiagnosticTarget | null = null
+  _diagnosticNativeTarget: NativeDiagnosticTarget | null = null   // 不设 private：failure-report 以结构化 host 接收 this，见 playback-failure-report.ts
   /** 首条 URL 的音质等级 */
   _firstUrlLevel = ''
   /** 自动切歌锁 */
@@ -133,6 +146,11 @@ class PlayerState {
   _fallback = createFallbackController([])
   /** 等待 fillFallback 完成 */
   _waitingForFill = false
+  /**
+   * 连续「这首也播不了」的计数，给自动跳歌设上限。
+   * 只在候选真正就绪时归零（onCanPlay），不在 playTrack 归零——否则整列坏源时每首都重置，永远跳不完。
+   */
+  _consecutivePlayFailures = 0
   /** 预取管理器 */
   _prefetchManager = createPrefetchManager()
   /** 预取缓存 Map<id, url[]> */
@@ -296,6 +314,8 @@ class PlayerState {
       if (engine.native && engine.onNativeState) return
       if (!engine.native && (state.readyState < 3 || !this._fallback.getUrls().includes(state.src))) return
       if (!engine.native) playbackDiagnostics.mark(this._playRequestId, 'ready')
+      // 候选真正就绪 = 这首歌能播，连续失败计数在这里归零（不在 playTrack 归零，见字段注释）
+      this._consecutivePlayFailures = 0
       this.loading = false
       this._clearLoadingTimer()
       this.duration = engine.duration
@@ -457,70 +477,44 @@ class PlayerState {
     this._saveTimer = timer
   }
 
-  /** loading 超时保护：15 秒后自动解除 loading */
+  /** loading 超时保护：15 秒后自动走失败路径 */
   _startLoadingTimeout(): void {
-    this._clearLoadingTimer()
-    const requestId = this._playRequestId
-    const timer = setTimeout(() => {
-      if (this._loadingTimer !== timer || requestId !== this._playRequestId) return
-      this._loadingTimer = null
-      if (!this.loading) return
+    armTimeout(this, GUARD_TIMERS, 15000, () => this.loading, () => {
       const error = { kind: ERROR_KIND.TIMEOUT, message: '播放加载超时' }
       if (engine.native) {
         this.loading = false
         if (this._shouldAutoPlay) this._setPlayerError('LoadingTimeout', error, ERROR_MESSAGES.PLAY_FAILED)
       } else this._sourceFailed('LoadingTimeout', error)
-    }, 15000)
-    this._loadingTimer = timer
+    })
   }
 
-  _clearLoadingTimer(): void {
-    if (this._loadingTimer) {
-      clearTimeout(this._loadingTimer)
-      this._loadingTimer = null
-    }
+  /**
+   * 等补链的截止时间，到点按「候选耗尽」收尾。不能复用 _startLoadingTimeout——那条走 _sourceFailed，
+   * 而补链期间 URL 已被 removeUrl 摘掉，会被它的候选链守卫静默挡掉，loading 就一直挂着。
+   */
+  _startFillWaitTimeout(): void {
+    armTimeout(this, GUARD_TIMERS, PLAYBACK.FALLBACK_WAIT_TIMEOUT,
+      () => this._waitingForFill && this.loading, () => {
+        debugLog('player', 'fallback-fill-timeout', { trackId: this.id })
+        this._waitingForFill = false
+        this._fallback.cancelFill()
+        this._fallbackNext('FallbackFillTimeout')
+      })
   }
 
-  _clearError(): void {
-    this.error = ''
-  }
+  _clearLoadingTimer(): void { clearLoadingTimer(this, GUARD_TIMERS) }
+
+  _clearError(): void { this.error = '' }
 
   _setPlayerError(
     context: string,
     err: unknown,
     userMessage?: string,
     extra: { silent?: boolean } & Record<string, unknown> = {},
-  ): void {
-    const fbState = this._fallback.getState()
-    const snapshot = createErrorSnapshot(context, err, {
-      trackId: this.id,
-      title: this.title,
-      queueIndex: this.queueIndex,
-      playRequestId: this._playRequestId,
-      currentUrlIndex: fbState.index,
-      urlCount: fbState.total,
-      ...extra,
-    })
-    debugLog('player', 'error', snapshot)
-    // silent = 后台失败（补链等），歌还在正常放，只留日志不上屏。
-    // 以前只挡 toast 却照样写 this.error，而 PlayerBar 把它当艺术家名渲染 → 整首歌挂着「播放失败」
-    if (extra?.silent) return
-    playbackDiagnostics.recordFailure(this._playRequestId, context, err, snapshot.kind)
-    if (!engine.native || context === 'NativePlayback' || this._diagnosticNativeTarget?.accepted) playbackDiagnostics.mark(this._playRequestId, 'failed')
-    this.error = userMessage || ERROR_MESSAGES.PLAY_FAILED
-    toast.error(this.error)
-  }
+  ): void { reportPlaybackError(this, REPORT_DEPS, context, err, userMessage, extra) }
 
-  _setNoUrlError(
-    context: string = 'PlayerNoUrl',
-    extra: { silent?: boolean } = {},
-  ): void {
-    this._setPlayerError(
-      context,
-      { kind: ERROR_KIND.NO_URL, message: ERROR_MESSAGES.NO_URL },
-      ERROR_MESSAGES.NO_URL,
-      extra,
-    )
+  _setNoUrlError(context = 'PlayerNoUrl', extra: { silent?: boolean } = {}): void {
+    reportNoUrlError(this, REPORT_DEPS, context, extra)
   }
 
   _persistState(): void {
@@ -544,23 +538,11 @@ class PlayerState {
     writePersistedQueue(this.queue, this.queueIndex, this.shuffleState)
   }
 
-  _cancelAdvance(): void {
-    this._advanceLock = false
-    if (this._advanceTimer != null) clearTimeout(this._advanceTimer)
-    this._advanceTimer = null
-  }
+  _cancelAdvance(): void { cancelAdvance(this, GUARD_TIMERS) }
 
-  _handleEnded(_state: PlayerEngineState): void {
-    if (this._advanceLock || this.queue.length === 0) return
-    this._advanceLock = true
-    this._shouldAutoPlay = true
-    const requestId = this._playRequestId
-    const timer = setTimeout(() => {
-      if (this._advanceTimer !== timer || !this._advanceLock) return
-      this._cancelAdvance()
-      if (requestId === this._playRequestId && this._shouldAutoPlay) this.next()
-    }, PLAYBACK.ADVANCE_DELAY)
-    this._advanceTimer = timer
+  /** 安排一次自动前进；`delay` 让"失败后跳歌"比自然播完慢一点，别像卡顿一样刷完整列 */
+  _handleEnded(_state?: PlayerEngineState, delay = PLAYBACK.ADVANCE_DELAY): void {
+    scheduleAdvance(this, GUARD_TIMERS, () => this.next(), delay)
   }
 
   _handleMediaButton(action: string): void {
@@ -574,10 +556,12 @@ class PlayerState {
   _sourceFailed(context: string, error: unknown): void {
     if (engine.native) { this._setPlayerError(context, error, ERROR_MESSAGES.PLAY_FAILED); return }
     const url = engine.src
-    if (error && typeof error === 'object' && 'src' in error && typeof error.src === 'string' && error.src && error.src !== url) {
-      try { if (new URL(error.src).href !== new URL(url).href) return } catch { return }
+    if (isStaleSourceError(url, error)) return
+    // 迟到的旧事件确实该丢，但要留痕——原先这里是裸 return，既没声音也没日志，是最难查的一种静默
+    if (!url || !this._fallback.getUrls().includes(url)) {
+      debugLog('player', 'source-failed-ignored', { context, src: url ?? '', message: errorMessage(error, 'audio source failed') })
+      return
     }
-    if (!url || !this._fallback.getUrls().includes(url)) return
     playbackDiagnostics.recordFailure(this._playRequestId, context, error)
     playbackDiagnostics.mark(this._playRequestId, 'source-failed')
     if (error && typeof error === 'object' && 'name' in error && error.name === 'NotAllowedError') {
@@ -637,6 +621,7 @@ class PlayerState {
       this.loading = true
       this.playing = false
       this._waitingForFill = true
+      this._startFillWaitTimeout() // 补链任务可能被 reqId 校验整段丢弃，没有截止时间就会永远 loading
     } else {
       // exhausted — 全部 URL 已尝试完毕
       this._waitingForFill = false
@@ -645,9 +630,25 @@ class PlayerState {
       this.playing = false
       const requestedPlayback = this._shouldAutoPlay
       this._shouldAutoPlay = false
+      // 用户本来就打算连着听（自动播完继续 / 手动点的播放），这首没音源就别把人晾在无声上
+      if (requestedPlayback && this._advanceAfterFailure()) return
       if (requestedPlayback) this._setNoUrlError(exhaustedContext)
       else this._clearError()
     }
+  }
+
+  /**
+   * URL 链耗尽后自动跳下一首；返回 true 表示已安排跳转，调用方不要再报"没有可用音源"。
+   * 复用 _handleEnded 即复用了它的锁、`_shouldAutoPlay` 复位与 pause/换歌时的撤销语义。
+   */
+  _advanceAfterFailure(): boolean {
+    const decision = decideFailureAdvance(this)
+    const notice = failureAdvanceNotice(decision)
+    if (notice) (notice.level === 'warning' ? toast.warning : toast.info)(notice.text)
+    if (decision.action !== 'skip') return false
+    this._consecutivePlayFailures = decision.attempt
+    this._handleEnded(undefined, PLAYBACK.FAILURE_ADVANCE_DELAY)
+    return true
   }
 
   // ==========================================

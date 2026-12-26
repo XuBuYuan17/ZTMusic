@@ -15,7 +15,7 @@ html.mobile-runtime body :is(
   .playlist-action-sheet.mobile-choice-sheet,
   .am-secondary-sheet[data-bottom-panel]
 ) {
-  animation: mobilePanelEnterFallback 320ms cubic-bezier(.2, 0, 0, 1) both !important;
+  animation: mobilePanelEnterFallback 360ms cubic-bezier(.22, 1, .36, 1) both !important;
   transform-origin: 50% 100%;
   /* Let the browser release promotion after the fallback animation. */
 }
@@ -29,7 +29,7 @@ html.mobile-runtime body :is(
 
 @supports not (translate: 0 1px) {
   html.mobile-runtime body .queue-panel.queue-panel-mobile-visible {
-    animation: mobilePanelEnterFallback 320ms cubic-bezier(.2, 0, 0, 1) both !important;
+    animation: mobilePanelEnterFallback 360ms cubic-bezier(.22, 1, .36, 1) both !important;
     transform-origin: 50% 100%;
   }
   html.mobile-runtime body .queue-panel-backdrop.queue-panel-mobile-visible {

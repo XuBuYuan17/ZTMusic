@@ -257,6 +257,11 @@ pub fn run() {
                 // 窗口状态：记住桌面端窗口大小与位置
                 app.handle()
                     .plugin(tauri_plugin_window_state::Builder::default().build())?;
+                // 开机自启：只注册命令，**不自动开启**——现状保持由用户在托盘菜单里勾选
+                app.handle().plugin(tauri_plugin_autostart::init(
+                    tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                    None,
+                ))?;
                 tray::setup(app)?;
             }
             if cfg!(any(debug_assertions, feature = "dev-channel")) {
