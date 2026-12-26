@@ -43,6 +43,10 @@ num-bigint = "0.4"
 base64 = "0.21"
 hex = "0.4"
 getrandom = "0.2"
+# 本地账号口令摘要（db/users.rs）。argon2id 是纯 Rust（blake2 + password-hash + base64ct），
+# 没有 C 依赖，Android 交叉编译与 rusqlite bundled 一样无障碍；只取默认特性即可，
+# 不启用 additional-algorithms（yd/scrypt 用不到）。
+argon2 = "0.5"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-window-state = "2"
