@@ -298,6 +298,9 @@
     --aura-1: rgba(251, 114, 153, .20);
     --aura-2: rgba(108, 180, 238, .16);
   }
+  :global(html.mobile-runtime) .account-card { background: var(--md-container, #1c1c1e); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :global(html.mobile-runtime) .account-card__aura,
+  :global(html.mobile-runtime) .account-card__avatar-glow { display: none; }
   .account-card__aura { position: absolute; z-index: 0; border-radius: 50%; filter: blur(52px); pointer-events: none; transition: background-color .55s ease; animation: account-aura 9s ease-in-out infinite alternate; }
   .account-card__aura--left { top: -92px; left: -60px; width: 320px; height: 230px; background-color: var(--aura-1); }
   .account-card__aura--right { right: 8%; bottom: -98px; width: 280px; height: 210px; background-color: var(--aura-2); animation-delay: -4.5s; }

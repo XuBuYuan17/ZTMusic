@@ -53,9 +53,16 @@
   let enterTimer: ReturnType<typeof setTimeout> | undefined
   let raf = 0
   let lastFrame = 0
-  let lastProbe = 0
+  let lastProbe = -Infinity
   let onStage = false
+  let probeTimer: ReturnType<typeof setTimeout> | undefined
+  let destroyed = false
   const PROBE_INTERVAL = 250
+
+  function wake(): void {
+    if (raf || destroyed || isWindowHidden()) return
+    raf = requestAnimationFrame(frame)
+  }
 
   const host: HandDeckHost = {
     stage: () => stage,
@@ -65,6 +72,7 @@
     isMobile: () => isMobile,
     orbs: () => ({ primary: orbPrimary, secondary: orbSecondary }),
     open: () => openCentered(),
+    wake,
   }
   const deck = createHandDeck(host)
 
@@ -147,29 +155,43 @@
       lastProbe = now
       onStage = !!stage && stage.offsetParent !== null
     }
-    if (onStage) {
-      const dt = Math.min(0.032, Math.max(0.001, (now - (lastFrame || now)) / 1000))
-      lastFrame = now
-      deck.tick(now, dt)
-    } else {
+    if (!onStage) {
       lastFrame = 0
+      clearTimeout(probeTimer)
+      probeTimer = setTimeout(() => { probeTimer = undefined; wake() }, PROBE_INTERVAL)
+      return
     }
-    raf = requestAnimationFrame(frame)
+    const dt = Math.min(0.032, Math.max(0.001, (now - (lastFrame || now)) / 1000))
+    lastFrame = now
+    // 静止时停表，避免资料库页常驻 rAF 持续重写卡片样式。
+    if (deck.tick(now, dt)) raf = requestAnimationFrame(frame)
+    else lastFrame = 0
   }
 
   let wakeGate: (() => void) | null = null
+  function onVisibilityChange(): void { if (!isWindowHidden()) wake() }
   onMount(() => {
-    raf = requestAnimationFrame(frame)
-    wakeGate = onHibernationChange(() => { if (!raf && !isWindowHidden()) raf = requestAnimationFrame(frame) })
+    wake()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    wakeGate = onHibernationChange(() => wake())
   })
 
   onDestroy(() => {
+    destroyed = true
     cancelAnimationFrame(raf)
     raf = 0
+    clearTimeout(probeTimer)
+    probeTimer = undefined
+    document.removeEventListener('visibilitychange', onVisibilityChange)
     wakeGate?.()
     wakeGate = null
     clearTimeout(enterTimer)
     deck.destroy()
+  })
+
+  $effect(() => {
+    void safeFocus
+    wake()
   })
 
   $effect(() => {
@@ -266,6 +288,9 @@
 <style>
   .hand-shell { position: relative; display: grid; gap: 6px; min-width: 0; isolation: isolate; }
   .hand-ambient { position: absolute; inset: -20px -10px auto; height: 300px; z-index: 0; overflow: hidden; pointer-events: none; opacity: .55; filter: blur(64px); }
+  :global(html.mobile-runtime) .hand-ambient { display: none; }
+  :global(html.mobile-runtime) .hand-enter-hint { background: var(--md-container-high, var(--bg-elevated)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :global(html.mobile-runtime) .hand-cta--open { background: var(--md-container-high, var(--bg-elevated)); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .hand-orb { position: absolute; width: 240px; height: 240px; border-radius: 50%; opacity: .4; }
   .hand-orb--a { left: 18%; top: 8%; }
   .hand-orb--b { right: 16%; top: 22%; }
@@ -274,7 +299,8 @@
   .hand-stage :global(img) { -webkit-user-drag: none; }
   :global(.hand-stage.is-dragging) { cursor: grabbing; }
   .hand-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-xl); }
-  .hand-card { position: absolute; left: 50%; top: 50%; width: 224px; height: 224px; margin: -112px 0 0 -112px; border-radius: var(--radius-lg); will-change: transform, opacity, filter; transform-origin: center 115%; }
+  .hand-card { position: absolute; left: 50%; top: 50%; width: 224px; height: 224px; margin: -112px 0 0 -112px; border-radius: var(--radius-lg); transform-origin: center 115%; }
+  .hand-stage.is-dragging .hand-card { will-change: transform, opacity; }
   .hand-open { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; color: #fff; text-align: left; cursor: pointer; }
   .hand-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .hand-cover { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; background: var(--bg-elevated); color: var(--text-tertiary); box-shadow: 0 24px 48px rgb(0 0 0 / .48), 0 6px 16px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .24), inset 0 0 0 1px rgb(255 255 255 / .12); transition: box-shadow .18s ease, transform .14s cubic-bezier(.22,1,.36,1); }

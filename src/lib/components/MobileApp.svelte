@@ -181,11 +181,12 @@
       if (previousKey) scrollPositions.set(previousKey, scroller.scrollTop)
       previousKey = key
       const position = scrollPositions.get(key) ?? 0
-      let cancelled = false
+      let cancelled = false; let settleTimer: ReturnType<typeof setTimeout> | undefined
       const observer = new ResizeObserver(() => {
         if (!cancelled && viewKey === key) scroller.scrollTop = position
       })
-      const stop = () => { cancelled = true; observer.disconnect() }
+      const stop = () => { cancelled = true; observer.disconnect(); clearTimeout(settleTimer) }
+      settleTimer = setTimeout(stop, 1500)
       tick().then(() => {
         if (cancelled) return
         scroller.scrollTop = position
@@ -336,7 +337,7 @@
       {/if}
 
       {#each detailPages as page (page.key)}
-      <div class="mobile-route-page mobile-detail-page" class:playlist-sheet-page={isDetailSheetView(page.view)} data-route-key={page.key} class:mobile-route-outgoing={leavingKey === page.key} class:playlist-source-outgoing={playlistSourceKey === page.key}
+      <div class="mobile-route-page mobile-detail-page" class:playlist-sheet-page={isDetailSheetView(page.view)} class:playlist-detail-sheet={page.view === 'playlist'} data-route-key={page.key} class:mobile-route-outgoing={leavingKey === page.key} class:playlist-source-outgoing={playlistSourceKey === page.key}
         style:display={viewKey === page.key ? 'block' : 'none'} style:transform={playlistEnteringKey === page.key ? 'translate3d(0,100vh,0)' : undefined} inert={viewKey !== page.key} aria-hidden={viewKey !== page.key}>
       {#if isDetailSheetView(page.view) && !['dailyHistory', 'playlist', 'album', 'recommendation', 'artist'].includes(page.view)}
         <div class="cover-page-controls">
@@ -429,9 +430,8 @@
   :global(html.mobile-runtime) .mobile-tab-bar.floating {
     --floating-dock-pad-inline: 4px;
     width: auto; height: var(--mobile-floating-height); display: flex; align-items: center; gap: 0; padding: 4px var(--floating-dock-pad-inline);
-    border: 1px solid var(--dock-glass-border); border-radius: 999px; background: var(--bg-surface);
-    background: var(--dock-glass-bg);
-    box-shadow: var(--dock-glass-shadow); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter);
+    border: 1px solid var(--dock-glass-border); border-radius: 999px; background: var(--dock-glass-bg);
+    box-shadow: var(--dock-glass-shadow);
     touch-action: none;
   }
   :global(html.mobile-runtime) .mobile-tab-bar.floating .mobile-tab { flex: 1 1 0; min-width: 44px; height: 50px; gap: 2px; border-radius: 999px; }

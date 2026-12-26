@@ -97,7 +97,7 @@
       }
     }
   }
-  function applyRowTargets(index: number): void { applyRowVisualTargets(rowEls, currentNodes, index, desktop, reducedMotion(), getSetting('lyrics_text_blur_effect') !== 'false'); }
+  function applyRowTargets(index: number): void { applyRowVisualTargets(rowEls, currentNodes, index, desktop, reducedMotion(), desktop && getSetting('lyrics_text_blur_effect') !== 'false'); }
   function renderRows(): void { renderRowTransforms(rowEls, engine.rows, currentNodes, manualOffset, lastTransforms, engine.viewportHeight); }
   function renderIntervals(time: number, now: number): boolean { return renderIntervalDots(dotEls, currentNodes, time, now); }
   function applyTimeline(list: LyricNode[]): void {

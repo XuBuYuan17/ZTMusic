@@ -1,11 +1,15 @@
 export function mobileFeedback(node: HTMLElement) {
   let active: HTMLElement | null = null
+  let pressedRow: HTMLElement | null = null
   let pointer: number | null = null
   let start = { x: 0, y: 0 }
+  let bounds = { left: 0, top: 0, right: 0, bottom: 0 }
   const controls = 'button, a, summary, [role="button"], [role="radio"], [role="switch"]'
   function clear() {
     active?.removeAttribute('data-mobile-pressed')
+    pressedRow?.removeAttribute('data-mobile-row-pressed')
     active = null
+    pressedRow = null
     pointer = null
   }
   function down(event: PointerEvent) {
@@ -16,13 +20,15 @@ export function mobileFeedback(node: HTMLElement) {
     active = target
     pointer = event.pointerId
     start = { x: event.clientX, y: event.clientY }
+    bounds = target.getBoundingClientRect()
+    pressedRow = target.matches('.queue-item-open') ? target.closest<HTMLElement>('.queue-item') : null
+    pressedRow?.setAttribute('data-mobile-row-pressed', '')
     const row = target.matches('[role="button"], .mini-player-open, .nav-item, [role="menuitem"], .am-secondary-row, .sort-sheet-option, .mobile-choice-option, .song-menu__item') || !!target.closest('.queue-item, .track-table tbody')
     target.setAttribute('data-mobile-pressed', row ? 'row' : 'control')
   }
   function move(event: PointerEvent) {
     if (pointer !== event.pointerId || !active) return
-    const rect = active.getBoundingClientRect()
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 10 || event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) clear()
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 10 || event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) clear()
   }
   function up(event: PointerEvent) { if (pointer === event.pointerId) clear() }
   function key(event: KeyboardEvent) {
@@ -35,7 +41,7 @@ export function mobileFeedback(node: HTMLElement) {
   }
   node.addEventListener('pointerdown', down, true)
   node.addEventListener('keydown', key, true)
-  window.addEventListener('pointermove', move, true)
+  window.addEventListener('pointermove', move, { capture: true, passive: true })
   window.addEventListener('pointerup', up, true)
   window.addEventListener('pointercancel', up, true)
   window.addEventListener('keyup', clear, true)
