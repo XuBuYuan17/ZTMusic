@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  RUST_TOOLCHAIN: 1.88.0
+  RUST_TOOLCHAIN: 1.100.1
 
 concurrency:
   group: rust-tests-${{ github.ref }}

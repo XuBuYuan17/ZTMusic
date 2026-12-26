@@ -252,17 +252,19 @@ html.mobile-runtime .app-shell > .sidebar.in-drawer {
   background: var(--md-container);
   backdrop-filter: none;
   box-shadow: var(--md-shadow);
-  transform: translateX(-104%);
-  transition: transform 220ms var(--ease-out);
-  visibility: hidden;
-  pointer-events: none;
+  transform: translateX(-100%);
+  /* visibility 延迟到滑出结束再隐藏：否则关闭瞬间内容直接消失，只剩一条空白面板 */
+  transition: transform 280ms var(--ease-out-expo), visibility 0s linear 280ms;
+  visibility: hidden; pointer-events: none; will-change: transform;
 }
 
 html.mobile-runtime .app-shell > .sidebar.in-drawer.open {
   transform: translateX(0);
-  visibility: visible;
-  pointer-events: auto;
+  transition: transform 320ms var(--ease-spring-soft), visibility 0s linear 0s;
+  visibility: visible; pointer-events: auto;
 }
+
+@media (prefers-reduced-motion: reduce) { html.mobile-runtime .app-shell > .sidebar.in-drawer, html.mobile-runtime .app-shell > .sidebar.in-drawer.open { transition: none; will-change: auto; } }
 
 html.mobile-runtime .mobile-sidebar-backdrop {
   position: fixed;

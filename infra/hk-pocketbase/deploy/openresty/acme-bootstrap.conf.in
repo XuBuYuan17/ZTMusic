@@ -1,0 +1,21 @@
+# 签发期间的临时 HTTP-01 入口：只有 80、只有 acme-challenge 可读，别的都 404。
+# 渲染落地：@PB_WEBSITE_DIR@/conf.d/@PB_SITE@.conf
+# 签完证书后 issue-cert.sh 会用 openresty/site.conf.in 渲染出的整站配置覆盖它。
+server {
+    listen 80;
+    listen [::]:80;
+    server_name @PB_DOMAIN@;
+    access_log @PB_SITE_DIR_NGINX@/log/access.log main;
+    error_log @PB_SITE_DIR_NGINX@/log/error.log;
+    root @PB_SITE_DIR_NGINX@/index;
+
+    location ^~ /.well-known/acme-challenge {
+        allow all;
+        default_type "text/plain";
+    }
+
+    # 签发窗口不转发到 PocketBase：避免把还没上 HTTPS 的后台暴露在 80 上
+    location / {
+        return 404;
+    }
+}
