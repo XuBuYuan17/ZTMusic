@@ -73,6 +73,21 @@ MobileApp
 
 全局令牌定义在 `src/app.css` 的 `:root` 和 `[data-theme="dark"]`。新增公共组件应优先使用令牌，不直接写主题相关颜色。
 
+桌面密度档位与栅格收口在最后加载的 `src/styles/design-system.css`：
+
+| 视口宽度 | 内容最大宽 | 内容边距 | 音乐库（未登录） | 发现页封面列 |
+|---|---:|---:|---|---:|
+| `>= 1600px` | 1440px | 48px | 24 栏（16 + 8） | 6 |
+| `1280–1599px` | 1280px | 40px | 24 栏（16 + 8） | 6 |
+| `1024–1279px` | 1160px | 32px | 单列 | 4 |
+| `900–1023px` | 1160px | 24px | 单列 | 3 |
+| `< 900px` | 1160px | 16px | 单列 | 3 |
+
+- 桌面 `< 1120px` 侧栏由 JS 自动收为图标栏；侧栏宽度不做过渡动画，只切换内容显隐。
+- 关键动效令牌：`--ease-out-expo`（`cubic-bezier(0.22, 1, 0.36, 1)`）、`--ease-spring-soft`、`--ease-exit`；按压统一 `.97`。
+- 焦点环走 `--focus-ring-*`，安全区走 `--safe-*`；移动端新增 hover 动效必须包在 `@media (hover: hover)`。
+- 只对 `transform` / `opacity` 做动画；`width`、`height`、`top/left` 一律瞬切。`app.css` 提供全局 `prefers-reduced-motion` 兜底，`src/lib/utils/design-system.test.js` 守这些约束。
+
 ### 3.1 颜色
 
 | 语义 | 令牌 | 用途 |

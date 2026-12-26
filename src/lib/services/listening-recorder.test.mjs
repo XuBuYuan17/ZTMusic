@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { setImmediate } from 'node:timers/promises'
-import ts from 'typescript'
+import { stripTypeScriptTypes } from 'node:module'
 import { ListeningSession, summarizeReport } from './listening-report.ts'
 import { ListeningCheckpoints } from '../db/listening.ts'
 import { createUuid } from '../utils/uuid.ts'
@@ -45,7 +45,7 @@ globalThis.__listeningFixture = {
   isMobileDevice: () => true,
 }
 const source = await readFile(new URL('./listening-recorder.ts', import.meta.url), 'utf8')
-const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } }).outputText
+const code = stripTypeScriptTypes(source, { mode: 'strip' })
   .replace(/^import[\s\S]*?from ['"][^'"]+['"];?\r?\n/gm, '')
 const fixture = 'const { ListeningSession, ListeningCheckpoints, createUuid, listeningDB, dbHistory, summarizeLocalListening, ncm, apiSession, isMobileDevice } = globalThis.__listeningFixture;\n'
 const recorder = await import(`data:text/javascript;base64,${Buffer.from(fixture + code).toString('base64')}`)
