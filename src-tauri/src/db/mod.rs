@@ -10,7 +10,7 @@ mod prefs;
 mod schema;
 mod track_uid;
 
-pub use accounts::{authenticate, change_password, create_user, delete_user, list_users, AccountError, LocalUser};
+pub use accounts::{authenticate, change_password, create_user, delete_user, list_users, verify_password_for, AccountError, LocalUser};
 pub use library::{
     add_favorite, add_playlist_track, create_playlist, delete_playlist, is_favorite, list_favorite_uids, list_favorites,
     list_playlist_tracks, list_playlists, remove_favorite, remove_playlist_track, rename_playlist, reorder_playlist_tracks,

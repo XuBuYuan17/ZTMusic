@@ -183,6 +183,12 @@ fn alive_hash(conn: &Connection, user_id: i64) -> Result<String, AccountError> {
     }
 }
 
+/// 只知道 `user_id` 时的口令校验（删号、改密这类入口）。语义与 `authenticate` 一致：
+/// 账号不存在或已软删一律 `UnknownAccount`，摘要坏了 `CorruptHash`。
+pub fn verify_password_for(conn: &Connection, user_id: i64, password: &str) -> Result<(), AccountError> {
+    verify_against(&alive_hash(conn, user_id)?, password)
+}
+
 fn find_alive_by_email(conn: &Connection, email: &str) -> SqlResult<Option<LocalUser>> {
     let mut stmt = conn.prepare(
         "SELECT id, email, display_name, created_at, updated_at

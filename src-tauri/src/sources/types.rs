@@ -3,21 +3,32 @@
 //! 设计约束：
 //! - 唯一键一律用 `track_uid`（`{source}:{source_id}`），跨源混排和回退换源都靠它。
 //! - 能力不支持必须返回明确的 `SourceError::Unsupported`，**不允许 panic**。
+//! - 跨边界（invoke / 落库 JSON）的字段一律 camelCase，与仓库既有的 DTO 命名一致；
+//!   Rust 侧仍用 snake_case 字段名。
 //! - 不引入服务端框架，Provider 只是纯请求/解析层。
 
 use serde::{Deserialize, Serialize};
 
 /// 音源标识。与 `db::TrackSource` 的字符串前缀保持一致，避免两套命名。
+/// 序列化名**必须**与 `as_str()`（即 `track_uid` 的前缀）一致，所以逐变体写
+/// `rename` 而不是 `rename_all`：`rename_all = "lowercase"` 会把 `Netease` 发成
+/// `netease`、`Bilibili` 发成 `bilibili`，与 `ncm` / `bili` 对不上——真机取证时
+/// 前端按 `ncm` 传参直接被 `unknown variant` 拒掉，就是这么发现的。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub enum SourceKind {
     /// `TrackMeta` 派生了 Default，需要一个明确的零值档；网易云是本项目的主源。
     #[default]
+    #[serde(rename = "ncm")]
     Netease,
+    #[serde(rename = "qq")]
     Qq,
+    #[serde(rename = "kuwo")]
     Kuwo,
+    #[serde(rename = "bili")]
     Bilibili,
+    #[serde(rename = "local")]
     Local,
+    #[serde(rename = "webdav")]
     WebDav,
 }
 
@@ -50,6 +61,7 @@ impl SourceKind {
 pub type Quality = String;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TrackMeta {
     pub track_uid: String,
     pub source: SourceKind,
@@ -71,6 +83,7 @@ impl TrackMeta {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StreamInfo {
     pub track_uid: String,
     pub url: String,
@@ -85,6 +98,7 @@ pub struct StreamInfo {
 
 /// 纯行级 LRC。哲听的弹簧引擎只吃行级时间戳，不做逐字。
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LyricPayload {
     pub track_uid: String,
     pub lrc: String,
@@ -94,6 +108,7 @@ pub struct LyricPayload {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SearchQuery {
     pub keyword: String,
     pub limit: u32,
@@ -105,6 +120,7 @@ pub struct SearchPage {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlaylistRef {
     pub source: SourceKind,
     pub playlist_id: String,
@@ -134,14 +150,15 @@ pub struct SourceStatus {
 }
 
 /// 聚合搜索中单个音源的结果：成功带条目，失败带明确错误，两者互斥。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SourceOutcome {
     pub kind: SourceKind,
     pub tracks: Vec<TrackMeta>,
     pub error: Option<SourceError>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct MultiSearch {
     pub outcomes: Vec<SourceOutcome>,
 }
@@ -157,7 +174,8 @@ impl MultiSearch {
 }
 
 /// 回退换源成功时，`actual_source` 会与请求源不同，前端据此提示。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ResolvedStream {
     pub stream: StreamInfo,
     pub requested_source: SourceKind,
@@ -166,7 +184,8 @@ pub struct ResolvedStream {
 }
 
 /// 明确的错误分类：调用方可以据此决定重试、换源还是直接提示用户。
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// 带 `Serialize` 是因为聚合搜索要把"这一源失败的原因"原样交给前端区分展示。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SourceError {
     /// 该源不支持这个能力（例如本地库没有搜索）。
     Unsupported(&'static str),
@@ -243,6 +262,17 @@ mod tests {
             assert_eq!(SourceKind::from_prefix(kind.as_str()), Some(kind));
         }
         assert_eq!(SourceKind::from_prefix("tidal"), None);
+    }
+
+    /// 同一套源标识只能有一份拼写。`as_str` 决定 `track_uid` 前缀，serde 决定
+    /// 跨边界 JSON 里写什么；两者一旦分叉，调用方就得记两套名字。
+    #[test]
+    fn serde_names_are_the_same_strings_as_uid_prefixes() {
+        for kind in [SourceKind::Netease, SourceKind::Qq, SourceKind::Kuwo, SourceKind::Bilibili, SourceKind::Local, SourceKind::WebDav] {
+            let json = serde_json::to_value(kind).expect("serializable");
+            assert_eq!(json.as_str(), Some(kind.as_str()), "serde name drifted for {kind:?}");
+            assert_eq!(serde_json::from_value::<SourceKind>(json).expect("deserializable"), kind);
+        }
     }
 
     #[test]
