@@ -35,7 +35,7 @@
     --mat-ease: cubic-bezier(.22, .7, .28, 1);
     /* 侧面/背面：深色主题抬一点灰当边光（纯黑在深色页面里等于没有厚度），
        浅色主题压深当背光那一刀 —— 两边都要和页面背景拉开对比 */
-    --mat-edge: color-mix(in srgb, var(--bg-elevated) 40%, #7a7a82);
+    --mat-edge: var(--border-strong);
     --mat-sheen: .14;
 
     position: relative;
@@ -134,8 +134,12 @@
 
   /* 浅色主题：侧面是「背光的那一刀」，要比页面深但不用纯黑，否则像描了粗边 */
   :global([data-theme='light']) .material {
-    --mat-edge: color-mix(in srgb, var(--bg-elevated) 30%, #4a4a50);
+    --mat-edge: var(--border-strong);
     --mat-sheen: .1;
+  }
+  @supports (color: color-mix(in srgb, red, blue)) {
+    .material { --mat-edge: color-mix(in srgb, var(--bg-elevated) 40%, #7a7a82); }
+    :global([data-theme='light']) .material { --mat-edge: color-mix(in srgb, var(--bg-elevated) 30%, #4a4a50); }
   }
   :global([data-theme='light']) .material::before {
     box-shadow: 0 2px 3px rgb(0 0 0 / .16), 2px 5px 8px rgb(0 0 0 / .1), 4px 9px 16px rgb(0 0 0 / .05);

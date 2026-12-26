@@ -77,7 +77,7 @@ html:not(.mobile-runtime) .ly-cover-wrap.vinyl-theme .ly-cover {
   }
   html:not(.mobile-runtime) .ly-cover-wrap.vinyl-theme.playing img { animation-play-state: running; }
 }
-@keyframes desktop-vinyl-spin { to { rotate: 1turn; } }
+@keyframes desktop-vinyl-spin { to { transform: rotate(1turn); } }
 
 html:not(.mobile-runtime) .player-bar,
 html:not(.mobile-runtime) .mini-player-open,

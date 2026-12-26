@@ -81,7 +81,7 @@ html.mobile-runtime #app {
 html.mobile-runtime .app-shell {
   width: 100%;
   /* 顶部安全区由系统安全区提供；桌面悬浮药丸不再占用整行高度。 */
-  height: calc(var(--mobile-viewport-height, 100dvh) - var(--app-top-inset));
+  height: calc(var(--mobile-viewport-height, 100vh) - var(--app-top-inset));
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -243,7 +243,7 @@ html.mobile-runtime .app-shell > .sidebar.in-drawer {
   z-index: 210;
   display: flex !important;
   width: min(82vw, var(--sidebar-w));
-  height: var(--mobile-viewport-height, 100dvh);
+  height: var(--mobile-viewport-height, 100vh);
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
   border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
@@ -463,7 +463,7 @@ html.mobile-runtime.mobile-keyboard-open .mobile-page-content__inner {
 /* PC page components keep their visual system; only their geometry changes. */
 html.mobile-runtime .profile-home { gap: var(--mobile-section-gap); }
 html.mobile-runtime .profile-home__cover-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
-html.mobile-runtime .profile-home__logged-out { min-height: calc(100dvh - 190px); }
+html.mobile-runtime .profile-home__logged-out { min-height: calc(100vh - 190px); }
 
 @media (max-width: 420px) {
   html.mobile-runtime .player-bar__lcd { gap: 8px; }
@@ -636,10 +636,10 @@ html.mobile-runtime :is(.mobile-choice-sheet, .am-more-menu[data-bottom-panel], 
   position: fixed;
   left: 0;
   right: 0;
-  bottom: max(0px, calc(100dvh - var(--mobile-viewport-height, 100dvh) - var(--mobile-viewport-top, 0px)));
+  bottom: max(0px, calc(100vh - var(--mobile-viewport-height, 100vh) - var(--mobile-viewport-top, 0px)));
   width: 100%;
   max-width: 760px;
-  max-height: min(calc(var(--mobile-viewport-height, 100dvh) * .85), calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))));
+  max-height: min(calc(var(--mobile-viewport-height, 100vh) * .85), calc(var(--mobile-viewport-height, 100vh) - max(24px, env(safe-area-inset-top))));
   margin-inline: auto;
   display: flex;
   flex-direction: column;
@@ -665,7 +665,7 @@ html.mobile-runtime .am-secondary-backdrop { background: rgb(0 0 0 / .4); }
 html.mobile-runtime .am-more-btn { width: 48px; height: 48px; border-radius: 999px; }
 html.mobile-runtime .am-more-track { flex-shrink: 0; margin: 0 12px 8px; padding: 8px; border: 0; border-radius: var(--radius-md); background: var(--md-container); }
 html.mobile-runtime .am-more-body .am-more-item svg { color: var(--md-primary); }
-html.mobile-runtime .am-secondary-sheet.detail { height: min(calc(var(--mobile-viewport-height, 100dvh) * .75), 680px); }
+html.mobile-runtime .am-secondary-sheet.detail { height: min(calc(var(--mobile-viewport-height, 100vh) * .75), 680px); }
 html.mobile-runtime .am-secondary-context { min-height: 0; }
 html.mobile-runtime .am-secondary-sheet.compact .am-secondary-list { padding-bottom: 8px; }
 html.mobile-runtime .am-secondary-context { padding-bottom: 0; }
@@ -684,7 +684,7 @@ html.mobile-runtime .queue-item :is(.queue-item-cover, .queue-item-title) { poin
 html.mobile-runtime .queue-item :is(.artist-names, .artist-link, .artist-name, .queue-item-remove) { position: relative; z-index: 1; }
 
 html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop, .follow-dialog-backdrop, .chat-modal-backdrop) { overscroll-behavior: contain; backdrop-filter: none; -webkit-backdrop-filter: none; }
-html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop) { top: max(var(--win-ctrl-safe-top), var(--mobile-viewport-top, 0px)); bottom: auto; height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--win-ctrl-safe-top) - var(--mobile-viewport-top, 0px)))); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
+html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop) { top: max(var(--win-ctrl-safe-top), var(--mobile-viewport-top, 0px)); bottom: auto; height: calc(var(--mobile-viewport-height, 100vh) - max(0px, calc(var(--win-ctrl-safe-top) - var(--mobile-viewport-top, 0px)))); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
 html.mobile-runtime :is(.login-card, .library-modal, .confirm-card) { width: min(100%, 420px); max-width: 100%; max-height: 100%; overflow-y: auto; border-radius: var(--radius-xl); overscroll-behavior: contain; }
 html.mobile-runtime :is(.login-card .close-btn, .follow-dialog-close, .chat-send-btn, .dialog-close, .modal-close, .song-menu__panel-back) { min-width: 48px; min-height: 48px; }
 html.mobile-runtime :is(.login-card input, .library-modal input, .chat-input) { min-height: 48px; border-radius: var(--radius-sm); background: var(--md-surface); color: var(--text); }
@@ -850,7 +850,7 @@ html.mobile-runtime.android-startup-pending .wallpaper-layer { opacity: 0; }
 
 
 html.android-runtime.mobile-runtime .app-shell {
-  height: var(--mobile-viewport-height, 100dvh);
+  height: var(--mobile-viewport-height, 100vh);
   margin-top: 0;
 }
 html.android-runtime.mobile-runtime .mobile-app { padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }

@@ -1,6 +1,6 @@
 /* Mobile player geometry. Desktop keeps its original cover/lyrics layout. */
 html.mobile-runtime .ly-fullscreen {
-  position: fixed; inset: 0; z-index: 300; height: 100dvh; padding: 0;
+  position: fixed; inset: 0; z-index: 300; height: 100vh; padding: 0;
   opacity: 1; transform: none; scale: 1; clip-path: none; overflow: hidden; background: transparent;
   pointer-events: auto; transition: none; will-change: auto;
 }
@@ -20,11 +20,11 @@ html.mobile-runtime.mobile-floating-dock .surface-transitioning .player-surface-
 html.mobile-runtime.mobile-floating-dock .surface-transitioning .player-surface-mini .mini-player-open { height: 48px; }
 html.mobile-runtime .ly-container .apple-music-player {
   --radius-artwork: 8%;
-  --player-layout-gap: clamp(10px, 2.85dvh, 24px);
-  --player-layout-top: clamp(36px, 6.64dvh, 56px);
-  --player-layout-bottom: clamp(8px, 2.37dvh, 20px);
-  --player-controls-height: clamp(160px, 21dvh, 176px);
-  --player-cover-height: max(0px, calc(100dvh - var(--player-layout-top) - var(--player-layout-bottom) - 3 * var(--player-layout-gap) - var(--player-controls-height) - 132px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  --player-layout-gap: clamp(10px, 2.85vh, 24px);
+  --player-layout-top: clamp(36px, 6.64vh, 56px);
+  --player-layout-bottom: clamp(8px, 2.37vh, 20px);
+  --player-controls-height: clamp(160px, 21vh, 176px);
+  --player-cover-height: max(0px, calc(100vh - var(--player-layout-top) - var(--player-layout-bottom) - 3 * var(--player-layout-gap) - var(--player-controls-height) - 132px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto var(--player-controls-height) 48px; align-content: stretch;
   gap: var(--player-layout-gap); padding: calc(var(--player-layout-top) + var(--player-titlebar-offset, 0px) + env(safe-area-inset-top)) max(24px, calc((100vw - 480px) / 2)) calc(var(--player-layout-bottom) + env(safe-area-inset-bottom));
   font-family: var(--font); overflow: hidden; transform: none; opacity: 1;
@@ -52,7 +52,7 @@ html.mobile-runtime .ly-container .am-track-artist { color: rgba(255,255,255,.75
 html.mobile-runtime .ly-container .am-bottom-controls {
   position: relative; inset: auto; grid-row: 3; grid-column: 1; width: 100%; margin: 0; opacity: 1; transform: none; pointer-events: auto; transition: none;
 }
-html.mobile-runtime .ly-container .am-play-row { justify-content: space-around; gap: 16px; padding-top: clamp(12px, 2.8dvh, 20px); }
+html.mobile-runtime .ly-container .am-play-row { justify-content: space-around; gap: 16px; padding-top: clamp(12px, 2.8vh, 20px); }
 html.mobile-runtime .ly-container .am-ctrl-btn { width: 48px; height: 48px; color: #f8eff4; background: transparent; border-radius: var(--radius-md); }
 html.mobile-runtime .ly-container .am-ctrl-btn .am-icon { width: clamp(32px, 9vw, 38px); height: clamp(32px, 9vw, 38px); }
 html.mobile-runtime .ly-container .am-ctrl-btn:is(:active, :focus-visible) { background: rgba(255,255,255,.12); }
@@ -187,13 +187,13 @@ html.mobile-runtime .ly-container :is(.am-mobile-like, .am-mobile-footer button)
     grid-template-columns: minmax(0, 340px) minmax(0, 520px);
     grid-template-rows: minmax(0, 1fr) auto auto 48px minmax(0, 1fr);
     justify-content: center;
-    column-gap: clamp(24px, 4vw, 48px); row-gap: clamp(4px, 1dvh, 10px);
+    column-gap: clamp(24px, 4vw, 48px); row-gap: clamp(4px, 1vh, 10px);
     padding: calc(24px + var(--player-titlebar-offset, 0px) + env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   }
   html.mobile-runtime .ly-container .am-flying-cover,
   html.mobile-runtime .ly-container .vinyl-theme:not(.lyrics-mode) .am-flying-cover {
     grid-column: 1; grid-row: 1 / 6; align-self: center; justify-self: center;
-    width: min(100%, max(0px, calc(100dvh - 72px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 320px); margin: 0;
+    width: min(100%, max(0px, calc(100vh - 72px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom))), 320px); margin: 0;
   }
   html.mobile-runtime .ly-container .am-track-info { grid-column: 2; grid-row: 2; align-self: center; }
   html.mobile-runtime .ly-container .am-bottom-controls { grid-column: 2; grid-row: 3; }
@@ -202,7 +202,7 @@ html.mobile-runtime .ly-container :is(.am-mobile-like, .am-mobile-footer button)
   html.mobile-runtime .ly-container .am-mobile-like,
   html.mobile-runtime .ly-container .am-more-shell { grid-column: 2; grid-row: 2; align-self: center; }
   html.mobile-runtime .ly-container .lyrics-mode {
-    --lyrics-cover-size: min(280px, max(0px, calc(100dvh - 78px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - max(16px, env(safe-area-inset-bottom)))));
+    --lyrics-cover-size: min(280px, max(0px, calc(100vh - 78px - var(--player-titlebar-offset, 0px) - env(safe-area-inset-top) - max(16px, env(safe-area-inset-bottom)))));
     grid-template-columns: var(--lyrics-cover-size) minmax(0, 620px);
     grid-template-rows: minmax(0, 1fr) auto;
     column-gap: clamp(28px, 4vw, 48px);

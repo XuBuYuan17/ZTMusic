@@ -381,7 +381,7 @@
   .source-add-dialog .source-plugin-add-footer { flex-direction: column; align-items: stretch; }
   .source-add-dialog .source-plugin-add-footer small, .source-add-dialog .source-plugin-status { font-size: .8125rem; line-height: 1.5; }
   .source-add-dialog .source-plugin-add-footer button { align-self: stretch; min-height: 48px; font-size: 1.0625rem; font-weight: 400; }
-  :global(html.mobile-keyboard-open) .source-add-portal { top: var(--mobile-viewport-top, 0px); bottom: auto; height: var(--mobile-viewport-height, 100dvh); }
+  :global(html.mobile-keyboard-open) .source-add-portal { top: var(--mobile-viewport-top, 0px); bottom: auto; height: var(--mobile-viewport-height, 100vh); }
 
   .mobile .source-plugin-row { padding: 12px 16px; display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: center; gap: 4px 12px; }
   .mobile .source-plugin-row > :global(.m-switch) { grid-column: 2; grid-row: 1; }

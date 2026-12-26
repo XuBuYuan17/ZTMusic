@@ -39,10 +39,8 @@
   .hero > div { padding: 10px 12px; gap: 2px; border-color: rgb(255 255 255 / .14); background: rgb(0 0 0 / .32); }
   .hero dt { color: rgb(255 255 255 / .76); }
   .hero dd { color: white; }
-  @container account (max-width: 480px) {
-    .stat-grid > div { padding: 8px; }
-    dd { font-size: 16px; }
-  }
+  :global(.account-card:not(.is-wide)) .stat-grid > div { padding: 8px; }
+  :global(.account-card:not(.is-wide)) .stat-grid dd { font-size: 16px; }
   :global(html.mobile-runtime) .hero { grid-template-columns: repeat(var(--stat-count), minmax(0, 1fr)); gap: 5px; }
   :global(html.mobile-runtime) .hero > div { padding: 8px 5px; text-align: center; }
   :global(html.mobile-runtime) .hero dd { font-size: 14px; }

@@ -396,9 +396,9 @@
   }
 
   .similar-song-play:focus-visible { outline-offset: -2px; }
-  .similar-song-row:has(.similar-song-play:active) { background: var(--bg-hover); }
+  .similar-song-row:active { background: var(--bg-hover); }
 
   @media (hover: hover) {
-    .similar-song-row:has(.similar-song-play:hover) { background: var(--bg-hover); }
+    .similar-song-row:hover { background: var(--bg-hover); }
   }
 </style>

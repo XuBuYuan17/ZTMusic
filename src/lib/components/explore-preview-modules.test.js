@@ -68,7 +68,7 @@ assert.ok(discoverRow.includes('<SongMoreButton'), 'compact discover rows keep t
 assert.ok(discoverRow.includes('onOpenArtist') && discoverRow.includes('artist.id'), 'songs still render clickable artists')
 assert.ok(libraryRecent.includes('variant="rows"'), 'the library recent list keeps the shared row style')
 assert.ok(moreButton.includes('<MoreButton'), 'song rows delegate to the shared control')
-assert.match(morePrimitive, /\.zt-more-glyph\s*\{[^}]*rotate: 90deg/, 'the shared ellipsis is vertical')
+assert.match(morePrimitive, /\.zt-more-glyph\s*\{[^}]*transform: rotate\(90deg\)/, 'the shared ellipsis is vertical')
 assert.match(morePrimitive, /onclick=\{\(event\) => \{ event\.stopPropagation\(\); onOpen\(event\)/, 'opening the more menu cannot start playback by bubbling')
 assert.ok(songs.includes('toSongRows(songs)'), 'discover rows go through the shared song-row normalizer')
 assert.ok(songRow.includes('col-artist') && songRow.includes('artist-links'), 'shared song rows keep clickable artists')

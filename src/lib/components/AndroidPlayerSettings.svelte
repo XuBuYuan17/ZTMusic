@@ -273,7 +273,7 @@
 
   {#if active && permission}
     <div class="desktop-lyrics-settings">
-      <div class="settings-section settings-section--wide">
+      <div class="settings-section settings-section--wide settings-section--choice settings-section--interaction">
         <div class="section-heading">
           <div><strong>交互方式</strong><span>控制悬浮歌词是否可移动、可点击，以及是否显示翻译</span></div>
         </div>
@@ -294,7 +294,7 @@
         <input id="native-lyrics-size" type="range" min="14" max="36" step="1" bind:value={fontSize} onchange={saveSettings} />
       </label>
 
-      <div class="settings-section settings-section--wide">
+      <div class="settings-section settings-section--wide settings-section--choice">
         <div class="section-heading"><div><strong>字体风格</strong><span>仅影响 Android 桌面悬浮歌词</span></div></div>
         <div class="choice-row" role="radiogroup" aria-label="桌面歌词字体">
           {#each [['sans-serif', '默认'], ['serif', '衬线'], ['monospace', '等宽']] as [value, label]}
@@ -454,9 +454,9 @@
   .mobile .desktop-lyrics-head { display: none; }
   .mobile .desktop-lyrics-primary { min-height: 52px; }
   .mobile .primary-copy span { color: var(--text-secondary); }
-  .mobile .settings-section:has(.mobile-interaction-rows) { padding: 0; }
-  .mobile .settings-section:has(.mobile-interaction-rows) .section-heading { padding: 14px 16px 4px; }
-  .mobile .settings-section:has(.mobile-interaction-rows) .section-heading span { display: none; }
+  .mobile .settings-section--interaction { padding: 0; }
+  .mobile .settings-section--interaction .section-heading { padding: 14px 16px 4px; }
+  .mobile .settings-section--interaction .section-heading span { display: none; }
   .mobile .mobile-interaction-rows { display: grid; gap: 0; margin: 0; }
   .mobile .mobile-interaction-rows button { position: relative; min-height: 52px; margin: 0 16px; padding: 10px 64px 10px 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 1.0625rem; color: var(--text); text-align: left; }
   .mobile .mobile-interaction-rows button.active { background: transparent; color: var(--text); box-shadow: none; }
@@ -465,7 +465,7 @@
   .mobile .mobile-interaction-rows button.active::before { background: var(--md-primary); }
   .mobile .mobile-interaction-rows button::after { content: ''; position: absolute; right: 23px; top: calc(50% - 13px); width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
   .mobile .mobile-interaction-rows button.active::after { right: 3px; }
-  .mobile .settings-section:has(.choice-row) .section-heading strong { font-size: .8125rem; color: var(--text-secondary); }
+  .mobile .settings-section--choice .section-heading strong { font-size: .8125rem; color: var(--text-secondary); }
   .mobile .choice-row[role='radiogroup'] { display: grid; gap: 0; }
   .mobile .choice-row[role='radiogroup'] button { min-height: 48px; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-radius: 0; background: transparent; color: var(--text); font-size: 1.0625rem; }
   .mobile .choice-row[role='radiogroup'] button + button { border-top: 1px solid var(--border); }

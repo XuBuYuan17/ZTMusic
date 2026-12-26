@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { containerClasses } from '../app/container-classes.ts'
   import ProfileAvatar from './ui/ProfileAvatar.svelte'
   import IdentityBadge from './ui/IdentityBadge.svelte'
   import StatGrid from './ui/StatGrid.svelte'
@@ -195,7 +196,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<header class="account-card" class:account-card--bili={slide === 1}
+<header class="account-card" class:account-card--bili={slide === 1} use:containerClasses={{ 'is-wide': 560, 'is-wider': 820 }}
   role="region" aria-label="账号资料卡，可左右滑动或点击音源切换"
   onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerCancel}
   onclickcapture={blockDragClick} onkeydown={keydown}>
@@ -262,7 +263,6 @@
     --account-thumb: rgba(255, 255, 255, .13);
     --account-divider: rgba(255, 255, 255, .08);
     --account-stat-hover: rgba(255, 255, 255, .055);
-    container: account / inline-size;
     position: relative;
     isolation: isolate;
     min-width: 0;
@@ -355,42 +355,38 @@
   .account-card__content :global(.account-card__stats > div:not(:last-child)::after) { content: ''; position: absolute; top: 18%; bottom: 18%; right: 0; width: 1px; background: var(--account-divider); }
   .account-card__content :global(.account-card__stats dd) { order: 0; margin: 0; color: var(--text); font-size: 20px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .account-card__content :global(.account-card__stats dt) { order: 1; color: var(--text-secondary); font-size: 11px; line-height: 1.25; white-space: nowrap; }
-  @container account (min-width: 560px) {
-    .account-card__content { display: grid; grid-template-columns: minmax(0, 1.35fr) auto minmax(0, .95fr); align-items: center; gap: 18px; padding: 18px 22px; }
-    .account-card__identity-col { gap: 12px; }
-    .account-card__identity-top { gap: 14px; }
-    .account-card__identity-text { gap: 4px; }
-    .account-card__avatar-stage { --profile-avatar-size: 72px; }
-    .account-card h1, .account-card__name { font-size: 20px; }
-    .account-card__name-line { gap: 6px 8px; }
-    .account-card__name-line :global(.identity-badge) { padding: 2px 8px; font-size: 11px; line-height: 1.4; }
-    .account-card__social { font-size: 12px; line-height: 1.5; }
-    .account-card__bio { font-size: 13px; line-height: 1.5; }
-    .account-card__connect { padding: 5px 12px; font-size: 12px; }
-    .account-card__switcher--desktop { display: block; }
-    .account-card__switcher--mobile { display: none; }
-    .account-card__divider { display: block; width: 1px; height: 64px; background: linear-gradient(to bottom, transparent, var(--account-divider) 18%, var(--account-divider) 82%, transparent); }
-    .account-card__plat-btn { padding: 7px 10px; }
-    .account-card__content :global(.account-card__stats) { gap: 4px; padding: 0; border: 0; }
-    .account-card__content :global(.account-card__stats > div) { gap: 3px; padding: 8px 4px; border-radius: var(--radius-md); transition: background-color .18s ease, transform .18s var(--spring); }
-    .account-card__content :global(.account-card__stats > div:hover) { background: var(--account-stat-hover); transform: translateY(-2px); }
-    .account-card__content :global(.account-card__stats > div:not(:last-child)::after) { display: none; }
-    .account-card__content :global(.account-card__stats dd) { font-size: 22px; }
-    .account-card__content :global(.account-card__stats dt) { font-size: 12px; }
-  }
-  @container account (min-width: 820px) {
-    .account-card__content { gap: 26px; padding: 26px 30px; }
-    .account-card__identity-col { gap: 18px; }
-    .account-card__identity-top { gap: 18px; }
-    .account-card__avatar-stage { --profile-avatar-size: 82px; }
-    .account-card h1, .account-card__name { font-size: 22px; }
-    .account-card__divider { height: 84px; }
-    .account-card__plat-btn { padding: 7px 14px; font-size: 12.5px; }
-    .account-card__plat-state { display: inline; }
-    .account-card__content :global(.account-card__stats) { gap: 6px; }
-    .account-card__content :global(.account-card__stats > div) { gap: 4px; padding: 12px 8px; }
-    .account-card__content :global(.account-card__stats dd) { font-size: 26px; }
-  }
+  .account-card.is-wide .account-card__content { display: grid; grid-template-columns: minmax(0, 1.35fr) auto minmax(0, .95fr); align-items: center; gap: 18px; padding: 18px 22px; }
+  .account-card.is-wide .account-card__identity-col { gap: 12px; }
+  .account-card.is-wide .account-card__identity-top { gap: 14px; }
+  .account-card.is-wide .account-card__identity-text { gap: 4px; }
+  .account-card.is-wide .account-card__avatar-stage { --profile-avatar-size: 72px; }
+  .account-card.is-wide h1, .account-card.is-wide .account-card__name { font-size: 20px; }
+  .account-card.is-wide .account-card__name-line { gap: 6px 8px; }
+  .account-card.is-wide .account-card__name-line :global(.identity-badge) { padding: 2px 8px; font-size: 11px; line-height: 1.4; }
+  .account-card.is-wide .account-card__social { font-size: 12px; line-height: 1.5; }
+  .account-card.is-wide .account-card__bio { font-size: 13px; line-height: 1.5; }
+  .account-card.is-wide .account-card__connect { padding: 5px 12px; font-size: 12px; }
+  .account-card.is-wide .account-card__switcher--desktop { display: block; }
+  .account-card.is-wide .account-card__switcher--mobile { display: none; }
+  .account-card.is-wide .account-card__divider { display: block; width: 1px; height: 64px; background: linear-gradient(to bottom, transparent, var(--account-divider) 18%, var(--account-divider) 82%, transparent); }
+  .account-card.is-wide .account-card__plat-btn { padding: 7px 10px; }
+  .account-card.is-wide .account-card__content :global(.account-card__stats) { gap: 4px; padding: 0; border: 0; }
+  .account-card.is-wide .account-card__content :global(.account-card__stats > div) { gap: 3px; padding: 8px 4px; border-radius: var(--radius-md); transition: background-color .18s ease, transform .18s var(--spring); }
+  .account-card.is-wide .account-card__content :global(.account-card__stats > div:hover) { background: var(--account-stat-hover); transform: translateY(-2px); }
+  .account-card.is-wide .account-card__content :global(.account-card__stats > div:not(:last-child)::after) { display: none; }
+  .account-card.is-wide .account-card__content :global(.account-card__stats dd) { font-size: 22px; }
+  .account-card.is-wide .account-card__content :global(.account-card__stats dt) { font-size: 12px; }
+  .account-card.is-wider .account-card__content { gap: 26px; padding: 26px 30px; }
+  .account-card.is-wider .account-card__identity-col { gap: 18px; }
+  .account-card.is-wider .account-card__identity-top { gap: 18px; }
+  .account-card.is-wider .account-card__avatar-stage { --profile-avatar-size: 82px; }
+  .account-card.is-wider h1, .account-card.is-wider .account-card__name { font-size: 22px; }
+  .account-card.is-wider .account-card__divider { height: 84px; }
+  .account-card.is-wider .account-card__plat-btn { padding: 7px 14px; font-size: 12.5px; }
+  .account-card.is-wider .account-card__plat-state { display: inline; }
+  .account-card.is-wider .account-card__content :global(.account-card__stats) { gap: 6px; }
+  .account-card.is-wider .account-card__content :global(.account-card__stats > div) { gap: 4px; padding: 12px 8px; }
+  .account-card.is-wider .account-card__content :global(.account-card__stats dd) { font-size: 26px; }
   @media (prefers-reduced-motion: reduce) {
     .account-card__aura, .account-card__status-dot::after { animation: none; }
     .account-card__pill-thumb, .account-card__avatar-stage :global(.account-card__avatar), .account-card__content :global(.account-card__stats > div), .account-card__aura, .account-card__avatar-glow { transition: none; }
