@@ -241,9 +241,9 @@ export function createHandDeck(host: HandDeckHost) {
       p.br = damp(p.br, targetBr, HAND_DAMP_SPEED, dt)
       const z = String(rest.z)
       if (el.style.zIndex !== z) el.style.zIndex = z
-      const opacity = Math.max(0, Math.min(1, p.op)).toFixed(3), filter = `brightness(${p.br.toFixed(3)})`
-      const transform = handPoseTransform(p), pe = rest.op <= 0.05 ? 'none' : '', key = `${opacity}|${filter}|${transform}|${pe}`
-      if (lastStyle[i] !== key) { lastStyle[i] = key; wrote = true; el.style.opacity = opacity; el.style.filter = filter; el.style.transform = transform; el.style.pointerEvents = pe }
+      const opacity = Math.max(0, Math.min(1, p.op)).toFixed(3), dimOpacity = (1 - p.br).toFixed(3)
+      const transform = handPoseTransform(p), pe = rest.op <= 0.05 ? 'none' : '', key = `${opacity}|${dimOpacity}|${transform}|${pe}`
+      if (lastStyle[i] !== key) { lastStyle[i] = key; wrote = true; el.style.opacity = opacity; el.style.transform = transform; el.style.pointerEvents = pe; const dim = ((el as unknown as { __handDim?: HTMLElement | null }).__handDim ??= (el.querySelector?.('.hand-dim') as HTMLElement | null) ?? null); if (dim) dim.style.opacity = dimOpacity }
     }
     return Boolean(pointer?.dragging) || moving || dealPending || wrote || glowPending || (!moving && hoverCandidate !== hovered)
   }

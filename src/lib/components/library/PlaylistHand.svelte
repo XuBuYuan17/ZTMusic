@@ -244,6 +244,7 @@
                   <Icon name="music" size={26} />
                 {/if}
                 <span class="hand-sheen" aria-hidden="true"></span>
+                <span class="hand-dim" aria-hidden="true"></span>
                 <em class="hand-source" class:hand-source--bili={card.kind === 'bili'} title={card.kind === 'bili' ? 'B站' : '网易云音乐'}>
                   <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" decoding="async" />
                 </em>
@@ -308,6 +309,7 @@
   :global(.hand-card.is-hovered) .hand-cover { box-shadow: 0 26px 52px rgb(0 0 0 / .52), 0 0 0 1px rgb(255 255 255 / .4), 0 0 22px rgb(255 255 255 / .1), inset 0 1px 0 rgb(255 255 255 / .38); }
   .hand-cover :global(.cover-img), .hand-cover :global(.cover-base) { width: 100%; height: 100%; object-fit: cover; display: block; }
   .hand-sheen { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: linear-gradient(125deg, rgb(255 255 255 / .22) 0%, rgb(255 255 255 / .04) 35%, transparent 54%, rgb(0 0 0 / .2) 100%); opacity: .82; transition: opacity .22s ease; }
+  .hand-dim { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: #000; opacity: 0; }
   :global(.hand-card.is-hovered) .hand-sheen { opacity: 1; }
   .hand-source { position: absolute; right: 8px; bottom: 8px; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-sm); overflow: hidden; pointer-events: none; background: rgb(18 18 22 / .55); box-shadow: 0 1px 4px rgb(0 0 0 / .3); font-style: normal; line-height: 0; }
   .hand-source--bili { background: linear-gradient(160deg, #ff6f9f, #f84f85); }

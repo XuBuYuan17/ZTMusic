@@ -35,7 +35,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let builtEasing = ''
   let lastMeasureKey = ''
   let content: Array<{ node: HTMLElement; opacity: number; transform: string }> = []
-  let frozenAmbient: Array<{ node: HTMLElement; animation: string; animationPriority: string; transform: string; transformPriority: string }> = []
 
   function cancelAnimations() {
     for (const animation of animations) animation.cancel()
@@ -256,54 +255,15 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     ghost?.remove()
     ghost = undefined
     restoreIntegratedMiniCover()
-    restoreAmbientBackground()
     captured = false
     root.classList.remove('surface-transitioning')
     if (hadCapture) player.dispatchEvent(new Event('mobile-player-resume'))
-  }
-
-  function freezeAmbientBackground() {
-    if (!document.documentElement.classList.contains('mobile-runtime')) return
-    const background = root.querySelector<HTMLElement>('.ambient-background')
-    if (!background || background.dataset.transitionFrozen === 'true') return
-    background.dataset.transitionFrozen = 'true'
-    frozenAmbient = [...background.querySelectorAll<HTMLElement>('.ambient-field, .ambient-sheen, .liquid-blob')].map(node => {
-      const saved = {
-        node,
-        animation: node.style.getPropertyValue('animation'),
-        animationPriority: node.style.getPropertyPriority('animation'),
-        transform: node.style.getPropertyValue('transform'),
-        transformPriority: node.style.getPropertyPriority('transform'),
-      }
-      const transform = getComputedStyle(node).transform
-      node.style.setProperty('animation', 'none', 'important')
-      if (transform && transform !== 'none') node.style.setProperty('transform', transform, 'important')
-      return saved
-    })
-  }
-
-  function restoreAmbientBackground() {
-    const background = root.querySelector<HTMLElement>('.ambient-background')
-    if (!background || background.dataset.transitionFrozen !== 'true') return
-    for (const saved of frozenAmbient) {
-      if (!saved.node.style) continue
-      if (saved.animation) saved.node.style.setProperty('animation', saved.animation, saved.animationPriority)
-      else saved.node.style.removeProperty('animation')
-      if (saved.transform) saved.node.style.setProperty('transform', saved.transform, saved.transformPriority)
-      else saved.node.style.removeProperty('transform')
-    }
-    frozenAmbient = []
-    delete background.dataset.transitionFrozen
   }
 
   function capture() {
     if (captured) return
     captured = true
     timelineEasing = controller.phase === 'dragging' ? 'linear' : SHEET_EASING
-    // Snapshot the ambient field poses before disabling their animations. Removing
-    // CSS animations only for the transition makes Android Chrome jump to the base
-    // pose at both transition boundaries, which reads as a dark flash.
-    freezeAmbientBackground()
     root.classList.add('surface-transitioning')
     player.dispatchEvent(new Event('mobile-player-suspend'))
 
