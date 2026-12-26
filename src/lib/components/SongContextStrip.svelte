@@ -248,7 +248,7 @@
         <div class="similar-song-row">
           <span class="similar-song-cover" aria-hidden="true">
             {#if track.picUrl}
-              <img src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+              <img src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
             {:else}
               <Icon name="music-note" size={19} />
             {/if}
@@ -276,7 +276,7 @@
       {#each selectedPlaylistTracks as track, i (track.id)}
         <button class="ly-context-detail-row" onclick={() => playSelectedPlaylistTrack(track)}>
           <span class="ly-context-index">{String(i + 1).padStart(2, '0')}</span>
-          <span class="ly-context-art">{#if track.picUrl}<img src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer"/>{:else}<span class="ly-context-cover-ph">♫</span>{/if}<span class="ly-context-play"><Icon name="play" size={12}/></span></span>
+          <span class="ly-context-art">{#if track.picUrl}<img src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />{:else}<span class="ly-context-cover-ph">♫</span>{/if}<span class="ly-context-play"><Icon name="play" size={12}/></span></span>
           <span class="ly-context-track-copy"><strong>{track.name}</strong><em><ArtistNames artists={track.ar || []} onOpenArtist={openArtist}/></em></span>
           <span class="ly-context-row-action"><Icon name="play" size={13}/></span>
         </button>
@@ -288,7 +288,7 @@
     {#each similarPlaylists as pl (pl.id)}
       <button class="ly-context-detail-playlist" onclick={() => loadSimilarPlaylist(pl)}>
         <span class="ly-context-playlist-art">
-          {#if pl.coverImgUrl}<img src={coverUrl(pl.coverImgUrl, 240)} alt="" loading="lazy" referrerpolicy="no-referrer"/>{:else}<span class="ly-context-cover-ph">♫</span>{/if}
+          {#if pl.coverImgUrl}<img src={coverUrl(pl.coverImgUrl, 240)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />{:else}<span class="ly-context-cover-ph">♫</span>{/if}
         </span>
         <strong>{pl.name}</strong>
         <em>{pl.creator?.nickname || (pl.trackCount ? `${pl.trackCount} 首歌曲` : '为你推荐')}</em>
@@ -303,7 +303,7 @@
       {#each songComments as c, i (c.commentId || i)}
         <article class="ly-context-comment-row">
           <div class="ly-context-comment-avatar">
-            {#if c.user?.avatarUrl}<img src={coverUrl(c.user.avatarUrl, 72)} alt="" loading="lazy" referrerpolicy="no-referrer"/>{:else}<span>{commentInitial(c)}</span>{/if}
+            {#if c.user?.avatarUrl}<img src={coverUrl(c.user.avatarUrl, 72)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />{:else}<span>{commentInitial(c)}</span>{/if}
           </div>
           <div class="ly-context-comment-main">
             <div class="ly-context-comment-heading">

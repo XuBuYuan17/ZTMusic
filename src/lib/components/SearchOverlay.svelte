@@ -188,7 +188,7 @@
 {#snippet songRow(track: Song)}
   <button type="button" class="so-row" class:active={player.id === track.id} onclick={() => playTrack(track)}>
     {#if track.picUrl}
-      <img class="so-art" src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+      <img class="so-art" src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
     {:else}
       <span class="so-art so-art--ph">♫</span>
     {/if}
@@ -203,7 +203,7 @@
 {#snippet biliRow(track: Song)}
   <button type="button" class="so-row" class:active={player.id === track.id} onclick={() => playBiliTrack(track)}>
     {#if track.picUrl}
-      <img class="so-art" src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+      <img class="so-art" src={coverUrl(track.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
     {:else}
       <span class="so-art so-art--ph">♫</span>
     {/if}
@@ -218,7 +218,7 @@
 {#snippet artistRow(artist: ProviderArtist)}
   <button type="button" class="so-row" onclick={() => openArtist(artist)}>
     {#if artist.picUrl}
-      <img class="so-art so-art--round" src={coverUrl(artist.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+      <img class="so-art so-art--round" src={coverUrl(artist.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
     {:else}
       <span class="so-art so-art--round so-art--ph">{artist.name?.charAt(0) || '?'}</span>
     {/if}
@@ -232,7 +232,7 @@
 {#snippet playlistRow(playlist: ProviderPlaylist)}
   <button type="button" class="so-row" onclick={() => openPlaylist(playlist)}>
     {#if playlist.picUrl}
-      <img class="so-art" src={coverUrl(playlist.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+      <img class="so-art" src={coverUrl(playlist.picUrl, 96)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
     {:else}
       <span class="so-art so-art--ph">♫</span>
     {/if}
@@ -285,7 +285,7 @@
                 <h3>最佳匹配</h3>
                 <button type="button" class="so-top" onclick={() => (top.kind === 'bilibili' ? playBiliTrack(top.track) : playTrack(top.track))}>
                   {#if top.track.picUrl}
-                    <img src={coverUrl(top.track.picUrl, 240)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                    <img src={coverUrl(top.track.picUrl, 240)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
                   {:else}
                     <span class="so-top__ph">♫</span>
                   {/if}

@@ -74,7 +74,7 @@
 {#snippet cover()}
   {#if source}
     {#key source}
-      <img src={source} alt="" draggable="false" use:animateLoadedCover={source} onerror={hideBrokenImage} referrerpolicy="no-referrer" />
+      <img src={source} alt="" draggable="false" use:animateLoadedCover={source} onerror={hideBrokenImage} referrerpolicy="no-referrer" decoding="async" />
     {/key}
   {/if}
 {/snippet}
@@ -97,7 +97,7 @@
     {#if hasCover}
       <span class="feature-backdrop" aria-hidden="true">
         {#if squareMode && blurSource}
-          <img src={blurSource} alt="" draggable="false" referrerpolicy="no-referrer" onerror={backdropFailed} />
+          <img src={blurSource} alt="" draggable="false" referrerpolicy="no-referrer" onerror={backdropFailed} decoding="async" />
         {:else}
           {@render cover()}
         {/if}
@@ -106,7 +106,7 @@
     {/if}
     {#if squareMode && item}
       <span class="feature-square-art" aria-hidden="true">
-        <img src={source} alt="" draggable="false" referrerpolicy="no-referrer" />
+        <img src={source} alt="" draggable="false" referrerpolicy="no-referrer" decoding="async" />
       </span>
     {/if}
     {#if items.length > 1}

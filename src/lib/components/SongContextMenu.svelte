@@ -282,7 +282,7 @@
     <header class="song-menu__header">
       <div class="song-menu__cover">
         {#if headerCover}
-          <img src={headerCover} alt="" loading="lazy" referrerpolicy="no-referrer" />
+          <img src={headerCover} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
         {:else}
           <span>♫</span>
         {/if}

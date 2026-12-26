@@ -15,7 +15,7 @@
     <div class="social-preview__rail">
       {#each users as user (user.userId)}
         <div class="social-preview__item" title={user.signature || user.nickname}>
-          {#if user.avatarUrl}<img src={coverUrl(user.avatarUrl, 112)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span>人</span>{/if}
+          {#if user.avatarUrl}<img src={coverUrl(user.avatarUrl, 112)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />{:else}<span>人</span>{/if}
           <strong>{user.nickname}</strong>
         </div>
       {/each}

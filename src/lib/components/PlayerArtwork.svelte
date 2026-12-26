@@ -13,4 +13,4 @@
 <img class={className} draggable="false" alt="" referrerpolicy="no-referrer"
   use:progressiveCover={{ source, size }}
   onerror={(event) => { if (hideOnError) event.currentTarget.setAttribute('hidden', '') }}
-  onload={(event) => event.currentTarget.removeAttribute('hidden')} />
+  onload={(event) => event.currentTarget.removeAttribute('hidden')} decoding="async" />

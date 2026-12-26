@@ -191,7 +191,7 @@
       {#if onBack}<div class="editorial-back"><BackButton tone="overlay" label="返回" onclick={onBack} /></div>{/if}
       <div class="artist-avatar-wrap">
         {#if avatarSource}
-          <img class="artist-avatar" src={coverUrl(avatarSource, $responsive.isMobile ? 240 : 360)} alt={artist.name as string} loading="eager" referrerpolicy="no-referrer" />
+          <img class="artist-avatar" src={coverUrl(avatarSource, $responsive.isMobile ? 240 : 360)} alt={artist.name as string} loading="eager" referrerpolicy="no-referrer" decoding="async" />
         {:else}
           <div class="artist-avatar artist-avatar-placeholder">{(artist.name as string)?.charAt(0) || '?'}</div>
         {/if}
@@ -257,7 +257,7 @@
                       {#each preview as album, index (album.id)}
                         <span class="artist-album-stack-cover" style:--cover-offset={index - (preview.length - 1) / 2}>
                           {#if typeof album.picUrl === 'string' && album.picUrl}
-                            <img src={coverUrl(album.picUrl, 220)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                            <img src={coverUrl(album.picUrl, 220)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
                           {:else}
                             <Icon name="music" size={24} />
                           {/if}
@@ -285,7 +285,7 @@
               <div class="artist-album-card" data-motion="card" role="button" tabindex="0" onclick={() => onOpenAlbum?.(album.id)} onkeydown={(event) => handleCardKeydown(event, () => onOpenAlbum?.(album.id))}>
                 <div class="artist-album-cover">
                   {#if album.picUrl}
-                    <img src={coverUrl(album.picUrl, 400)} alt={album.name as string} loading="lazy" referrerpolicy="no-referrer" />
+                    <img src={coverUrl(album.picUrl, 400)} alt={album.name as string} loading="lazy" referrerpolicy="no-referrer" decoding="async" />
                   {:else}
                     <div class="artist-album-placeholder">
                       <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>

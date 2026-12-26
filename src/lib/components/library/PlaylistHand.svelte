@@ -245,7 +245,7 @@
                 {/if}
                 <span class="hand-sheen" aria-hidden="true"></span>
                 <em class="hand-source" class:hand-source--bili={card.kind === 'bili'} title={card.kind === 'bili' ? 'B站' : '网易云音乐'}>
-                  <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" />
+                  <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" decoding="async" />
                 </em>
                 <span class="hand-enter-hint">点击进入歌单</span>
               </span>

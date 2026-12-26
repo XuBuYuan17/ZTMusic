@@ -111,7 +111,7 @@
     {#snippet header()}
       <header class="library-options-header">
         <button class="library-options-cover" type="button" aria-label={`播放歌单 ${title}`} onclick={onPlay} disabled={!onPlay}>
-          {#if cover && !coverFailed}<img src={coverIsBundled ? cover : coverUrl(cover, 240)} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} />{:else}<Icon name="music" size={28} />{/if}
+          {#if cover && !coverFailed}<img src={coverIsBundled ? cover : coverUrl(cover, 240)} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} decoding="async" />{:else}<Icon name="music" size={28} />{/if}
           {#if onPlay}<span class="playlist-sheet-play"><Icon name="play" size={28} /></span>{/if}
         </button>
         <div class="library-options-meta">

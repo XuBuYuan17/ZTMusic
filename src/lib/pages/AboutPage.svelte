@@ -55,7 +55,7 @@
 
 <div class="about-page fade-in">
   <header class="about-head">
-    <img class="about-icon" src={appIcon} alt="" />
+    <img class="about-icon" src={appIcon} alt="" decoding="async" />
     <div class="about-identity">
       <div class="about-title"><h1>哲听</h1><span class="about-version">v{appVersion}</span></div>
       <p>一个安静的网易云音乐客户端</p>

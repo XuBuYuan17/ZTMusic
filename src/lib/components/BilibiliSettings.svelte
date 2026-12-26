@@ -220,7 +220,7 @@
 
     {#if qr}
       <div class="bili-qr">
-        <div class="bili-qr__frame"><img src={qr} alt="B 站登录二维码" width="176" height="176" /></div>
+        <div class="bili-qr__frame"><img src={qr} alt="B 站登录二维码" width="176" height="176" decoding="async" /></div>
         <div class="bili-qr__copy">
           <strong>使用 B 站 App 扫码</strong>
           <small>打开 B 站 App，点击扫一扫并确认登录。</small>
@@ -280,7 +280,7 @@
               {@const visible = !hiddenFolders.includes(folder.id)}
               <li class="bili-folder-row">
                 <span class="bili-folder-cover">
-                  {#if biliCover(folder.cover)}<img src={biliCover(folder.cover)} alt="" referrerpolicy="no-referrer" loading="lazy" />{:else}<Icon name="music" size={16} />{/if}
+                  {#if biliCover(folder.cover)}<img src={biliCover(folder.cover)} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" />{:else}<Icon name="music" size={16} />{/if}
                 </span>
                 <button class="bili-folder-open" type="button" onclick={() => void router.goBiliFolder(folder)}>
                   <strong>{folder.title}</strong>

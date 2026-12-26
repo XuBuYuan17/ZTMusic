@@ -363,7 +363,7 @@
         </div>
       </div>
       <div class="pm-flip-flyer" class:vinyl-theme={playerPresentation.theme === 'vinyl'} bind:this={flyerEl} aria-hidden="true">
-        {#if fcoverSrc}<img src={fcoverSrc} alt="" referrerpolicy="no-referrer" />{/if}
+        {#if fcoverSrc}<img src={fcoverSrc} alt="" referrerpolicy="no-referrer" decoding="async" />{/if}
       </div>
       <button
         class="pm-close"
