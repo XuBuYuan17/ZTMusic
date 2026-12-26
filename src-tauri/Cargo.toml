@@ -28,6 +28,13 @@ log = "0.4"
 tauri = { version = "2.13.1", features = ["tray-icon"] }
 tauri-plugin-log = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "rustls-tls"] }
+# 本地账号/曲库存储。bundled 自带 SQLite 源码，不依赖系统库，
+# 便于 aarch64-linux-android 交叉编译（同 RustMusic 的选型）。
+rusqlite = { version = "0.32", features = ["bundled"] }
+# 音源调度需要并发聚合与单源超时。两者都已在 tauri/reqwest 的传递依赖树中
+# （tokio 1.52 / futures-util 0.3.32），这里只是显式声明并限定特性，不新增 crate。
+tokio = { version = "1", default-features = false, features = ["time", "rt", "macros"] }
+futures-util = "0.3"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-window-state = "2"
