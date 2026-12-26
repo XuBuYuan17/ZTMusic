@@ -26,6 +26,7 @@
   let fillEl = $state<HTMLElement | null>(null)
   let thumbTrackEl = $state<HTMLElement | null>(null)
   let pointer = $state<number | null>(null)
+  let trackRect: { left: number; width: number } | null = null
   let dragPct = $state(0)
   let dragging = $derived(pointer !== null)
   let available = $derived(!disabled && Number.isFinite(duration) && duration > 0)
@@ -106,7 +107,7 @@
     pendingSeek = null
   }
   $effect(() => () => cancelPending())
-  $effect(() => { trackKey; pointer = null; cancelPending() })
+  $effect(() => { trackKey; pointer = null; trackRect = null; cancelPending() })
   $effect(() => {
     if (!available) { pointer = null; cancelPending() }
   })
@@ -123,7 +124,8 @@
   }
   function scheduleSeek(clientX: number): void {
     if (!trackEl || !available) return
-    const rect = trackEl.getBoundingClientRect()
+    trackRect ??= trackEl.getBoundingClientRect()
+    const rect = trackRect
     if (rect.width <= 0) return
     dragPct = Math.max(0, Math.min(100, (clientX - rect.left) / rect.width * 100))
     pendingSeek = dragPct / 100 * duration
@@ -135,6 +137,7 @@
     event.stopPropagation()
     event.currentTarget.focus({ preventScroll: true })
     pointer = event.pointerId
+    trackRect = null
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch {}
     scheduleSeek(event.clientX)
   }
@@ -151,6 +154,7 @@
     if (commit) commitSeek()
     else pendingSeek = null
     pointer = null
+    trackRect = null
   }
   function onKeydown(event: KeyboardEvent): void {
     if (!available) return

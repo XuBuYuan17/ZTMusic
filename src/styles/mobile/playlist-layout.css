@@ -4,9 +4,8 @@ html.mobile-runtime .playlist-detail-page .playlist-play-btn { min-height: 42px;
 html.mobile-runtime .playlist-detail-page .playlist-desc { margin-top: 0; }
 
 /* Playlist sheet keeps its rounded transition shape only while loading/entering/exiting. */
-html.mobile-runtime .playlist-sheet-page { transition: border-radius .42s cubic-bezier(.22, .72, .26, 1); }
-html.mobile-runtime .playlist-sheet-page:has(.playlist-detail-page) { padding-top: 0; }
-html.mobile-runtime .playlist-sheet-page:has(.playlist-detail-page.is-ready):not(.mobile-route-outgoing) { border-radius: 0; }
+html.mobile-runtime .playlist-sheet-page.playlist-detail-sheet { padding-top: 0; }
+html.mobile-runtime .playlist-sheet-page.playlist-detail-sheet:not(.mobile-route-outgoing) { border-radius: 0; }
 
 /* Phone playlist hero: floating rounded cover, solid-color wash, left-aligned info below. */
 html.mobile-runtime .playlist-detail-page .editorial-page.playlist-editorial.is-mobile { margin-top: 0; }

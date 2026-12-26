@@ -1,4 +1,4 @@
-import { createMobileSwipe } from './mobile-interaction.ts'
+import { createMobileSwipe, clearTranslate, setTranslate, translateFrame } from './mobile-interaction.ts'
 
 export interface MobilePageSwipeOptions {
   enabled: () => boolean
@@ -41,6 +41,7 @@ export function mobilePageSwipe(node: HTMLElement, initial: MobilePageSwipeOptio
   let lastX = 0
   let lastTime = 0
   let targetPage: HTMLElement | null = null
+  let dragX = 0
   let animation: Animation | null = null
   let clickTimer: ReturnType<typeof setTimeout> | undefined
   let generation = 0
@@ -51,7 +52,8 @@ export function mobilePageSwipe(node: HTMLElement, initial: MobilePageSwipeOptio
   function resetPage(): void {
     animation?.cancel()
     animation = null
-    targetPage?.style.removeProperty('translate')
+    if (targetPage) clearTranslate(targetPage)
+    dragX = 0
     targetPage = null
   }
 
@@ -74,15 +76,16 @@ export function mobilePageSwipe(node: HTMLElement, initial: MobilePageSwipeOptio
   function releasePage(): void {
     const page = targetPage
     if (!page) return
-    const from = page.style.translate
+    const movedX = dragX
     const version = ++generation
     const cleanup = () => {
       if (version !== generation) return
-      page.style.removeProperty('translate')
+      clearTranslate(page)
+      dragX = 0
       if (targetPage === page) targetPage = null
     }
-    if (!from || prefersReducedMotion() || !page.animate) { cleanup(); return }
-    animation = page.animate([{ translate: from }, { translate: '0px 0px' }], {
+    if (!movedX || prefersReducedMotion() || !page.animate) { cleanup(); return }
+    animation = page.animate([translateFrame(movedX, 0), translateFrame(0, 0)], {
       duration: 200,
       easing: 'cubic-bezier(.22,.8,.2,1)',
     })
@@ -106,7 +109,8 @@ export function mobilePageSwipe(node: HTMLElement, initial: MobilePageSwipeOptio
     generation++
     animation?.cancel()
     animation = null
-    targetPage?.style.removeProperty('translate')
+    if (targetPage) clearTranslate(targetPage)
+    dragX = 0
     targetPage = null
     pointer = event.pointerId
     startX = lastX = event.clientX
@@ -139,7 +143,8 @@ export function mobilePageSwipe(node: HTMLElement, initial: MobilePageSwipeOptio
       const direction: 1 | -1 = delta.x < 0 ? 1 : -1
       const allowed = options.canSwipe ? options.canSwipe(direction) : true
       targetPage.style.transition = 'none'
-      targetPage.style.translate = `${delta.x * (allowed ? .38 : .12)}px 0px`
+      dragX = delta.x * (allowed ? .38 : .12)
+      setTranslate(targetPage, dragX, 0)
     }
     if (event.cancelable) event.preventDefault()
   }

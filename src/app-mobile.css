@@ -25,9 +25,9 @@ html.mobile-runtime {
   --md-container: var(--md-container-base);
   --md-container-high: var(--md-high-base);
   --md-container-highest: var(--md-highest-base);
-  --md-primary: color-mix(in srgb, var(--accent) 42%, #24181c);
+  --md-primary: #b8323a;
   --md-on-primary: #ffffff;
-  --md-primary-container: color-mix(in srgb, var(--accent) 18%, var(--md-container-base));
+  --md-primary-container: #f1d9da;
   --md-text: #171719;
   --md-text-secondary: #58585e;
   --md-shadow: 0 3px 12px rgb(33 26 29 / .1);
@@ -38,7 +38,7 @@ html.mobile-runtime[data-theme="dark"] {
   --md-container-base: #1c1c1e;
   --md-high-base: #2c2c2e;
   --md-highest-base: #3a3a3c;
-  --md-primary: color-mix(in srgb, var(--accent) 55%, #ffffff);
+  --md-primary: #ff8f85;
   --md-on-primary: #28151e;
   --md-text: #f5f5f7;
   --md-text-secondary: #a7a7ac;
@@ -56,12 +56,12 @@ html.mobile-runtime .app-shell {
   --bg-layer: var(--md-surface);
   --bg-surface: var(--md-container);
   --bg-elevated: var(--md-container-high);
-  --bg-hover: color-mix(in srgb, var(--md-text) 8%, transparent);
+  --bg-hover: rgba(128, 128, 128, .1);
   --text: var(--md-text);
   --text-secondary: var(--md-text-secondary);
   --text-tertiary: var(--md-text-secondary);
-  --border: color-mix(in srgb, var(--md-text-secondary) 16%, transparent);
-  --border-strong: color-mix(in srgb, var(--md-text-secondary) 32%, transparent);
+  --border: rgba(128, 128, 128, .18);
+  --border-strong: rgba(128, 128, 128, .32);
   --shadow-sm: none;
   --shadow-md: var(--md-shadow);
   --shadow-lg: var(--md-shadow);
@@ -135,9 +135,7 @@ html.mobile-runtime .mobile-page-bar {
 }
 
 html.mobile-runtime.custom-wallpaper .mobile-page-bar {
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  background: var(--bg);
 }
 
 html.mobile-runtime .mobile-page-bar h1 {
@@ -177,7 +175,7 @@ html.mobile-runtime .mobile-page-content__inner {
 html.mobile-runtime .mobile-route-page .fade-in { animation: none !important; }
 
 /* 导航以 main-area 为定位包含块，与外部 fixed 播放条对齐。 */
-html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter); box-shadow: none; }
+html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); box-shadow: none; }
 
 /* 导航卡片拉开时底栏去掉顶部描边，和卡片连成同一块表面 */
 html.mobile-runtime .mobile-tab-bar.nav-open { border-top-color: transparent; }
@@ -223,11 +221,11 @@ html.mobile-runtime .mobile-tab__label {
 }
 
 /* 内容避让整个双栏高度，再留 24px 阅读余量。 */
-html.mobile-runtime:has(.player-bar-wrap) .mobile-page-content__inner {
+html.mobile-runtime.has-player-bar .mobile-page-content__inner {
   padding-bottom: calc(var(--mobile-dock-space-player) + 24px);
 }
 
-html.mobile-runtime:has(.player-bar-wrap) .mobile-page-content {
+html.mobile-runtime.has-player-bar .mobile-page-content {
   scroll-padding-bottom: calc(var(--mobile-dock-space-player) + 24px);
 }
 
@@ -255,7 +253,7 @@ html.mobile-runtime .app-shell > .sidebar.in-drawer {
   transform: translateX(-100%);
   /* visibility 延迟到滑出结束再隐藏：否则关闭瞬间内容直接消失，只剩一条空白面板 */
   transition: transform 280ms var(--ease-out-expo), visibility 0s linear 280ms;
-  visibility: hidden; pointer-events: none; will-change: transform;
+  visibility: hidden; pointer-events: none;
 }
 
 html.mobile-runtime .app-shell > .sidebar.in-drawer.open {
@@ -314,8 +312,8 @@ html.mobile-runtime :is(.player-bar-wrap.floating-dock, .mobile-tab-bar.floating
 
 html.mobile-runtime .player-bar-wrap.floating-dock {
   z-index: 89;
-  translate: 0 calc(0px - var(--mobile-floating-step));
-  transition: translate var(--mobile-floating-motion);
+  transform: translateY(calc(0px - var(--mobile-floating-step)));
+  transition: transform var(--mobile-floating-motion);
 }
 
 html.mobile-runtime .player-bar-wrap.floating-dock > .player-bar.mobile-mini-player {
@@ -325,9 +323,9 @@ html.mobile-runtime .player-bar-wrap.floating-dock > .player-bar.mobile-mini-pla
   border: 1px solid var(--dock-glass-border);
   border-radius: 999px;
   background: var(--dock-glass-bg);
-  backdrop-filter: var(--dock-glass-filter);
-  -webkit-backdrop-filter: var(--dock-glass-filter);
   box-shadow: var(--dock-glass-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   padding-inline: 16px 8px;
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -351,7 +349,7 @@ html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .mobile-tab-bar.fl
 }
 
 html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.floating-dock {
-  translate: 0 0;
+  transform: translateY(0);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -374,8 +372,8 @@ html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.f
     right: calc(var(--mobile-landscape-row-right) + var(--mobile-landscape-nav-width) + var(--mobile-landscape-gap));
     max-width: none;
     margin: 0;
-    translate: 0 0;
-    transition: right var(--mobile-floating-motion), translate var(--mobile-floating-motion);
+    transform: none;
+    transition: transform var(--mobile-floating-motion);
   }
   html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.floating-dock {
     right: var(--mobile-landscape-row-right);
@@ -439,13 +437,13 @@ html.mobile-runtime .player-bar__actions { width: 48px; min-width: 48px; padding
 html.mobile-runtime .toast {
   bottom: calc(var(--mobile-dock-space) + 12px);
 }
-html.mobile-runtime:has(.player-bar-wrap) .toast {
+html.mobile-runtime.has-player-bar .toast {
   bottom: calc(var(--mobile-dock-space-player) + 12px);
 }
 html.mobile-runtime.mobile-chrome-hidden .toast { bottom: calc(var(--mobile-dock-space) + 12px); }
-html.mobile-runtime.mobile-chrome-hidden:has(.player-bar-wrap) .toast { bottom: calc(var(--mobile-dock-space-player) + 12px); }
+html.mobile-runtime.mobile-chrome-hidden.has-player-bar .toast { bottom: calc(var(--mobile-dock-space-player) + 12px); }
 html.mobile-runtime.mobile-keyboard-open .toast,
-html.mobile-runtime.mobile-keyboard-open:has(.player-bar-wrap) .toast { bottom: calc(12px + var(--app-bottom-inset)); }
+html.mobile-runtime.mobile-keyboard-open.has-player-bar .toast { bottom: calc(12px + var(--app-bottom-inset)); }
 
 html.mobile-runtime.mobile-keyboard-open .player-bar-wrap {
   visibility: hidden;
@@ -627,10 +625,10 @@ html.mobile-runtime .settings-row .wallpaper-actions { flex-wrap: wrap; }
 html.mobile-runtime .settings-page .mobile-setting-select { min-width: 112px; max-width: 140px; }
 html.mobile-runtime .switch-control { width: 64px; height: 48px; padding: 0; background: transparent; }
 html.mobile-runtime .switch-control::before { content: ''; position: absolute; left: 6px; top: 8px; width: 52px; height: 32px; border: 2px solid var(--text-secondary); border-radius: 999px; background: var(--md-container-highest); box-sizing: border-box; }
-html.mobile-runtime .switch-control::after { position: absolute; left: 14px; top: 16px; width: 16px; height: 16px; background: var(--text-secondary); box-shadow: none; transform: none; transition: left 180ms var(--ease-out), top 180ms var(--ease-out), width 180ms var(--ease-out), height 180ms var(--ease-out), background-color 180ms var(--ease-out); }
+html.mobile-runtime .switch-control::after { position: absolute; left: 14px; top: 16px; width: 16px; height: 16px; background: var(--text-secondary); box-shadow: none; transform: none; transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out); }
 html.mobile-runtime .switch-control.on { background: transparent; }
 html.mobile-runtime .switch-control.on::before { background: var(--md-primary); border-color: var(--md-primary); }
-html.mobile-runtime .switch-control.on::after { left: 30px; top: 12px; width: 24px; height: 24px; background: var(--md-on-primary); transform: none; }
+html.mobile-runtime .switch-control.on::after { background: var(--md-on-primary); transform: translateX(20px) scale(1.5); }
 html.mobile-runtime .developer-options > summary { min-height: 48px; padding: 16px 0; }
 html.mobile-runtime .developer-options > summary small { font-size: 13px; line-height: 1.5; }
 html.mobile-runtime .mobile-choice-backdrop { position: fixed; inset: 0; z-index: 340; width: 100%; height: 100%; border: 0; border-radius: 0; background: rgb(0 0 0 / .4); }
@@ -718,7 +716,7 @@ html.mobile-runtime .mobile-large-title { margin: 4px 0 20px; padding-bottom: 12
 html.mobile-runtime .mobile-page-content__inner { padding-top: 12px; }
 html.mobile-runtime .mobile-tab { border-radius: 0; font-weight: 400; }
 html.mobile-runtime .mobile-tab__label { font-size: 11px; }
-html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter); box-shadow: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
 html.mobile-runtime .mini-player-open { height: 62px; border-radius: 0; }
 html.mobile-runtime .mini-player-info strong { font-size: 16px; font-weight: 400; }
 html.mobile-runtime .mini-player-info strong.error { color: var(--danger); }
@@ -857,3 +855,9 @@ html.android-runtime.mobile-runtime .app-shell {
 }
 html.android-runtime.mobile-runtime .mobile-app { padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }
 html.android-runtime.mobile-runtime .mobile-app .primary-content { padding-top: 16px; }
+
+/* Chrome < 111 不认识 color-mix，上面的静态色是一档可读的兜底。 */
+@supports (color: color-mix(in srgb, red, blue)) {
+  html.mobile-runtime { --md-primary: color-mix(in srgb, var(--accent) 42%, #24181c); --md-primary-container: color-mix(in srgb, var(--accent) 18%, var(--md-container-base)); --bg-hover: color-mix(in srgb, var(--md-text) 8%, transparent); --border: color-mix(in srgb, var(--md-text-secondary) 16%, transparent); --border-strong: color-mix(in srgb, var(--md-text-secondary) 32%, transparent); }
+  html.mobile-runtime[data-theme="dark"] { --md-primary: color-mix(in srgb, var(--accent) 55%, #ffffff); }
+}

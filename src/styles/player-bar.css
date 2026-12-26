@@ -83,7 +83,6 @@
   border: none;
   box-shadow: var(--dock-glass-shadow);
   transform-origin: center bottom;
-  will-change: transform, opacity;
   transition:
     max-width 0.6s cubic-bezier(0.16, 1, 0.3, 1),
     transform 0.6s cubic-bezier(0.16, 1, 0.3, 1),

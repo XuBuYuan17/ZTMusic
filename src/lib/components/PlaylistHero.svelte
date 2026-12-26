@@ -325,6 +325,8 @@
     transition: background-color .15s ease, transform .12s ease;
   }
 
+  :global(html.mobile-runtime) .playlist-favorite-btn,
+  :global(html.mobile-runtime) .playlist-more-btn { background: var(--md-container-high, var(--bg-elevated)); color: var(--text); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .playlist-favorite-btn[aria-pressed="true"] { color: var(--accent); background: rgba(250, 35, 59, .14); }
   .playlist-favorite-btn:disabled { opacity: .4; cursor: default; }
   .playlist-more-btn :global(svg) { transform: rotate(90deg); }

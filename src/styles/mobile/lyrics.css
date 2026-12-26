@@ -63,7 +63,7 @@ html.mobile-runtime .ly-container .am-play-btn .am-icon--play { display: block; 
 html.mobile-runtime .ly-container .am-play-btn .am-pause-symbol,
 html.mobile-runtime .ly-container .am-play-btn.playing .am-play-symbol { opacity: 0; transform: scale(.5) rotate(-60deg); }
 html.mobile-runtime .ly-container .am-play-btn.playing .am-pause-symbol { opacity: 1; transform: none; }
-html.mobile-runtime .ly-container :is(.am-play-btn, .am-ctrl-btn) { transition: border-radius 240ms var(--ease-spring), transform 240ms var(--ease-spring), background-color 240ms var(--ease-out); }
+html.mobile-runtime .ly-container :is(.am-play-btn, .am-ctrl-btn) { transition: transform 240ms var(--ease-spring), background-color 240ms var(--ease-out); }
 html.mobile-runtime .ly-container :is(.am-play-btn, .am-ctrl-btn):active { transform: scale(.94); transition-duration: var(--motion-press); }
 html.mobile-runtime .ly-container .am-progress-bar { height: 48px; }
 html.mobile-runtime .ly-container .am-progress-track { height: 6px; background: rgba(255,255,255,.28); }
@@ -84,9 +84,8 @@ html.mobile-runtime .ly-container .am-lyrics-inner {
 }
 html.mobile-runtime .ly-container .lyric-row {
   position: absolute; top: 0; left: 0; display: flex; flex-direction: column; gap: 4px; width: 100%; box-sizing: border-box; padding: 10px 0; border: none; background: none; text-align: left; cursor: pointer; transform-origin: left center; opacity: 0;
-  filter: var(--ly-filter, none); -webkit-filter: var(--ly-filter, none); transition: opacity .28s var(--ease-out), filter .2s var(--ease-out); text-shadow: 0 1px 12px rgba(0,0,0,.16);
+  transition: opacity .28s var(--ease-out); text-shadow: 0 1px 12px rgba(0,0,0,.16);
 }
-html.mobile-runtime .ly-container .lyric-viewport.is-scanning .lyric-row { filter: none !important; -webkit-filter: none !important; }
 html.mobile-runtime .ly-container .lyric-text { display: block; font-size: clamp(28px, 7.6vw, 34px); font-weight: 700; line-height: 1.28; letter-spacing: 0; color: rgba(255,255,255,.92); }
 html.mobile-runtime .ly-container .lyric-line.active .lyric-text { color: #fff; }
 html.mobile-runtime .ly-container .lyric-trans { display: block; margin-top: 2px; font-size: clamp(18px, 4.8vw, 21px); font-weight: 500; line-height: 1.42; color: rgba(255,255,255,.66); }
@@ -141,6 +140,11 @@ html.mobile-runtime .ly-container .vinyl-theme .am-record img {
 }
 html.mobile-runtime .ly-container .vinyl-theme .am-record::after { content: ''; position: absolute; inset: 49%; border-radius: 50%; background: #18191b; box-shadow: 0 0 0 1px rgb(255 255 255 / .4); }
 @keyframes mobile-record-change { 0% { opacity: 0; translate: -25% 0; } 45% { opacity: .8; translate: -16% 0; } 100% { opacity: 1; translate: 0 0; } }
+@keyframes mobile-record-change-fallback { 0% { opacity: 0; transform: translateX(-25%); } 45% { opacity: .8; transform: translateX(-16%); } 100% { opacity: 1; transform: translateX(0); } }
+@supports not (translate: 0 1px) {
+  html.mobile-runtime .ly-container .vinyl-theme .am-record-change { animation-name: mobile-record-change-fallback; }
+  html.mobile-runtime .ly-container .vinyl-theme.playing .am-record-change { transform: translateX(10%); }
+}
 html.mobile-runtime .ly-container .lyrics-mode.vinyl-theme .am-record-change { display: none; }
 html.mobile-runtime .ly-container .lyrics-mode.vinyl-theme .am-flying-cover::before { display: none; }
 html.mobile-runtime .ly-container .am-progress-container { width: 100%; }

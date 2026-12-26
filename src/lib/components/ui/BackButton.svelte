@@ -35,6 +35,9 @@
   @media (prefers-reduced-motion: no-preference) { .back-button:active { scale: var(--motion-press-scale); } }
   @media (prefers-reduced-motion: reduce) { .back-button { transition: none; } }
 
+  :global(html.mobile-runtime) .back-button { background: var(--md-container-high, var(--bg-surface)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :global(html.mobile-runtime) .back-button--overlay { background: rgb(0 0 0 / .45); }
+
   .back-button--overlay {
     border-color: rgb(255 255 255 / .18);
     background: rgb(0 0 0 / .35);

@@ -48,8 +48,12 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
   let clickTimer: ReturnType<typeof setTimeout> | undefined
   let dismissing = false
   let generation = 0
+  let dragX = 0
+  let dragY = 0
   function reset() {
-    if (target) { target.style.removeProperty('translate'); target.style.removeProperty('transition') }
+    if (target) { clearTranslate(target); target.style.removeProperty('transition') }
+    dragX = 0
+    dragY = 0
   }
   function down(event: PointerEvent) {
     if (!document.documentElement.classList.contains('mobile-runtime') || dismissing || pointer !== null || options.blocked?.() || !event.isPrimary || event.button !== 0) return
@@ -68,7 +72,7 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
     moved ||= delta.direction !== null
     if (!moved) return
     target = delta.direction === 'horizontal' ? node : (options.target?.() ?? (options.panel ? node.parentElement : node))
-    if (target) { target.style.transition = 'none'; target.style.translate = `${delta.x * 0.4}px ${delta.y}px` }
+    if (target) { target.style.transition = 'none'; dragX = delta.x * 0.4; dragY = delta.y; setTranslate(target, dragX, dragY) }
   }
   function finish(event: PointerEvent) {
     if (event.pointerId !== pointer) return
@@ -77,12 +81,11 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
     const result = cancelled ? (swipe.cancel(), null) : swipe.end()
     pointer = null
     if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId)
-    const from = target?.style.translate || '0px 0px'
     if (moved) clickTimer = setTimeout(() => { moved = false }, 350)
     if (result === 'dismiss') {
       dismissing = true
       if (options.panel && target && !reduced()) {
-        animation = target.animate([{ translate: from }, { translate: `0px ${target.getBoundingClientRect().height}px` }], { duration: mobileSheetTiming.exit, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
+        animation = target.animate([translateFrame(dragX, dragY), translateFrame(0, target.getBoundingClientRect().height)], { duration: mobileSheetTiming.exit, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
         const version = generation, panel = target
         animation.finished.then(() => {
           if (version !== generation) return
@@ -99,7 +102,7 @@ export function mobileDrag(node: HTMLElement, options: { close: () => void; next
     if (result === 'next') options.next?.()
     if (result === 'previous') options.previous?.()
     if (target && moved && !reduced()) {
-      animation = target.animate([{ translate: from }, { translate: '0px 0px' }], gestureReturnTiming)
+      animation = target.animate([translateFrame(dragX, dragY), translateFrame(0, 0)], gestureReturnTiming)
     }
   }
   function click(event: MouseEvent) { if (moved) { event.preventDefault(); event.stopImmediatePropagation(); moved = false } }
@@ -171,21 +174,35 @@ export function mobileViewport(_node: HTMLElement) {
   const root = document.documentElement
   const viewport = window.visualViewport
   let baseline = window.innerHeight
-  function update() {
+  let scheduled = 0
+  let active = true
+  let lastKeyboard: boolean | null = null
+  let lastHeight = ''
+  let lastTop = ''
+  function sync() {
+    scheduled = 0
+    if (!active) return
     const editing = !!document.activeElement?.matches('input:not([type="range"]), textarea, [contenteditable="true"]')
     if (!editing) baseline = window.innerHeight
     const height = viewport?.height ?? window.innerHeight
     const keyboard = editing && (viewport?.scale ?? 1) < 1.1 && Math.max(baseline, window.innerHeight) - height > 120
-    root.classList.toggle('mobile-keyboard-open', keyboard)
-    root.style.setProperty('--mobile-viewport-height', keyboard ? `${height}px` : '100dvh')
-    root.style.setProperty('--mobile-viewport-top', `${viewport?.offsetTop ?? 0}px`)
+    if (keyboard !== lastKeyboard) { lastKeyboard = keyboard; root.classList.toggle('mobile-keyboard-open', keyboard) }
+    const nextHeight = `${keyboard ? height : window.innerHeight}px`
+    if (nextHeight !== lastHeight) { lastHeight = nextHeight; root.style.setProperty('--mobile-viewport-height', nextHeight) }
+    const nextTop = `${viewport?.offsetTop ?? 0}px`
+    if (nextTop !== lastTop) { lastTop = nextTop; root.style.setProperty('--mobile-viewport-top', nextTop) }
   }
+  // visualViewport 在键盘动画期间逐帧派发；合并到下一帧并跳过未变化的值，避免整页反复重排。
+  function update() { if (active && !scheduled) scheduled = requestAnimationFrame(sync) }
   viewport?.addEventListener('resize', update)
   viewport?.addEventListener('scroll', update)
   window.addEventListener('resize', update)
   document.addEventListener('focusin', update); document.addEventListener('focusout', update)
-  update()
+  sync()
   return { destroy() {
+    active = false
+    if (scheduled) cancelAnimationFrame(scheduled)
+    scheduled = 0
     viewport?.removeEventListener('resize', update); viewport?.removeEventListener('scroll', update)
     window.removeEventListener('resize', update)
     document.removeEventListener('focusin', update); document.removeEventListener('focusout', update)
@@ -194,12 +211,32 @@ export function mobileViewport(_node: HTMLElement) {
   } }
 }
 
+const individualTranslate = typeof CSS === 'undefined' || typeof CSS.supports !== 'function' || CSS.supports('translate', '0px 0px')
+
+export function setTranslate(node: HTMLElement, x: number, y: number): void {
+  if (individualTranslate) node.style.translate = `${x}px ${y}px`
+  else node.style.transform = `translate3d(${x}px, ${y}px, 0)`
+}
+
+export function clearTranslate(node: HTMLElement): void {
+  node.style.removeProperty(individualTranslate ? 'translate' : 'transform')
+}
+
+export function translateFrame(x: number, y: number): Keyframe {
+  return individualTranslate ? { translate: `${x}px ${y}px` } : { transform: `translate3d(${x}px, ${y}px, 0)` }
+}
+
+function sheetTransformCss(x: string, yPercent: number): string {
+  return individualTranslate ? `translate: ${x} ${yPercent}%` : `transform: translate(${x}, ${yPercent}%)`
+}
+
 /**
  * 移动端面板从底部进入，与把手向下关闭保持同一方向。
  * 桌面端与 reduced-motion 下返回 duration: 0，桌面那套 CSS slideIn 照常跑。
  *
  * 用独立属性 `translate` 而非 `transform`：mobileDrag 也用 translate 拖同一个面板，同属性下
  * WAAPI 的 fill:'forwards' 能盖住这里的补间；换成 transform 两个位移会叠加，面板会飞出屏幕。
+ * 旧版 WebView 不认识独立 translate 时退回 transform，保证面板仍能动。
  *
  * 行程为面板自身高度；拖动已完成退出时跳过补间，避免重复下落。
  */
@@ -210,7 +247,7 @@ export function mobileSheet(node: HTMLElement, options: { duration?: number; des
   return {
     duration: options.duration ?? (context.direction === 'out' ? mobileSheetTiming.exit : mobileSheetTiming.enter),
     easing: context.direction === 'out' ? cubicIn : dampedOut,
-    css: (t: number) => `translate: ${!mobile && options.desktopCentered ? '-50%' : '0'} ${(1 - t) * 100}%`,
+    css: (t: number) => sheetTransformCss(!mobile && options.desktopCentered ? '-50%' : '0', (1 - t) * 100),
   }
 }
 

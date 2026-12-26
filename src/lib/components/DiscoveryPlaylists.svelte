@@ -167,6 +167,7 @@
     object-position: center 22%;
   }
   .card-art-main { z-index: 1; border-radius: inherit; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+  :global(html.mobile-runtime) .card-art-blur { display: none; }
   .card-art-blur {
     z-index: 2;
     pointer-events: none;

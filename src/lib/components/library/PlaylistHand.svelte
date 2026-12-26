@@ -288,6 +288,9 @@
 <style>
   .hand-shell { position: relative; display: grid; gap: 6px; min-width: 0; isolation: isolate; }
   .hand-ambient { position: absolute; inset: -20px -10px auto; height: 300px; z-index: 0; overflow: hidden; pointer-events: none; opacity: .55; filter: blur(64px); }
+  :global(html.mobile-runtime) .hand-ambient { display: none; }
+  :global(html.mobile-runtime) .hand-enter-hint { background: var(--md-container-high, var(--bg-elevated)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :global(html.mobile-runtime) .hand-cta--open { background: var(--md-container-high, var(--bg-elevated)); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .hand-orb { position: absolute; width: 240px; height: 240px; border-radius: 50%; opacity: .4; }
   .hand-orb--a { left: 18%; top: 8%; }
   .hand-orb--b { right: 16%; top: 22%; }

@@ -108,9 +108,8 @@
     width: min(calc(100vw - 24px), 420px); max-height: calc(100dvh - 96px); margin-inline: auto;
     overflow-y: auto; overscroll-behavior: contain; padding: 14px;
     border: 1px solid var(--border); border-radius: var(--radius-xl);
-    background: var(--bg-surface); background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    background: var(--bg-surface);
     box-shadow: 0 18px 50px rgb(0 0 0 / .22);
-    backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
   }
   .qmenu-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 10px; }
   .qmenu-title { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }

@@ -107,7 +107,7 @@ html.mobile-runtime .queue-panel.queue-panel-mobile-visible .queue-item-open:foc
   background: transparent;
   box-shadow: none;
 }
-html.mobile-runtime .queue-panel.queue-panel-mobile-visible .queue-item:has(.queue-item-open:focus-visible):not(.active):not(.pending) {
+html.mobile-runtime .queue-panel.queue-panel-mobile-visible .queue-item:focus-within:not(.active):not(.pending) {
   border-bottom-color: transparent;
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--md-primary) 6%, var(--bg));
@@ -116,7 +116,7 @@ html.mobile-runtime .queue-panel.queue-panel-mobile-visible .queue-item:has(.que
 html.mobile-runtime .queue-panel.queue-panel-mobile-visible :is(.queue-item-playnext, .queue-item-remove, .queue-drag-handle) {
   position: absolute;
   top: 50%;
-  translate: 0 -50%;
+  transform: translateY(-50%);
   z-index: 2;
   display: grid;
   place-items: center;
