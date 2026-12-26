@@ -6,6 +6,8 @@ mod bilibili;
 pub mod db;
 // 多音源抽象层：统一模型 / Provider 契约 / 注册表调度与回退。
 pub mod sources;
+// 歌词四级优先级引擎（手动绑定 / 自动记忆 / 本源 / 跨源）。
+pub mod lyrics_pref;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 mod media_metadata;

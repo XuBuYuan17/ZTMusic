@@ -185,6 +185,8 @@ pub enum SourceError {
     NoPlayableStream,
     /// 响应结构变了，解析失败。
     Parse(String),
+    /// 本地存储层失败（写偏好、建库等）。换源修不好，也不该被当成上游问题重试。
+    Storage(String),
     /// 所有候选都试过仍拿不到流。
     Exhausted,
 }
@@ -200,6 +202,7 @@ impl std::fmt::Display for SourceError {
             SourceError::AuthExpired => write!(f, "credential expired"),
             SourceError::NoPlayableStream => write!(f, "no playable stream"),
             SourceError::Parse(e) => write!(f, "parse error: {e}"),
+            SourceError::Storage(e) => write!(f, "local storage error: {e}"),
             SourceError::Exhausted => write!(f, "all sources exhausted"),
         }
     }
@@ -250,6 +253,7 @@ mod tests {
         assert!(SourceError::Upstream(404, "no copyright".into()).is_switchable(), "换源可能正好有这首歌");
         assert!(!SourceError::AuthExpired.is_switchable(), "switching cannot fix a dead credential");
         assert!(!SourceError::Unsupported("search").is_switchable());
+        assert!(!SourceError::Storage("pref write failed".into()).is_switchable(), "本地库写坏换源也没用");
         assert!(!SourceError::HttpStatus(400).is_switchable(), "a malformed request fails on every source");
     }
 }

@@ -183,6 +183,12 @@ impl Registry {
             .await
             .map_err(|_| SourceError::Timeout)?
     }
+
+    /// 跨源同曲候选，供歌词引擎的第 4 级使用。判定与取流回退完全同一套
+    /// （归一化标题 + 归一化艺人 + 时长差 ≤ 3s），按时长差升序，不重复取流路径。
+    pub async fn candidates_for(&self, want: &TrackMeta, budget: Duration) -> Vec<TrackMeta> {
+        self.find_candidates(want, budget).await
+    }
 }
 
 #[cfg(test)]
