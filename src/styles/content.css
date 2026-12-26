@@ -169,7 +169,7 @@ html.mobile-runtime body {
 
 html.mobile-runtime .app-shell {
   display: flex;
-  height: 100dvh;
+  height: 100vh;
   padding: 0;
   gap: 0;
   background: var(--bg);
@@ -326,14 +326,14 @@ html.mobile-runtime .mobile-tabs {
 html.mobile-runtime .main-area {
   flex: 1;
   min-width: 0;
-  height: 100dvh;
+  height: 100vh;
   border-radius: 0;
   background: var(--bg);
   box-shadow: none;
 }
 
 html.mobile-runtime .content-scroll {
-  height: calc(100dvh - var(--mobile-topbar-h) - env(safe-area-inset-top));
+  height: calc(100vh - var(--mobile-topbar-h) - env(safe-area-inset-top));
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
@@ -403,7 +403,7 @@ html.mobile-runtime .mobile-tabs {
 
   html.mobile-runtime .app-shell {
     display: flex;
-    height: 100dvh;
+    height: 100vh;
     padding: 0;
     gap: 0;
     background: var(--bg);
@@ -416,7 +416,7 @@ html.mobile-runtime .mobile-tabs {
   html.mobile-runtime .main-area {
     flex: 1;
     min-width: 0;
-    height: 100dvh;
+    height: 100vh;
     border-radius: 0;
     background: var(--bg);
     box-shadow: none;
@@ -499,7 +499,7 @@ html.mobile-runtime .mobile-tabs {
   }
 
   html.mobile-runtime .content-scroll {
-    height: calc(100dvh - var(--mobile-topbar-h) - env(safe-area-inset-top));
+    height: calc(100vh - var(--mobile-topbar-h) - env(safe-area-inset-top));
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;

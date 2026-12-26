@@ -43,18 +43,6 @@ html.mobile-runtime .m-track-more {
   line-height: 0;
 }
 
-html.mobile-runtime .m-track-more:not(:has(svg))::before {
-  content: '';
-  display: block;
-  width: 20px;
-  height: 20px;
-  margin: auto;
-  background:
-    radial-gradient(circle at 50% 24%, currentColor 0 1.7px, transparent 1.9px),
-    radial-gradient(circle at 50% 50%, currentColor 0 1.7px, transparent 1.9px),
-    radial-gradient(circle at 50% 76%, currentColor 0 1.7px, transparent 1.9px);
-}
-
 @media (prefers-reduced-motion: reduce) {
   html.mobile-runtime body :is(
     .queue-panel.queue-panel-mobile-visible,

@@ -299,7 +299,8 @@
   .m-device-pairing { padding: 0 16px 10px; }
   .m-settings { --settings-group: #fff; display: grid; gap: 24px; max-width: 840px; margin-inline: auto; padding-bottom: 24px; }
   :global(html[data-theme="dark"]) .m-settings { --settings-group: #1c1c1e; }
-  :global(html:not(.mobile-runtime)) .m-settings { --md-primary: var(--accent); --md-primary-container: color-mix(in srgb, var(--accent) 12%, var(--settings-group)); --md-surface: var(--settings-group); }
+  :global(html:not(.mobile-runtime)) .m-settings { --md-primary: var(--accent); --md-primary-container: var(--settings-group); --md-surface: var(--settings-group); }
+  @supports (color: color-mix(in srgb, red, blue)) { :global(html:not(.mobile-runtime)) .m-settings { --md-primary-container: color-mix(in srgb, var(--accent) 12%, var(--settings-group)); } }
   .m-settings-title { position: relative; margin: 0; padding-left: 14px; font-size: 2.125rem; line-height: 1.2; }
   .m-settings-title::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 999px; background: var(--md-primary); }
   .m-settings-back { color: var(--md-primary); }

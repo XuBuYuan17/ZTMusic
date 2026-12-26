@@ -39,18 +39,22 @@
 
   .playlist-detail-page {
     --playlist-tint: var(--playlist-hero-color, #141414);
-    --playlist-page-bg: color-mix(in srgb, var(--playlist-tint) 16%, var(--bg));
+    --playlist-page-bg: var(--bg);
     position: relative;
     isolation: isolate;
   }
-  [data-theme="dark"] .playlist-detail-page { --playlist-page-bg: color-mix(in srgb, var(--playlist-tint) 24%, var(--bg)); }
   .playlist-detail-page .editorial-page.playlist-editorial { background: var(--playlist-page-bg); }
   .playlist-detail-page .playlist-detail-hero {
     --hero-page-bg: var(--playlist-page-bg);
-    --hero-fade-mid: color-mix(in srgb, var(--playlist-page-bg) 54%, transparent);
-    --hero-fade-low: color-mix(in srgb, var(--playlist-page-bg) 92%, transparent);
+    --hero-fade-mid: transparent;
+    --hero-fade-low: var(--playlist-page-bg);
   }
-  html.mobile-runtime .playlist-detail-page { min-height: calc(var(--mobile-viewport-height, 100dvh) - var(--mobile-page-bar-height, 64px) - 16px); }
+  @supports (color: color-mix(in srgb, red, blue)) {
+    .playlist-detail-page { --playlist-page-bg: color-mix(in srgb, var(--playlist-tint) 16%, var(--bg)); }
+    [data-theme="dark"] .playlist-detail-page { --playlist-page-bg: color-mix(in srgb, var(--playlist-tint) 24%, var(--bg)); }
+    .playlist-detail-page .playlist-detail-hero { --hero-fade-mid: color-mix(in srgb, var(--playlist-page-bg) 54%, transparent); --hero-fade-low: color-mix(in srgb, var(--playlist-page-bg) 92%, transparent); }
+  }
+  html.mobile-runtime .playlist-detail-page { min-height: calc(var(--mobile-viewport-height, 100vh) - var(--mobile-page-bar-height, 64px) - 16px); }
   html.mobile-runtime .playlist-detail-page::before {
     content: '';
     position: absolute;

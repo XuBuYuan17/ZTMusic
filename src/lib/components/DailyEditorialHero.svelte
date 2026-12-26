@@ -158,7 +158,7 @@
 
 <style>
   .editorial-hero--compact .editorial-inner { align-items: center; gap: 20px; padding: 16px 0 24px; text-align: left; }
-  .editorial-hero--compact .editorial-cover { width: calc(100% - 16px); max-width: 72vh; max-width: 72dvh; height: auto; aspect-ratio: 1 / 1; border: 2px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: var(--radius-lg); box-shadow: var(--hero-cover-shadow); }
+  .editorial-hero--compact .editorial-cover { width: calc(100% - 16px); max-width: 72vh; max-width: 72vh; height: auto; aspect-ratio: 1 / 1; border: 2px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: var(--radius-lg); box-shadow: var(--hero-cover-shadow); }
   .editorial-hero--compact .editorial-cover:hover { transform: none; }
   .editorial-hero--compact .editorial-back { top: calc(var(--win-ctrl-top, 12px) + 16px); }
   .editorial-hero--compact .editorial-info { align-items: flex-start; width: 100%; box-sizing: border-box; padding: 0 max(var(--mobile-content-gutter, 20px), env(safe-area-inset-right)) 0 max(var(--mobile-content-gutter, 20px), env(safe-area-inset-left)); padding-bottom: 0; text-align: left; }

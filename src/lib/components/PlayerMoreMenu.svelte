@@ -33,6 +33,7 @@
     menuElement = $bindable(null),
     onDismiss,
     showItems = true,
+    panelHeader = false,
     children,
     nested,
   }: {
@@ -49,6 +50,7 @@
     menuElement?: HTMLDivElement | null
     onDismiss?: () => void
     showItems?: boolean
+    panelHeader?: boolean
     children?: Snippet
     nested?: Snippet
   } = $props();
@@ -90,7 +92,7 @@
     {#if !desktopAnchor}
     <div class="am-more-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="presentation" onclick={() => onClose?.()}></div>
     {/if}
-    <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu zt-menu-surface" class:desktop-lyrics={!!desktopAnchor} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
+    <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu zt-menu-surface" class:desktop-lyrics={!!desktopAnchor} class:panel-header={panelHeader} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
     {#if !desktopAnchor}
     <SheetHandle onClose={() => onClose?.()} />
     {:else}
@@ -128,7 +130,7 @@
     z-index: 40;
   }
   .am-more-shell.desktop-lyrics { position: static; }
-  .am-more-menu.desktop-lyrics { right: auto; bottom: auto; max-height: min(82dvh, 620px); }
+  .am-more-menu.desktop-lyrics { right: auto; bottom: auto; max-height: min(82vh, 620px); }
   .pc-menu-handle { display: none; }
 
   .am-more-shell :global(.am-more-btn) { position: relative; z-index: 42; }
@@ -150,7 +152,7 @@
     padding: 10px 0 calc(12px + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
-    max-height: min(82dvh, 620px);
+    max-height: min(82vh, 620px);
     overflow-x: hidden;
     overflow-y: auto;
   }

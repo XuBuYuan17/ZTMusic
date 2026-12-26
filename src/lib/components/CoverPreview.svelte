@@ -27,7 +27,7 @@
 <style>
   .cover-preview-overlay { position: fixed; inset: 0; z-index: var(--z-dialog, 1000); display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
   .cover-preview-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: rgb(0 0 0 / .6); }
-  .cover-preview-dialog { position: relative; width: min(100%, 560px); max-height: calc(var(--mobile-viewport-height, 100dvh) - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom))); display: flex; flex-direction: column; padding: 12px; border-radius: var(--radius-xl); background: var(--md-container-highest); color: var(--text); overflow: hidden; }
+  .cover-preview-dialog { position: relative; width: min(100%, 560px); max-height: calc(var(--mobile-viewport-height, 100vh) - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom))); display: flex; flex-direction: column; padding: 12px; border-radius: var(--radius-xl); background: var(--md-container-highest); color: var(--text); overflow: hidden; }
   header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex: none; }
   h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cover-preview-close { display: grid; place-items: center; flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--text); }

@@ -87,13 +87,13 @@
     color: var(--launch-ink);
   }
   :global(html[data-theme='dark']) .launch-animation { --launch-ink: #f5f5f5; }
-  .launch-brand { width: min(62vw, 43dvh, 288px); text-align: center; transform: translateY(calc(-3dvh + var(--launch-brand-lift, 0px))) scale(var(--launch-brand-scale, 1)); }
+  .launch-brand { width: min(62vw, 43vh, 288px); text-align: center; transform: translateY(calc(-3vh + var(--launch-brand-lift, 0px))) scale(var(--launch-brand-scale, 1)); }
   .launch-brand svg { display: block; width: 100%; height: auto; overflow: visible; }
   .disc, .grooves { transform-origin: 645px 717px; }
   .bow { transform-origin: 430px 300px; }
   .note-ink { stroke-dasharray: 1; }
-  .launch-wordmark { display: grid; gap: 7px; margin-top: clamp(9px, 2dvh, 18px); }
-  .launch-wordmark strong { font-size: clamp(24px, 4.4dvh, 32px); font-weight: 500; letter-spacing: .38em; padding-left: .38em; }
+  .launch-wordmark { display: grid; gap: 7px; margin-top: clamp(9px, 2vh, 18px); }
+  .launch-wordmark strong { font-size: clamp(24px, 4.4vh, 32px); font-weight: 500; letter-spacing: .38em; padding-left: .38em; }
   .launch-wordmark span { font-size: 11px; font-weight: 500; letter-spacing: .32em; padding-left: .32em; opacity: .7; }
 
   @media (prefers-reduced-motion: no-preference) {

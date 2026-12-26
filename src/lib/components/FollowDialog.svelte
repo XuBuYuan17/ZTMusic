@@ -185,7 +185,7 @@
     display: flex;
     flex-direction: column;
     width: min(420px, calc(100vw - 28px));
-    max-height: min(640px, calc(100dvh - 72px));
+    max-height: min(640px, calc(100vh - 72px));
     overflow: hidden;
     color: var(--text);
     background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
@@ -358,7 +358,7 @@
       right: 10px;
       bottom: calc(10px + env(safe-area-inset-bottom));
       width: auto;
-      max-height: min(72dvh, 620px);
+      max-height: min(72vh, 620px);
       border-radius: var(--radius-xl);
       transform: none;
     }

@@ -10,7 +10,7 @@ html.mobile-runtime .playlist-sheet-page.playlist-detail-sheet:not(.mobile-route
 /* Phone playlist hero: floating rounded cover, solid-color wash, left-aligned info below. */
 html.mobile-runtime .playlist-detail-page .editorial-page.playlist-editorial.is-mobile { margin-top: 0; }
 html.mobile-runtime .playlist-detail-page .playlist-detail-hero.editorial-hero--compact .editorial-inner { align-items: center; gap: 20px; padding: 16px 0 24px; text-align: left; }
-html.mobile-runtime .playlist-detail-page .playlist-detail-hero .editorial-cover { width: calc(100% - 16px); max-width: 72vh; max-width: 72dvh; height: auto; aspect-ratio: 4 / 3; margin: 0; border: 2px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: var(--radius-lg); box-shadow: var(--hero-cover-shadow); background: color-mix(in srgb, var(--playlist-page-bg) 72%, #000); }
+html.mobile-runtime .playlist-detail-page .playlist-detail-hero .editorial-cover { width: calc(100% - 16px); max-width: 72vh; max-width: 72vh; height: auto; aspect-ratio: 4 / 3; margin: 0; border: 2px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: var(--radius-lg); box-shadow: var(--hero-cover-shadow); background: color-mix(in srgb, var(--playlist-page-bg) 72%, #000); }
 html.mobile-runtime .playlist-detail-page .playlist-detail-hero .editorial-cover.is-liked { aspect-ratio: 1 / 1; }
 html.mobile-runtime .playlist-detail-page .playlist-detail-hero .editorial-cover:hover { transform: none; }
 html.mobile-runtime .playlist-detail-page .playlist-detail-hero .editorial-back { top: calc(var(--win-ctrl-top, 12px) + 16px); }

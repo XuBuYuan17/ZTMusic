@@ -302,7 +302,7 @@
   .daily-page :global(.playlist-track-table tbody td.col-title) { font-weight: 500; }
   .daily-page :global(.playlist-track-table tbody td.col-dur) { min-width: max-content; text-align: right; color: var(--text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .daily-page :global(.playlist-track-table tbody td.col-more) { display: grid; place-items: center; width: 36px; overflow: visible; }
-  .daily-page :global(.playlist-track-table tbody td.col-more .m-track-more) { position: static; top: auto; right: auto; translate: none; width: 32px; height: 32px; display: grid; place-items: center; }
+  .daily-page :global(.playlist-track-table tbody td.col-more .m-track-more) { position: static; top: auto; right: auto; transform: none; width: 32px; height: 32px; display: grid; place-items: center; }
 
   .daily-page--mobile { width: auto; margin: -16px calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-right))) 0 calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-left))); padding-bottom: 12px; }
   .daily-page--mobile .daily-tracks { padding: 14px max(var(--mobile-content-gutter), env(safe-area-inset-left)) 0 max(var(--mobile-content-gutter), env(safe-area-inset-right)); }

@@ -760,7 +760,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
       <section class="library-recents" aria-label="最近播放">
         <header class="library-recents__head"><h2>最近播放</h2><button type="button" onclick={() => onNavigate?.('recent')}>查看全部</button></header>
-        <div class="playlist-track-surface library-recents__surface">
+        <div class="playlist-track-surface library-recents__surface has-song-rows">
           <SongList variant="rows" rows={recentRows} currentId={player.id} currentTrack={player.currentTrack} playing={player.playing} rowActions={songActions?.bindRow ?? null} emptyText="还没有播放记录"
             onPlay={(row) => player.playTrack(row.source as never, 0)} />
         </div>

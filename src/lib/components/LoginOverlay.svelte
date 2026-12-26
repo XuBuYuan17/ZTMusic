@@ -442,7 +442,7 @@
   /* 移动端跟播放器那些面板一样从底栏位置滑上来，带把手 */
   :global(html.mobile-runtime) .login-overlay { align-items: end; padding: 0; }
   :global(html.mobile-runtime) .login-card {
-    width: 100%; max-width: 760px; max-height: calc(var(--mobile-viewport-height, 100dvh) - 24px);
+    width: 100%; max-width: 760px; max-height: calc(var(--mobile-viewport-height, 100vh) - 24px);
     margin-inline: auto; overflow-y: auto; padding: 0 20px calc(20px + env(safe-area-inset-bottom));
     border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-xl);
   }

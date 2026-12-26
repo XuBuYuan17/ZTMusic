@@ -332,6 +332,11 @@
     if (handleTimer) { clearTimeout(handleTimer); handleTimer = null }
     window.dispatchEvent(new CustomEvent('pc-lyrics-stage', { detail: { active: false } }))
   })
+
+  $effect(() => {
+    document.body.classList.toggle('player-morph-active', stageMounted)
+    return () => document.body.classList.remove('player-morph-active')
+  })
 </script>
 
 <!-- 桌面常驻外壳：与 .app-shell 平级；过渡只操作 transform / opacity -->
@@ -340,6 +345,7 @@
   class:active={stageMounted}
   class:is-open={stageState === 'open'}
   class:is-interactive={stageInteractive}
+  class:has-vinyl-theme={playerPresentation.theme === 'vinyl'}
   class:ly-no-text-blur={!textBlur}
 >
   {#if stageMounted}

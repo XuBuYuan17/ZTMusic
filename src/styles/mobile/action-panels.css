@@ -1,6 +1,6 @@
 html.mobile-runtime {
   --mobile-action-panel-gap: 14px;
-  --mobile-action-panel-bottom: calc(max(12px, env(safe-area-inset-bottom)) + max(0px, calc(100dvh - var(--mobile-viewport-height, 100dvh) - var(--mobile-viewport-top, 0px))));
+  --mobile-action-panel-bottom: calc(max(12px, env(safe-area-inset-bottom)) + max(0px, calc(100vh - var(--mobile-viewport-height, 100vh) - var(--mobile-viewport-top, 0px))));
 }
 
 html.mobile-runtime body :is(
@@ -55,13 +55,13 @@ html.mobile-runtime body :is(
   .am-secondary-sheet[data-bottom-panel],
   .song-menu
 ) {
-  max-height: min(62dvh, 520px);
+  max-height: min(62vh, 520px);
 }
 
 html.mobile-runtime body .queue-panel.queue-panel-mobile-visible {
   top: auto;
-  height: min(70dvh, 620px);
-  max-height: min(70dvh, calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))));
+  height: min(70vh, 620px);
+  max-height: min(70vh, calc(var(--mobile-viewport-height, 100vh) - max(24px, env(safe-area-inset-top))));
 }
 
 html.mobile-runtime body :is(.song-menu, .am-more-menu[data-bottom-panel]:not(.desktop-lyrics), .playlist-action-sheet.mobile-choice-sheet) {
@@ -70,7 +70,7 @@ html.mobile-runtime body :is(.song-menu, .am-more-menu[data-bottom-panel]:not(.d
   flex-direction: column;
   left: max(var(--mobile-action-panel-gap), env(safe-area-inset-left)) !important;
   right: max(var(--mobile-action-panel-gap), env(safe-area-inset-right)) !important;
-  bottom: max(0px, calc(100dvh - var(--mobile-viewport-height, 100dvh) - var(--mobile-viewport-top, 0px))) !important;
+  bottom: max(0px, calc(100vh - var(--mobile-viewport-height, 100vh) - var(--mobile-viewport-top, 0px))) !important;
   width: auto !important;
   max-width: 620px;
   padding: 0 0 max(8px, env(safe-area-inset-bottom));
@@ -483,12 +483,12 @@ html.mobile-runtime body .queue-panel.queue-panel-mobile-visible .queue-item-dur
 /* Secondary player sheets share the same compact controls; detail content gets a little more room. */
 html.mobile-runtime body .am-secondary-sheet.compact {
   height: auto;
-  max-height: min(54dvh, 430px);
+  max-height: min(54vh, 430px);
 }
 
 html.mobile-runtime body .am-secondary-sheet.detail {
-  height: min(62dvh, 520px);
-  max-height: min(62dvh, 520px);
+  height: min(62vh, 520px);
+  max-height: min(62vh, 520px);
 }
 
 html.mobile-runtime body .am-secondary-context {
@@ -522,7 +522,7 @@ html.mobile-runtime body .am-secondary-context :is(.ly-context-detail-playlist i
     .am-secondary-sheet[data-bottom-panel],
     .song-menu
   ) {
-    max-height: min(64dvh, 500px);
+    max-height: min(64vh, 500px);
   }
 }
 
@@ -589,7 +589,7 @@ html.mobile-runtime body .mobile-choice-option.active {
 }
 
 html.mobile-runtime body :is(.song-menu, .am-more-menu[data-bottom-panel]:not(.desktop-lyrics), .playlist-action-sheet.mobile-choice-sheet) {
-  max-height: min(78dvh, calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))));
+  max-height: min(78vh, calc(var(--mobile-viewport-height, 100vh) - max(24px, env(safe-area-inset-top))));
 }
 
 html.mobile-runtime body .song-menu.panel .song-menu__body { overflow: hidden; }

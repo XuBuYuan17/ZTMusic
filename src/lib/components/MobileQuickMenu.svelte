@@ -105,7 +105,7 @@
   .qmenu-backdrop { position: absolute; inset: 0; border: 0; padding: 0; background: rgb(0 0 0 / .3); }
   .qmenu-panel {
     position: absolute; top: calc(env(safe-area-inset-top) + 64px); left: 0; right: 0;
-    width: min(calc(100vw - 24px), 420px); max-height: calc(100dvh - 96px); margin-inline: auto;
+    width: min(calc(100vw - 24px), 420px); max-height: calc(100vh - 96px); margin-inline: auto;
     overflow-y: auto; overscroll-behavior: contain; padding: 14px;
     border: 1px solid var(--border); border-radius: var(--radius-xl);
     background: var(--bg-surface);
