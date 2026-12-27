@@ -17,65 +17,18 @@ html.mobile-runtime {
   --motion-press: 100ms;
   --motion-release: 180ms;
   -webkit-tap-highlight-color: transparent;
-  --md-surface-base: #d2d6df;
-  --md-container-base: #dde1e9;
-  --md-high-base: #e7eaf0;
-  --md-highest-base: #f1f3f7;
-  --md-surface: var(--md-surface-base);
-  --md-container: var(--md-container-base);
-  --md-container-high: var(--md-high-base);
-  --md-container-highest: var(--md-highest-base);
+  /* 语义别名直接指向 app.css 的桌面/主题共享令牌，移动端不再维护第二套色阶。 */
+  --md-surface: var(--bg);
+  --md-container: var(--bg-layer);
+  --md-container-high: var(--bg-surface);
+  --md-container-highest: var(--bg-elevated);
   --md-primary: var(--accent);
   --md-on-primary: #ffffff;
   --md-primary-container: var(--accent-bg);
-  --md-text: #1a1b1f;
-  --md-text-secondary: #4b4c52;
-  --md-text-tertiary: #5f6167;
-  --md-shadow: 0 4px 16px rgba(0, 0, 0, .08), 0 0 0 1px rgba(0, 0, 0, .04);
-}
-
-html.mobile-runtime[data-theme="dark"] {
-  --md-surface-base: #0a0a0a;
-  --md-container-base: #141414;
-  --md-high-base: #1a1a1a;
-  --md-highest-base: #242424;
-  --md-primary: var(--accent);
-  --md-on-primary: #ffffff;
-  --md-primary-container: var(--accent-bg);
-  --md-text: #f2f2f7;
-  --md-text-secondary: #b4b4ba;
-  --md-text-tertiary: #96969d;
-  --md-shadow: 0 4px 12px rgba(0, 0, 0, .3);
-}
-
-html.mobile-runtime,
-html.mobile-runtime .app-shell {
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --bg: var(--md-surface);
-  --bg-layer: var(--md-surface);
-  --bg-surface: var(--md-container);
-  --bg-elevated: var(--md-container-high);
-  --bg-hover: rgba(0, 0, 0, .06);
-  --text: var(--md-text);
-  --text-secondary: var(--md-text-secondary);
-  --text-tertiary: var(--md-text-tertiary);
-  --border: rgba(0, 0, 0, .1);
-  --border-strong: rgba(0, 0, 0, .16);
-  --shadow-sm: none;
-  --shadow-md: var(--md-shadow);
-  --shadow-lg: var(--md-shadow);
-  --shadow-xl: var(--md-shadow);
-}
-
-html.mobile-runtime[data-theme="dark"],
-html.mobile-runtime[data-theme="dark"] .app-shell {
-  --bg-hover: rgba(255, 255, 255, .06);
-  --border: rgba(255, 255, 255, .09);
-  --border-strong: rgba(255, 255, 255, .14);
+  --md-text: var(--text);
+  --md-text-secondary: var(--text-secondary);
+  --md-text-tertiary: var(--text-tertiary);
+  --md-shadow: var(--shadow-md);
 }
 
 html.mobile-runtime,
