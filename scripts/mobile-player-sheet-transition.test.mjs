@@ -20,6 +20,7 @@ assert.doesNotMatch(mini, /startupPending|data-startup-cover/, 'mini player must
 assert.doesNotMatch(sheet, /startupPending|playerFocus/, 'fullscreen player must use its normal enter/focus lifecycle only')
 assert.match(sheet, /use:enter use:focusWhileOpen=\{show\}/, 'player sheet enter motion and focus lifecycle mount together')
 assert.match(sheet, /inert=\{!show\}/, 'warm hidden player surface stays inert until opened')
+assert.match(sheet, /:global\(\.ly-fullscreen\[data-controlled\]:not\(\.surface-ready\) \*\) \{ visibility: hidden !important; \}/, 'warm surface hides descendants that override visibility')
 assert.match(sheet, /dialogFocus\(node, close\)/, 'focus lifecycle still uses the shared dialog focus trap')
 assert.match(playerSurface, /requestIdleCallback\(start, \{ timeout: 1800 \}\)/, 'mobile player surface warms during idle after first track is available')
 assert.ok(app.includes('class:floating-dock=') && mini.includes('use:playerSurfaceGesture'), 'floating layout reuses the classic mini player and its drag-to-open gesture')
