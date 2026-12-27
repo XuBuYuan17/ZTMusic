@@ -2,7 +2,7 @@
 
 import { ensureDB, getDB } from './init.ts'
 import { scheduleCacheSweep, trimCacheBudget } from './cache-budget.ts'
-import { getStorage, getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
+import { getStorageJson, removeStorage } from '../utils/storage.ts'
 import { debugLog, describeError } from '../utils/logging.ts'
 import {
   clearCache as clearLegacyApiCache,
@@ -16,23 +16,43 @@ import { apiSession } from '../api/session.ts'
 import { QUALITY_ORDER } from '../utils/constants.ts'
 import type { PlayStream, SongId } from '../types/music.ts'
 
-// ==== 降级前缀 ====
-const URL_CACHE_PREFIX = 'db_fallback_url_'  // localStorage fallback for song URLs
+// ==== 旧版降级缓存前缀（仅用于登出/清缓存时回收历史数据） ====
+const URL_CACHE_PREFIX = 'db_fallback_url_'
 const URL_FALLBACK_INDEX = 'db_fallback_url_index'
-/** 降级 URL 缓存的条数上限：localStorage 只有 5MB/源，一首歌一条会无限堆积 */
-const MAX_FALLBACK_URLS = 60
+/** 签名播放直链只保留在当前会话内存里，不再落盘（SQLite/IndexedDB/localStorage）。 */
+const MAX_MEMORY_URL_ENTRIES = 200
+const memoryUrlCache = new Map<string, SongUrlCacheEntry>()
 
-/**
- * 写 URL 降级缓存，并维护一份 LRU 索引。
- * 超上限时淘汰最久没写过的条目——丢掉只是下次重新解析一次链接，比撑爆配额安全。
- */
-function writeFallbackUrl(songId: SongId, serialized: string): void {
-  const storageKey = URL_CACHE_PREFIX + songId
-  setStorage(storageKey, serialized)
-  const index = getStorageJson<string[]>(URL_FALLBACK_INDEX, []).filter(item => item !== storageKey)
-  index.unshift(storageKey)
-  index.slice(MAX_FALLBACK_URLS).forEach(removeStorage)
-  setStorage(URL_FALLBACK_INDEX, index.slice(0, MAX_FALLBACK_URLS))
+function urlMemoryKey(songId: SongId, namespace: string): string {
+  return `${namespace}|${songId}`
+}
+
+function storeMemoryUrlEntry(songId: SongId, entry: SongUrlCacheEntry): void {
+  const key = urlMemoryKey(songId, entry.namespace)
+  memoryUrlCache.delete(key)
+  memoryUrlCache.set(key, entry)
+  while (memoryUrlCache.size > MAX_MEMORY_URL_ENTRIES) {
+    const oldest = memoryUrlCache.keys().next().value
+    if (oldest === undefined) break
+    memoryUrlCache.delete(oldest)
+  }
+  attachUrlCacheMetadata(entry.urls, entry)
+}
+
+/** 清除历史版本可能落盘的签名 URL（localStorage 降级键 + song_urls 表由调用方清理）。 */
+function clearLegacyFallbackUrls(): void {
+  const keys = getStorageJson<string[]>(URL_FALLBACK_INDEX, [])
+  keys.forEach(removeStorage)
+  removeStorage(URL_FALLBACK_INDEX)
+  try {
+    if (typeof localStorage === 'undefined') return
+    const stale: string[] = []
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index)
+      if (key && key.startsWith(URL_CACHE_PREFIX)) stale.push(key)
+    }
+    stale.forEach(removeStorage)
+  } catch { /* ignore storage access failures */ }
 }
 
 // 离线保留窗口：过期但仍在窗口内的 API 缓存行会留着，供断网兜底（allowExpired）读取；
@@ -110,22 +130,6 @@ export async function getUrlCacheContext(): Promise<UrlCacheContext> {
   } catch {
     return { namespace: '', isCurrent }
   }
-}
-
-function readUrlCacheEntry(value: unknown, namespace: string): SongUrlCacheEntry | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const record = value as Partial<SongUrlCacheEntry>
-  if (record.namespace !== namespace || typeof record.expiresAt !== 'number' || !Number.isFinite(record.expiresAt) || record.expiresAt <= Date.now()
-    || !Array.isArray(record.candidates)) return null
-  const candidates = record.candidates.filter(candidate => candidate && typeof candidate.url === 'string' && candidate.url)
-    .map(candidate => ({
-      url: candidate.url,
-      level: typeof candidate.level === 'string' ? candidate.level : undefined,
-      source: typeof candidate.source === 'string' ? candidate.source : undefined,
-      loudnessAttenuationDb: typeof candidate.loudnessAttenuationDb === 'number' && Number.isFinite(candidate.loudnessAttenuationDb) && candidate.loudnessAttenuationDb >= -24 && candidate.loudnessAttenuationDb <= 0 ? candidate.loudnessAttenuationDb : undefined,
-    }))
-  if (candidates.length === 0) return null
-  return { namespace, candidates, urls: candidates.map(candidate => candidate.url), expiresAt: record.expiresAt }
 }
 
 export const dbCache = {
@@ -250,36 +254,18 @@ export const dbCache = {
   async urlGetEntry(songId: SongId, context?: UrlCacheContext): Promise<SongUrlCacheEntry | null> {
     if (!songId) return null
     const currentContext = context ?? await getUrlCacheContext()
-    await ensureDB()
     if (!currentContext.namespace || !currentContext.isCurrent()) return null
-    const readLocalFallback = (): SongUrlCacheEntry | null => {
-      const raw = getStorage(URL_CACHE_PREFIX + songId, '')
-      if (!raw) return null
-      try {
-        return readUrlCacheEntry(JSON.parse(raw), currentContext.namespace)
-      } catch { return null }
-    }
-
-    if (!getDB()) return readLocalFallback()
-    try {
-      const db = getDB()
-      if (!db) return null
-      const rows = await db.sql(`SELECT urls, expires_at FROM song_urls WHERE song_id = ?`, [songId])
-      const row = rows[0]
-      if (!currentContext.isCurrent()) return null
-      if (row && typeof row.urls === 'string' && row.urls) {
-        const expiresAt = typeof row.expires_at === 'number' ? row.expires_at : 0
-        if (expiresAt && expiresAt > 0 && expiresAt < Date.now()) {
-          debugLog('db', 'urlGet expired', { songId, expiresAt: new Date(expiresAt).toISOString() })
-          return null
-        }
-        return readUrlCacheEntry(JSON.parse(row.urls), currentContext.namespace)
-      }
-      return null
-    } catch (error) {
-      debugLog('db', 'urlGet SQLite failed', { songId, message: describeError(error) })
+    const key = urlMemoryKey(songId, currentContext.namespace)
+    const entry = memoryUrlCache.get(key)
+    if (!entry) return null
+    if (entry.expiresAt <= Date.now()) {
+      memoryUrlCache.delete(key)
       return null
     }
+    // LRU：命中后移到末尾
+    memoryUrlCache.delete(key)
+    memoryUrlCache.set(key, entry)
+    return entry
   },
 
   /** 缓存歌曲 URL；ttlMs 过期时间，默认 1 小时 */
@@ -306,7 +292,6 @@ export const dbCache = {
       .filter((candidate, index, all) => all.findIndex(item => item.url === candidate.url) === index)
     // 同首歌的质量检查和回写串行执行，避免并发刷新用低档位覆盖新写入的高档位。
     return withUrlWriteLock(songId, async () => {
-      await ensureDB()
       if (!canWrite()) return null
       let candidates = collectCandidates()
       if (candidates.length === 0) return null
@@ -327,24 +312,8 @@ export const dbCache = {
       if (candidates.length === 0) return null
       const expiresAt = Date.now() + Math.max(0, options.ttlMs ?? 60 * 60 * 1000)
       const entry: SongUrlCacheEntry = { namespace: currentContext.namespace, urls: candidates.map(candidate => candidate.url), candidates, expiresAt }
-      const serialized = JSON.stringify({ namespace: entry.namespace, candidates, expiresAt })
-      if (!getDB()) {
-        writeFallbackUrl(songId, serialized)
-        return entry
-      }
-      try {
-        const db = getDB()
-        if (!db || !canWrite()) return null
-        await db.sql(
-          `INSERT INTO song_urls (song_id, urls, expires_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(song_id) DO UPDATE SET urls = excluded.urls, expires_at = excluded.expires_at, saved_at = excluded.saved_at`,
-          [songId, serialized, expiresAt, Date.now()]
-        )
-        scheduleCacheSweep(serialized, dbCache.trimToBudget)
-        return entry
-      } catch (error) {
-        debugLog('db', 'urlSet SQLite failed', { songId, message: describeError(error) })
-        return null
-      }
+      storeMemoryUrlEntry(songId, entry)
+      return entry
     })
   },
 
@@ -352,23 +321,12 @@ export const dbCache = {
     if (!songId || !url) return
     const currentContext = context ?? await getUrlCacheContext()
     await withUrlWriteLock(songId, async () => {
-      await ensureDB()
       if (!currentContext.namespace || !currentContext.isCurrent()) return
       const entry = await dbCache.urlGetEntry(songId, currentContext)
       if (!entry || !currentContext.isCurrent()) return
       const candidates = entry.candidates.filter(candidate => candidate.url !== url)
       if (candidates.length === entry.candidates.length) return
-      const serialized = JSON.stringify({ namespace: entry.namespace, candidates, expiresAt: entry.expiresAt })
-      const db = getDB()
-      if (!db) {
-        writeFallbackUrl(songId, serialized)
-        return
-      }
-      try {
-        await db.sql(`UPDATE song_urls SET urls = ? WHERE song_id = ?`, [serialized, songId])
-      } catch (error) {
-        debugLog('db', 'urlRemove SQLite failed', { songId, message: describeError(error) })
-      }
+      storeMemoryUrlEntry(songId, { ...entry, candidates, urls: candidates.map(candidate => candidate.url) })
     })
   },
 
@@ -376,29 +334,28 @@ export const dbCache = {
   async getStats(): Promise<DbCacheStats> {
     await ensureDB()
     const db = getDB()
+    const urlBytes = [...memoryUrlCache.values()].reduce((total, entry) => total + JSON.stringify(entry).length, 0)
     if (!db) {
       const stats = await dbGetStats()
-      const fallback = getStorageJson<string[]>(URL_FALLBACK_INDEX, [])
-      return { ...stats, urlCache: stats.urlCache + fallback.length, available: stats.available || fallback.length > 0 }
+      return { apiCache: stats.apiCache, urlCache: memoryUrlCache.size, bytes: urlBytes, available: stats.available || memoryUrlCache.size > 0 }
     }
     try {
       const apiResult = await db.sql(`SELECT COUNT(*) as cnt, COALESCE(SUM(length(CAST(value AS BLOB))), 0) as bytes FROM api_cache`)
-      const urlResult = await db.sql(`SELECT COUNT(*) as cnt, COALESCE(SUM(length(CAST(urls AS BLOB))), 0) as bytes FROM song_urls`)
       return {
         apiCache: (apiResult[0]?.cnt as number | undefined) || 0,
-        urlCache: (urlResult[0]?.cnt as number | undefined) || 0,
-        bytes: Number(apiResult[0]?.bytes ?? 0) + Number(urlResult[0]?.bytes ?? 0),
+        urlCache: memoryUrlCache.size,
+        bytes: Number(apiResult[0]?.bytes ?? 0) + urlBytes,
         available: true,
       }
-    } catch { return { apiCache: 0, urlCache: 0, available: true } }
+    } catch { return { apiCache: 0, urlCache: memoryUrlCache.size, bytes: urlBytes, available: true } }
   },
 
-  /** 清空所有缓存 */
+  /** 清空所有缓存（含历史版本落盘的签名 URL 与降级键） */
   async clearAll(): Promise<void> {
     await ensureDB()
+    memoryUrlCache.clear()
     clearLegacyApiCache()
-    getStorageJson<string[]>(URL_FALLBACK_INDEX, []).forEach(removeStorage)
-    removeStorage(URL_FALLBACK_INDEX)
+    clearLegacyFallbackUrls()
     await dbClearAll().catch(() => {})
     const db = getDB()
     if (!db) return

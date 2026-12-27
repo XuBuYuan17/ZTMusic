@@ -304,6 +304,8 @@ export const auth = {
     if (_sessionVersion !== sessionVersion) return
     clearCookie()
     this.clear()
+    // 登出后清除签名播放直链内存缓存、遗留落盘 URL 与 API 响应缓存。
+    try { const { dbCache } = await import('../db/cache.ts'); await dbCache.clearAll() } catch { /* ignore */ }
   },
 
   async getQrCode(): Promise<QrCodePayload> {

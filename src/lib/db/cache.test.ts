@@ -58,18 +58,19 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 } })
 const context = { namespace: 'loudness-test', isCurrent: () => true }
 await dbCache.urlSetEntry(42, [{ url: 'https://example.test/audio', loudnessAttenuationDb: -8 }], { context })
-assert.equal((await dbCache.urlGetEntry(42, context))?.candidates[0]?.loudnessAttenuationDb, -8, 'valid gain survives fallback cache round trip')
+assert.equal((await dbCache.urlGetEntry(42, context))?.candidates[0]?.loudnessAttenuationDb, -8, 'valid gain survives cache round trip')
 await dbCache.urlSetEntry(43, [{ url: 'https://example.test/audio', loudnessAttenuationDb: 8 }], { context })
 assert.equal((await dbCache.urlGetEntry(43, context))?.candidates[0]?.loudnessAttenuationDb, undefined, 'amplifying or invalid metadata cannot survive cache')
+assert.equal(storage.size, 0, 'signed playback URLs stay in memory only and never hit localStorage')
 
-// 降级 URL 缓存按 LRU 限条数：一首歌一条，否则 localStorage 会被慢慢塞满
-for (let id = 100; id < 170; id += 1) {
+// 签名 URL 内存缓存按 LRU 限条数，避免长时间会话无限增长
+for (let id = 100; id < 370; id += 1) {
   await dbCache.urlSetEntry(id, [{ url: `https://example.test/${id}` }], { context })
 }
-const fallbackKeys = [...storage.keys()].filter(key => key.startsWith('db_fallback_url_') && key !== 'db_fallback_url_index')
-assert.equal(fallbackKeys.length, 60, 'fallback URL cache keeps a bounded number of entries')
-assert.equal(storage.has('db_fallback_url_100'), false, 'oldest fallback entry gets evicted')
-assert.equal(storage.has('db_fallback_url_169'), true, 'newest fallback entry stays cached')
+assert.equal(await dbCache.urlGetEntry(100, context), null, 'oldest memory URL entry gets evicted')
+assert.equal((await dbCache.urlGetEntry(369, context))?.urls[0], 'https://example.test/369', 'newest memory URL entry stays cached')
+assert.equal(storage.size, 0, 'URL eviction never spills signed URLs to persistent storage')
+assert.equal((await dbCache.getStats()).urlCache, 200, 'stats report the bounded in-memory URL cache')
 
 console.log(`cache retention: ${passed} passed${process.exitCode ? ', 有失败' : ', 0 failed'}`)
 
@@ -88,8 +89,9 @@ sql.prepare(CACHE_PRUNE_SQL[1]).run(5, 5, 5)
 assert.deepEqual(sql.prepare('SELECT song_id FROM song_urls').all().map(row => row.song_id), [2])
 sql.close()
 await dbCache.clearAll()
-assert.equal([...storage.keys()].some(key => key.startsWith('db_fallback_url_')), false, 'clear persistent cache includes URL fallback')
-assert.equal(await dbCache.urlGetEntry(169, context), null)
+assert.equal([...storage.keys()].some(key => key.startsWith('db_fallback_url_')), false, 'clear persistent cache includes legacy URL fallback')
+assert.equal(await dbCache.urlGetEntry(369, context), null, 'clear wipes in-memory signed URL cache')
+assert.equal((await dbCache.getStats()).urlCache, 0, 'stats reset after cache clear')
 console.log('cache budgets: SQL byte eviction and fallback clearing passed')
 
 // Concurrent trim requests share one sweep and a single trailing pass.
