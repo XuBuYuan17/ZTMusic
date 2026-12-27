@@ -309,9 +309,13 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   const unsubscribeProgress = controller.sheetProgress.on('change', () => frame.render(render))
   const unsubscribeState = controller.subscribe(({ phase }) => {
     if (phase === 'open') {
-      release()
+      // 展开完成后不要立刻 cancel 掉填满的时间线：clip-path 动画层在同一帧被撤掉/换层会让 Android WebView 闪回一帧底下的页面。
+      // 保留填满动画直到下次关闭，只移除已淡出的 ghost 并通知播放器恢复；关闭时再统一 release。
+      ghost?.remove()
+      ghost = undefined
       document.documentElement.classList.add('mobile-player-expanded')
       root.classList.add('surface-ready')
+      if (captured) player.dispatchEvent(new Event('mobile-player-resume'))
       return
     }
     if (phase === 'closed') {
