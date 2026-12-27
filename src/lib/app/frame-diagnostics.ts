@@ -1,5 +1,12 @@
 /** Foreground-only, explicitly started rAF cadence sampling. Not GPU/presentation timing. */
 export const SAMPLE_MS = 20000
+/** 仅开发构建或显式开启 localStorage.debug_diagnostics='true' 时采集；发布构建下 start/mark 均为空操作。 */
+function diagnosticsEnabledByDefault(): boolean {
+  try {
+    if (import.meta.env?.DEV) return true
+    return typeof localStorage !== 'undefined' && localStorage.getItem('debug_diagnostics') === 'true'
+  } catch { return Boolean(import.meta.env?.DEV) }
+}
 const MAX_INTERVALS = 6000
 const MAX_MARKERS = 80
 const LABELS = ['lyrics-open', 'lyrics-close', 'navigation-push', 'navigation-pop', 'navigation-tab', 'playlist-drag'] as const
@@ -51,7 +58,7 @@ const browserHost: FrameHost = {
   },
 }
 interface SamplingSession { started: number; previous: number | null; intervals: number[]; intervalEnds: number[]; markers: FrameMarker[]; slow: FrameReport['slowIntervals']; frame: number | null; timer: ReturnType<typeof setTimeout> | null; unwatch: (() => void) | null }
-export function createFrameDiagnostics(host: FrameHost = browserHost) {
+export function createFrameDiagnostics(host: FrameHost = browserHost, enabled: boolean = diagnosticsEnabledByDefault()) {
   let active: SamplingSession | null = null
   let report: FrameReport | null = null
   const listeners = new Set<(snapshot: FrameSnapshot) => void>()
@@ -85,7 +92,7 @@ export function createFrameDiagnostics(host: FrameHost = browserHost) {
     publish()
   }
   function start(): boolean {
-    if (active || host.hidden()) return false
+    if (!enabled || active || host.hidden()) return false
     report = null
     const session: SamplingSession = { started: host.now(), previous: null, intervals: [], intervalEnds: [], markers: [], slow: [], frame: null, timer: null, unwatch: null }
     active = session
@@ -119,8 +126,10 @@ export function createFrameDiagnostics(host: FrameHost = browserHost) {
   }
   return {
     snapshot, start, stop,
+    get enabled(): boolean { return enabled },
     clear(): void { cleanup(); report = null; publish() },
     mark(label: MotionLabel): void {
+      if (!enabled) return
       const session = active
       if (!session || !LABELS.includes(label) || session.markers.length >= MAX_MARKERS) return
       session.markers.push({ label, elapsedMs: round(Math.max(0, host.now() - session.started)) })
