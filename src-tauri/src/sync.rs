@@ -263,6 +263,30 @@ fn apply_remote_playlist_track(conn: &Connection, user: i64, item: &Value) -> bo
     ).is_ok()
 }
 
+/// 应用一条远端歌词绑定；手动绑定不被另一台设备的自动命中覆盖。
+fn apply_remote_lyric_pref(conn: &Connection, user: i64, item: &Value) -> bool {
+    let track_uid = text(item.get("trackUid"));
+    if track_uid.is_empty() || pending_contains(conn, user, "lyric_match_prefs", "trackUid", &track_uid) {
+        return false;
+    }
+    let now = now_ms();
+    if is_deleted(item) {
+        let changed = conn.execute(
+            "UPDATE lyric_match_prefs SET source_kind = '', binding_id = '', offset_ms = 0, is_manual = 0, updated_at = ?3
+             WHERE user_id = ?1 AND track_uid = ?2 AND binding_id != ''",
+            params![user, track_uid, now],
+        ).unwrap_or(0);
+        return changed > 0;
+    }
+    let local = db::get_lyric_pref(conn, user, &track_uid).ok().flatten();
+    let is_manual = item.get("isManual").and_then(Value::as_bool).unwrap_or(false);
+    if local.as_ref().is_some_and(|pref| pref.is_manual) && !is_manual {
+        return false;
+    }
+    let offset = item.get("offsetMs").and_then(Value::as_i64).unwrap_or(0).clamp(-600_000, 600_000);
+    db::set_lyric_pref(conn, user, &track_uid, &text(item.get("sourceKind")), &text(item.get("bindingId")), offset, is_manual, now).is_ok()
+}
+
 fn load_cursor(conn: &Connection, user: i64, entity: &str) -> String {
     conn.query_row(
         "SELECT cursor FROM sync_state WHERE user_id = ?1 AND entity = ?2",
@@ -444,6 +468,61 @@ async fn push_playlist_track(client: &reqwest::Client, session: &SyncSession, db
     Ok(())
 }
 
+async fn push_lyric_pref(
+    client: &reqwest::Client,
+    session: &SyncSession,
+    db: &Db,
+    user: i64,
+    payload: &str,
+    op: &str,
+) -> Result<(), String> {
+    let parsed: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
+    let track_uid = text(parsed.get("trackUid"));
+    if track_uid.is_empty() { return Ok(()); }
+    let filter = format!("(trackUid='{}')", pb_escape(&track_uid));
+    let existing = pb_list_page(client, session, "lyric_match_prefs", &filter, 1, 5).await?;
+    let alive = existing.iter().find(|row| !is_deleted(row));
+    let local = { let conn = db.conn(); db::get_lyric_pref(&conn, user, &track_uid).map_err(|e| e.to_string())? };
+    let local_active = local.as_ref().is_some_and(|pref| !pref.binding_id.is_empty());
+    if op == "delete" || !local_active {
+        if let Some(row) = alive {
+            let id = text(row.get("id"));
+            if !id.is_empty() {
+                pb_patch(client, session, "lyric_match_prefs", &id, json!({ "deletedAt": pb_date(now_ms()) })).await?;
+            }
+        }
+        return Ok(());
+    }
+    let local = local.expect("local_active checked above");
+    if let Some(row) = alive {
+        let remote_manual = row.get("isManual").and_then(Value::as_bool).unwrap_or(false);
+        if remote_manual && !local.is_manual {
+            // 手动绑定压过自动命中：不推送本地自动行，改为采纳远端。
+            let offset = row.get("offsetMs").and_then(Value::as_i64).unwrap_or(0).clamp(-600_000, 600_000);
+            let conn = db.conn();
+            db::set_lyric_pref(&conn, user, &track_uid, &text(row.get("sourceKind")), &text(row.get("bindingId")), offset, true, now_ms()).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+    }
+    let mut body = json!({
+        "trackUid": track_uid,
+        "sourceKind": local.source_kind,
+        "bindingId": local.binding_id,
+        "offsetMs": local.offset_ms.clamp(-600_000, 600_000),
+        "isManual": local.is_manual,
+        "originUpdated": pb_date(local.updated_at),
+        "deletedAt": "",
+    });
+    if let Some(row) = alive.or_else(|| existing.first()) {
+        let id = text(row.get("id"));
+        pb_patch(client, session, "lyric_match_prefs", &id, body).await?;
+    } else {
+        body["user"] = json!(session.user_id);
+        pb_create(client, session, "lyric_match_prefs", body).await?;
+    }
+    Ok(())
+}
+
 async fn pull_collection(
     client: &reqwest::Client,
     session: &SyncSession,
@@ -471,6 +550,7 @@ async fn pull_collection(
                     "favorites" => apply_remote_favorite(&conn, user, item),
                     "playlists" => apply_remote_playlist(&conn, user, item),
                     "playlist_tracks" => apply_remote_playlist_track(&conn, user, item),
+                    "lyric_match_prefs" => apply_remote_lyric_pref(&conn, user, item),
                     _ => false,
                 };
                 if applied { *pulled += 1; }
@@ -499,6 +579,7 @@ pub async fn sync_now(db: &Db, user: i64, session: &SyncSession) -> Result<SyncS
             "favorites" => push_favorite(&client, session, db, user, entry.entity_id).await?,
             "playlists" => push_playlist(&client, session, db, user, entry.entity_id).await?,
             "playlist_tracks" => push_playlist_track(&client, session, db, user, &entry.payload).await?,
+            "lyric_match_prefs" => push_lyric_pref(&client, session, db, user, &entry.payload, &entry.op).await?,
             _ => {}
         }
         let conn = db.conn();
@@ -506,7 +587,7 @@ pub async fn sync_now(db: &Db, user: i64, session: &SyncSession) -> Result<SyncS
         pushed += 1;
     }
     let mut pulled = 0usize;
-    for entity in ["favorites", "playlists", "playlist_tracks"] {
+    for entity in ["favorites", "playlists", "playlist_tracks", "lyric_match_prefs"] {
         pull_collection(&client, session, db, user, entity, &mut pulled).await?;
     }
     let pending = { let conn = db.conn(); db::pending_count(&conn, user).map_err(|e| e.to_string())? };
@@ -562,6 +643,37 @@ mod tests {
         assert!(!apply_remote_favorite(&conn, user, &item));
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM favorites", [], |r| r.get(0)).unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn pull_lyric_pref_respects_manual_priority_and_tombstone() {
+        let conn = crate::db::test_conn().unwrap();
+        let user = seed_user(&conn);
+        let remote_auto = json!({ "id": "l1", "trackUid": "ncm:1", "sourceKind": "qq", "bindingId": "qq:9", "offsetMs": 0, "isManual": false });
+        assert!(apply_remote_lyric_pref(&conn, user, &remote_auto));
+        db::set_lyric_pref(&conn, user, "ncm:1", "kugou", "kg:1", 800, true, 10).unwrap();
+        let remote_auto2 = json!({ "id": "l1", "trackUid": "ncm:1", "sourceKind": "qq", "bindingId": "qq:9", "offsetMs": 0, "isManual": false });
+        assert!(!apply_remote_lyric_pref(&conn, user, &remote_auto2), "auto remote must not override local manual binding");
+        let pref = db::get_lyric_pref(&conn, user, "ncm:1").unwrap().unwrap();
+        assert_eq!((pref.binding_id.as_str(), pref.offset_ms, pref.is_manual), ("kg:1", 800, true));
+        let remote_manual = json!({ "id": "l1", "trackUid": "ncm:1", "sourceKind": "ncm", "bindingId": "lr-1", "offsetMs": -1200, "isManual": true });
+        assert!(apply_remote_lyric_pref(&conn, user, &remote_manual));
+        let pref = db::get_lyric_pref(&conn, user, "ncm:1").unwrap().unwrap();
+        assert_eq!((pref.binding_id.as_str(), pref.offset_ms, pref.is_manual), ("lr-1", -1200, true));
+        let tomb = json!({ "id": "l1", "trackUid": "ncm:1", "deletedAt": "2026-12-27 00:00:00.000Z" });
+        assert!(apply_remote_lyric_pref(&conn, user, &tomb));
+        let pref = db::get_lyric_pref(&conn, user, "ncm:1").unwrap().unwrap();
+        assert_eq!((pref.binding_id.as_str(), pref.is_manual), ("", false));
+    }
+
+    #[test]
+    fn pull_lyric_pref_skips_pending_outbox() {
+        let conn = crate::db::test_conn().unwrap();
+        let user = seed_user(&conn);
+        db::enqueue(&conn, user, db::OutboxTarget::LyricMatchPrefs, 0, db::OutboxOp::Upsert, "{\"trackUid\":\"ncm:2\"}", 1).unwrap();
+        let remote = json!({ "id": "l2", "trackUid": "ncm:2", "sourceKind": "qq", "bindingId": "qq:7", "offsetMs": 50, "isManual": true });
+        assert!(!apply_remote_lyric_pref(&conn, user, &remote));
+        assert_eq!(db::get_lyric_pref(&conn, user, "ncm:2").unwrap(), None);
     }
 
     #[test]

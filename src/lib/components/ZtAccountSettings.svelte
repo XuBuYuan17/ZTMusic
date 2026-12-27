@@ -72,7 +72,7 @@
         <button class="zt-switch" type="button" role="switch" aria-checked={ztAccount.syncEnabled}
           aria-label="跨设备同步" disabled={busy} onclick={toggleSync}><span></span></button>
       </div>
-      <p class="zt-sync__hint">同步主题、强调色与移动底栏布局，以及本地曲库的收藏、歌单和歌单曲目到同一 ZT 账户的其他设备；歌词绑定将在后续接入。</p>
+      <p class="zt-sync__hint">同步主题、强调色与移动底栏布局，以及本地曲库的收藏、歌单、歌单曲目和歌词绑定到同一 ZT 账户的其他设备。</p>
       {#if ztAccount.syncEnabled}
         <div class="zt-sync__meta">
           <span>最近同步</span>

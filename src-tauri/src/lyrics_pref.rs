@@ -124,7 +124,9 @@ impl<'a> LyricResolver<'a> {
     pub fn bind(&self, user_id: i64, track_uid: &str, lyric_uid: &str, offset_ms: i64, now_ms: i64) -> Result<(), SourceError> {
         let source_kind = lyric_source_kind(lyric_uid);
         let conn = self.db.conn();
-        self.map_storage(db::set_lyric_pref(&conn, user_id, track_uid, &source_kind, lyric_uid, offset_ms, true, now_ms))
+        let stored = db::set_lyric_pref(&conn, user_id, track_uid, &source_kind, lyric_uid, offset_ms, true, now_ms);
+        if stored.is_ok() { enqueue_pref(&conn, user_id, track_uid, db::OutboxOp::Upsert, now_ms); }
+        self.map_storage(stored)
     }
 
     /// 只改偏移，不动绑定关系与手动标记（播放页拖歌词轴的场景）。
@@ -138,7 +140,7 @@ impl<'a> LyricResolver<'a> {
             is_manual: false,
             updated_at: now_ms,
         });
-        self.map_storage(db::set_lyric_pref(
+        let stored = db::set_lyric_pref(
             &conn,
             user_id,
             &track.track_uid,
@@ -147,13 +149,17 @@ impl<'a> LyricResolver<'a> {
             offset_ms,
             pref.is_manual,
             now_ms,
-        ))
+        );
+        if stored.is_ok() { enqueue_pref(&conn, user_id, &track.track_uid, db::OutboxOp::Upsert, now_ms); }
+        self.map_storage(stored)
     }
 
     /// 解绑并清偏移，回到"由引擎自己判"的状态。
     pub fn unbind(&self, user_id: i64, track_uid: &str, now_ms: i64) -> Result<(), SourceError> {
         let conn = self.db.conn();
-        self.map_storage(db::set_lyric_pref(&conn, user_id, track_uid, "", "", 0, false, now_ms))
+        let stored = db::set_lyric_pref(&conn, user_id, track_uid, "", "", 0, false, now_ms);
+        if stored.is_ok() { enqueue_pref(&conn, user_id, track_uid, db::OutboxOp::Delete, now_ms); }
+        self.map_storage(stored)
     }
 
     /// 取一层歌词。"接口成功但正文是空串"算未命中——不少源在没歌词时就是这么回的，
@@ -179,10 +185,13 @@ impl<'a> LyricResolver<'a> {
     /// 记一次自动命中。写失败不改变本次结果（歌词已经拿到了），返回值只用于观察。
     fn remember(&self, user_id: i64, track_uid: &str, payload: &LyricPayload) -> bool {
         let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-        db::remember_auto_pref(&self.db.conn(), user_id, track_uid, &payload.source_kind, &payload.track_uid, now_ms).unwrap_or_else(|error| {
+        let conn = self.db.conn();
+        let applied = db::remember_auto_pref(&conn, user_id, track_uid, &payload.source_kind, &payload.track_uid, now_ms).unwrap_or_else(|error| {
             log::warn!("lyric pref remember failed for {track_uid}: {error}");
             false
-        })
+        });
+        if applied { enqueue_pref(&conn, user_id, track_uid, db::OutboxOp::Upsert, now_ms); }
+        applied
     }
 
     /// 本地库失败一律归到 `Storage`：既不是解析问题也不是网络问题，换源更救不回来。
@@ -202,6 +211,15 @@ fn bound_target(pref: &Option<db::LyricPref>, origin: LyricOrigin) -> Option<Str
         LyricOrigin::Manual if pref.is_manual => Some(pref.binding_id.clone()),
         LyricOrigin::Remembered if !pref.is_manual => Some(pref.binding_id.clone()),
         _ => None,
+    }
+}
+
+/// 歌词偏好属于同步的第四张表：每次本地写入在同一连接上追加 outbox，供阶段 2 推送。
+/// enqueue 失败不改变偏好本身的写入结果（同步失败可在下次写入或重建 outbox 时补齐）。
+fn enqueue_pref(conn: &rusqlite::Connection, user_id: i64, track_uid: &str, op: db::OutboxOp, now_ms: i64) {
+    let payload = serde_json::json!({ "trackUid": track_uid }).to_string();
+    if let Err(error) = db::enqueue(conn, user_id, db::OutboxTarget::LyricMatchPrefs, 0, op, &payload, now_ms) {
+        log::warn!("lyric pref outbox enqueue failed for {track_uid}: {error}");
     }
 }
 
