@@ -187,9 +187,6 @@ html.mobile-runtime .mobile-route-page .fade-in { animation: none !important; }
 /* 导航以 main-area 为定位包含块，与外部 fixed 播放条对齐。 */
 html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); box-shadow: none; }
 
-/* 导航卡片拉开时底栏去掉顶部描边，和卡片连成同一块表面 */
-html.mobile-runtime .mobile-tab-bar.nav-open { border-top-color: transparent; }
-
 html.mobile-runtime .mobile-tab {
   display: flex;
   flex-direction: column;
