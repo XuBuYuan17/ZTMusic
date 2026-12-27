@@ -73,6 +73,11 @@ pub fn pending_count(conn: &Connection, user_id: i64) -> SqlResult<i64> {
     )
 }
 
+pub fn mark_sent(conn: &Connection, id: i64, now_ms: i64) -> SqlResult<()> {
+    conn.execute("UPDATE sync_outbox SET sent_at = ?2 WHERE id = ?1", params![id, now_ms])?;
+    Ok(())
+}
+
 pub fn peek_pending(conn: &Connection, user_id: i64, limit: i64) -> SqlResult<Vec<OutboxEntry>> {
     let mut stmt = conn.prepare(
         "SELECT id, entity, entity_id, op, payload, created_at

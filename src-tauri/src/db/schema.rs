@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, Result as SqlResult};
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 /// 逐级往前推。`user_version` 只增不减，所以旧库升上来会依次补齐缺的版本，
 /// 已经到 2 的库直接返回。
@@ -17,6 +17,9 @@ pub fn migrate(conn: &Connection) -> SqlResult<()> {
     }
     if version < 2 {
         apply_step(conn, V2, 2)?;
+    }
+    if version < 3 {
+        apply_step(conn, V3, 3)?;
     }
     Ok(())
 }
@@ -124,12 +127,24 @@ const V2: &str = r#"
 ALTER TABLE lyric_match_prefs ADD COLUMN is_manual INTEGER NOT NULL DEFAULT 0;
 "#;
 
+/// v3：阶段 2 同步需要的远端歌单 id 映射与每集合增量游标。
+const V3: &str = r#"
+ALTER TABLE playlists ADD COLUMN remote_id TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS sync_state (
+  user_id      INTEGER NOT NULL REFERENCES local_users(id) ON DELETE CASCADE,
+  entity       TEXT    NOT NULL,
+  cursor       TEXT    NOT NULL DEFAULT '',
+  last_sync_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, entity)
+);
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn v1_creates_all_six_tables() {
+    fn v1_creates_all_core_tables() {
         let conn = Connection::open_in_memory().unwrap();
         migrate(&conn).unwrap();
         let names: Vec<String> = conn
@@ -149,6 +164,7 @@ mod tests {
             "playlist_tracks",
             "playlists",
             "sync_outbox",
+            "sync_state",
         ];
         want.sort();
         assert_eq!(got, want);

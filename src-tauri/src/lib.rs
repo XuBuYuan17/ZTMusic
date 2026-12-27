@@ -8,6 +8,8 @@ pub mod commands;
 pub mod db;
 // 多音源抽象层：统一模型 / Provider 契约 / 注册表调度与回退。
 pub mod sources;
+// ZT 跨设备同步：收藏 / 歌单 / 歌单曲目的 PocketBase 运输层。
+pub mod sync;
 // 歌词四级优先级引擎（手动绑定 / 自动记忆 / 本源 / 跨源）。
 pub mod lyrics_pref;
 #[cfg(target_os = "linux")]
@@ -328,6 +330,9 @@ pub fn run() {
             commands::source_lyric_offset,
             commands::source_lyric_unbind,
             commands::local_pending_changes,
+            commands::sync_set_session,
+            commands::sync_now,
+            commands::sync_status,
             dev_report_client_error,
             dev_open_devtools,
             open_external_url
