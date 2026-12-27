@@ -218,11 +218,10 @@ pub fn run() {
             // 本地优先底座：SQLite 曲库 + 音源注册表 + 本地会话。
             // 打开失败不 panic——本地库写坏不该让应用起不来，命令层会统一回明确错误。
             let netease_auth = std::sync::Arc::new(sources::NeteaseAuth::default());
-            let netease = std::sync::Arc::new(sources::NeteaseProvider::new(
+            let registry = std::sync::Arc::new(sources::default_registry(
                 app.state::<AppState>().client.clone(),
                 std::sync::Arc::clone(&netease_auth),
             ));
-            let registry = std::sync::Arc::new(sources::Registry::new(vec![netease]));
             // create_dir_all 是 io::Result、Db::open 是 rusqlite::Result，两者不能
             // 串在一条 and_then 上；先各自映射成同一种 String 错误再合并。
             let dir = app.path().app_data_dir().map_err(|e| format!("cannot resolve app data dir: {e}"));
