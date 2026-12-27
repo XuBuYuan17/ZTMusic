@@ -6,6 +6,7 @@
   import { createHandDeck, type HandDeckHost } from './hand-deck.ts'
   import { formatUpdated, type HandEnterMap } from './hand-motion.ts'
   import { isWindowHidden, onHibernationChange } from '../../app/idle-hibernation.ts'
+  import { preloadCover } from '../../utils/image.ts'
   import neteaseIcon from '../../../assets/brands/netease-music.png'
   import bilibiliIcon from '../../../assets/brands/bilibili.png'
 
@@ -75,6 +76,24 @@
     wake,
   }
   const deck = createHandDeck(host)
+
+  $effect(() => {
+    const list = cards
+    const center = safeFocus
+    const size = isMobile ? 400 : 512
+    let cancelled = false
+    const run = () => {
+      if (cancelled) return
+      for (const offset of [1, -1, 2, 3]) {
+        const card = list[center + offset]
+        if (card?.cover) void preloadCover(card.cover, size)
+      }
+    }
+    const cleanup = typeof requestIdleCallback === 'function'
+      ? cancelIdleCallback.bind(window, requestIdleCallback(run, { timeout: 900 }))
+      : clearTimeout.bind(window, setTimeout(run, 200))
+    return () => { cancelled = true; cleanup() }
+  })
 
   function goTo(index: number): void {
     if (!total) return
@@ -316,6 +335,7 @@
   .hand-source img { width: 80%; height: 80%; display: block; object-fit: contain; }
   .hand-source--bili img { width: 68%; height: 68%; filter: brightness(0) invert(1); }
   .hand-enter-hint { position: absolute; left: 50%; bottom: 14px; z-index: 3; transform: translateX(-50%) translateY(8px); padding: 6px 13px; border-radius: 999px; background: color-mix(in srgb, var(--bg-elevated) 68%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgb(255 255 255 / .22); color: #fff; font-size: 12px; font-weight: 500; white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: 0 8px 20px rgb(0 0 0 / .38); transition: opacity .22s ease, transform .26s cubic-bezier(.22,1,.36,1); }
+  :global(html.mobile-runtime) .hand-enter-hint { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--bg-elevated) 88%, transparent); }
   :global(.hand-card.is-center-hovered) .hand-enter-hint { opacity: 1; transform: translateX(-50%) translateY(0); }
   .hand-more { position: absolute; top: 6px; right: 6px; z-index: 4; display: none; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgb(18 18 22 / .6); color: #fff; cursor: pointer; }
   .hand-card:hover .hand-more, .hand-card:focus-within .hand-more { display: grid; }
