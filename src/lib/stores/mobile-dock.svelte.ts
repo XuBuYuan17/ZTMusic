@@ -1,4 +1,5 @@
 import { DEFAULT_MOBILE_DOCK, normalizeMobileDock, toggleDockTab, moveDockTab, type DockTabId, type MobileDockConfig } from '../settings/mobile-dock.ts'
+import { REMOTE_SETTINGS_EVENT, notifySettingChanged } from '../utils/setting-events.ts'
 
 const KEY = 'mobile_dock_config'
 function load(): MobileDockConfig {
@@ -13,7 +14,18 @@ function save(next: MobileDockConfig): void {
     localStorage.setItem(KEY, JSON.stringify(next))
     config = next
     error = ''
+    notifySettingChanged(KEY)
   } catch { error = '设置保存失败，请检查存储空间' }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(REMOTE_SETTINGS_EVENT, (event) => {
+    const prefs = (event as CustomEvent<{ mobileDock?: unknown }>).detail
+    if (!prefs?.mobileDock) return
+    config = normalizeMobileDock(prefs.mobileDock)
+    try { localStorage.setItem(KEY, JSON.stringify(config)) } catch {}
+    error = ''
+  })
 }
 
 export const mobileDock = {

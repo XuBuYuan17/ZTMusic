@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ztAccount } from '../stores/zt-account.svelte.ts'
+  import { ztSync } from '../stores/zt-sync.svelte.ts'
 
   let { onDone }: { onDone?: () => void } = $props()
 
@@ -32,6 +33,7 @@
       else await ztAccount.login(mail, password)
       password = ''
       inviteCode = ''
+      ztSync.onAccountChanged()
       onDone?.()
     } catch (e) {
       error = e instanceof Error ? e.message : '操作失败，请稍后再试'

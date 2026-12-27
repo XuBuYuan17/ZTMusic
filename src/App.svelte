@@ -23,6 +23,8 @@
   import { router } from './lib/stores/router.svelte.ts'
   import { wallpaper } from './lib/stores/wallpaper.svelte.ts'
   import { getStorage, setStorage } from './lib/utils/storage.ts'
+  import { REMOTE_SETTINGS_EVENT, notifySettingChanged } from './lib/utils/setting-events.ts'
+  import { ztSync } from './lib/stores/zt-sync.svelte.ts'
   import { getSetting, migrateSettings, setSetting } from './lib/utils/settings.ts'
   import { SETTING_DEFINITIONS, settingValueForLayout } from './lib/settings/definitions.ts'
   import { countUnreadMessages, getInitialMessageReadState, loadMessageReadState } from './lib/services/message-read-state.ts'
@@ -64,7 +66,7 @@
   const isMobileRuntime = (): boolean => isMobileDevice()
   let { onReady }: { onReady?: () => void } = $props()
   const notifyShellReady = (_node?: HTMLElement) => { onReady?.() }
-  onMount(() => { if (!isMobileRuntime()) notifyShellReady() })
+  onMount(() => { if (!isMobileRuntime()) notifyShellReady(); ztSync.init() })
   onMount(installNagiBridge)
 
   const isDesktopWindow = isTauriDesktop()
@@ -173,6 +175,16 @@
   let accentRequestId = 0
   let accentTransitionTimer: ReturnType<typeof setTimeout> | undefined
   let lastCoverAccent: Awaited<ReturnType<typeof extractCoverAccent>> = null
+  $effect(() => {
+    if (typeof window === 'undefined') return
+    const apply = (event: Event) => {
+      const prefs = (event as CustomEvent<{ theme?: unknown; accentTheme?: unknown }>).detail
+      if (prefs?.theme === 'light' || prefs?.theme === 'dark') theme = prefs.theme
+      if (typeof prefs?.accentTheme === 'string') accentTheme = normalizeAccentTheme(prefs.accentTheme)
+    }
+    window.addEventListener(REMOTE_SETTINGS_EVENT, apply)
+    return () => window.removeEventListener(REMOTE_SETTINGS_EVENT, apply)
+  })
 
   function syncSystemTheme(value: string): void {
     const nextTheme = normalizeTheme(value)
@@ -412,7 +424,7 @@
     showFollowDialog = false; messageTargetUser = user; router.handleNav('messages', undefined, isMobile)
   }
 
-  const toggleTheme = createThemeTransition({ getTheme: () => theme, setTheme: (value) => theme = value, tick })
+  const toggleTheme = createThemeTransition({ getTheme: () => theme, setTheme: (value) => { theme = value; setStorage('zheting-theme', normalizeTheme(value)); notifySettingChanged('theme') }, tick })
 
   const defaultPage = settingValueForLayout(SETTING_DEFINITIONS.default_page, getSetting('default_page'), isMobileRuntime())
   router.handleNav(defaultPage)
