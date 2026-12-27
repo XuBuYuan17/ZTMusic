@@ -136,7 +136,10 @@
 
 <style>
   .song-row-play { display: block; width: 100%; min-width: 0; overflow: hidden; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: left; text-overflow: ellipsis; white-space: inherit; }
-  .song-row-quality { display: none; }
+  .song-row-quality { display: none; align-items: center; height: 16px; margin-right: 5px; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--radius-xs); font-size: 9px; font-style: normal; font-weight: 700; line-height: 1; vertical-align: 1px; }
+  :global(html:not(.mobile-runtime)) .song-row-quality { display: inline-flex; }
+  .song-row-quality[data-quality="Hi-Res"] { border-color: rgb(245 158 11 / .42); background: rgb(245 158 11 / .14); color: #b45309; }
+  .song-row-quality[data-quality="FLAC"] { border-color: color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
   .song-row-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
   .playing-bars { display: inline-flex; align-items: center; gap: 2px; width: 13px; height: 13px; margin-right: 6px; vertical-align: -1px; color: var(--accent); }
   .playing-bars i { width: 3px; height: 9px; border-radius: 2px; background: currentColor; transform-origin: center; }
