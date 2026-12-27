@@ -7,10 +7,11 @@
   import AppleMusicPlayer from './AppleMusicPlayer.svelte'
 
   interface LyricsOrigin { x?: number; y?: number; top?: number; right?: number; bottom?: number; left?: number; radius?: number }
-  let { show = false, origin = null, controller, initialLyrics = false, onClose, onOpenArtist, onOpenAlbum, onOpenPlaylist, onToggleTheme }: {
+  let { show = false, warm = false, origin = null, controller, initialLyrics = false, onClose, onOpenArtist, onOpenAlbum, onOpenPlaylist, onToggleTheme }: {
     controller?: PlayerSurfaceController
     initialLyrics?: boolean
     show?: boolean
+    warm?: boolean
     origin?: LyricsOrigin | null
     onClose?: () => void
     onOpenArtist?: (id: number | null) => void
@@ -62,6 +63,16 @@
     } }
   }
 
+  function focusWhileOpen(node: HTMLElement, open: boolean) {
+    let dispose: (() => void) | undefined
+    const sync = (next: boolean) => {
+      if (next && !dispose) dispose = dialogFocus(node, close)?.destroy
+      else if (!next && dispose) { dispose(); dispose = undefined }
+    }
+    sync(open)
+    return { update: sync, destroy: () => { dispose?.(); dispose = undefined } }
+  }
+
   function revealHandle(event: PointerEvent): void {
     if (!event.isPrimary || event.button !== 0 || showLocalQueue || !document.documentElement.classList.contains('mobile-runtime')) return
     clearTimeout(handleTimer)
@@ -102,8 +113,8 @@
   }
 </script>
 
-{#if show}
-  <div class="ly-fullscreen mounted entered" data-controlled={controller ? '' : undefined} class:closing={closing && !document.documentElement.classList.contains('mobile-runtime')} bind:this={root} use:enter use:dialogFocus={close} role="dialog" aria-modal="true" aria-label="正在播放" tabindex="-1">
+{#if show || warm}
+  <div class="ly-fullscreen mounted entered" data-controlled={controller ? '' : undefined} class:closing={closing && !document.documentElement.classList.contains('mobile-runtime')} bind:this={root} use:enter use:focusWhileOpen={show} inert={!show} aria-hidden={!show ? 'true' : undefined} role="dialog" aria-modal="true" aria-label="正在播放" tabindex="-1">
     <div class="m-player-backdrop"></div>
     <div class="ly-container">
       <AppleMusicPlayer surfaceController={controller} {initialLyrics} onClose={close} {onOpenArtist} {onOpenAlbum} {onOpenPlaylist} {onToggleTheme} {showLocalQueue} toggleLocalQueue={() => showLocalQueue = !showLocalQueue} />
