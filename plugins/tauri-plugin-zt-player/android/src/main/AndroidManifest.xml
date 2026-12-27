@@ -1,9 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <application>
-        <service android:name="com.zheting.player.PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback">
+        <!-- 仅应用内 MediaController 绑定；系统媒体控制走 MediaSession 通知，无需对外导出 Service。 -->
+        <service android:name="com.zheting.player.PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
         <service android:name="com.zheting.player.LyricsOverlayService" android:exported="false" />
