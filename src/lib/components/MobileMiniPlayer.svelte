@@ -6,7 +6,7 @@
   import { playerSurfaceGesture, type PlayerGestureController } from '../player-motion/gesture.ts'
   import { player } from '../stores/player.svelte.ts'
   import { getStartupTrack } from '../app/startup-track.ts'
-  import { coverUrl, progressiveCover } from '../utils/image.ts'
+  import { coverUrl, preloadCover, progressiveCover } from '../utils/image.ts'
   import Icon from './ui/Icon.svelte'
   import LoadingIndicator from './LoadingIndicator.svelte'
   import { engine } from '../player/engine.ts'
@@ -51,6 +51,11 @@
     ? `正在下载 ${player.webdavDownloading.name}${player.webdavDownloading.percent >= 0 ? ` ${player.webdavDownloading.percent}%` : ''}`
     : playbackLoading ? '正在载入…' : ''))
   $effect(() => { cover; coverFailed = false })
+  $effect(() => {
+    const source = coverSource
+    if (!source || typeof document === 'undefined' || !document.documentElement.classList.contains('mobile-runtime')) return
+    void preloadCover(source, 400)
+  })
   $effect(() => {
     const root = document.documentElement
     root.classList.add('has-player-bar')
