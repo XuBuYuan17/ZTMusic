@@ -1,6 +1,6 @@
-//! 本地变更出站队列。当前是纯本地模式：`LocalOnlyTransport` 不发任何请求，
-//! 所以 `sent_at` 永远为 NULL。它的价值是把"改了什么"落成一张只追加的日志，
-//! 将来接同步时不需要再回去补埋点。
+//! 本地变更出站队列（只追加）：每次本地写入在同一事务里记录变更，
+//! `sent_at IS NULL` 表示待推送。阶段 2 由 `crate::sync` 推送到 PocketBase，
+//! 成功后调用 `mark_sent` 写入发送时间；推送失败保留 NULL，下次同步重试。
 
 use rusqlite::{params, Connection, Result as SqlResult};
 
@@ -64,7 +64,7 @@ pub fn enqueue(
     Ok(conn.last_insert_rowid())
 }
 
-/// 待发送条数。纯本地模式下恒等于总条数。
+/// 待发送条数（`sent_at IS NULL`）。
 pub fn pending_count(conn: &Connection, user_id: i64) -> SqlResult<i64> {
     conn.query_row(
         "SELECT COUNT(*) FROM sync_outbox WHERE user_id = ?1 AND sent_at IS NULL",

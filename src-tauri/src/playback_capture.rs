@@ -1,8 +1,18 @@
 //! Opt-in structured playback trace. Never read arbitrary log files or raw HTTP bodies.
+//! 与 lib.rs 的 dev-channel 同口径：仅 debug 构建或启用 dev-channel 时才采集，
+//! 发布构建下 `Trace::begin()` 恒为空、`playback_capture` 返回 inactive 快照，不分配/不记录事件。
 use serde_json::{json, Value};
 use std::{collections::VecDeque, sync::Mutex, time::{Instant, SystemTime, UNIX_EPOCH}};
 
 const LIMIT: usize = 512;
+const CAPTURE_ENABLED: bool = cfg!(any(debug_assertions, feature = "dev-channel"));
+
+fn disabled_snapshot() -> Value {
+    json!({
+        "active": false, "startedAtMs": 0, "dropped": 0, "limit": LIMIT, "disabled": true,
+        "version": env!("CARGO_PKG_VERSION"), "platform": std::env::consts::OS, "events": [],
+    })
+}
 struct Capture {
     generation: u64,
     started: Option<Instant>,
@@ -20,6 +30,7 @@ fn epoch_ms() -> u64 {
 pub(crate) struct Trace(Option<u64>);
 impl Trace {
     pub(crate) fn begin() -> Self {
+        if !CAPTURE_ENABLED { return Self(None); }
         Self(CAPTURE.lock().ok().and_then(|c| c.started.map(|_| c.generation)))
     }
     // Callers supply only explicitly selected safe fields, never headers, URLs or bodies.
@@ -37,6 +48,7 @@ pub(crate) fn valid_bvid(bvid: &str) -> Option<&str> {
 }
 #[tauri::command]
 pub fn playback_capture(action: String) -> Result<Value,String> {
+    if !CAPTURE_ENABLED { return Ok(disabled_snapshot()); }
     let mut c = CAPTURE.lock().map_err(|_| "诊断会话不可用")?;
     match action.as_str() {
         "start" => { c.generation=c.generation.wrapping_add(1); c.started=Some(Instant::now()); c.epoch_ms=epoch_ms(); c.rows.clear(); c.dropped=0; },
@@ -68,5 +80,14 @@ mod tests {
         playback_capture("clear".into()).unwrap();
         assert!(valid_bvid("BV12jSUBzE6D").is_some());
         assert!(valid_bvid("https://secret").is_none());
+    }
+    #[test]
+    fn disabled_snapshot_never_records_events() {
+        let snapshot = disabled_snapshot();
+        assert_eq!(snapshot["active"], false);
+        assert_eq!(snapshot["disabled"], true);
+        assert_eq!(snapshot["events"].as_array().unwrap().len(), 0);
+        // debug/cargo test 构建下捕获开关应启用；发布构建（无 dev-channel）下应为 false。
+        if cfg!(any(debug_assertions, feature = "dev-channel")) { assert!(CAPTURE_ENABLED); }
     }
 }
