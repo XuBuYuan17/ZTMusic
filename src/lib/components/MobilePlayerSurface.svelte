@@ -128,7 +128,9 @@
 
 <style>
   /* The controller owns the first and final visible frame, not DOM mount. */
-  .ly-fullscreen[data-controlled]:not(:global(.surface-ready)) { visibility: hidden; }
+  .ly-fullscreen[data-controlled]:not(:global(.surface-ready)) { visibility: hidden; opacity: 0; pointer-events: none; }
+  /* 子元素自带 visibility:visible（如 PlayerBackground .ambient-layer.active）会穿透父级 hidden，预热态必须整体压住。 */
+  :global(.ly-fullscreen[data-controlled]:not(.surface-ready) *) { visibility: hidden !important; }
   .m-player-backdrop { display: none; }
   :global(html.mobile-runtime) .m-player-backdrop { display: block; position: absolute; inset: 0; background: rgb(0 0 0 / .45); }
 </style>
