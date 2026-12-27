@@ -3,10 +3,10 @@
 
 use rusqlite::{Connection, Result as SqlResult};
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// 逐级往前推。`user_version` 只增不减，所以旧库升上来会依次补齐缺的版本，
-/// 已经到 2 的库直接返回。
+/// 已经到最新版本的库直接返回。
 pub fn migrate(conn: &Connection) -> SqlResult<()> {
     let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version >= SCHEMA_VERSION {
@@ -20,6 +20,9 @@ pub fn migrate(conn: &Connection) -> SqlResult<()> {
     }
     if version < 3 {
         apply_step(conn, V3, 3)?;
+    }
+    if version < 4 {
+        apply_step(conn, V4, 4)?;
     }
     Ok(())
 }
@@ -139,6 +142,54 @@ CREATE TABLE IF NOT EXISTS sync_state (
 );
 "#;
 
+/// v4：显式键模型列 + 源版本隔离（兼容现有 `track_uid = "{source}:{id}"` 单键）。
+///
+/// - `favorites` / `playlist_tracks` 增加 `source_kind`（从 track_uid 前缀回填）与
+///   `source_version`（默认 1，供将来源接口升级时区分缓存/快照）；
+/// - `lyric_match_prefs` 原本的 `source_kind` 表示歌词绑定来源，保持不变，只补 `source_version`；
+/// - 触发器让所有旧写入路径（只写 track_uid 的 SQL）自动补齐 `source_kind`，无需改调用方。
+const V4: &str = r#"
+ALTER TABLE favorites ADD COLUMN source_kind TEXT NOT NULL DEFAULT '';
+ALTER TABLE favorites ADD COLUMN source_version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE playlist_tracks ADD COLUMN source_kind TEXT NOT NULL DEFAULT '';
+ALTER TABLE playlist_tracks ADD COLUMN source_version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE lyric_match_prefs ADD COLUMN source_version INTEGER NOT NULL DEFAULT 1;
+
+UPDATE favorites SET source_kind = CASE WHEN instr(track_uid, ':') > 1 THEN substr(track_uid, 1, instr(track_uid, ':') - 1) ELSE '' END WHERE source_kind = '';
+UPDATE playlist_tracks SET source_kind = CASE WHEN instr(track_uid, ':') > 1 THEN substr(track_uid, 1, instr(track_uid, ':') - 1) ELSE '' END WHERE source_kind = '';
+
+CREATE INDEX IF NOT EXISTS idx_favorites_user_source ON favorites (user_id, source_kind, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_source ON playlist_tracks (source_kind, playlist_id, deleted_at);
+
+CREATE TRIGGER IF NOT EXISTS trg_favorites_source_kind_insert
+AFTER INSERT ON favorites
+WHEN NEW.source_kind = '' AND instr(NEW.track_uid, ':') > 1
+BEGIN
+  UPDATE favorites SET source_kind = substr(NEW.track_uid, 1, instr(NEW.track_uid, ':') - 1) WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_favorites_source_kind_update
+AFTER UPDATE OF track_uid ON favorites
+WHEN NEW.source_kind != CASE WHEN instr(NEW.track_uid, ':') > 1 THEN substr(NEW.track_uid, 1, instr(NEW.track_uid, ':') - 1) ELSE '' END
+BEGIN
+  UPDATE favorites SET source_kind = CASE WHEN instr(NEW.track_uid, ':') > 1 THEN substr(NEW.track_uid, 1, instr(NEW.track_uid, ':') - 1) ELSE '' END WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_playlist_tracks_source_kind_insert
+AFTER INSERT ON playlist_tracks
+WHEN NEW.source_kind = '' AND instr(NEW.track_uid, ':') > 1
+BEGIN
+  UPDATE playlist_tracks SET source_kind = substr(NEW.track_uid, 1, instr(NEW.track_uid, ':') - 1) WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_playlist_tracks_source_kind_update
+AFTER UPDATE OF track_uid ON playlist_tracks
+WHEN NEW.source_kind != CASE WHEN instr(NEW.track_uid, ':') > 1 THEN substr(NEW.track_uid, 1, instr(NEW.track_uid, ':') - 1) ELSE '' END
+BEGIN
+  UPDATE playlist_tracks SET source_kind = CASE WHEN instr(NEW.track_uid, ':') > 1 THEN substr(NEW.track_uid, 1, instr(NEW.track_uid, ':') - 1) ELSE '' END WHERE id = NEW.id;
+END;
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +277,157 @@ mod tests {
         let indexes: i64 = conn
             .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%'", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(indexes, 4, "index set must not duplicate on re-run");
+        assert_eq!(indexes, 6, "index set must not duplicate on re-run");
+    }
+
+    #[test]
+    fn v4_backfills_source_columns_and_is_idempotent() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
+        conn.execute_batch(V2).unwrap();
+        conn.execute_batch(V3).unwrap();
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.execute(
+            "INSERT INTO local_users (id, email, password_hash, created_at, updated_at) VALUES (1, 'v4@x.com', 'x', 1, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO playlists (id, user_id, name, created_at, updated_at) VALUES (1, 1, 'p', 1, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO favorites (user_id, track_uid, title, added_at, updated_at)
+             VALUES (1, 'ncm:42', 'a', 1, 1), (1, 'qq:42', 'b', 1, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO playlist_tracks (playlist_id, track_uid, added_at, updated_at) VALUES (1, 'bili:BV1abc', 1, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO lyric_match_prefs (user_id, track_uid, source_kind, binding_id, offset_ms, updated_at)
+             VALUES (1, 'ncm:42', 'qq', 'qq:1', 0, 1)",
+            [],
+        )
+        .unwrap();
+
+        migrate(&conn).unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+
+        let mut favorites: Vec<(String, String, i64)> = conn
+            .prepare("SELECT track_uid, source_kind, source_version FROM favorites ORDER BY track_uid")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        favorites.sort();
+        assert_eq!(
+            favorites,
+            vec![
+                ("ncm:42".to_string(), "ncm".to_string(), 1),
+                ("qq:42".to_string(), "qq".to_string(), 1),
+            ],
+            "favorites source_kind backfilled from track_uid prefix"
+        );
+
+        let (source_kind, source_version): (String, i64) = conn
+            .query_row("SELECT source_kind, source_version FROM playlist_tracks WHERE track_uid = 'bili:BV1abc'", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((source_kind.as_str(), source_version), ("bili", 1));
+
+        let (lyric_source_kind, lyric_version): (String, i64) = conn
+            .query_row("SELECT source_kind, source_version FROM lyric_match_prefs WHERE track_uid = 'ncm:42'", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(
+            (lyric_source_kind.as_str(), lyric_version),
+            ("qq", 1),
+            "existing lyric binding source_kind meaning is preserved"
+        );
+
+        // 旧写入路径（只写 track_uid）经触发器自动补齐 source_kind
+        conn.execute(
+            "INSERT INTO favorites (user_id, track_uid, title, added_at, updated_at) VALUES (1, 'local:abc', 'c', 1, 1)",
+            [],
+        )
+        .unwrap();
+        let trigger_kind: String = conn
+            .query_row("SELECT source_kind FROM favorites WHERE track_uid = 'local:abc'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(trigger_kind, "local", "insert trigger fills source_kind for legacy writers");
+
+        conn.execute(
+            "UPDATE favorites SET track_uid = 'webdav:xyz' WHERE track_uid = 'local:abc'",
+            [],
+        )
+        .unwrap();
+        let updated_kind: String = conn
+            .query_row("SELECT source_kind FROM favorites WHERE track_uid = 'webdav:xyz'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(updated_kind, "webdav", "update trigger keeps source_kind in sync");
+
+        migrate(&conn).unwrap();
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM favorites", [], |r| r.get(0)).unwrap();
+        assert_eq!(count, 3, "second migrate is a no-op");
+    }
+
+    #[test]
+    fn cross_source_same_id_rows_stay_isolated() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO local_users (id, email, password_hash, created_at, updated_at) VALUES (1, 'iso@x.com', 'x', 1, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO playlists (id, user_id, name, created_at, updated_at) VALUES (1, 1, 'p', 1, 1)",
+            [],
+        )
+        .unwrap();
+        for uid in ["ncm:42", "qq:42", "bili:42"] {
+            conn.execute(
+                "INSERT INTO favorites (user_id, track_uid, title, added_at, updated_at) VALUES (1, ?1, ?1, 1, 1)",
+                rusqlite::params![uid],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO playlist_tracks (playlist_id, track_uid, added_at, updated_at) VALUES (1, ?1, 1, 1)",
+                rusqlite::params![uid],
+            )
+            .unwrap();
+        }
+        for source in ["ncm", "qq", "bili"] {
+            let uid = format!("{source}:42");
+            let fav: i64 = conn
+                .query_row("SELECT COUNT(*) FROM favorites WHERE user_id = 1 AND source_kind = ?1 AND track_uid = ?2", rusqlite::params![source, uid], |r| r.get(0))
+                .unwrap();
+            let track: i64 = conn
+                .query_row("SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = 1 AND source_kind = ?1 AND track_uid = ?2", rusqlite::params![source, uid], |r| r.get(0))
+                .unwrap();
+            assert_eq!((fav, track), (1, 1), "same source_id under different sources stays isolated");
+        }
+        let total: i64 = conn.query_row("SELECT COUNT(*) FROM favorites", [], |r| r.get(0)).unwrap();
+        let parts: i64 = conn.query_row("SELECT COUNT(*) FROM playlist_tracks", [], |r| r.get(0)).unwrap();
+        assert_eq!((total, parts), (3, 3), "cross-source same numeric ID never collapses into one row");
+        // source_version 可以按 (source_kind, track_uid) 独立推进
+        conn.execute("UPDATE favorites SET source_version = 2 WHERE user_id = 1 AND track_uid = 'ncm:42'", []).unwrap();
+        let (ncm_version, qq_version): (i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT source_version FROM favorites WHERE track_uid = 'ncm:42'), (SELECT source_version FROM favorites WHERE track_uid = 'qq:42')",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((ncm_version, qq_version), (2, 1), "source_version is independent per source row");
     }
 }

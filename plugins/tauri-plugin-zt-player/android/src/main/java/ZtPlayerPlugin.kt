@@ -23,6 +23,11 @@ import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
 import java.io.File
 
+private const val NATIVE_AUDIO_DIR = "native-audio"
+private const val NATIVE_AUDIO_MAX_FILES = 128
+private const val NATIVE_AUDIO_MAX_BYTES = 256L * 1024 * 1024
+private const val NATIVE_AUDIO_PART_TTL_MS = 24L * 60 * 60 * 1000
+
 @TauriPlugin
 class ZtPlayerPlugin(private val activity: Activity): Plugin(activity) {
     private var future: ListenableFuture<MediaController>? = null
@@ -191,7 +196,10 @@ class ZtPlayerPlugin(private val activity: Activity): Plugin(activity) {
         if (action == "cacheStatus") {
             val key = args.optJSONObject("data")?.optString("key").orEmpty()
             if (!key.matches(Regex("[a-f0-9]{64}"))) { invoke.reject("Invalid audio cache key"); return }
-            invoke.resolve(JSObject().apply { put("exists", File(activity.filesDir, "native-audio/$key").isFile) }); return
+            val file = File(File(activity.filesDir, NATIVE_AUDIO_DIR), key)
+            val exists = file.isFile
+            if (exists) file.setLastModified(System.currentTimeMillis())
+            invoke.resolve(JSObject().apply { put("exists", exists) }); return
         }
         if (action == "cacheChunk") {
             cacheExecutor.execute {
@@ -201,7 +209,7 @@ class ZtPlayerPlugin(private val activity: Activity): Plugin(activity) {
                 require(key.matches(Regex("[a-f0-9]{64}")))
                 val encoded = data.getString("bytes")
                 require(encoded.length <= 1500000)
-                val directory = File(activity.filesDir, "native-audio").apply { mkdirs() }
+                val directory = File(activity.filesDir, NATIVE_AUDIO_DIR).apply { mkdirs() }
                 val file = File(directory, "$key.part")
                 val offset = data.getLong("offset")
                 require(offset >= 0 && offset <= 1024L * 1024 * 1024)
@@ -211,6 +219,8 @@ class ZtPlayerPlugin(private val activity: Activity): Plugin(activity) {
                 if (data.optBoolean("last")) {
                     val destination = File(directory, key)
                     check(file.renameTo(destination))
+                    destination.setLastModified(System.currentTimeMillis())
+                    pruneNativeAudioCache(destination)
                 }
                 invoke.resolve()
             } catch (_: Exception) { invoke.reject("Unable to cache native audio"); }
@@ -232,6 +242,27 @@ class ZtPlayerPlugin(private val activity: Activity): Plugin(activity) {
                 }, ContextCompat.getMainExecutor(activity))
             } catch (_: Exception) { invoke.reject("Native playback controller unavailable") }
         }, ContextCompat.getMainExecutor(activity))
+    }
+
+    /** 本地/WebDAV 音频缓存按 LRU 限容量：超过文件数或字节上限时淘汰最久未访问的文件。 */
+    private fun pruneNativeAudioCache(keep: File?) {
+        val root = File(activity.filesDir, NATIVE_AUDIO_DIR)
+        if (!root.isDirectory) return
+        val now = System.currentTimeMillis()
+        root.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".part") && now - it.lastModified() > NATIVE_AUDIO_PART_TTL_MS }
+            .forEach { it.delete() }
+        val completed = root.walkTopDown()
+            .filter { it.isFile && !it.name.endsWith(".part") && it != keep }
+            .sortedBy { it.lastModified() }
+            .toMutableList()
+        var total = 0L
+        for (file in completed) total += file.length()
+        while (completed.size > NATIVE_AUDIO_MAX_FILES || total > NATIVE_AUDIO_MAX_BYTES) {
+            val oldest = completed.removeAt(0)
+            total -= oldest.length()
+            oldest.delete()
+        }
     }
 
     override fun onDestroy(activity: AppCompatActivity) {

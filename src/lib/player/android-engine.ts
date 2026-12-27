@@ -96,7 +96,7 @@ export class AndroidEngine implements PlayerEngine {
     this.syncLyrics()
     if (state.playing && !state.loading) this.reconcileUntil = 0
     if (state.queueRevision === undefined || state.queueRevision !== previous.queueRevision) {
-      for (const track of state.tracks) if (track.nativeUri) this.sources.set(String(track.id), track.nativeUri)
+      for (const track of state.tracks) if (track.nativeUri) this.sources.set(`${String(track.source)}:${String(track.id)}`, track.nativeUri)
     }
     this.handlers.state?.(state)
     const engineState = this.getState()
@@ -184,10 +184,12 @@ export class AndroidEngine implements PlayerEngine {
       const nativeTracks = tracks.map(track => ({ ...track, nativeUri: track.source === 'local' || track.source === 'webdav' ? '' : track.source === 'bilibili' ? `ztmusic://bili/${track.id}` : `ztmusic://song/${track.id}` }))
       for (const track of nativeTracks) {
         if (track.nativeUri) continue
-        const key = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(track.id))))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+        const sourceKey = `${String(track.source)}:${String(track.id)}`
+        // 缓存键包含 source，避免不同来源的同一数值 ID 共用 native-audio 文件。
+        const key = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sourceKey)))].map(byte => byte.toString(16).padStart(2, '0')).join('')
         if (!current()) return
         track.nativeUri = `ztmusic://local/${key}`
-        if (!this.sources.has(String(track.id))) {
+        if (!this.sources.has(sourceKey)) {
           const status = await androidCommand<{ exists: boolean }>('cacheStatus', { key })
           if (!current()) return
           if (!status.exists) {
@@ -207,7 +209,7 @@ export class AndroidEngine implements PlayerEngine {
             }
           }
           if (!current()) return
-          this.sources.set(String(track.id), track.nativeUri)
+          this.sources.set(sourceKey, track.nativeUri)
         }
       }
       if (!current()) return
