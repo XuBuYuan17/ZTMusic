@@ -7,6 +7,188 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-27
+
+### 新增
+- 阶段 2 歌词匹配偏好出站埋点与 PocketBase 同步
+- 前端接入本地曲库同步命令与待同步状态展示
+- 阶段 2 收藏/歌单/歌单曲目 PocketBase 运输层与命令
+- ZT 账号偏好跨设备同步与设置页状态 UI
+- PC 歌曲列表同步显示移动端音质标记
+- 移动端设计令牌对齐桌面设计系统
+- 收口双端设计系统与动效，桌面五档密度与 24 栏栅格，修复抽屉关闭闪断
+- 设置页加入开机自启动开关
+- 设置页与登录页加入 ZT 账户 UI
+- 托盘图标按系统主题与 DPI 选单色资源，替代彩色 logo 硬缩
+- 邀请码准入（迁移 005 + pb_hooks），并接进部署链路
+- 证书链路（acme.sh HTTP-01）+ sync.xubuyuan.top 公网入口已上线
+- 自助注册显式化（迁移 004）+ 限流加固脚本，并修正"无自助注册"的错误结论
+- 交付块②部署与守护——锁版本+SHA256、systemd、备份/回滚、1Panel 反代模板
+- 远端模型对齐端侧线上契约（trackUid 单键 + 逐曲歌词绑定 + 镜像歌单）
+- 本机演示数据种子脚本（含墓碑与密文信封样例）
+- PocketBase 低频同步底座 schema/权限规则与冒烟套件（本机 17/17 实测）
+- wire the local library, sources registry and lyric engine into invoke (PR-E)
+- add the four-level lyric preference engine (PR-D2)
+- add local accounts with argon2id password hashing (PR-D1)
+- add NetEase provider with local WEAPI signing (PR-C)
+- add provider contract, registry and fallback matching (PR-B)
+- add local SQLite foundation for accounts, libraries and lyric prefs
+
+### 修复
+- 上拉展开改用纯 transform，彻底去掉 clip-path 动画
+- 展开完成后保留填满的时间线，避免取消动画时闪回一帧探索页
+- 重测时间线前先撤掉导航动画，修复上拉时底栏闪烁
+- 修复移动端歌词点击误吞并收敛间奏倒计时点
+- 预热播放器表面隐藏时压住子层 visibility
+- 恢复底栏上拉播放器的裁剪展开动效并调校 Android WebView
+- 让 lint:compat 在 TypeScript 7 主包下恢复运行
+- 清零 Chrome 100 兼容门禁
+- 播放器转场改纯 transform 并停掉手牌常驻 rAF
+- rust-tests 工具链对齐 DEV 基线 1.100.1
+- 发布工作流去掉硬编码 pnpm 版本，文档同步 12.30.1
+- 去掉 PNPM_VERSION，让 packageManager 成为 pnpm 版本的唯一来源
+- include_image! 路径按 crate 根解析，去掉多余的 ../
+- dev 通道 Linux 只打 deb，保住中文显示名「哲听 Dev」
+- dev 通道 productName 改为 ASCII，过 Tauri 2.13 的包名校验
+- on_menu_event 闭包加 move，修 E0373 生命周期错误
+- on_menu_event 闭包加 move，修 E0373 生命周期错误
+- 用 CheckMenuItem 与 autolaunch()，修掉 CI 上的 4 个编译错误
+- 音源耗尽自动跳下一首，并堵掉两条"静默无声"路径
+- 装机实测暴露的两个假通过——CLI 后归还属主、验收必须验写路径
+- 部署套件钉死 LF 换行，补换行门禁与实测状态码
+- make one spelling for source identity across the wire
+- keep one camelCase wire format across the local API
+- keep the Arc alive while the db guard is held
+- make AccountView comparable
+- repair four build breaks CI caught in the pref engine
+- bind the row iterator before collecting it
+- suffix the oversized track id literal in the fixture
+- align NetEase provider with what the live API actually returns
+- reject hostile MUSIC_U before it reaches a header
+- let Upstream count as a switchable error
+- repair two build breaks CI caught in the NetEase provider
+- only strip balanced bracket runs when normalising titles
+- repair four build breaks CI caught in PR-B
+- drop a non-existent rusqlite variant and actually build schema in tests
+- drop the unused FromSql impl that broke the build
+- release a chrome hold when the pointer presses outside it
+- make dock surfaces opaque enough to read without blur
+- estimate sizes by sampling so big playlists stay memory-cached
+- poll native minimized state instead of trusting focus events
+- keep interactive loops alive when playback pauses
+- stop per-frame repaint pinning WebView2 at 47% GPU
+
+### 优化
+- 移动端空闲预热全屏播放器表面，优化首次上拉
+- 手牌空闲预加载相邻封面并移除移动端提示模糊
+- 迷你播放器提前加载全屏封面，降低首次上拉掉帧
+- 清除移动端残留 backdrop-filter
+- 手牌切换期间按需提升合成层并跳过不可见卡片写入
+- 收敛页面转场与持续动画，降低 Android WebView 逐帧重绘
+- 清理剩余移动端模糊并补齐图片异步解码
+- 去毛玻璃重绘、收敛手势写入并补 Chrome 100 兜底
+- unify top-chrome visibility into one shared clock
+- let the compositor interpolate the 10Hz playhead writes
+- drop composited layers for rows more than a screen away
+- cut forced composited surfaces and idle animation layers
+- drop lyric depth blur while the row stack is moving
+
+### 重构
+- 移动端设计令牌收口到 app.css 共享令牌
+- share one header block across NetEase request paths
+
+### 文档
+- 补充阶段 2 本地曲库同步实施清单
+
+### 其他
+- 统一 rustls 客户端构造器并收口 ZT 同步 TLS 后端
+- 同步移动端导航文档并清理废弃导航面板残留
+- pnpm 升到 12.30.1（lockfileVersion 仍是 9.0，纯增量）
+- TypeScript 7 作主包，测试改用 Node 的类型剥离
+- 前端依赖刷新（Svelte 5.63 / Vite 8.4 / svelte-check 4.8）
+- Tauri 升到 2.13.1，并接入官方 autostart 插件
+- 基线升到 Node 26 LTS 与 Rust 1.100.1
+- move the provider trait import into the test module
+- drop the two unused imports CI flagged in registry
+- ignore tmp/ for local evaluation clones
+- dev 显示名断言改 ASCII，附改动画龙
+- 双设备同步收敛演示（18 项）与 URL 编码收口，文档写入协议不变式
+- seed the parent user row before the v1 fixture insert
+- fix expected table order and make the assertion order-insensitive
+- Merge pull request #101 from XuBuYuan17/DEV
+- [LOOP] HANDOFF: 记录 PR-1..PR-6 全队列交接摘要
+- Merge pull request #100 from XuBuYuan17/feat/music-provider-contract
+- [LOOP] PR-5 feat(sources): 落地跨端统一音源契约 TrackKey / StreamInfo / SourceError
+- Merge pull request #99 from XuBuYuan17/fix/android-notification-service-boundary
+- [LOOP] PR-6 fix(android): 补齐通知权限申请并收口播放服务导出边界
+- Merge pull request #98 from XuBuYuan17/chore/debug-gated-probes
+- [LOOP] PR-4 chore(debug): 统一探针受 debug flag 门控并清理过时注释
+- Merge pull request #97 from XuBuYuan17/chore/key-model-cache-isolation
+- [LOOP] PR-3 feat(db): 迁移 v4 显式 source_kind/source_version 并加 native-audio 缓存上限
+- Merge pull request #96 from XuBuYuan17/fix/url-cache-sensitive-data
+- [LOOP] PR-2 fix(db): 签名直链仅保留内存并收口播放历史敏感字段
+- Merge pull request #95 from XuBuYuan17/chore/tls-http-client-consolidation
+- Merge pull request #94 from XuBuYuan17/feat/zt-sync-lyric-prefs
+- Merge pull request #93 from XuBuYuan17/feat/zt-sync-local-frontend
+- Merge pull request #92 from XuBuYuan17/feat/zt-sync-local-library
+- Merge pull request #91 from XuBuYuan17/fix/mobile-player-transform-reveal
+- Merge pull request #90 from XuBuYuan17/fix/player-open-release-flash
+- Merge pull request #89 from XuBuYuan17/fix/mobile-revert-player-prewarm
+- revert(player): 撤掉移动端播放器空闲预热，恢复展开时才挂载
+- Merge pull request #88 from XuBuYuan17/fix/player-nav-remeasure-flash
+- Merge pull request #87 from XuBuYuan17/docs/zt-sync-phase2
+- Merge pull request #86 from XuBuYuan17/fix/lyrics-touch-and-countdown
+- Merge pull request #85 from XuBuYuan17/feat/zt-account-prefs-sync
+- Merge pull request #84 from XuBuYuan17/fix/mobile-warm-surface-leak
+- Merge pull request #83 from XuBuYuan17/feat/pc-quality-badge
+- Merge pull request #82 from XuBuYuan17/perf/player-surface-prewarm
+- Merge pull request #81 from XuBuYuan17/perf/hand-cover-preload
+- Merge pull request #80 from XuBuYuan17/perf/player-cover-preload
+- Merge pull request #79 from XuBuYuan17/perf/mobile-backdrop-cleanup
+- Merge pull request #78 from XuBuYuan17/chore/mobile-token-consolidation
+- Merge pull request #77 from XuBuYuan17/chore/docs-mobile-nav-cleanup
+- Merge pull request #76 from XuBuYuan17/fix/mobile-player-pullup-anim
+- Merge pull request #75 from XuBuYuan17/feat/mobile-design-tokens
+- Merge pull request #74 from XuBuYuan17/fix/android-webview-hand-deck
+- Merge pull request #73 from XuBuYuan17/fix/android-webview-anim-paths
+- Merge pull request #72 from XuBuYuan17/fix/compat-lint-and-residual
+- Merge pull request #71 from XuBuYuan17/fix/android-webview-compat
+- Merge pull request #70 from XuBuYuan17/fix/android-webview-flash
+- Merge pull request #55 from XuBuYuan17/feat/local-commands
+- Merge remote-tracking branch 'origin/DEV' into feat/local-commands
+- Merge pull request #54 from XuBuYuan17/feat/lyric-prefs
+- Merge remote-tracking branch 'origin/DEV' into feat/lyric-prefs
+- Merge pull request #53 from XuBuYuan17/feat/accounts-lyric-prefs
+- Merge remote-tracking branch 'origin/DEV' into feat/accounts-lyric-prefs
+- Merge pull request #52 from XuBuYuan17/feat/sources-netease-provider
+- Merge remote-tracking branch 'origin/DEV' into feat/sources-netease-provider
+- Merge pull request #51 from XuBuYuan17/feat/local-sqlite-sources-eval
+- Merge remote-tracking branch 'origin/DEV' into feat/local-sqlite-sources-eval
+- Merge pull request #68 from XuBuYuan17/feat/autostart-setting
+- Merge remote-tracking branch 'origin/DEV' into feat/autostart-setting
+- Merge pull request #67 from XuBuYuan17/feat/zt-account
+- Merge pull request #69 from XuBuYuan17/feat/design-system-closure
+- Merge pull request #66 from XuBuYuan17/chore/pnpm-12-retry
+- Merge pull request #65 from XuBuYuan17/chore/typescript-7-retry
+- Merge pull request #64 from XuBuYuan17/feat/tray-icon-polish
+- Merge pull request #63 from XuBuYuan17/chore/frontend-to-dev
+- merge: Svelte 5.63 / Vite 8.4 / svelte-check 4.8 依赖刷新
+- Merge pull request #59 from XuBuYuan17/chore/tauri-deps-refresh
+- merge: 改用 dev 只出 deb 的方案，保住中文显示名
+- Revert "test(build-workflow): dev 显示名断言改 ASCII..." 与 dev productName 改名
+- merge: 带上 dev 命名与守卫断言修复
+- merge: 带上 dev 包名修复
+- merge: 带上 #59 的托盘编译修复
+- Merge pull request #58 from XuBuYuan17/chore/toolchain-baseline-20261222
+- Merge pull request #57 from XuBuYuan17/feat/hk-invite-codes
+- Merge pull request #56 from XuBuYuan17/fix/hk-pocketbase-sync
+- ci: add a cargo test workflow for src-tauri
+- Merge pull request #50 from XuBuYuan17/main
+- Merge pull request #49 from XuBuYuan17/fix/desktop-performance
+- Merge pull request #48 from XuBuYuan17/fix/desktop-performance
+- Revert "perf(player): drop lyric depth blur while the row stack is moving"
+- Merge pull request #47: chore: sync v1.6.0 release back to DEV
+
 ## [1.6.0] - 2026-12-19
 
 ### 新增
