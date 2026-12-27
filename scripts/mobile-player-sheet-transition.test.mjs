@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
-const [app, mini, sheet, rendererSource, gestureSource, controllerSource, mobileCss, controls, loading] = await Promise.all([
+const [app, mini, sheet, playerSurface, rendererSource, gestureSource, controllerSource, mobileCss, controls, loading] = await Promise.all([
   read('src/App.svelte'),
   read('src/lib/components/MobileMiniPlayer.svelte'),
   read('src/lib/components/MobilePlayerSurface.svelte'),
+  read('src/lib/components/PlayerSurface.svelte'),
   read('src/lib/player-motion/renderer.ts'),
   read('src/lib/player-motion/gesture.ts'),
   read('src/lib/player-motion/controller.ts'),
@@ -17,7 +18,10 @@ const [app, mini, sheet, rendererSource, gestureSource, controllerSource, mobile
 assert.doesNotMatch(app, /StartupSplash|startupActive|startupShellReady|startupPending/, 'app shell must not depend on branded splash state')
 assert.doesNotMatch(mini, /startupPending|data-startup-cover/, 'mini player must not carry splash handoff state')
 assert.doesNotMatch(sheet, /startupPending|playerFocus/, 'fullscreen player must use its normal enter/focus lifecycle only')
-assert.match(sheet, /use:enter use:dialogFocus=\{close\}/, 'player sheet enter motion and focus lifecycle mount together')
+assert.match(sheet, /use:enter use:focusWhileOpen=\{show\}/, 'player sheet enter motion and focus lifecycle mount together')
+assert.match(sheet, /inert=\{!show\}/, 'warm hidden player surface stays inert until opened')
+assert.match(sheet, /dialogFocus\(node, close\)/, 'focus lifecycle still uses the shared dialog focus trap')
+assert.match(playerSurface, /requestIdleCallback\(start, \{ timeout: 1800 \}\)/, 'mobile player surface warms during idle after first track is available')
 assert.ok(app.includes('class:floating-dock=') && mini.includes('use:playerSurfaceGesture'), 'floating layout reuses the classic mini player and its drag-to-open gesture')
 assert.ok(app.includes('<MobileMiniPlayer controller={mobileSurface}'), 'the mini player in the floating row shares the same surface controller')
 assert.ok(mini.includes('preloadCover(source, 400)'), 'mini player warms the fullscreen cover bitmap before the pull-up transition')
