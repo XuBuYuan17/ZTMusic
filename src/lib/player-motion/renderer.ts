@@ -5,6 +5,8 @@ import type { SurfaceRect } from './geometry.ts'
 
 const SHEET_DURATION = 300
 const SHEET_EASING = 'cubic-bezier(.2,.78,.15,1)'
+const SHEET_CORNER = 28
+const FULL_CLIP = 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)'
 
 export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurfaceController) {
   const sheet = root.querySelector<HTMLElement>('.ly-container')!
@@ -24,6 +26,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let miniSource: SurfaceRect | undefined
   let coverSource: SurfaceRect | undefined
   let coverTarget: SurfaceRect | undefined
+  let dismissTravel = 0
   let navBaseTransform = 'none'
   let navTravel = 0
   let ghost: HTMLElement | undefined
@@ -116,6 +119,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     coverTarget = to?.width && to.height
       ? { left: to.left, top: to.top, width: to.width, height: to.height }
       : undefined
+    dismissTravel = Math.max(0, source.top - (dismiss?.getBoundingClientRect().top ?? 0))
 
     if (wasExpanded) classes.add('mobile-player-expanded')
     if (nav) {
@@ -129,7 +133,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const key = [
       viewport.width, viewport.height,
       rectKey(source), rectKey(miniSource), rectKey(coverSource), rectKey(coverTarget),
-      navTravel, navBaseTransform,
+      dismissTravel, navTravel, navBaseTransform,
     ].join('|')
     const changed = key !== lastMeasureKey
     lastMeasureKey = key
@@ -152,7 +156,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
   function createGhost() {
     if (!mini || integratedInNav || !miniSource) return
-    const parent = root.getBoundingClientRect()
+    const parent = sheet.getBoundingClientRect()
     const ghostNode = mini.cloneNode(true) as HTMLElement
     ghostNode.classList.add('player-surface-mini')
     ghostNode.setAttribute('aria-hidden', 'true')
@@ -175,28 +179,35 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       zIndex: '20',
       pointerEvents: 'none',
     })
-    // Lay the ghost above the moving sheet, pinned to the mini-player's viewport slot.
-    root.append(ghostNode)
+    sheet.append(ghostNode)
     ghost = ghostNode
   }
 
+  function miniClip() {
+    if (!source.height) return 'inset(100% 0px 0px 0px round 0px)'
+    const top = Math.max(0, source.top)
+    const right = Math.max(0, viewport.width - source.left - source.width)
+    const bottom = Math.max(0, viewport.height - source.top - source.height)
+    const left = Math.max(0, source.left)
+    const corner = Math.min(SHEET_CORNER, source.height / 2)
+    return 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round ' + corner + 'px ' + corner + 'px 0px 0px)'
+  }
+
   function buildTimeline() {
-    const sheetOffset = Math.max(0, source.top)
-    // Only transform/opacity: full-screen clip-path rounds repaint on Android WebView.
+    // Grow the sheet out of the mini-player rectangle, keeping the old morph look.
     addAnimation(sheet, [
-      { transform: `translate3d(0, ${sheetOffset}px, 0)` },
-      { transform: 'translate3d(0, 0, 0)' },
+      { clipPath: miniClip() },
+      { clipPath: 'inset(0px 0px 0px 0px round ' + SHEET_CORNER + 'px ' + SHEET_CORNER + 'px 0px 0px)', offset: .86 },
+      { clipPath: FULL_CLIP },
     ])
 
     // The original mobile player moves the real artwork node. It does not create
     // a second cover layer, so the mini cover and fullscreen cover never race.
-    // sheetOffset compensates for the sheet's own translate so the cover lands on
-    // the mini artwork at progress 0 and on its layout slot at progress 1.
     if (cover && coverSource && coverTarget) {
       addAnimation(cover, [
         {
           transformOrigin: '0 0',
-          transform: sheetCoverTransform(coverTarget, coverSource, sheetOffset),
+          transform: sheetCoverTransform(coverTarget, coverSource),
         },
         { transformOrigin: '0 0', transform: 'none' },
       ])
@@ -208,11 +219,11 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       { opacity: 0 },
     ])
 
-    // The dismiss handle already sits at the sheet's top edge, so it only fades in.
+    // The dismiss handle rides the clipped top edge as the sheet rises, then fades in.
     if (dismiss) addAnimation(dismiss, [
-      { opacity: 0 },
-      { opacity: 1, offset: .86 },
-      { opacity: 1 },
+      { transform: 'translateY(' + dismissTravel + 'px)', opacity: 0 },
+      { transform: 'translateY(0px)', opacity: 1, offset: .86 },
+      { transform: 'translateY(0px)', opacity: 1 },
     ])
 
     if (nav) {
