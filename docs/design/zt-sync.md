@@ -41,12 +41,42 @@ ZT 账户（HK PocketBase，`https://sync.xubuyuan.top`）的**低频元数据�
 
 ### 阶段 2（下一步）：本地曲库（Rust 侧运输层）
 
-前端调用 Rust 命令，把本地 SQLite 的 `sync_outbox` 接入 `RemotePocketBaseTransport`：
+目标：把本地 SQLite 的收藏、歌单、歌单曲目、逐曲歌词偏好接到 PocketBase（集合 `favorites` / `playlists` / `playlist_tracks` / `lyric_match_prefs`），移动端布局（`mobile_dock_config`）已由阶段 1 的 `account_prefs` 同步。
 
-- `favorites` / `playlists` / `playlist_tracks` / `lyric_match_prefs` 按 `dual-device.mjs` 的 7 条不变式实现 push/pull
-- 墓碑只软删、复活用 `PATCH deletedAt=""`、手动歌词绑定压过自动命中、pull 不覆盖未发送 outbox
-- 现有 Rust 命令 `favorites_list` / `playlist_list` / `playlist_tracks` / `source_lyric_*` 已具备本地读写和 outbox 埋点，只差运输与命令编排
-- 新增命令建议：`sync_now`、`sync_status`、`sync_set_token`（ZT token）等
+#### 已有基础（无需重写）
+
+- `src-tauri/src/db/library.rs`：收藏与歌单 CRUD，均为软删除 + upsert 复活
+- `src-tauri/src/db/prefs.rs`：歌词偏好存取，`is_manual` 语义已在 SQL 层保证
+- `src-tauri/src/db/outbox.rs`：`sync_outbox` 表与 `pending_count/peek_pending`；收藏/歌单写入已在 `commands.rs` 事务内 enqueue
+- `src-tauri/src/commands.rs`：`favorites_list / favorite_* / playlist_* / source_lyric_*` 已存在
+
+#### 实施清单（按顺序）
+
+1. **Schema v3 迁移**（`db/schema.rs`）
+   - `sync_state(user_id, cursor, last_sync_at)`：保存远端 `updated` 游标与最近同步时间
+   - `playlists.remote_id TEXT`：本地歌单 id ↔ 远端 PocketBase record id 映射
+   - 索引：`sync_outbox(user_id, sent_at)` 已有；补充 `favorites/lyric_match_prefs` 的 `updated_at` 索引
+2. **补齐 outbox 埋点**
+   - `source_lyric_bind / source_lyric_offset / source_lyric_unbind` 与 `LyricResolver` 自动记忆写入时，在事务内 `enqueue(OutboxTarget::LyricMatchPrefs)`
+   - 歌单重命名/删除/曲目排序对应 `Playlists` / `PlaylistTracks` 的 upsert/delete 条目
+3. **`sync` 模块（Rust）**
+   - `RemotePocketBaseTransport`：reqwest + rustls + raw token，`base = https://sync.xubuyuan.top`
+   - `push`：按 `peek_pending` 顺序处理 outbox；favorites 按 `trackUid` 查活行/墓碑，复活用 `PATCH deletedAt=""`；playlists 用 `kind=user` + `name` 唯一键并回写 `remote_id`；playlist_tracks 用 `(playlist, trackUid)`；lyric_match_prefs 尊重 `isManual`（远端手动时本地自动命中让位）；成功后写 `sent_at`
+   - `pull`：按集合 `updated > cursor`（`filter` 必须整段 `encodeURIComponent`）；跳过 outbox 未发送的键；墓碑写本地软删；手动绑定压过自动；合并后推进 `sync_state.cursor`
+   - 幂等：收敛后再同步应为 0 变更
+4. **Tauri 命令**
+   - `sync_set_session(token, userId, base?)`：前端 ZT 登录后把会话交给 Rust（不落盘明文，仅内存；退出登录清空）
+   - `sync_now() -> SyncSummary { pushed, pulled, cursor, lastSyncAt }`
+   - `sync_status() -> { configured, pending, lastSyncAt }`
+   - 在 `lib.rs` 注册命令；与现有 `local_pending_changes` 共用 outbox 计数
+5. **触发与 UI**
+   - 触发：应用启动/回到前台/本地写入防抖/手动「立即同步」，复用 `ztSync` 状态机
+   - `ZtAccountSettings` 同步卡片扩展：除阶段 1 偏好外显示「收藏 / 歌单 / 歌词绑定」同步范围与待同步条数
+   - 错误隔离：Rust 同步失败不影响阶段 1 偏好同步；401/403 提示重新登录
+6. **验收**
+   - 复用 `infra/hk-pocketbase/tests/dual-device.mjs` 的场景 1–6：A 收藏→B 拉到、B 取消→A 墓碑、复活不重复、歌词手动优先、离线补推幂等、镜像歌单
+   - Rust 单测覆盖 push/pull 合并与 outbox 标记；CI `cargo test (windows-x64)` + Android 构建通过
+   - 真机：两台设备同账号，A 收藏/改名/改歌词偏移，B 拉取后本地 SQLite 与界面一致
 
 ### 阶段 3：镜像歌单与凭证信封
 
