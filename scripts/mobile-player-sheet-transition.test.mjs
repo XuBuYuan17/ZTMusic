@@ -20,6 +20,7 @@ assert.doesNotMatch(sheet, /startupPending|playerFocus/, 'fullscreen player must
 assert.match(sheet, /use:enter use:dialogFocus=\{close\}/, 'player sheet enter motion and focus lifecycle mount together')
 assert.ok(app.includes('class:floating-dock=') && mini.includes('use:playerSurfaceGesture'), 'floating layout reuses the classic mini player and its drag-to-open gesture')
 assert.ok(app.includes('<MobileMiniPlayer controller={mobileSurface}'), 'the mini player in the floating row shares the same surface controller')
+assert.ok(mini.includes('preloadCover(source, 400)'), 'mini player warms the fullscreen cover bitmap before the pull-up transition')
 
 // Keep the pre-unification mobile contract: clip the sheet from the mini-player
 // rectangle, move the real cover with WAAPI, and scrub the same timeline by progress.
