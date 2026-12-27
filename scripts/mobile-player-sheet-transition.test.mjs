@@ -309,7 +309,8 @@ assert.match(active(artwork).frames[0].transform, /translate\(130px, 656px\) sca
 assert.equal(integratedCover.style.getPropertyValue('visibility'), 'hidden', 'the dock artwork is hidden while the real cover takes over')
 integratedSurface.runs.at(-1).complete()
 assert.equal(integratedSurface.controller.phase, 'open')
-assert.equal(integratedCover.style.getPropertyValue('visibility'), '', 'the dock artwork is restored after opening')
+assert.equal(integratedCover.style.getPropertyValue('visibility'), 'hidden', 'dock artwork stays hidden while the expanded cover owns the surface')
+assert.ok(active(container), 'filled timeline stays mounted after open until close')
 
 integratedSurface.controller.close()
 await new Promise(resolve => setImmediate(resolve))
