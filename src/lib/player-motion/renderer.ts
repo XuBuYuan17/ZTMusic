@@ -5,8 +5,6 @@ import type { SurfaceRect } from './geometry.ts'
 
 const SHEET_DURATION = 300
 const SHEET_EASING = 'cubic-bezier(.2,.78,.15,1)'
-const SHEET_CORNER = 28
-const FULL_CLIP = 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)'
 
 export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurfaceController) {
   const sheet = root.querySelector<HTMLElement>('.ly-container')!
@@ -26,7 +24,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let miniSource: SurfaceRect | undefined
   let coverSource: SurfaceRect | undefined
   let coverTarget: SurfaceRect | undefined
-  let dismissTravel = 0
   let navBaseTransform = 'none'
   let navTravel = 0
   let ghost: HTMLElement | undefined
@@ -119,7 +116,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     coverTarget = to?.width && to.height
       ? { left: to.left, top: to.top, width: to.width, height: to.height }
       : undefined
-    dismissTravel = Math.max(0, source.top - (dismiss?.getBoundingClientRect().top ?? 0))
 
     if (wasExpanded) classes.add('mobile-player-expanded')
     if (nav) {
@@ -133,7 +129,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
     const key = [
       viewport.width, viewport.height,
       rectKey(source), rectKey(miniSource), rectKey(coverSource), rectKey(coverTarget),
-      dismissTravel, navTravel, navBaseTransform,
+      navTravel, navBaseTransform,
     ].join('|')
     const changed = key !== lastMeasureKey
     lastMeasureKey = key
@@ -156,7 +152,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
 
   function createGhost() {
     if (!mini || integratedInNav || !miniSource) return
-    const parent = sheet.getBoundingClientRect()
+    const parent = root.getBoundingClientRect()
     const ghostNode = mini.cloneNode(true) as HTMLElement
     ghostNode.classList.add('player-surface-mini')
     ghostNode.setAttribute('aria-hidden', 'true')
@@ -179,26 +175,16 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       zIndex: '20',
       pointerEvents: 'none',
     })
-    sheet.append(ghostNode)
+    root.append(ghostNode)
     ghost = ghostNode
   }
 
-  function miniClip() {
-    if (!source.height) return 'inset(100% 0px 0px 0px round 0px)'
-    const top = Math.max(0, source.top)
-    const right = Math.max(0, viewport.width - source.left - source.width)
-    const bottom = Math.max(0, viewport.height - source.top - source.height)
-    const left = Math.max(0, source.left)
-    const corner = Math.min(SHEET_CORNER, source.height / 2)
-    return 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round ' + corner + 'px ' + corner + 'px 0px 0px)'
-  }
-
   function buildTimeline() {
-    // Grow the sheet out of the mini-player rectangle, keeping the old morph look.
+    // 只用 transform：clip-path 动画在 Android WebView 拖动时会偶发丢层，露出一帧底下的探索页。
+    const sheetOffset = Math.max(0, source.top)
     addAnimation(sheet, [
-      { clipPath: miniClip() },
-      { clipPath: 'inset(0px 0px 0px 0px round ' + SHEET_CORNER + 'px ' + SHEET_CORNER + 'px 0px 0px)', offset: .86 },
-      { clipPath: FULL_CLIP },
+      { transform: 'translate3d(0, ' + sheetOffset + 'px, 0)' },
+      { transform: 'translate3d(0, 0, 0)' },
     ])
 
     // The original mobile player moves the real artwork node. It does not create
@@ -207,7 +193,7 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       addAnimation(cover, [
         {
           transformOrigin: '0 0',
-          transform: sheetCoverTransform(coverTarget, coverSource),
+          transform: sheetCoverTransform(coverTarget, coverSource, sheetOffset),
         },
         { transformOrigin: '0 0', transform: 'none' },
       ])
@@ -219,11 +205,11 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       { opacity: 0 },
     ])
 
-    // The dismiss handle rides the clipped top edge as the sheet rises, then fades in.
+    // The dismiss handle moves with the translated sheet, so it only fades in.
     if (dismiss) addAnimation(dismiss, [
-      { transform: 'translateY(' + dismissTravel + 'px)', opacity: 0 },
-      { transform: 'translateY(0px)', opacity: 1, offset: .86 },
-      { transform: 'translateY(0px)', opacity: 1 },
+      { opacity: 0 },
+      { opacity: 1, offset: .86 },
+      { opacity: 1 },
     ])
 
     if (nav) {
