@@ -569,9 +569,29 @@ pub fn local_pending_changes(state: State<'_, LocalState>) -> Result<i64, String
 }
 
 /// 登录 ZT 账户后把会话交给 Rust 侧同步（仅内存保存，不落盘）。
+/// 带上 email 时把同邮箱的本地曲库账号设为当前会话，这样重启后无需再存明文口令也能同步。
 #[tauri::command]
-pub fn sync_set_session(state: State<'_, LocalState>, token: Option<String>, user_id: Option<String>, base: Option<String>) -> bool {
-    state.set_sync_session(token.as_deref(), user_id.as_deref(), base.as_deref())
+pub fn sync_set_session(
+    state: State<'_, LocalState>,
+    token: Option<String>,
+    user_id: Option<String>,
+    base: Option<String>,
+    email: Option<String>,
+) -> bool {
+    let active = state.set_sync_session(token.as_deref(), user_id.as_deref(), base.as_deref());
+    if active {
+        if let Some(email) = email.as_deref().map(|value| value.trim().to_lowercase()).filter(|value| !value.is_empty()) {
+            if let Ok(db) = state.db() {
+                let conn = db.conn();
+                if let Ok(users) = db::list_users(&conn) {
+                    if let Some(local) = users.into_iter().find(|user| user.email.eq_ignore_ascii_case(&email)) {
+                        state.set_user(Some(local.id));
+                    }
+                }
+            }
+        }
+    }
+    active
 }
 
 #[tauri::command]
