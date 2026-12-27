@@ -294,12 +294,11 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   function remeasure() {
     if (destroyed || !captured) return
     const progress = controller.sheetProgress.get()
-    const easingChanged = timelineEasing !== builtEasing
-    const geometryChanged = measure()
-    if (!geometryChanged && !easingChanged) { seek(progress); return }
+    // 先撤掉正在控制 nav 的 WAAPI 动画再量 expanded/collapsed 距离，否则两次 rect 都等于动画值，navTravel 会误算成 0。
     cancelAnimations()
     ghost?.remove()
     ghost = undefined
+    measure()
     measureContent()
     hideIntegratedMiniCover()
     createGhost()

@@ -32,6 +32,7 @@ assert.ok(mini.includes('preloadCover(source, 400)'), 'mini player warms the ful
 assert.match(rendererSource, /clipPath: miniClip\(\)/, 'the sheet reveals from the mini-player rectangle')
 assert.match(rendererSource, /sheetCoverTransform\(coverTarget, coverSource\)/, 'the actual fullscreen cover travels from the mini cover')
 assert.match(rendererSource, /animation\.currentTime = time/, 'drag progress seeks the shared WAAPI timeline')
+assert.match(rendererSource, /function remeasure\(\) \{[\s\S]*?cancelAnimations\(\)[\s\S]*?measure\(\)/, 'remeasure cancels nav animations before measuring expanded travel')
 assert.doesNotMatch(rendererSource, /player-surface-cover|translate3d\(0,/, 'mobile transition must not clone the cover or translate the whole panel')
 assert.match(rendererSource, /controller\.phase === 'dragging' \? 'linear'/, 'gesture scrubbing remains linear and is not eased twice')
 assert.match(gestureSource, /mini\?\.getBoundingClientRect\(\)\.top/, 'opening drag uses the original mini-player travel distance')
