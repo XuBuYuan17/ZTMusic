@@ -39,6 +39,18 @@ pub(crate) const APP_USER_AGENT: &str = concat!(
 );
 const NATIVE_MEDIA_PLUGIN_NAME: &str = "nativeMedia";
 
+/// 普通 API / 同步请求统一走 rustls。
+/// Windows 目标为了 `bili_audio` 的 Schannel 回退额外启用了 `native-tls`（见 Cargo.toml），
+/// Cargo feature 合并后 `Client::builder()` 的默认 TLS 后端不再稳定；这里显式锁定 rustls。
+pub(crate) fn http_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest::Error> {
+    http_client_builder().timeout(timeout).build()
+}
+
+/// 与 [`http_client`] 同源的 rustls builder，供需要自定义重定向策略的调用方使用。
+pub(crate) fn http_client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().use_rustls_tls()
+}
+
 pub(crate) struct AppState {
     pub(crate) client: reqwest::Client,
 }
@@ -183,8 +195,7 @@ pub fn run() {
         eprintln!("failed to set Windows AppUserModelID: {error}");
     }
 
-    let client = reqwest::Client::builder()
-        .use_rustls_tls()
+    let client = http_client_builder()
         .timeout(std::time::Duration::from_secs(API_TIMEOUT_SECS))
         // 禁用自动重定向：防止白名单 host 302 到内网/攻击者地址绕过 SSRF 校验
         .redirect(reqwest::redirect::Policy::none())

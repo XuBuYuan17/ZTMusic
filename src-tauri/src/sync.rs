@@ -571,7 +571,7 @@ async fn pull_collection(
 
 /// 推完 outbox 后按集合增量拉取；只处理收藏/歌单/歌单曲目。
 pub async fn sync_now(db: &Db, user: i64, session: &SyncSession) -> Result<SyncSummary, String> {
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+    let client = crate::http_client(Duration::from_secs(15)).map_err(|e| e.to_string())?;
     let entries = { let conn = db.conn(); db::peek_pending(&conn, user, 200).map_err(|e| e.to_string())? };
     let mut pushed = 0usize;
     for entry in entries {

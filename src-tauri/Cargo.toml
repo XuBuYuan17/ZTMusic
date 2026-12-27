@@ -65,7 +65,11 @@ zbus = { version = "5", default-features = false, features = ["blocking-api"] }
 tauri-plugin-zt-player = { path = "../plugins/tauri-plugin-zt-player" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-# Schannel is used only by the Bilibili media client; the main API client explicitly stays on rustls.
+# Windows 专属：bili_audio.rs 在 B 站 CDN 要求 TLS 1.2 renegotiation 时回退 Schannel
+# （`.use_native_tls().http1_only()`，失败再回退 rustls）；rustls 不支持该 renegotiation。
+# 这里只影响 Windows 目标，Linux/Android 仍只启用 rustls-tls。主 API 代理、ZT 同步等普通请求
+# 通过 crate::http_client()/http_client_builder() 显式 use_rustls_tls()，不受 feature 合并影响。
+# 注意：Cargo.lock 会为跨平台解析保留 openssl-sys，但 Windows/Linux/Android 目标树都不编译它。
 reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
 async-channel = "2"
 windows = { version = "0.58", features = ["Media", "Media_Playback", "Media_Core", "Foundation", "Foundation_Collections", "Storage_Streams", "Win32_Foundation", "Win32_System_Com", "Win32_System_Registry", "Win32_System_WinRT", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
