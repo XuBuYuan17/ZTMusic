@@ -121,9 +121,11 @@ for (const failure of ['infoError', 'schemaError'] as const) {
 
 {
   const database = new DatabaseSync(':memory:')
-  database.exec(`CREATE TABLE play_history (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL, name TEXT NOT NULL, artists TEXT, album TEXT, pic_url TEXT, duration INTEGER, played_at INTEGER NOT NULL);
-    INSERT INTO play_history (song_id, name, played_at) VALUES (101, 'Saved song', 1);
-    CREATE TABLE song_urls (song_id INTEGER PRIMARY KEY, urls TEXT NOT NULL, saved_at INTEGER NOT NULL);`)
+  database.exec(`CREATE TABLE play_history (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL, name TEXT NOT NULL, artists TEXT, album TEXT, pic_url TEXT, duration INTEGER, played_at INTEGER NOT NULL, remote_url TEXT, webdav_base_url TEXT, webdav_username TEXT);
+    INSERT INTO play_history (song_id, name, played_at, remote_url, webdav_base_url, webdav_username)
+      VALUES (101, 'Saved song', 1, 'https://cdn.example/signed', 'https://dav.example/', 'alice');
+    CREATE TABLE song_urls (song_id INTEGER PRIMARY KEY, urls TEXT NOT NULL, saved_at INTEGER NOT NULL);
+    INSERT INTO song_urls (song_id, urls, saved_at) VALUES (9, '{"urls":["https://cdn.example/signed"]}', 1);`)
   const app = harness({ isolated: true, database })
   assert.equal(await app.ensureDB(), true, 'real SQLite accepts migration from the older schema')
   const historyColumns = database.prepare('PRAGMA table_info(play_history)').all().map(column => column.name)
@@ -131,6 +133,9 @@ for (const failure of ['infoError', 'schemaError'] as const) {
   assert.ok(historyColumns.includes('play_count') && historyColumns.includes('webdav_id'))
   assert.ok(urlColumns.includes('expires_at'))
   assert.equal(database.prepare('SELECT name FROM play_history WHERE song_id = 101').get()?.name, 'Saved song')
+  const scrubbed = database.prepare('SELECT remote_url, webdav_base_url, webdav_username FROM play_history WHERE song_id = 101').get() as Record<string, unknown>
+  assert.deepEqual({ ...scrubbed }, { remote_url: '', webdav_base_url: '', webdav_username: '' }, 'startup scrubs WebDAV/signed metadata from play_history')
+  assert.equal(database.prepare('SELECT COUNT(*) AS cnt FROM song_urls').get()?.cnt, 0, 'startup purges legacy signed URL rows')
   database.close()
 }
 

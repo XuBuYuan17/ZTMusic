@@ -177,7 +177,7 @@ Svelte PlayerStore → AndroidEngine → Tauri 插件 → MediaController → Pl
 
 **构建内容**：
 
-- Node 24、pnpm 10.28.1、Rust 1.88.0
+- Node 24、pnpm 12.30.1、Rust 1.88.0
 - Java 17、Android API 36、Build Tools 36.0.0、NDK 27.2.12479018
 - 运行 `pnpm install --frozen-lockfile` + `pnpm check` + `pnpm test`
 - 执行 `tauri android init`（生成 `src-tauri/gen/android`）
@@ -258,6 +258,16 @@ adb shell dumpsys webviewupdate
 2. 切换应用，确认悬浮歌词显示
 3. 拖动、锁定、穿透、字体切换
 4. 播放过程中撤销悬浮权限，确认音乐和标准通知正常
+
+**通知权限与媒体服务边界（PR-6 真机复核清单）**：
+
+1. 首次启动（Android 13+ / API 33+）：应弹出 `POST_NOTIFICATIONS` 系统授权对话框；`adb shell dumpsys package <包名> | grep POST_NOTIFICATIONS` 确认权限已声明
+2. 授权后播放歌曲并退到后台/锁屏：通知栏出现 MediaStyle 播放通知，上一首/播放暂停/下一首可用
+3. 拒绝通知权限后播放：音频仍可播放；可用 `adb shell dumpsys activity services <包名>` 确认 `PlaybackService` 运行且无崩溃；通知栏不显示属预期
+4. 再次进入「设置 → Android 功能」重新请求/查看通知权限状态（若系统不再弹窗，需到应用通知设置手动开启）
+5. 导出边界：`adb shell dumpsys package <包名> | grep -A5 PlaybackService` 确认 `exported=false`；应用内播放控制、队列、歌词同步、通知栏控制均正常
+6. 回归回归：蓝牙/耳机按键、拔耳机自动暂停、来电音频焦点、悬浮歌词、后台下一首、彻底划掉 Activity 后通知控制仍可恢复
+7. 若后续需要 Android Auto / 系统外部媒体控制器接入，再评估是否放开 `exported` 并加签名级权限，不要直接改回无保护导出
 
 详细验收步骤见源文档 `docs/archive/android-native-technical.md`。
 

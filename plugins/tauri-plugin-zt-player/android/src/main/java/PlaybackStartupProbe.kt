@@ -1,7 +1,6 @@
 package com.zheting.player
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
@@ -18,7 +17,7 @@ internal class PlaybackStartupProbe(private val context: Context) {
     private var controller: ListenableFuture<MediaController>? = null
 
     fun step(stage: String) {
-        require(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        require(PlaybackDiagnostics.enabled(context)) { "Audio startup probe is only available in debuggable builds" }
         require(!PlaybackService.active) { "Stop real playback before running an audio startup probe" }
         PlaybackDiagnostics.mark(context, "probe.$stage.begin")
         when (stage) {

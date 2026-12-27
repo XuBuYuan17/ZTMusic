@@ -6,6 +6,7 @@
   import { createHandDeck, type HandDeckHost } from './hand-deck.ts'
   import { formatUpdated, type HandEnterMap } from './hand-motion.ts'
   import { isWindowHidden, onHibernationChange } from '../../app/idle-hibernation.ts'
+  import { preloadCover } from '../../utils/image.ts'
   import neteaseIcon from '../../../assets/brands/netease-music.png'
   import bilibiliIcon from '../../../assets/brands/bilibili.png'
 
@@ -53,9 +54,16 @@
   let enterTimer: ReturnType<typeof setTimeout> | undefined
   let raf = 0
   let lastFrame = 0
-  let lastProbe = 0
+  let lastProbe = -Infinity
   let onStage = false
+  let probeTimer: ReturnType<typeof setTimeout> | undefined
+  let destroyed = false
   const PROBE_INTERVAL = 250
+
+  function wake(): void {
+    if (raf || destroyed || isWindowHidden()) return
+    raf = requestAnimationFrame(frame)
+  }
 
   const host: HandDeckHost = {
     stage: () => stage,
@@ -65,8 +73,27 @@
     isMobile: () => isMobile,
     orbs: () => ({ primary: orbPrimary, secondary: orbSecondary }),
     open: () => openCentered(),
+    wake,
   }
   const deck = createHandDeck(host)
+
+  $effect(() => {
+    const list = cards
+    const center = safeFocus
+    const size = isMobile ? 400 : 512
+    let cancelled = false
+    const run = () => {
+      if (cancelled) return
+      for (const offset of [1, -1, 2, 3]) {
+        const card = list[center + offset]
+        if (card?.cover) void preloadCover(card.cover, size)
+      }
+    }
+    const cleanup = typeof requestIdleCallback === 'function'
+      ? cancelIdleCallback.bind(window, requestIdleCallback(run, { timeout: 900 }))
+      : clearTimeout.bind(window, setTimeout(run, 200))
+    return () => { cancelled = true; cleanup() }
+  })
 
   function goTo(index: number): void {
     if (!total) return
@@ -147,29 +174,43 @@
       lastProbe = now
       onStage = !!stage && stage.offsetParent !== null
     }
-    if (onStage) {
-      const dt = Math.min(0.032, Math.max(0.001, (now - (lastFrame || now)) / 1000))
-      lastFrame = now
-      deck.tick(now, dt)
-    } else {
+    if (!onStage) {
       lastFrame = 0
+      clearTimeout(probeTimer)
+      probeTimer = setTimeout(() => { probeTimer = undefined; wake() }, PROBE_INTERVAL)
+      return
     }
-    raf = requestAnimationFrame(frame)
+    const dt = Math.min(0.032, Math.max(0.001, (now - (lastFrame || now)) / 1000))
+    lastFrame = now
+    // 静止时停表，避免资料库页常驻 rAF 持续重写卡片样式。
+    if (deck.tick(now, dt)) raf = requestAnimationFrame(frame)
+    else lastFrame = 0
   }
 
   let wakeGate: (() => void) | null = null
+  function onVisibilityChange(): void { if (!isWindowHidden()) wake() }
   onMount(() => {
-    raf = requestAnimationFrame(frame)
-    wakeGate = onHibernationChange(() => { if (!raf && !isWindowHidden()) raf = requestAnimationFrame(frame) })
+    wake()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    wakeGate = onHibernationChange(() => wake())
   })
 
   onDestroy(() => {
+    destroyed = true
     cancelAnimationFrame(raf)
     raf = 0
+    clearTimeout(probeTimer)
+    probeTimer = undefined
+    document.removeEventListener('visibilitychange', onVisibilityChange)
     wakeGate?.()
     wakeGate = null
     clearTimeout(enterTimer)
     deck.destroy()
+  })
+
+  $effect(() => {
+    void safeFocus
+    wake()
   })
 
   $effect(() => {
@@ -222,8 +263,9 @@
                   <Icon name="music" size={26} />
                 {/if}
                 <span class="hand-sheen" aria-hidden="true"></span>
+                <span class="hand-dim" aria-hidden="true"></span>
                 <em class="hand-source" class:hand-source--bili={card.kind === 'bili'} title={card.kind === 'bili' ? 'B站' : '网易云音乐'}>
-                  <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" />
+                  <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" decoding="async" />
                 </em>
                 <span class="hand-enter-hint">点击进入歌单</span>
               </span>
@@ -266,6 +308,9 @@
 <style>
   .hand-shell { position: relative; display: grid; gap: 6px; min-width: 0; isolation: isolate; }
   .hand-ambient { position: absolute; inset: -20px -10px auto; height: 300px; z-index: 0; overflow: hidden; pointer-events: none; opacity: .55; filter: blur(64px); }
+  :global(html.mobile-runtime) .hand-ambient { display: none; }
+  :global(html.mobile-runtime) .hand-enter-hint { background: var(--md-container-high, var(--bg-elevated)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :global(html.mobile-runtime) .hand-cta--open { background: var(--md-container-high, var(--bg-elevated)); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .hand-orb { position: absolute; width: 240px; height: 240px; border-radius: 50%; opacity: .4; }
   .hand-orb--a { left: 18%; top: 8%; }
   .hand-orb--b { right: 16%; top: 22%; }
@@ -274,7 +319,8 @@
   .hand-stage :global(img) { -webkit-user-drag: none; }
   :global(.hand-stage.is-dragging) { cursor: grabbing; }
   .hand-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-xl); }
-  .hand-card { position: absolute; left: 50%; top: 50%; width: 224px; height: 224px; margin: -112px 0 0 -112px; border-radius: var(--radius-lg); will-change: transform, opacity, filter; transform-origin: center 115%; }
+  .hand-card { position: absolute; left: 50%; top: 50%; width: 224px; height: 224px; margin: -112px 0 0 -112px; border-radius: var(--radius-lg); transform-origin: center 115%; }
+  .hand-stage.is-dragging .hand-card { will-change: transform, opacity; }
   .hand-open { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; color: #fff; text-align: left; cursor: pointer; }
   .hand-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .hand-cover { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; background: var(--bg-elevated); color: var(--text-tertiary); box-shadow: 0 24px 48px rgb(0 0 0 / .48), 0 6px 16px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .24), inset 0 0 0 1px rgb(255 255 255 / .12); transition: box-shadow .18s ease, transform .14s cubic-bezier(.22,1,.36,1); }
@@ -282,12 +328,14 @@
   :global(.hand-card.is-hovered) .hand-cover { box-shadow: 0 26px 52px rgb(0 0 0 / .52), 0 0 0 1px rgb(255 255 255 / .4), 0 0 22px rgb(255 255 255 / .1), inset 0 1px 0 rgb(255 255 255 / .38); }
   .hand-cover :global(.cover-img), .hand-cover :global(.cover-base) { width: 100%; height: 100%; object-fit: cover; display: block; }
   .hand-sheen { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: linear-gradient(125deg, rgb(255 255 255 / .22) 0%, rgb(255 255 255 / .04) 35%, transparent 54%, rgb(0 0 0 / .2) 100%); opacity: .82; transition: opacity .22s ease; }
+  .hand-dim { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: #000; opacity: 0; }
   :global(.hand-card.is-hovered) .hand-sheen { opacity: 1; }
   .hand-source { position: absolute; right: 8px; bottom: 8px; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-sm); overflow: hidden; pointer-events: none; background: rgb(18 18 22 / .55); box-shadow: 0 1px 4px rgb(0 0 0 / .3); font-style: normal; line-height: 0; }
   .hand-source--bili { background: linear-gradient(160deg, #ff6f9f, #f84f85); }
   .hand-source img { width: 80%; height: 80%; display: block; object-fit: contain; }
   .hand-source--bili img { width: 68%; height: 68%; filter: brightness(0) invert(1); }
   .hand-enter-hint { position: absolute; left: 50%; bottom: 14px; z-index: 3; transform: translateX(-50%) translateY(8px); padding: 6px 13px; border-radius: 999px; background: color-mix(in srgb, var(--bg-elevated) 68%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgb(255 255 255 / .22); color: #fff; font-size: 12px; font-weight: 500; white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: 0 8px 20px rgb(0 0 0 / .38); transition: opacity .22s ease, transform .26s cubic-bezier(.22,1,.36,1); }
+  :global(html.mobile-runtime) .hand-enter-hint { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--bg-elevated) 88%, transparent); }
   :global(.hand-card.is-center-hovered) .hand-enter-hint { opacity: 1; transform: translateX(-50%) translateY(0); }
   .hand-more { position: absolute; top: 6px; right: 6px; z-index: 4; display: none; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgb(18 18 22 / .6); color: #fff; cursor: pointer; }
   .hand-card:hover .hand-more, .hand-card:focus-within .hand-more { display: grid; }

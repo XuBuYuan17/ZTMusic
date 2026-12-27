@@ -39,9 +39,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  NODE_VERSION: 24
-  PNPM_VERSION: 10.28.1
-  RUST_TOOLCHAIN: 1.88.0
+  NODE_VERSION: 26
+  RUST_TOOLCHAIN: 1.100.1
   ANDROID_API_LEVEL: '36'
   ANDROID_BUILD_TOOLS: '36.0.0'
   ANDROID_NDK_VERSION: '27.2.12479018'
@@ -83,8 +82,6 @@ jobs:
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node
         uses: actions/setup-node@v5
@@ -140,8 +137,6 @@ jobs:
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node
         uses: actions/setup-node@v5
@@ -258,8 +253,6 @@ jobs:
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node
         uses: actions/setup-node@v5
@@ -276,7 +269,10 @@ jobs:
         env:
           VITE_APP_CHANNEL: dev
           VITE_BUILD_SHA: ${{ github.sha }}
-        run: pnpm tauri build --ci --verbose --config src-tauri/tauri.dev.conf.json --features dev-channel --bundles deb,rpm
+        # dev 通道只出 deb：dev 的 productName 是中文「哲听 Dev」，而 RPM 的包名规范要求
+        # 以字母数字/_/% 开头（Tauri 2.13 起会拒绝并中断整个 Linux 打包）；deb 接受中文名，
+        # 实测能正常产出 哲听 Dev_1.6.0_amd64.deb。稳定通道 productName 是 ASCII，deb+rpm 照旧。
+        run: pnpm tauri build --ci --verbose --config src-tauri/tauri.dev.conf.json --features dev-channel --bundles deb
 
       - name: Build Linux packages
         if: needs.source-check.outputs.channel == 'stable'
@@ -307,8 +303,6 @@ jobs:
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node
         uses: actions/setup-node@v5

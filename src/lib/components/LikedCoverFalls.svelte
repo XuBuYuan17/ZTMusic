@@ -23,7 +23,7 @@
 </script>
 
 {#if covers.length === 1}
-  <img class="liked-falls-single" src={coverUrl(covers[0], 400)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+  <img class="liked-falls-single" src={coverUrl(covers[0], 400)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
   <span class="liked-falls-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d={starPath}/></svg></span>
 {:else if columns.l.length}
   <div class="liked-falls" class:liked-falls-three={threeColumns} aria-hidden="true">
@@ -32,7 +32,7 @@
         <div class="liked-falls-col">
           <div class:liked-falls-track-l={i === 0} class:liked-falls-track-r={i === 1} class="liked-falls-track">
             {#each [...column, ...column] as src}
-              <img src={coverUrl(src, 200)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+              <img src={coverUrl(src, 200)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
             {/each}
           </div>
         </div>

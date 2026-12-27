@@ -13,6 +13,10 @@ export const PLAYBACK = {
   RESTORE_DELAY: 80,
   /** 自动切歌延迟 (ms) */
   ADVANCE_DELAY: 80,
+  /** 播放失败后跳下一首的间隔 (ms)。比自然播完长，避免整列连续失败时像卡一样瞬间刷完 */
+  FAILURE_ADVANCE_DELAY: 900,
+  /** 连续失败多少首之后停止自动跳歌，把错误明确报给用户（防整列不可播时无限跳） */
+  MAX_CONSECUTIVE_PLAY_FAILURES: 3,
   /** 等待 fallback 填充的超时 (ms) */
   FALLBACK_WAIT_TIMEOUT: 3000,
   /** 原生媒体位置同步阈值 (s):SMTC/MPRIS 时间轴,0.5s 供逐字歌词同步 */

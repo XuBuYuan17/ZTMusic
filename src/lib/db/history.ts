@@ -22,14 +22,16 @@ const HISTORY_FIELDS: (keyof LegacyTrack)[] = [
   'source',
   'localId',
   'webdavId',
-  'remoteUrl',
-  'webdavBaseUrl',
-  'webdavUsername',
   'fileName',
   'relativePath',
   'mime',
   'fileSize',
 ]
+
+/** 旧版 localStorage 历史可能带有 WebDAV 地址/用户名，读取时统一剔除。 */
+function sanitizeHistoryEntry(entry: HistoryEntry): HistoryEntry {
+  return { ...entry, remoteUrl: undefined, webdavBaseUrl: undefined, webdavUsername: undefined }
+}
 
 /** dbHistory.list() 的返回条目；artists/album 是 JSON 解析后的松散结构 */
 export interface HistoryEntry {
@@ -99,9 +101,9 @@ export const dbHistory = {
       source,
       local_id: track.localId || '',
       webdav_id: track.webdavId || '',
-      remote_url: track.remoteUrl || '',
-      webdav_base_url: track.webdavBaseUrl || '',
-      webdav_username: track.webdavUsername || '',
+      remote_url: '',
+      webdav_base_url: '',
+      webdav_username: '',
       file_name: track.fileName || '',
       relative_path: track.relativePath || '',
       mime: track.mime || '',
@@ -184,7 +186,7 @@ export const dbHistory = {
     await ensureDB()
     const db = getDB()
     if (!db) {
-      return getStorageJson<HistoryEntry[]>(FALLBACK_KEY, [])
+      return getStorageJson<HistoryEntry[]>(FALLBACK_KEY, []).map(sanitizeHistoryEntry)
     }
     try {
       const rows = await db.sql(

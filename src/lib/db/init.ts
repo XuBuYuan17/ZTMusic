@@ -137,6 +137,13 @@ export async function initDB(): Promise<boolean> {
       removeStorage(STORAGE_KEYS.LOCAL_HISTORY)
       removeStorage(LEGACY_MESSAGE_READ_STATE_KEY)
 
+      // 历史版本落盘的签名播放直链与 WebDAV 地址/用户名不属于本地持久化数据：
+      // song_urls 仅用于旧的跨会话缓存，remote_url/webdav_base_url/webdav_username
+      // 仅在播放时从当前曲库配置重新解析；启动时统一清掉，不保留在 OPFS SQLite 中。
+      await db.sql(`DELETE FROM song_urls`)
+      await db.sql(`UPDATE play_history SET remote_url = '', webdav_base_url = '', webdav_username = ''
+        WHERE COALESCE(remote_url, '') != '' OR COALESCE(webdav_base_url, '') != '' OR COALESCE(webdav_username, '') != ''`)
+
       _ready = true
       _backend = 'sqlite'
       debugLog('db', 'sqlite ready')

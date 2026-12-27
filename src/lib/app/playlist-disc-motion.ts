@@ -27,7 +27,11 @@ export function createPlaylistDiscMotion(node: HTMLElement, options: PlaylistDis
   let spinStartAngle = 0
   let startTimer: ReturnType<typeof setTimeout> | null = null
 
-  const setRotate = (angle: number) => node.style.setProperty('rotate', `${angle}deg`)
+  const individualRotate = typeof CSS === 'undefined' || typeof CSS.supports !== 'function' || CSS.supports('rotate', '0deg')
+  const rotateProp = individualRotate ? 'rotate' : 'transform'
+  const rotateValue = (angle: number) => individualRotate ? `${angle}deg` : `rotate(${angle}deg)`
+  const rotateFrame = (angle: number): Keyframe => ({ [rotateProp]: rotateValue(angle) })
+  const setRotate = (angle: number) => node.style.setProperty(rotateProp, rotateValue(angle))
   const cancelStart = () => {
     if (startTimer == null) return
     clearTimeout(startTimer)
@@ -52,8 +56,8 @@ export function createPlaylistDiscMotion(node: HTMLElement, options: PlaylistDis
       spinStartAngle = 0
       setRotate(0)
       spin = node.animate([
-        { rotate: '0deg' },
-        { rotate: '360deg' },
+        rotateFrame(0),
+        rotateFrame(360),
       ], {
         duration: PLAYLIST_DISC_SPIN_MS,
         iterations: Infinity,
@@ -87,8 +91,8 @@ export function createPlaylistDiscMotion(node: HTMLElement, options: PlaylistDis
 
     setRotate(angle)
     const animation = node.animate([
-      { rotate: `${angle}deg` },
-      { rotate: '360deg' },
+      rotateFrame(angle),
+      rotateFrame(360),
     ], {
       duration: PLAYLIST_DISC_RESET_MS,
       easing: 'cubic-bezier(.2,0,0,1)',
@@ -151,7 +155,7 @@ export function createPlaylistDiscMotion(node: HTMLElement, options: PlaylistDis
       cancelStart()
       cancelSpin()
       cancelReset()
-      node.style.removeProperty('rotate')
+      node.style.removeProperty(rotateProp)
     },
   }
 }

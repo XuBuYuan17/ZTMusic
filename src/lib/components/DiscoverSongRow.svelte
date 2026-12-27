@@ -63,7 +63,7 @@
   aria-label={`播放：${row.name || '未知歌曲'}`} style={`--djr-i:${Math.min(index, 5)}`}
   onclick={() => onPlay?.(row)} onkeydown={handleKeydown}>
   <button type="button" class="djr-thumb" onclick={play} aria-label={`播放：${row.name || '未知歌曲'}`}>
-    {#if row.cover}<img src={coverUrl(row.cover, 120)} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="djr-placeholder"><Icon name="music" size={20} /></span>{/if}
+    {#if row.cover}<img src={coverUrl(row.cover, 120)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />{:else}<span class="djr-placeholder"><Icon name="music" size={20} /></span>{/if}
     <span class="djr-thumb-mask" aria-hidden="true">
       {#if isPlaying}<span class="djr-eq"><i></i><i></i><i></i></span>{:else}<Icon name="play" size={14} fill="currentColor" />{/if}
     </span>
@@ -112,7 +112,7 @@
   .djr-placeholder { width: 100%; height: 100%; display: grid; place-items: center; color: var(--text-tertiary); }
   .djr-thumb-mask {
     position: absolute; inset: 0; display: grid; place-items: center; color: #fff;
-    background: rgba(12, 12, 16, 0.45); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+    background: rgba(12, 12, 16, 0.52);
     opacity: 0; transition: opacity 0.16s ease;
   }
   .djr-row:hover .djr-thumb-mask, .djr-row.is-playing .djr-thumb-mask, .djr-thumb:focus-visible .djr-thumb-mask { opacity: 1; }

@@ -33,6 +33,7 @@ assert.deepEqual(imports, [
   "./styles/mobile/action-panels.css",
   "./styles/mobile/interaction-polish.css",
   "./styles/mobile/library-appearance.css",
+  "./styles/design-system.css",
   "./styles/local-music.css"
 ], 'global stylesheet order is a compatibility contract; update ownership notes when deliberately changing it')
 assert.equal(new Set(imports).size, imports.length)

@@ -47,7 +47,7 @@
   <div class="editorial-poster" aria-hidden="true">
     {#if posterUrl}
       {#key posterUrl}
-        <img class="editorial-hero-bg active" src={posterBlurUrl} alt="" referrerpolicy="no-referrer" />
+        <img class="editorial-hero-bg active" src={posterBlurUrl} alt="" referrerpolicy="no-referrer" decoding="async" />
       {/key}
     {:else}
       <div class="collection-hero__fallback" class:collection-hero__fallback--liked={tone === 'liked'} class:collection-hero__fallback--recent={tone === 'recent'} class:collection-hero__fallback--cloud={tone === 'cloud'} class:collection-hero__fallback--playlist={tone === 'playlist'}>
@@ -64,7 +64,7 @@
     <div class="editorial-cover">
       {#if posterUrl}
         {#key posterUrl}
-          <img class="editorial-cover-img active" src={posterUrl} alt="" referrerpolicy="no-referrer" fetchpriority="high" />
+          <img class="editorial-cover-img active" src={posterUrl} alt="" referrerpolicy="no-referrer" fetchpriority="high" decoding="async" />
         {/key}
       {:else}
         <div class="editorial-cover-empty"><Icon name={fallbackIcon} size={56} strokeWidth={1.4} /></div>

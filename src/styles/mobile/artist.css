@@ -355,7 +355,7 @@ html.mobile-runtime .artist-page .artist-album-cover { border-radius: var(--radi
 html.mobile-runtime .artist-page .artist-album-name { min-height: 0; }
 
 html.mobile-runtime .artist-page .artist-empty {
-  min-height: 50dvh;
+  min-height: 50vh;
 }
 
 @media (prefers-reduced-motion: reduce) {

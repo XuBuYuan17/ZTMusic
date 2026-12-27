@@ -129,7 +129,7 @@
   .figure-caption { margin: 10px 0 0; color: var(--text-tertiary); font-size: 11px; line-height: 1.7; }
 
   /* 热力图：颜色深浅代替柱高。空格子要比页面底色深一档，否则整块糊成散点 */
-  .wall-figure { --wall-empty: color-mix(in srgb, var(--text) 8%, var(--bg-layer)); --wall-cell-size: 12px; display: grid; max-width: 100%; gap: 4px 8px; }
+  .wall-figure { --wall-empty: var(--bg-layer); --wall-cell-size: 12px; display: grid; max-width: 100%; gap: 4px 8px; }
   .wall-figure-heat { grid-template-columns: 20px minmax(0, 1fr); align-items: start; }
   .wall-figure-compact { grid-template-columns: 20px max-content; justify-content: center; }
   .wall-scroll { min-width: 0; max-width: 100%; display: grid; grid-template-columns: max-content; gap: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 6px; }
@@ -151,22 +151,26 @@
   .wall-week-figure { display: block; }
   .wall-week-strip { width: min(100%, 460px); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; }
   .wall-week-day { min-width: 0; display: grid; gap: 6px; text-align: center; }
-  .wall-week-day .wall-cell { aspect-ratio: 1; display: grid; place-items: center; font-size: 12px; --wall-empty: color-mix(in srgb, var(--text) 8%, var(--bg-layer)); }
+  .wall-week-day .wall-cell { aspect-ratio: 1; display: grid; place-items: center; font-size: 12px; --wall-empty: var(--bg-layer); }
   .wall-week-day .wall-cell-future { border: 1px dashed color-mix(in srgb, var(--text) 22%, transparent); background: color-mix(in srgb, var(--text) 3%, transparent); }
   .wall-week-label { color: var(--text-tertiary); font-size: 11px; line-height: 1; }
-  .wall-legend { --wall-empty: color-mix(in srgb, var(--text) 8%, var(--bg-layer)); display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 6px; color: var(--text-tertiary); font-size: 10px; }
+  .wall-legend { --wall-empty: var(--bg-layer); display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 6px; color: var(--text-tertiary); font-size: 10px; }
   .wall-legend i { width: 10px; height: 10px; flex: none; }
   .wall-scroll-hint { display: none; margin-right: auto; }
   .wall-figure-compact + .wall-legend .wall-scroll-hint { display: none; }
 
   /* 整月日历 */
-  .cal { --cal-empty: color-mix(in srgb, var(--text) 6%, var(--bg-layer)); display: grid; gap: 6px; width: min(100%, 520px); }
+  .cal { --cal-empty: var(--bg-layer); display: grid; gap: 6px; width: min(100%, 520px); }
   .cal-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; color: var(--text-tertiary); font-size: 10px; text-align: center; }
   .cal-body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
   .cal-cell { display: grid; place-items: center; aspect-ratio: 1.15; border-radius: 4px; background: color-mix(in srgb, var(--accent) var(--fill, 0%), var(--cal-empty)); color: color-mix(in srgb, var(--text) 78%, transparent); font-size: 11px; }
   .cal-blank { background: transparent; }
   .cal-future { border: 1px dashed color-mix(in srgb, var(--text) 16%, transparent); background: transparent; color: var(--text-tertiary); }
   .cal-today { outline: 1px solid var(--accent); outline-offset: -1px; color: var(--text); }
+  @supports (color: color-mix(in srgb, red, blue)) {
+    .wall-figure, .wall-week-day .wall-cell, .wall-legend { --wall-empty: color-mix(in srgb, var(--text) 8%, var(--bg-layer)); }
+    .cal { --cal-empty: color-mix(in srgb, var(--text) 6%, var(--bg-layer)); }
+  }
 
   .report-clocks { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 40px; }
   .report-clocks > .report-rhythm:last-child { border-bottom: 1px solid var(--border); }

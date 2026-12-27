@@ -247,7 +247,7 @@
                     <Icon name="music" size={26} />
                   {/if}
                   <em class="cab-source" class:cab-source--bili={card.kind === 'bili'} title={card.kind === 'bili' ? 'B站' : '网易云音乐'} aria-label={card.kind === 'bili' ? 'B站' : '网易云音乐'}>
-                    <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" />
+                    <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" decoding="async" />
                   </em>
                 </span>
                 <span class="cab-meta">

@@ -76,7 +76,7 @@
 >
   <button type="button" class="tr-cover" aria-label={`播放：${row.name}`}>
     {#if coverSrc}
-      <img src={coverSrc} alt="" loading="lazy" referrerpolicy="no-referrer" />
+      <img src={coverSrc} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
     {:else}
       <span class="tr-cover__ph" aria-hidden="true"><Icon name="music-note" size={16} strokeWidth={1.5} /></span>
     {/if}

@@ -18,6 +18,7 @@ export const GLOBAL_CSS_FILES = [
   'src/styles/lyrics/mobile.css',
   'src/app-pc.css',
   'src/app-mobile.css',
+  'src/styles/design-system.css',
   'src/styles/mobile/lyrics.css',
   'src/styles/mobile/responsive.css',
   'src/styles/mobile/library-appearance.css',

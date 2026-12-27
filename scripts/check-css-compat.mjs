@@ -5,6 +5,7 @@ import browserslist from 'browserslist'
 import doiuse from 'doiuse'
 import postcss from 'postcss'
 import postcssHtml from 'postcss-html'
+import { colorMixFallback } from './postcss-color-mix-fallback.mjs'
 
 const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src')
 const projectRoot = path.dirname(sourceRoot)
@@ -42,6 +43,7 @@ async function scan(browsers) {
           add(feature, featureData.title, file, line, column, message)
         },
       }),
+      colorMixFallback({ legacy: true }),
     ]).process(await readFile(file, 'utf8'), {
       from: file,
       ...(isSvelte ? { syntax: postcssHtml() } : {}),
@@ -51,10 +53,17 @@ async function scan(browsers) {
       throw new Error(`Unexpected PostCSS warning while checking ${file}`)
     }
 
-    // ponytail: DOIUSE has no color-mix() feature entry; remove this check once its data covers it.
+    // DOIUSE has no color-mix() feature entry. Ordinary declarations are lowered to a
+    // static fallback above; any color-mix left here is a custom property with no fallback.
     if (minProductionChrome < 111) {
+      const guardedBySupports = declaration => {
+        for (let node = declaration.parent; node; node = node.parent) {
+          if (node.type === 'atrule' && node.name.toLowerCase() === 'supports' && /color-mix\s*\(/i.test(node.params)) return true
+        }
+        return false
+      }
       result.root.walkDecls(declaration => {
-        if (!/\bcolor-mix\s*\(/i.test(declaration.value)) return
+        if (!/\bcolor-mix\s*\(/i.test(declaration.value) || guardedBySupports(declaration)) return
         const { line, column } = declaration.source?.start ?? {}
         add('color-mix', 'color-mix()', file, line, column, 'color-mix() requires Chrome 111 or newer')
       })

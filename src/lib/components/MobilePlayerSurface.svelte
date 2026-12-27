@@ -53,7 +53,7 @@
       animate(node,[{ opacity: 0 }, { opacity: 1 }], { duration: 220 })
       if (cover && origin?.left != null && origin.top != null) {
         animate(cover,[coverFrames(cover, { left: origin.left, top: origin.top, width: window.innerWidth - origin.left - (origin.right ?? 0), height: window.innerHeight - origin.top - (origin.bottom ?? 0) }), { transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.2,.8,.2,1)' })
-      } else animate(node,[{ translate: '0 100%' }, { translate: '0 0' }], { duration: 360, easing: 'cubic-bezier(.2,.8,.2,1)' })
+      } else animate(node,[{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.2,.8,.2,1)' })
     })
     return { destroy() {
       cancelAnimationFrame(frame)
@@ -96,7 +96,7 @@
       const fade = animate(root,[{ opacity: 1 }, { opacity: 0 }], { duration: 360, fill: 'forwards' })
       fade.finished.then(() => onClose?.()).catch(() => {})
     } else {
-      const slide = animate(root, [{ translate: root.style.translate || '0 0' }, { translate: '0 100%' }], { duration: 360, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
+      const slide = animate(root, [{ transform: root.style.transform || 'none' }, { transform: 'translateY(100%)' }], { duration: 360, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
       slide.finished.then(() => onClose?.()).catch(() => {})
     }
   }

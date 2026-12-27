@@ -9,6 +9,10 @@ import { createPlaybackDiagnostics } from './playback-diagnostics.ts'
 import { createPlaybackSession } from './playback-session.ts'
 import { projectNativePlayback } from './android-state.ts'
 import { sourceRecoveryPolicy } from './source-recovery-policy.ts'
+import {
+  armTimeout, clearLoadingTimer, cancelAdvance, scheduleAdvance,
+  decideFailureAdvance, failureAdvanceNotice, isStaleSourceError,
+} from './playback-failure-guard.ts'
 import { trackIdentity, sameTrack, findRestoredTrack } from './track-identity.ts'
 import { PLAYBACK, ERROR_MESSAGES, LIMITS, STORAGE_KEYS, QUALITY_ORDER } from '../utils/constants.ts'
 
@@ -72,6 +76,7 @@ function harness() {
   }
   const context = {
     engine, validatedBiliUrls, projectNativePlayback, sourceRecoveryPolicy, trackIdentity: value => { identityReads++; return trackIdentity(value) }, sameTrack, findRestoredTrack, playbackDiagnostics: createPlaybackDiagnostics(), observeNativeDiagnostics: target => target, URL, AbortController, DOMException, createFallbackController, compactTrack, compactQueue, createShuffleState, appendQueueState,
+    armTimeout, clearLoadingTimer, cancelAdvance, scheduleAdvance, decideFailureAdvance, failureAdvanceNotice, isStaleSourceError,
     getNextIndex, getPrevIndex, commitNextIndex, commitPrevIndex, resolveQueueSelection,
     PLAYBACK, ERROR_MESSAGES, STORAGE_KEYS, QUALITY_ORDER,
     resolveBoundSource: async () => null,
@@ -81,6 +86,11 @@ function harness() {
     ERROR_KIND: { TIMEOUT: 'timeout' },
     setTimeout: callback => { timers.push(callback); return timers.length },
     clearTimeout: handle => { timers[handle - 1] = null },
+    // 类外的顶层 const 不在 VM 截取的源码段里，按 harness 惯例从 context 注入同一份假计时器
+    GUARD_TIMERS: {
+      set: (callback, ms) => { void ms; timers.push(callback); return timers.length },
+      clear: handle => { timers[handle - 1] = null },
+    },
     normalizeImageUrl: value => value,
     abortAllRequests() {}, observeListening() {}, beginListening() {},
     installListeningRecorder: () => () => {},
@@ -115,7 +125,7 @@ function harness() {
     id: 1, currentTrack: track(1), currentTime: 0, duration: 180,
     queue: [track(1), track(2), track(3)], queueIndex: 0, queueRevision: 0, mode: 'list', preferredLevel: 'standard',
     playing: false, loading: false, _shouldAutoPlay: true, _restoreSeeking: false,
-    _advanceLock: false,
+    _advanceLock: false, _consecutivePlayFailures: 0,
     _fallback: createFallbackController([]), _prefetchCache: new Map(), _firstUrlLevel: '', shuffleState: createShuffleState(),
     _authProvider: { isLoggedIn: () => false, checkLoginStatus: async () => true },
     _persistState() {}, _syncTimedMedia() {}, _startLoadingTimeout() {}, _clearLoadingTimer() {},
@@ -768,13 +778,85 @@ await test('system media play also retries a failed startup source and repeated 
   assert.equal(calls, 2)
 })
 
-await test('genuine exhaustion after an explicit play still reports failure', async () => {
+// 契约变更（原用例名 'genuine exhaustion after an explicit play still reports failure'）：
+// 连着听的场景下 URL 链耗尽不再直接报"没有可用音源"，而是跳下一首 —— 把人晾在无声里才是 bug。
+// "仍然要报出来"的语义由下面三个不跳歌的场景分别守住。
+await test('URL 链耗尽时自动跳下一首，而不是把用户留在无声里', async () => {
+  const { player, errors, notices, timers } = harness()
+  let advanced = 0
+  player.next = () => { advanced++ }
+  player._shouldAutoPlay = true
+  player._fallback.updateUrls([])
+  player._fallbackNext()
+  assert.deepEqual(errors, [])
+  assert.equal(player.loading, false)
+  assert.equal(player._advanceLock, true)
+  assert.equal(player._consecutivePlayFailures, 1)
+  assert.match(notices.join('|'), /已自动切到下一首/)
+  const pending = timers[timers.length - 1]
+  assert.equal(typeof pending, 'function')
+  pending()
+  assert.equal(advanced, 1)
+})
+
+await test('队列只剩这一首时耗尽仍然明确报错（没得可跳）', async () => {
   const { player, errors } = harness()
+  player.queue = [track(1)]
   player._shouldAutoPlay = true
   player._fallback.updateUrls([])
   player._fallbackNext()
   assert.deepEqual(errors, ['NoUrl'])
+  assert.equal(player._advanceLock, false)
+})
+
+await test('单曲循环时不在坏源上原地重播', async () => {
+  const { player, errors } = harness()
+  player.mode = 'repeat'
+  player._shouldAutoPlay = true
+  player._fallback.updateUrls([])
+  player._fallbackNext()
+  assert.deepEqual(errors, ['NoUrl'])
+  assert.equal(player._advanceLock, false)
+})
+
+await test('连续失败到上限后停止自动跳歌并给出警告', async () => {
+  const { player, errors, warnings } = harness()
+  player._shouldAutoPlay = true
+  player._consecutivePlayFailures = PLAYBACK.MAX_CONSECUTIVE_PLAY_FAILURES
+  player._fallback.updateUrls([])
+  player._fallbackNext()
+  assert.deepEqual(errors, ['NoUrl'])
+  assert.equal(warnings.length, 1)
+  assert.equal(player._advanceLock, false)
+})
+
+await test('候选真正就绪会把连续失败计数归零', async () => {
+  const { player, engine } = harness()
+  player._setupEngineListeners()
+  player._consecutivePlayFailures = 2
+  player._shouldAutoPlay = true
+  player._fallback.updateUrls(['https://audio.test/ok'])
+  player._fallback.next()
+  engine.load('https://audio.test/ok')
+  engine.audio.dispatchEvent(new Event('canplay'))
+  assert.equal(player._consecutivePlayFailures, 0)
+})
+
+await test('补链卡住会在 FALLBACK_WAIT_TIMEOUT 后按耗尽收尾，不会永远 loading', async () => {
+  const { player, timers } = harness()
+  // harness 把两个定时器方法换成了空实现，这里取回真实版本
+  player._startFillWaitTimeout = Object.getPrototypeOf(player)._startFillWaitTimeout
+  player._clearLoadingTimer = Object.getPrototypeOf(player)._clearLoadingTimer
+  player._shouldAutoPlay = false
+  player._fallback.updateUrls(['https://audio.test/gone'])
+  player._fallback.next()
+  player._fallback.setFillPending(true)
+  player._fallbackNext()
+  assert.equal(player.loading, true)
+  assert.equal(player._waitingForFill, true)
+  timers[timers.length - 1]()
   assert.equal(player.loading, false)
+  assert.equal(player._waitingForFill, false)
 })
 
 await test('a stalled startup source falls back quietly to an available fresh URL', async () => {

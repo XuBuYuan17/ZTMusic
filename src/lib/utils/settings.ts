@@ -1,5 +1,6 @@
 import { SETTING_DEFAULTS, storedSettingDefinition } from '../settings/definitions.ts'
 import { getStorage, setStorage } from './storage.ts'
+import { notifySettingChanged } from './setting-events.ts'
 export { SETTING_DEFAULTS }
 
 export const SETTINGS_SCHEMA_KEY = 'settings_schema_version'
@@ -67,6 +68,7 @@ export function getSetting(key: string, fallback: string = SETTING_DEFAULTS[key]
 export function setSetting(key: string, value: SettingValue): string {
   const normalized = normalizeSetting(key, value)
   setStorage(key, normalized)
+  notifySettingChanged(key)
   return normalized
 }
 

@@ -8,15 +8,22 @@ let time = 0, hidden = false, sequence = 0
 const frames = new Map<number, (timestamp: number) => void>()
 const timers = new Map<number, () => void>()
 let watch: (() => void) | null = null
-const sampler = createFrameDiagnostics({
+const host = {
   now: () => time,
-  request(fn) { frames.set(++sequence, fn); return sequence },
-  cancel(id) { frames.delete(id) },
-  timeout(fn) { timers.set(++sequence, fn); return sequence as unknown as ReturnType<typeof setTimeout> },
-  clearTimeout(id) { timers.delete(id as unknown as number) },
+  request(fn: (timestamp: number) => void) { frames.set(++sequence, fn); return sequence },
+  cancel(id: number) { frames.delete(id) },
+  timeout(fn: () => void) { timers.set(++sequence, fn); return sequence as unknown as ReturnType<typeof setTimeout> },
+  clearTimeout(id: ReturnType<typeof setTimeout>) { timers.delete(id as unknown as number) },
   hidden: () => hidden,
-  watchVisibility(fn) { watch = fn; return () => { watch = null } },
-})
+  watchVisibility(fn: () => void) { watch = fn; return () => { watch = null } },
+}
+const sampler = createFrameDiagnostics(host, true)
+{
+  const disabled = createFrameDiagnostics(host, false)
+  assert.equal(disabled.start(), false, 'diagnostics disabled outside dev builds')
+  disabled.mark('lyrics-open')
+  assert.equal(disabled.snapshot().report, null)
+}
 function step(delta: number): void {
   time += delta
   for (const [id, fn] of [...frames]) { frames.delete(id); fn(time) }

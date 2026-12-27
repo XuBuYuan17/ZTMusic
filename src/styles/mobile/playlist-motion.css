@@ -3,10 +3,7 @@
  * keep using transform without fighting the disc motion. */
 html.mobile-runtime .playlist-cover,
 html.mobile-runtime .playlist-cover-open {
-  transition:
-    border-radius .8s cubic-bezier(.2, 0, 0, 1),
-    box-shadow .55s cubic-bezier(.2, 0, 0, 1),
-    transform .55s cubic-bezier(.2, 0, 0, 1);
+  transition: transform .55s cubic-bezier(.2, 0, 0, 1);
 }
 
 html.mobile-runtime .playlist-cover-open {

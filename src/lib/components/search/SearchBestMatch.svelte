@@ -44,11 +44,11 @@
 
 <section class="sr-best" aria-label="最佳匹配">
   {#if coverSrc}
-    <div class="sr-best__glow" aria-hidden="true"><img src={coverSrc} alt="" referrerpolicy="no-referrer" /></div>
+    <div class="sr-best__glow" aria-hidden="true"><img src={coverSrc} alt="" referrerpolicy="no-referrer" decoding="async" /></div>
   {/if}
   <button type="button" class="sr-best__art" onclick={handlePlay} aria-label={`${playing ? '暂停' : '播放'}：${track.name}`}>
     {#if coverSrc}
-      <img src={coverSrc} alt="" loading="lazy" referrerpolicy="no-referrer" />
+      <img src={coverSrc} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
     {:else}
       <span class="sr-best__ph"><Icon name="music-note" size={24} strokeWidth={1.5} /></span>
     {/if}

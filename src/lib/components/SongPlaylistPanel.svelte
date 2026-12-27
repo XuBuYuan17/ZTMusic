@@ -158,7 +158,7 @@
     {#each userPlaylists as playlist (playlist.id)}
       <button class="song-menu__playlist" onclick={() => applyPlaylist(playlist.id)} disabled={playlistApplyingId !== null}>
         {#if playlist.coverImgUrl || playlist.picUrl}
-          <img src={coverUrl(playlist.coverImgUrl || playlist.picUrl, 72)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+          <img src={coverUrl(playlist.coverImgUrl || playlist.picUrl, 72)} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
         {:else}
           <span class="song-menu__playlist-cover">♫</span>
         {/if}

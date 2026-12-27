@@ -295,6 +295,7 @@
     bind:menuElement={moreMenuElement}
     items={moreMenuItems}
     showItems={$responsive.isMobile || !playlistTrack}
+    panelHeader={Boolean(playlistTrack) && !$responsive.isMobile}
     message={menuFeedback.value}
     cover={coverUrl(playlistTrack?.cover ?? displayCover, 96)}
     title={playlistTrack?.title ?? displayTitle}

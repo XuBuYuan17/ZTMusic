@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte'
   import { playerPresentation } from '../stores/player-presentation.svelte.ts'
   import { createHoverReveal } from '../utils/hover-reveal.ts'
+  import { chrome, wakeChrome, holdChrome, releaseChrome, registerChromeZone } from '../app/chrome-visibility.svelte.ts'
   import Icon from './ui/Icon.svelte'
 
   let { menuOpen = false, onLyricSettings }: {
@@ -10,56 +10,45 @@
   } = $props()
 
   let dockEl = $state<HTMLDivElement | null>(null)
-  let visible = $state(false)
   let hovered = false
-  let hideTimer: ReturnType<typeof setTimeout> | null = null
   const dockReveal = createHoverReveal()
+  const CHROME_HOLD = 'lyrics-dock'
 
-  function clearHide(): void {
-    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null }
-  }
-  function scheduleHide(): void {
-    clearHide()
-    hideTimer = setTimeout(() => {
-      hideTimer = null
-      if (!hovered && !menuOpen) { visible = false; dockReveal.reset() }
-    }, 2600)
-  }
-  function wake(): void {
-    visible = true
-    clearHide()
+  // 与窗户控制按钮、音量条共用同一套显隐时钟
+  const visible = $derived(chrome.visible)
+
+  function syncHold(): void {
+    // menuOpen 仍然挂起隐藏：词源面板打开时不该整组消失
+    if (hovered || menuOpen) holdChrome(CHROME_HOLD, dockEl ?? undefined)
+    else releaseChrome(CHROME_HOLD)
   }
   function enter(): void {
     hovered = true
-    visible = true
-    clearHide()
+    wakeChrome()
+    syncHold()
   }
   function leave(): void {
     hovered = false
-    scheduleHide()
+    syncHold()
   }
   function inDockZone(event: PointerEvent): boolean {
     const rect = dockEl?.getBoundingClientRect()
-    if (!rect || rect.width <= 0) return false
-    return event.clientX >= rect.left - 72 && event.clientX <= rect.right + 48 &&
+    if (!rect || rect.width <= 0) { dockReveal.reset(); return false }
+    const inside = event.clientX >= rect.left - 72 && event.clientX <= rect.right + 48 &&
       event.clientY >= rect.top - 64 && event.clientY <= rect.bottom + 48
+    if (!inside) { dockReveal.reset(); return false }
+    return dockReveal.move(true, event.clientX, event.clientY)
   }
 
-  onMount(() => {
-    const onMove = (event: PointerEvent) => {
-      const inside = inDockZone(event)
-      if (!inside) { dockReveal.reset(); return }
-      if (visible) return
-      if (dockReveal.move(true, event.clientX, event.clientY)) wake()
-    }
-    window.addEventListener('pointermove', onMove, { passive: true })
-    return () => window.removeEventListener('pointermove', onMove)
+  $effect(() => {
+    dockReveal.reset()
+    const unregister = registerChromeZone(inDockZone)
+    return () => { releaseChrome(CHROME_HOLD); unregister() }
   })
-  onDestroy(clearHide)
 
   $effect(() => {
-    if (menuOpen) { visible = true; clearHide(); return }
-    if (visible && !hovered) scheduleHide()
+    if (menuOpen) { wakeChrome(); syncHold(); return }
+    syncHold()
   })
 </script>
 

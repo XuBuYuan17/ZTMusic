@@ -131,7 +131,7 @@
             style={`--row-delay:${Math.min(index, 8) * 16}ms`} onclick={() => toggle(folder.id)}>
             <span class="bili-picker-cover" class:is-fallback={!cover}>
               {#if cover}
-                <img src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => coverFailed(folder.id)} />
+                <img src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={() => coverFailed(folder.id)} decoding="async" />
               {:else}
                 <span class="bili-picker-cover__initial" aria-hidden="true">{coverInitial(folder.title)}</span>
               {/if}
@@ -159,7 +159,7 @@
 </MobileSheet>
 
 <style>
-  .bili-picker-content { display: flex; flex-direction: column; flex: 1; min-height: 0; max-height: min(72dvh, 560px); overflow: hidden; }
+  .bili-picker-content { display: flex; flex-direction: column; flex: 1; min-height: 0; max-height: min(72vh, 560px); overflow: hidden; }
   .bili-picker-head { flex: none; padding: 18px 20px 12px; min-width: 0; }
   .bili-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
   h2 { margin: 0; min-width: 0; color: var(--text); font-size: 18px; font-weight: 700; line-height: 1.3; }

@@ -266,7 +266,7 @@ html:not(.mobile-runtime) .player-morph .ly-no-lyric { padding: 0; color: rgba(2
 
 /* Song more menu — mobile action-sheet art, shared theme tokens */
 html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics {
-  max-height: min(82dvh, 640px);
+  max-height: min(82vh, 640px);
   padding: 0 0 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -368,7 +368,7 @@ html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics .am-more-me
   font-weight: 400;
   line-height: 16px;
 }
-html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics:has(.song-menu__panel-head) .am-more-track {
+html:not(.mobile-runtime) .player-morph .am-more-menu.desktop-lyrics.panel-header .am-more-track {
   display: none;
 }
 
@@ -441,7 +441,7 @@ html:not(.mobile-runtime) .player-morph .am-secondary-sheet {
   left: auto;
   width: min(440px, calc(100vw - 40px));
   height: auto;
-  max-height: min(76dvh, 640px, calc(100vh - var(--win-ctrl-safe-top) * 2));
+  max-height: min(76vh, 640px, calc(100vh - var(--win-ctrl-safe-top) * 2));
   z-index: 305;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -456,7 +456,7 @@ html:not(.mobile-runtime) .player-morph .am-secondary-sheet {
   transform-origin: right center;
 }
 html:not(.mobile-runtime) .player-morph .am-secondary-sheet.detail {
-  height: min(76dvh, 640px);
+  height: min(76vh, 640px);
 }
 html:not(.mobile-runtime) .player-morph .am-secondary-sheet.source-sheet {
   top: calc(50% + var(--win-ctrl-safe-top, 54px) / 2);
@@ -509,7 +509,7 @@ html:not(.mobile-runtime) .mobile-choice-sheet.bili-picker {
   left: 50%;
   z-index: 700;
   width: min(440px, calc(100vw - 32px));
-  max-height: min(78dvh, 620px, calc(100vh - var(--win-ctrl-safe-top) * 2));
+  max-height: min(78vh, 620px, calc(100vh - var(--win-ctrl-safe-top) * 2));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -559,5 +559,5 @@ html:not(.mobile-runtime) .bili-picker .bili-picker-actions button { min-height:
 
 
 /* Existing root QueuePanel, lifted above the active full-screen player */
-html:not(.mobile-runtime) body:has(.player-morph.active) .queue-panel-backdrop { z-index: 318; }
-html:not(.mobile-runtime) body:has(.player-morph.active) .queue-panel { z-index: 320; }
+html:not(.mobile-runtime) body.player-morph-active .queue-panel-backdrop { z-index: 318; }
+html:not(.mobile-runtime) body.player-morph-active .queue-panel { z-index: 320; }

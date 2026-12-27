@@ -1,6 +1,17 @@
 mod api;
 mod bili_audio;
 mod bilibili;
+// 本地优先能力的 invoke 命令面（账号 / 曲库 / 音源 / 歌词偏好）。
+pub mod commands;
+// 本地 SQLite 底座（账号/收藏/歌单/歌词偏好/出站队列）。
+// 声明为 pub：本 crate 是 rlib，私有且暂未被 run() 使用的模块会被判成 dead_code。
+pub mod db;
+// 多音源抽象层：统一模型 / Provider 契约 / 注册表调度与回退。
+pub mod sources;
+// ZT 跨设备同步：收藏 / 歌单 / 歌单曲目的 PocketBase 运输层。
+pub mod sync;
+// 歌词四级优先级引擎（手动绑定 / 自动记忆 / 本源 / 跨源）。
+pub mod lyrics_pref;
 #[cfg(target_os = "linux")]
 mod linux_mpris;
 mod media_metadata;
@@ -27,6 +38,18 @@ pub(crate) const APP_USER_AGENT: &str = concat!(
     " Chrome/120.0.0.0 Safari/537.36"
 );
 const NATIVE_MEDIA_PLUGIN_NAME: &str = "nativeMedia";
+
+/// 普通 API / 同步请求统一走 rustls。
+/// Windows 目标为了 `bili_audio` 的 Schannel 回退额外启用了 `native-tls`（见 Cargo.toml），
+/// Cargo feature 合并后 `Client::builder()` 的默认 TLS 后端不再稳定；这里显式锁定 rustls。
+pub(crate) fn http_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest::Error> {
+    http_client_builder().timeout(timeout).build()
+}
+
+/// 与 [`http_client`] 同源的 rustls builder，供需要自定义重定向策略的调用方使用。
+pub(crate) fn http_client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().use_rustls_tls()
+}
 
 pub(crate) struct AppState {
     pub(crate) client: reqwest::Client,
@@ -172,8 +195,7 @@ pub fn run() {
         eprintln!("failed to set Windows AppUserModelID: {error}");
     }
 
-    let client = reqwest::Client::builder()
-        .use_rustls_tls()
+    let client = http_client_builder()
         .timeout(std::time::Duration::from_secs(API_TIMEOUT_SECS))
         // 禁用自动重定向：防止白名单 host 302 到内网/攻击者地址绕过 SSRF 校验
         .redirect(reqwest::redirect::Policy::none())
@@ -193,6 +215,35 @@ pub fn run() {
         })
         .plugin(native_media_plugin())
         .setup(|app| {
+            // 本地优先底座：SQLite 曲库 + 音源注册表 + 本地会话。
+            // 打开失败不 panic——本地库写坏不该让应用起不来，命令层会统一回明确错误。
+            let netease_auth = std::sync::Arc::new(sources::NeteaseAuth::default());
+            let registry = std::sync::Arc::new(sources::default_registry(
+                app.state::<AppState>().client.clone(),
+                std::sync::Arc::clone(&netease_auth),
+            ));
+            // create_dir_all 是 io::Result、Db::open 是 rusqlite::Result，两者不能
+            // 串在一条 and_then 上；先各自映射成同一种 String 错误再合并。
+            let dir = app.path().app_data_dir().map_err(|e| format!("cannot resolve app data dir: {e}"));
+            let opened = match &dir {
+                Ok(path) => std::fs::create_dir_all(path)
+                    .map_err(|e| format!("cannot create app data dir: {e}"))
+                    .and_then(|()| db::Db::open(path.join("local-library.db")).map_err(|e| format!("cannot open local library: {e}")))
+                    .map(std::sync::Arc::new),
+                Err(error) => Err(error.clone()),
+            };
+            let local = match opened {
+                Ok(handle) => {
+                    log::info!("local library ready");
+                    commands::LocalState::ready(handle, std::sync::Arc::clone(&registry), std::sync::Arc::clone(&netease_auth))
+                }
+                Err(error) => {
+                    log::error!("{error}");
+                    commands::LocalState::broken(error, std::sync::Arc::clone(&registry), std::sync::Arc::clone(&netease_auth))
+                }
+            };
+            app.manage(local);
+
             #[cfg(target_os = "windows")]
             {
                 let window = app.get_webview_window("main").ok_or_else(|| {
@@ -218,6 +269,11 @@ pub fn run() {
                 // 窗口状态：记住桌面端窗口大小与位置
                 app.handle()
                     .plugin(tauri_plugin_window_state::Builder::default().build())?;
+                // 开机自启：只注册命令，**不自动开启**——现状保持由用户在托盘菜单里勾选
+                app.handle().plugin(tauri_plugin_autostart::init(
+                    tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                    None,
+                ))?;
                 tray::setup(app)?;
             }
             if cfg!(any(debug_assertions, feature = "dev-channel")) {
@@ -258,6 +314,35 @@ pub fn run() {
             webdav::webdav_list_audio,
             webdav::webdav_cache_audio,
             playback_capture::playback_capture,
+            commands::account_create,
+            commands::account_login,
+            commands::account_current,
+            commands::account_logout,
+            commands::account_change_password,
+            commands::account_delete,
+            commands::favorites_list,
+            commands::favorite_status,
+            commands::favorite_add,
+            commands::favorite_remove,
+            commands::playlist_create,
+            commands::playlist_list,
+            commands::playlist_tracks,
+            commands::playlist_add_tracks,
+            commands::playlist_remove_track,
+            commands::playlist_rename,
+            commands::playlist_delete,
+            commands::sources_status,
+            commands::source_set_token,
+            commands::source_search,
+            commands::source_stream,
+            commands::source_lyrics,
+            commands::source_lyric_bind,
+            commands::source_lyric_offset,
+            commands::source_lyric_unbind,
+            commands::local_pending_changes,
+            commands::sync_set_session,
+            commands::sync_now,
+            commands::sync_status,
             dev_report_client_error,
             dev_open_devtools,
             open_external_url

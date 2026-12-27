@@ -1,5 +1,6 @@
 <script lang="ts">
   import { player } from '../stores/player.svelte.ts'
+  import { chrome } from '../app/chrome-visibility.svelte.ts'
   import Icon from './ui/Icon.svelte'
 
   let { onOpenChange }: { onOpenChange?: (open: boolean) => void } = $props()
@@ -14,6 +15,9 @@
 
   $effect(() => { if (volume > 0) lastVolume = volume })
   $effect(() => { onOpenChange?.(open) })
+  // 整组顶部浮层收起时弹窗必须一起收起：原来它只响应外部点击和 Escape，
+  // 会在地已经隐去的音量按钮上继续悬停，与旁边的窗户控制器不同步。
+  $effect(() => { if (!chrome.visible && open) open = false })
 
   function setFromClientX(clientX: number): void {
     if (!trackRect || trackRect.width <= 0) return

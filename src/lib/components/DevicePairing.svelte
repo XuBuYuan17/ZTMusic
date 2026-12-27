@@ -248,7 +248,7 @@
       <button type="button" class="subtle" onclick={generate} disabled={busy}>取消并重新配对</button>
     {:else if qrImage}
       <p>在旧设备打开「设置 → 数据与账号 → 授权另一台哲听」扫描。</p>
-      <img src={qrImage} alt="哲听设备配对二维码" class="device-qr" />
+      <img src={qrImage} alt="哲听设备配对二维码" class="device-qr" decoding="async" />
       <strong class="verification">验证码 {checkCode}</strong>
       <p>请在旧设备核对验证码。配对有效期为 3 分钟。</p>
       <button type="button" class="subtle" onclick={() => visibleCode = codeText}>显示可复制的配对码</button>

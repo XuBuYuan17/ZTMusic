@@ -61,12 +61,12 @@
   <div class="editorial-poster" aria-hidden="true">
     {#if posterBack?.url}
       {#key posterBack.key}
-        <img class="editorial-hero-bg" class:active={!posterOnFront} src={posterBack.url} alt="" referrerpolicy="no-referrer" loading="lazy" />
+        <img class="editorial-hero-bg" class:active={!posterOnFront} src={posterBack.url} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" />
       {/key}
     {/if}
     {#if posterFront?.url}
       {#key posterFront.key}
-        <img class="editorial-hero-bg" class:active={posterOnFront} src={posterFront.url} alt="" referrerpolicy="no-referrer" fetchpriority="high" />
+        <img class="editorial-hero-bg" class:active={posterOnFront} src={posterFront.url} alt="" referrerpolicy="no-referrer" fetchpriority="high" decoding="async" />
       {/key}
     {/if}
   </div>
@@ -79,12 +79,12 @@
     <div class="editorial-cover">
       {#if posterBack?.url}
         {#key posterBack.key}
-          <img class="editorial-cover-img" class:active={!posterOnFront} src={posterBack.url} alt="" referrerpolicy="no-referrer" loading="lazy" />
+          <img class="editorial-cover-img" class:active={!posterOnFront} src={posterBack.url} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" />
         {/key}
       {/if}
       {#if posterFront?.url}
         {#key posterFront.key}
-          <img class="editorial-cover-img" class:active={posterOnFront} src={posterFront.url} alt="" referrerpolicy="no-referrer" fetchpriority="high" />
+          <img class="editorial-cover-img" class:active={posterOnFront} src={posterFront.url} alt="" referrerpolicy="no-referrer" fetchpriority="high" decoding="async" />
         {/key}
       {/if}
       {#if !posterFront?.url && !posterBack?.url}
@@ -140,7 +140,7 @@
                   onblur={hideTip}
                 >
                   <span class="filmstrip-thumb">
-                    <img src={thumbUrls[date] || fallbackCover} alt="" loading="lazy" referrerpolicy="no-referrer" />
+                    <img src={thumbUrls[date] || fallbackCover} alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async" />
                   </span>
                   <span class="filmstrip-date">{date === todayKey ? '今天' : formatShortDate(date)}</span>
                 </button>
@@ -158,7 +158,7 @@
 
 <style>
   .editorial-hero--compact .editorial-inner { align-items: center; gap: 20px; padding: 16px 0 24px; text-align: left; }
-  .editorial-hero--compact .editorial-cover { width: calc(100% - 16px); max-width: 72vh; max-width: 72dvh; height: auto; aspect-ratio: 1 / 1; border: 2px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: var(--radius-lg); box-shadow: var(--hero-cover-shadow); }
+  .editorial-hero--compact .editorial-cover { width: calc(100% - 16px); max-width: 72vh; max-width: 72vh; height: auto; aspect-ratio: 1 / 1; border: 2px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: var(--radius-lg); box-shadow: var(--hero-cover-shadow); }
   .editorial-hero--compact .editorial-cover:hover { transform: none; }
   .editorial-hero--compact .editorial-back { top: calc(var(--win-ctrl-top, 12px) + 16px); }
   .editorial-hero--compact .editorial-info { align-items: flex-start; width: 100%; box-sizing: border-box; padding: 0 max(var(--mobile-content-gutter, 20px), env(safe-area-inset-right)) 0 max(var(--mobile-content-gutter, 20px), env(safe-area-inset-left)); padding-bottom: 0; text-align: left; }

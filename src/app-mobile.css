@@ -17,55 +17,18 @@ html.mobile-runtime {
   --motion-press: 100ms;
   --motion-release: 180ms;
   -webkit-tap-highlight-color: transparent;
-  --md-surface-base: #ffffff;
-  --md-container-base: #f5f5f7;
-  --md-high-base: #ececef;
-  --md-highest-base: #e2e2e7;
-  --md-surface: var(--md-surface-base);
-  --md-container: var(--md-container-base);
-  --md-container-high: var(--md-high-base);
-  --md-container-highest: var(--md-highest-base);
-  --md-primary: color-mix(in srgb, var(--accent) 42%, #24181c);
+  /* 语义别名直接指向 app.css 的桌面/主题共享令牌，移动端不再维护第二套色阶。 */
+  --md-surface: var(--bg);
+  --md-container: var(--bg-layer);
+  --md-container-high: var(--bg-surface);
+  --md-container-highest: var(--bg-elevated);
+  --md-primary: var(--accent);
   --md-on-primary: #ffffff;
-  --md-primary-container: color-mix(in srgb, var(--accent) 18%, var(--md-container-base));
-  --md-text: #171719;
-  --md-text-secondary: #58585e;
-  --md-shadow: 0 3px 12px rgb(33 26 29 / .1);
-}
-
-html.mobile-runtime[data-theme="dark"] {
-  --md-surface-base: #111113;
-  --md-container-base: #1c1c1e;
-  --md-high-base: #2c2c2e;
-  --md-highest-base: #3a3a3c;
-  --md-primary: color-mix(in srgb, var(--accent) 55%, #ffffff);
-  --md-on-primary: #28151e;
-  --md-text: #f5f5f7;
-  --md-text-secondary: #a7a7ac;
-  --md-shadow: 0 3px 12px rgb(0 0 0 / .2);
-}
-
-html.mobile-runtime,
-html.mobile-runtime .app-shell {
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 24px;
-  --radius-xl: 28px;
-  --bg: var(--md-surface);
-  --bg-layer: var(--md-surface);
-  --bg-surface: var(--md-container);
-  --bg-elevated: var(--md-container-high);
-  --bg-hover: color-mix(in srgb, var(--md-text) 8%, transparent);
-  --text: var(--md-text);
-  --text-secondary: var(--md-text-secondary);
-  --text-tertiary: var(--md-text-secondary);
-  --border: color-mix(in srgb, var(--md-text-secondary) 16%, transparent);
-  --border-strong: color-mix(in srgb, var(--md-text-secondary) 32%, transparent);
-  --shadow-sm: none;
-  --shadow-md: var(--md-shadow);
-  --shadow-lg: var(--md-shadow);
-  --shadow-xl: var(--md-shadow);
+  --md-primary-container: var(--accent-bg);
+  --md-text: var(--text);
+  --md-text-secondary: var(--text-secondary);
+  --md-text-tertiary: var(--text-tertiary);
+  --md-shadow: var(--shadow-md);
 }
 
 html.mobile-runtime,
@@ -81,7 +44,7 @@ html.mobile-runtime #app {
 html.mobile-runtime .app-shell {
   width: 100%;
   /* 顶部安全区由系统安全区提供；桌面悬浮药丸不再占用整行高度。 */
-  height: calc(var(--mobile-viewport-height, 100dvh) - var(--app-top-inset));
+  height: calc(var(--mobile-viewport-height, 100vh) - var(--app-top-inset));
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -135,9 +98,7 @@ html.mobile-runtime .mobile-page-bar {
 }
 
 html.mobile-runtime.custom-wallpaper .mobile-page-bar {
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  background: var(--bg);
 }
 
 html.mobile-runtime .mobile-page-bar h1 {
@@ -177,10 +138,7 @@ html.mobile-runtime .mobile-page-content__inner {
 html.mobile-runtime .mobile-route-page .fade-in { animation: none !important; }
 
 /* 导航以 main-area 为定位包含块，与外部 fixed 播放条对齐。 */
-html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter); box-shadow: none; }
-
-/* 导航卡片拉开时底栏去掉顶部描边，和卡片连成同一块表面 */
-html.mobile-runtime .mobile-tab-bar.nav-open { border-top-color: transparent; }
+html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); box-shadow: none; }
 
 html.mobile-runtime .mobile-tab {
   display: flex;
@@ -223,11 +181,11 @@ html.mobile-runtime .mobile-tab__label {
 }
 
 /* 内容避让整个双栏高度，再留 24px 阅读余量。 */
-html.mobile-runtime:has(.player-bar-wrap) .mobile-page-content__inner {
+html.mobile-runtime.has-player-bar .mobile-page-content__inner {
   padding-bottom: calc(var(--mobile-dock-space-player) + 24px);
 }
 
-html.mobile-runtime:has(.player-bar-wrap) .mobile-page-content {
+html.mobile-runtime.has-player-bar .mobile-page-content {
   scroll-padding-bottom: calc(var(--mobile-dock-space-player) + 24px);
 }
 
@@ -245,24 +203,26 @@ html.mobile-runtime .app-shell > .sidebar.in-drawer {
   z-index: 210;
   display: flex !important;
   width: min(82vw, var(--sidebar-w));
-  height: var(--mobile-viewport-height, 100dvh);
+  height: var(--mobile-viewport-height, 100vh);
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
   border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
   background: var(--md-container);
   backdrop-filter: none;
   box-shadow: var(--md-shadow);
-  transform: translateX(-104%);
-  transition: transform 220ms var(--ease-out);
-  visibility: hidden;
-  pointer-events: none;
+  transform: translateX(-100%);
+  /* visibility 延迟到滑出结束再隐藏：否则关闭瞬间内容直接消失，只剩一条空白面板 */
+  transition: transform 280ms var(--ease-out-expo), visibility 0s linear 280ms;
+  visibility: hidden; pointer-events: none;
 }
 
 html.mobile-runtime .app-shell > .sidebar.in-drawer.open {
   transform: translateX(0);
-  visibility: visible;
-  pointer-events: auto;
+  transition: transform 320ms var(--ease-spring-soft), visibility 0s linear 0s;
+  visibility: visible; pointer-events: auto;
 }
+
+@media (prefers-reduced-motion: reduce) { html.mobile-runtime .app-shell > .sidebar.in-drawer, html.mobile-runtime .app-shell > .sidebar.in-drawer.open { transition: none; will-change: auto; } }
 
 html.mobile-runtime .mobile-sidebar-backdrop {
   position: fixed;
@@ -312,8 +272,8 @@ html.mobile-runtime :is(.player-bar-wrap.floating-dock, .mobile-tab-bar.floating
 
 html.mobile-runtime .player-bar-wrap.floating-dock {
   z-index: 89;
-  translate: 0 calc(0px - var(--mobile-floating-step));
-  transition: translate var(--mobile-floating-motion);
+  transform: translateY(calc(0px - var(--mobile-floating-step)));
+  transition: transform var(--mobile-floating-motion);
 }
 
 html.mobile-runtime .player-bar-wrap.floating-dock > .player-bar.mobile-mini-player {
@@ -323,9 +283,9 @@ html.mobile-runtime .player-bar-wrap.floating-dock > .player-bar.mobile-mini-pla
   border: 1px solid var(--dock-glass-border);
   border-radius: 999px;
   background: var(--dock-glass-bg);
-  backdrop-filter: var(--dock-glass-filter);
-  -webkit-backdrop-filter: var(--dock-glass-filter);
   box-shadow: var(--dock-glass-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   padding-inline: 16px 8px;
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -349,7 +309,7 @@ html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .mobile-tab-bar.fl
 }
 
 html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.floating-dock {
-  translate: 0 0;
+  transform: translateY(0);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -372,8 +332,8 @@ html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.f
     right: calc(var(--mobile-landscape-row-right) + var(--mobile-landscape-nav-width) + var(--mobile-landscape-gap));
     max-width: none;
     margin: 0;
-    translate: 0 0;
-    transition: right var(--mobile-floating-motion), translate var(--mobile-floating-motion);
+    transform: none;
+    transition: transform var(--mobile-floating-motion);
   }
   html.mobile-runtime.mobile-floating-dock.mobile-chrome-hidden .player-bar-wrap.floating-dock {
     right: var(--mobile-landscape-row-right);
@@ -437,13 +397,13 @@ html.mobile-runtime .player-bar__actions { width: 48px; min-width: 48px; padding
 html.mobile-runtime .toast {
   bottom: calc(var(--mobile-dock-space) + 12px);
 }
-html.mobile-runtime:has(.player-bar-wrap) .toast {
+html.mobile-runtime.has-player-bar .toast {
   bottom: calc(var(--mobile-dock-space-player) + 12px);
 }
 html.mobile-runtime.mobile-chrome-hidden .toast { bottom: calc(var(--mobile-dock-space) + 12px); }
-html.mobile-runtime.mobile-chrome-hidden:has(.player-bar-wrap) .toast { bottom: calc(var(--mobile-dock-space-player) + 12px); }
+html.mobile-runtime.mobile-chrome-hidden.has-player-bar .toast { bottom: calc(var(--mobile-dock-space-player) + 12px); }
 html.mobile-runtime.mobile-keyboard-open .toast,
-html.mobile-runtime.mobile-keyboard-open:has(.player-bar-wrap) .toast { bottom: calc(12px + var(--app-bottom-inset)); }
+html.mobile-runtime.mobile-keyboard-open.has-player-bar .toast { bottom: calc(12px + var(--app-bottom-inset)); }
 
 html.mobile-runtime.mobile-keyboard-open .player-bar-wrap {
   visibility: hidden;
@@ -463,7 +423,7 @@ html.mobile-runtime.mobile-keyboard-open .mobile-page-content__inner {
 /* PC page components keep their visual system; only their geometry changes. */
 html.mobile-runtime .profile-home { gap: var(--mobile-section-gap); }
 html.mobile-runtime .profile-home__cover-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
-html.mobile-runtime .profile-home__logged-out { min-height: calc(100dvh - 190px); }
+html.mobile-runtime .profile-home__logged-out { min-height: calc(100vh - 190px); }
 
 @media (max-width: 420px) {
   html.mobile-runtime .player-bar__lcd { gap: 8px; }
@@ -625,10 +585,10 @@ html.mobile-runtime .settings-row .wallpaper-actions { flex-wrap: wrap; }
 html.mobile-runtime .settings-page .mobile-setting-select { min-width: 112px; max-width: 140px; }
 html.mobile-runtime .switch-control { width: 64px; height: 48px; padding: 0; background: transparent; }
 html.mobile-runtime .switch-control::before { content: ''; position: absolute; left: 6px; top: 8px; width: 52px; height: 32px; border: 2px solid var(--text-secondary); border-radius: 999px; background: var(--md-container-highest); box-sizing: border-box; }
-html.mobile-runtime .switch-control::after { position: absolute; left: 14px; top: 16px; width: 16px; height: 16px; background: var(--text-secondary); box-shadow: none; transform: none; transition: left 180ms var(--ease-out), top 180ms var(--ease-out), width 180ms var(--ease-out), height 180ms var(--ease-out), background-color 180ms var(--ease-out); }
+html.mobile-runtime .switch-control::after { position: absolute; left: 14px; top: 16px; width: 16px; height: 16px; background: var(--text-secondary); box-shadow: none; transform: none; transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out); }
 html.mobile-runtime .switch-control.on { background: transparent; }
 html.mobile-runtime .switch-control.on::before { background: var(--md-primary); border-color: var(--md-primary); }
-html.mobile-runtime .switch-control.on::after { left: 30px; top: 12px; width: 24px; height: 24px; background: var(--md-on-primary); transform: none; }
+html.mobile-runtime .switch-control.on::after { background: var(--md-on-primary); transform: translateX(20px) scale(1.5); }
 html.mobile-runtime .developer-options > summary { min-height: 48px; padding: 16px 0; }
 html.mobile-runtime .developer-options > summary small { font-size: 13px; line-height: 1.5; }
 html.mobile-runtime .mobile-choice-backdrop { position: fixed; inset: 0; z-index: 340; width: 100%; height: 100%; border: 0; border-radius: 0; background: rgb(0 0 0 / .4); }
@@ -636,10 +596,10 @@ html.mobile-runtime :is(.mobile-choice-sheet, .am-more-menu[data-bottom-panel], 
   position: fixed;
   left: 0;
   right: 0;
-  bottom: max(0px, calc(100dvh - var(--mobile-viewport-height, 100dvh) - var(--mobile-viewport-top, 0px)));
+  bottom: max(0px, calc(100vh - var(--mobile-viewport-height, 100vh) - var(--mobile-viewport-top, 0px)));
   width: 100%;
   max-width: 760px;
-  max-height: min(calc(var(--mobile-viewport-height, 100dvh) * .85), calc(var(--mobile-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top))));
+  max-height: min(calc(var(--mobile-viewport-height, 100vh) * .85), calc(var(--mobile-viewport-height, 100vh) - max(24px, env(safe-area-inset-top))));
   margin-inline: auto;
   display: flex;
   flex-direction: column;
@@ -665,7 +625,7 @@ html.mobile-runtime .am-secondary-backdrop { background: rgb(0 0 0 / .4); }
 html.mobile-runtime .am-more-btn { width: 48px; height: 48px; border-radius: 999px; }
 html.mobile-runtime .am-more-track { flex-shrink: 0; margin: 0 12px 8px; padding: 8px; border: 0; border-radius: var(--radius-md); background: var(--md-container); }
 html.mobile-runtime .am-more-body .am-more-item svg { color: var(--md-primary); }
-html.mobile-runtime .am-secondary-sheet.detail { height: min(calc(var(--mobile-viewport-height, 100dvh) * .75), 680px); }
+html.mobile-runtime .am-secondary-sheet.detail { height: min(calc(var(--mobile-viewport-height, 100vh) * .75), 680px); }
 html.mobile-runtime .am-secondary-context { min-height: 0; }
 html.mobile-runtime .am-secondary-sheet.compact .am-secondary-list { padding-bottom: 8px; }
 html.mobile-runtime .am-secondary-context { padding-bottom: 0; }
@@ -684,7 +644,7 @@ html.mobile-runtime .queue-item :is(.queue-item-cover, .queue-item-title) { poin
 html.mobile-runtime .queue-item :is(.artist-names, .artist-link, .artist-name, .queue-item-remove) { position: relative; z-index: 1; }
 
 html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop, .follow-dialog-backdrop, .chat-modal-backdrop) { overscroll-behavior: contain; backdrop-filter: none; -webkit-backdrop-filter: none; }
-html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop) { top: max(var(--win-ctrl-safe-top), var(--mobile-viewport-top, 0px)); bottom: auto; height: calc(var(--mobile-viewport-height, 100dvh) - max(0px, calc(var(--win-ctrl-safe-top) - var(--mobile-viewport-top, 0px)))); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
+html.mobile-runtime :is(.login-overlay, .confirm-overlay, .library-modal-backdrop) { top: max(var(--win-ctrl-safe-top), var(--mobile-viewport-top, 0px)); bottom: auto; height: calc(var(--mobile-viewport-height, 100vh) - max(0px, calc(var(--win-ctrl-safe-top) - var(--mobile-viewport-top, 0px)))); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
 html.mobile-runtime :is(.login-card, .library-modal, .confirm-card) { width: min(100%, 420px); max-width: 100%; max-height: 100%; overflow-y: auto; border-radius: var(--radius-xl); overscroll-behavior: contain; }
 html.mobile-runtime :is(.login-card .close-btn, .follow-dialog-close, .chat-send-btn, .dialog-close, .modal-close, .song-menu__panel-back) { min-width: 48px; min-height: 48px; }
 html.mobile-runtime :is(.login-card input, .library-modal input, .chat-input) { min-height: 48px; border-radius: var(--radius-sm); background: var(--md-surface); color: var(--text); }
@@ -716,7 +676,7 @@ html.mobile-runtime .mobile-large-title { margin: 4px 0 20px; padding-bottom: 12
 html.mobile-runtime .mobile-page-content__inner { padding-top: 12px; }
 html.mobile-runtime .mobile-tab { border-radius: 0; font-weight: 400; }
 html.mobile-runtime .mobile-tab__label { font-size: 11px; }
-html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter); box-shadow: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
 html.mobile-runtime .mini-player-open { height: 62px; border-radius: 0; }
 html.mobile-runtime .mini-player-info strong { font-size: 16px; font-weight: 400; }
 html.mobile-runtime .mini-player-info strong.error { color: var(--danger); }
@@ -819,7 +779,7 @@ html.mobile-runtime [data-mobile-pressed] { transition-timing-function: ease-out
 }
 
 html.mobile-runtime .library-page .library-card .library-card-info { display: block; min-height: 0; margin-top: 8px; }
-html.mobile-runtime .library-card .library-card-name { font-size: 16px; line-height: 22px; font-weight: 400; }
+html.mobile-runtime .library-card .library-card-name { font-size: 16px; line-height: 22px; font-weight: 500; }
 html.mobile-runtime .library-card :is(.library-card-meta, .library-card-more) { display: none; }
 html.mobile-runtime .library-page .library-grid { row-gap: 28px; }
 html.mobile-runtime .mobile-detail-actions { grid-column: 2 / 4; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
@@ -828,7 +788,7 @@ html.mobile-runtime .mobile-detail-actions > .back-button { order: 1; }
 html.mobile-runtime .mobile-detail-actions button:not(.back-button) { width: 48px; height: 48px; display: grid; place-items: center; background: transparent; color: var(--text); }
 html.mobile-runtime .mobile-page-bar h1.mobile-playlist-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table tbody tr { grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: 20px 16px; min-height: 58px; padding: 8px 44px 8px 8px; gap: 1px 10px; }
-html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: 400; line-height: 20px; }
+html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-title { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: 500; line-height: 20px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-artist { grid-column: 2; grid-row: 2; font-size: 12px; line-height: 16px; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table .col-cover { grid-row: 1 / 3; }
 html.mobile-runtime .mobile-page-content .playlist-track-surface .track-table :is(.col-album, .col-dur) { display: none; }
@@ -850,7 +810,7 @@ html.mobile-runtime.android-startup-pending .wallpaper-layer { opacity: 0; }
 
 
 html.android-runtime.mobile-runtime .app-shell {
-  height: var(--mobile-viewport-height, 100dvh);
+  height: var(--mobile-viewport-height, 100vh);
   margin-top: 0;
 }
 html.android-runtime.mobile-runtime .mobile-app { padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }

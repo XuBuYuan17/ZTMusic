@@ -284,7 +284,7 @@
     place-items: center;
     width: 30px;
     height: 30px;
-    translate: 0 -50%;
+    transform: translateY(-50%);
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-tertiary);
@@ -365,7 +365,7 @@
   :global(html:not(.mobile-runtime) .song-list--rows :is(.track-empty-row, .loading-more-row) td) { display: flex; justify-content: center; padding: 22px 0; }
 
   /* 行形态的容器（.playlist-track-surface）在桌面也统一成圆角卡片，「最近播放」和新歌精选共用这一条 */
-  :global(html:not(.mobile-runtime) .playlist-track-surface:has(.song-list--rows)) { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }
+  :global(html:not(.mobile-runtime) .playlist-track-surface.has-song-rows) { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }
 
   /* 窄布局：表格结构变卡片。td 在 SongRow 里，单列出来整段 global */
   :global(html.mobile-runtime) :global(.playlist-track-surface) .track-table,

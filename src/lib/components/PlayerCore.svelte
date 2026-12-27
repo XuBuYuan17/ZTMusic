@@ -60,9 +60,9 @@
         {#if desktop}<span class="ly-cover ly-cover-placeholder"><Icon name="music" size={64} /></span>{:else}<StartupArtwork />{/if}
       {:else}
         {#if !desktop}
-          {#if vinyl}{#key track?.id ?? cover}<div class="am-record-change" aria-hidden="true"><div class="am-record"><img src={coverUrl(cover, 300)} alt="" draggable="false" referrerpolicy="no-referrer" /></div></div>{/key}{/if}
+          {#if vinyl}{#key track?.id ?? cover}<div class="am-record-change" aria-hidden="true"><div class="am-record"><img src={coverUrl(cover, 300)} alt="" draggable="false" referrerpolicy="no-referrer" decoding="async" /></div></div>{/key}{/if}
           {#if !$responsive.isMobile && vinyl}
-            <img draggable="false" class="am-vinyl-label" src={coverUrl(cover, 300)} alt="" referrerpolicy="no-referrer" onerror={(event) => event.currentTarget.setAttribute('hidden', '')} onload={(event) => event.currentTarget.removeAttribute('hidden')} />
+            <img draggable="false" class="am-vinyl-label" src={coverUrl(cover, 300)} alt="" referrerpolicy="no-referrer" onerror={(event) => event.currentTarget.setAttribute('hidden', '')} onload={(event) => event.currentTarget.removeAttribute('hidden')} decoding="async" />
           {/if}
         {/if}
         <PlayerArtwork class={desktop ? 'ly-cover' : 'am-flying-cover-img'} source={cover} size={desktop ? 600 : 400} hideOnError={!desktop} />

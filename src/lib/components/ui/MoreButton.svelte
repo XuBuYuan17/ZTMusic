@@ -37,7 +37,7 @@
     width: var(--control-touch); height: var(--control-touch); padding: 0;
     border: 0; border-radius: var(--radius-md); background: transparent;
     color: var(--text-secondary); cursor: pointer; }
-  .zt-more-glyph { display: grid; place-items: center; rotate: 90deg; }
+  .zt-more-glyph { display: grid; place-items: center; transform: rotate(90deg); }
   .zt-more-glyph :global(svg) { width: var(--icon-action-size); height: var(--icon-action-size); transform: none; }
   .zt-more-button--overlay { color: rgb(255 255 255 / .92); background: rgb(255 255 255 / .12); border-radius: 50%; }
   .zt-more-button--overlay[aria-expanded="true"] { color: white; background: rgb(255 255 255 / .20); }

@@ -32,7 +32,9 @@ node src/lib/player/fallback.test.ts   # Node 自动类型擦除；Node 22 早�
 
 ## 工具链基线与兼容验证
 
-- CI/锁文件基线：Node 24、pnpm 10.28.1、Svelte 5.56.3、Vite 8.0.16、TypeScript 6.0.3、Tauri 2.11.2、Rust 1.88.0；Android 使用 Java 17、compileSdk/targetSdk 36、NDK 27.2.12479018、minSdk 24、Media3 1.10.0。版本来源分别是 `package.json` / `pnpm-lock.yaml`、`src-tauri/Cargo.toml` / `Cargo.lock`、`.github/workflows/build.yml`、Tauri CLI 2.11.2 Android 模板及插件 `android/build.gradle.kts`；调整时以这些文件为准。
+- CI/锁文件基线：Node 26、pnpm 12.30.1、Svelte 5.56.3、Vite 8.0.16、TypeScript 6.0.3、Tauri 2.11.2、Rust 1.100.1；
+  `src-tauri/Cargo.toml` 的 `rust-version = "1.88.0"` 是 **MSRV 下限**，与 CI 实际用的 `RUST_TOOLCHAIN` 是两件事：
+  下限保持不变好让别人用旧工具链也能构建，但 cargo 会按 MSRV 解析依赖，所以升 `RUST_TOOLCHAIN` 不会自动带高依赖版本；Android 使用 Java 17、compileSdk/targetSdk 36、NDK 27.2.12479018、minSdk 24、Media3 1.10.0。版本来源分别是 `package.json` / `pnpm-lock.yaml`、`src-tauri/Cargo.toml` / `Cargo.lock`、`.github/workflows/build.yml`、Tauri CLI 2.11.2 Android 模板及插件 `android/build.gradle.kts`；调整时以这些文件为准。
 - Web 构建目标在 `vite.config.js` 明确设为 `chrome100`，但它只约束构建转译，不保证 Web API 或 CSS 特性兼容。`.browserslistrc` 的 `production` 环境是 Chrome 100 硬门禁/Autoprefixer 目标；`android-webview-risk` 单独以 Chrome 80 筛查旧 WebView 风险，不代表设备实际 provider。`pnpm lint:compat` 会将旧基线问题作为提示，不让它们遮盖 Chrome 100 的不兼容错误。Autoprefixer 只补前缀，不会为不支持的 CSS 特性生成语义回退。
 - Android System WebView 由设备的系统 WebView provider 提供，版本不由仓库锁定；用真机 `adb shell dumpsys webviewupdate` 记录 provider 和版本。Android 播放走原生 Media3 插件，不等同于浏览器 HTMLAudio 或桌面媒体控制。
 - `.vscode/mcp.json` 与根目录 `.mcp.json` 分别供 VS Code 和 Claude Code 使用 Context7；Playwright MCP 只用于本地浏览器辅助检查，不是 WebView2 或 Android APK 验收环境。Tauri MCP bridge 0.13.3 要求 Rust 1.90，高于仓库 CI 锁定的 1.88，不能直接加入原生构建。跨端改动遵守 [`.github/copilot-instructions.md`](.github/copilot-instructions.md)，浏览器测试不能代替 Windows WebView2 与 Android 真机验证。

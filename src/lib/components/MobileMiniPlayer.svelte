@@ -6,7 +6,7 @@
   import { playerSurfaceGesture, type PlayerGestureController } from '../player-motion/gesture.ts'
   import { player } from '../stores/player.svelte.ts'
   import { getStartupTrack } from '../app/startup-track.ts'
-  import { coverUrl, progressiveCover } from '../utils/image.ts'
+  import { coverUrl, preloadCover, progressiveCover } from '../utils/image.ts'
   import Icon from './ui/Icon.svelte'
   import LoadingIndicator from './LoadingIndicator.svelte'
   import { engine } from '../player/engine.ts'
@@ -51,12 +51,23 @@
     ? `正在下载 ${player.webdavDownloading.name}${player.webdavDownloading.percent >= 0 ? ` ${player.webdavDownloading.percent}%` : ''}`
     : playbackLoading ? '正在载入…' : ''))
   $effect(() => { cover; coverFailed = false })
+  $effect(() => {
+    const source = coverSource
+    if (!source || typeof document === 'undefined' || !document.documentElement.classList.contains('mobile-runtime')) return
+    void preloadCover(source, 400)
+  })
+  $effect(() => {
+    const root = document.documentElement
+    root.classList.add('has-player-bar')
+    return () => root.classList.remove('has-player-bar')
+  })
   let artist = $derived(player.artist || (player.currentTrack ?? initialTrack)?.ar.map(item => item.name).filter(Boolean).join(' / ') || '')
   let duration = $derived(player.duration || (initialTrack?.dt || 0) / 1000)
   let seekEl = $state<HTMLDivElement | null>(null)
   let fillEl = $state<HTMLElement | null>(null)
   let thumbTrackEl = $state<HTMLElement | null>(null)
   let seekPointer = $state<number | null>(null)
+  let seekRect: { left: number; width: number } | null = null
   let clockTime = $state(untrack(() => Math.max(0, Number.isFinite(player.currentTime) ? Math.floor(player.currentTime) : 0)))
   let reduced = $state(false)
   let baseTime = 0
@@ -139,12 +150,14 @@
     }
   })
 
-  function seekAt(clientX: number): void {
-    if (!seekEl || !Number.isFinite(duration) || duration <= 0) return
-    const rect = seekEl.getBoundingClientRect()
-    if (rect.width <= 0) return
-    const next = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * duration
-    player.seek(next)
+  function seekTimeAt(clientX: number): number | null {
+    if (!Number.isFinite(duration) || duration <= 0 || !seekRect || seekRect.width <= 0) return null
+    return Math.max(0, Math.min(1, (clientX - seekRect.left) / seekRect.width)) * duration
+  }
+  function previewSeek(clientX: number): void {
+    const next = seekTimeAt(clientX)
+    if (next === null) return
+    latestTime = next
     applySeek(progressPercent(next, duration))
     clockTime = Math.floor(next)
   }
@@ -153,21 +166,27 @@
     event.preventDefault()
     event.stopPropagation()
     event.currentTarget.focus({ preventScroll: true })
+    seekRect = seekEl?.getBoundingClientRect() ?? null
     seekPointer = event.pointerId
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch {}
-    seekAt(event.clientX)
+    previewSeek(event.clientX)
   }
   function seekMove(event: PointerEvent): void {
     if (seekPointer !== event.pointerId) return
     event.preventDefault()
     event.stopPropagation()
-    seekAt(event.clientX)
+    previewSeek(event.clientX)
   }
   function seekUp(event: PointerEvent, commit: boolean): void {
     if (seekPointer !== event.pointerId) return
     event.stopPropagation()
-    if (commit) seekAt(event.clientX)
+    const next = commit ? seekTimeAt(event.clientX) : null
     seekPointer = null
+    seekRect = null
+    if (next === null) return
+    player.seek(next)
+    applySeek(progressPercent(next, duration))
+    clockTime = Math.floor(next)
   }
   function seekKey(event: KeyboardEvent): void {
     if (!Number.isFinite(duration) || duration <= 0) return
@@ -182,7 +201,7 @@
     event.stopPropagation()
     player.seek(Math.max(0, Math.min(duration, next)))
   }
-  $effect(() => { player.id; seekPointer = null })
+  $effect(() => { player.id; seekPointer = null; seekRect = null })
 
   function switchTrack(direction: 1 | -1) {
     if (switchingTrack || !player.id) return
@@ -238,7 +257,7 @@
         {#key player.id}
           <span class="mini-player-track" in:fly={{ x: trackDirection * 22, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 190 }}>
             <span class="mini-player-artwork lcd-artwork" class:lcd-artwork--empty={!cover || coverFailed} bind:this={artwork}>
-              {#if cover && !coverFailed}<img class="lcd-artwork__img" use:progressiveCover={{ source: coverSource, size: 88 }} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} />
+              {#if cover && !coverFailed}<img class="lcd-artwork__img" use:progressiveCover={{ source: coverSource, size: 88 }} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} decoding="async" />
               {:else}<Icon name="music" size={22} />{/if}
             </span>
             <span class="mini-player-info">
@@ -261,7 +280,7 @@
       </span>
       {#if (draggingTrack || switchingTrack) && swipeX !== 0}
         <span class="mini-player-preview" aria-hidden="true">
-          <span class="mini-player-preview__art">{#if previewTrack?.picUrl}<img src={coverUrl(previewTrack.picUrl, 88)} alt="" referrerpolicy="no-referrer" />{:else}<Icon name="music" size={20} />{/if}</span>
+          <span class="mini-player-preview__art">{#if previewTrack?.picUrl}<img src={coverUrl(previewTrack.picUrl, 88)} alt="" referrerpolicy="no-referrer" decoding="async" />{:else}<Icon name="music" size={20} />{/if}</span>
           <span class="mini-player-preview__copy"><small>{previewDirection === 1 ? '下一首' : '上一首'}</small><strong>{previewTrack?.name || '松开切换'}</strong>{#if previewArtist}<span>{previewArtist}</span>{/if}</span>
         </span>
       {/if}
@@ -289,10 +308,13 @@
     touch-action: none;
     transition: height 160ms var(--ease-out);
   }
+  :global(html.mobile-runtime) .mini-player-seek { transition: none; }
   .mini-player-seek:hover, .mini-player-seek:focus-visible, .mini-player-seek.dragging { height: 6px; }
   .mini-player-seek:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .mini-player-seek__fill { display: block; width: 100%; height: 100%; border-radius: 0 999px 999px 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; will-change: transform; }
   .mini-player-seek__thumb-track { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
+  /* 同 ProgressBar：10Hz 写入 + 合成器插值，拖拽时关掉以保持跟手 */
+  .mini-player-seek:not(.dragging) :is(.mini-player-seek__fill, .mini-player-seek__thumb-track) { transition: transform 100ms linear; }
   .mini-player-seek__thumb {
     position: absolute; left: 0; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
     transform: translate3d(-50%, -50%, 0); opacity: 0; pointer-events: none; transition: opacity 140ms ease;

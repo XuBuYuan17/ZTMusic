@@ -80,6 +80,7 @@ export class LyricSpringEngine {
   viewportHeight = 0
   activeIndex = -1
   lastTime = 0
+  private idle = true
   readonly stiffness: number
   readonly damping: number
   readonly scaleStiffness: number
@@ -128,11 +129,13 @@ export class LyricSpringEngine {
     }))
     this.activeIndex = -1
     this.lastTime = 0
+    this.idle = false
   }
 
   setViewportHeight(height: number): void {
     this.viewportHeight = Number.isFinite(height) ? Math.max(0, height) : 0
     this.recomputeTargets()
+    this.idle = false
   }
 
   setLineHeights(heights: readonly number[]): void {
@@ -142,18 +145,23 @@ export class LyricSpringEngine {
       if (Number.isFinite(height) && height > 0) row.lineHeight = Math.max(1, height)
     })
     this.recomputeTargets()
+    this.idle = false
   }
 
   setIntervalTargetHeight(index: number, height: number): void {
     const row = this.rows[index]
     if (!row || row.kind !== 'interval') return
-    row.targetHeight = Number.isFinite(height) ? Math.max(0, height) : 0
+    const next = Number.isFinite(height) ? Math.max(0, height) : 0
+    if (row.targetHeight === next) return
+    row.targetHeight = next
+    this.idle = false
   }
 
   setActive(index: number, nowMs: number, immediate = false): void {
     if (!this.rows.length) return
     const next = Math.max(0, Math.min(this.rows.length - 1, index))
     this.activeIndex = next
+    this.idle = false
     if (immediate) {
       for (const row of this.rows) {
         if (row.kind !== 'interval') continue
@@ -180,6 +188,7 @@ export class LyricSpringEngine {
     if (!row) return
     row.press = Math.max(row.press, 0.055)
     row.vPress = 0
+    this.idle = false
   }
 
   begin(nowMs: number): void {
@@ -225,6 +234,7 @@ export class LyricSpringEngine {
 
   step(nowMs: number): boolean {
     if (!this.rows.length) return true
+    if (this.idle) { this.lastTime = nowMs; return true }
     if (!this.lastTime) this.lastTime = nowMs
     const rawDt = nowMs - this.lastTime
     this.lastTime = nowMs
@@ -282,7 +292,9 @@ export class LyricSpringEngine {
         }
       }
     }
-    return this.isSettled(nowMs)
+    const settled = this.isSettled(nowMs)
+    if (settled) this.idle = true
+    return settled
   }
 
   isSettled(nowMs = this.lastTime): boolean {

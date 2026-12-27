@@ -107,6 +107,9 @@ assert.match(activity, /supportedModes/, 'refresh mode discovery uses Display.su
 assert.match(activity, /Build\.VERSION_CODES\.R/, 'new display API is guarded for older Android versions')
 assert.match(activity, /it\.physicalWidth\s*==\s*currentMode\.physicalWidth\s*&&\s*it\.physicalHeight\s*==\s*currentMode\.physicalHeight/, 'never switch away from the native resolution')
 assert.match(activity, /sameResolutionModes\.maxByOrNull\s*\{\s*it\.refreshRate\s*\}/, 'pick the highest refresh rate within the same resolution')
+assert.match(activity, /Manifest\.permission\.POST_NOTIFICATIONS/, 'Android 13+ notification permission is requested')
+assert.match(activity, /ActivityCompat\.requestPermissions\(this, arrayOf\(permission\)/, 'runtime request is issued from MainActivity')
+assert.match(activity, /Build\.VERSION_CODES\.TIRAMISU/, 'notification permission request is API 33+ gated')
 
 for (const [directory, color] of [['values', '#ffffff'], ['values-night', '#111113']]) {
   const xml = await read('src-tauri/android/res/' + directory + '/zt_startup.xml')

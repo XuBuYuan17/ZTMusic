@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { compileModule } from 'svelte/compiler'
-import ts from 'typescript'
+import { stripTypeScriptTypes } from 'node:module'
 
 // 编译真实 rune store，用可控帧时钟检查拖拽与中断，不启动播放器或网络。
 const source = new URL('../stores/player-morph.svelte.ts', import.meta.url)
-const javascript = ts.transpileModule(await readFile(source, 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-}).outputText.replace(/from '([^']+)'/g, (_, path) => `from '${new URL(path, source).href}'`)
+const javascript = stripTypeScriptTypes(await readFile(source, 'utf8'), { mode: 'strip' })
+  .replace(/from '([^']+)'/g, (_, path) => `from '${new URL(path, source).href}'`)
 const compiled = compileModule(javascript, { filename: source.pathname, generate: 'client' }).js.code
 const cache = new URL('../../../node_modules/.cache/player-morph-test/', import.meta.url)
 await mkdir(cache, { recursive: true })
@@ -103,9 +102,8 @@ assert.equal(morph.phase, 'open', 'reduced motion opens immediately')
 assert.equal(frames.size, 0)
 
 const actionSource = new URL('./close-drag.ts', import.meta.url)
-const actionJs = ts.transpileModule(await readFile(actionSource, 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-}).outputText.replace(/from '([^']+)'/g, (_, path) => `from '${path.includes('player-morph') ? moduleFile.href : new URL(path, actionSource).href}'`)
+const actionJs = stripTypeScriptTypes(await readFile(actionSource, 'utf8'), { mode: 'strip' })
+  .replace(/from '([^']+)'/g, (_, path) => `from '${path.includes('player-morph') ? moduleFile.href : new URL(path, actionSource).href}'`)
 const actionFile = new URL('close-drag.mjs', cache)
 await writeFile(actionFile, actionJs)
 const { closeDrag } = await import(actionFile.href)

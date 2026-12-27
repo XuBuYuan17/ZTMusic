@@ -67,7 +67,7 @@
 
       <button class="qmenu-account" type="button" onclick={account}>
         <span class="qmenu-avatar">
-          {#if auth.user?.avatarUrl}<img src={coverUrl(auth.user.avatarUrl, 96)} alt="" referrerpolicy="no-referrer" />{:else}<Icon name="user" size={22} />{/if}
+          {#if auth.user?.avatarUrl}<img src={coverUrl(auth.user.avatarUrl, 96)} alt="" referrerpolicy="no-referrer" decoding="async" />{:else}<Icon name="user" size={22} />{/if}
         </span>
         <span class="qmenu-account__copy">
           <strong>{auth.user?.nickname ?? '未登录'}</strong>
@@ -105,12 +105,11 @@
   .qmenu-backdrop { position: absolute; inset: 0; border: 0; padding: 0; background: rgb(0 0 0 / .3); }
   .qmenu-panel {
     position: absolute; top: calc(env(safe-area-inset-top) + 64px); left: 0; right: 0;
-    width: min(calc(100vw - 24px), 420px); max-height: calc(100dvh - 96px); margin-inline: auto;
+    width: min(calc(100vw - 24px), 420px); max-height: calc(100vh - 96px); margin-inline: auto;
     overflow-y: auto; overscroll-behavior: contain; padding: 14px;
     border: 1px solid var(--border); border-radius: var(--radius-xl);
-    background: var(--bg-surface); background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    background: var(--bg-surface);
     box-shadow: 0 18px 50px rgb(0 0 0 / .22);
-    backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
   }
   .qmenu-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 10px; }
   .qmenu-title { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }

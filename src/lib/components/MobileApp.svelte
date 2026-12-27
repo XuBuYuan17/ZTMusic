@@ -181,11 +181,12 @@
       if (previousKey) scrollPositions.set(previousKey, scroller.scrollTop)
       previousKey = key
       const position = scrollPositions.get(key) ?? 0
-      let cancelled = false
+      let cancelled = false; let settleTimer: ReturnType<typeof setTimeout> | undefined
       const observer = new ResizeObserver(() => {
         if (!cancelled && viewKey === key) scroller.scrollTop = position
       })
-      const stop = () => { cancelled = true; observer.disconnect() }
+      const stop = () => { cancelled = true; observer.disconnect(); clearTimeout(settleTimer) }
+      settleTimer = setTimeout(stop, 1500)
       tick().then(() => {
         if (cancelled) return
         scroller.scrollTop = position
@@ -336,7 +337,7 @@
       {/if}
 
       {#each detailPages as page (page.key)}
-      <div class="mobile-route-page mobile-detail-page" class:playlist-sheet-page={isDetailSheetView(page.view)} data-route-key={page.key} class:mobile-route-outgoing={leavingKey === page.key} class:playlist-source-outgoing={playlistSourceKey === page.key}
+      <div class="mobile-route-page mobile-detail-page" class:playlist-sheet-page={isDetailSheetView(page.view)} class:playlist-detail-sheet={page.view === 'playlist'} data-route-key={page.key} class:mobile-route-outgoing={leavingKey === page.key} class:playlist-source-outgoing={playlistSourceKey === page.key}
         style:display={viewKey === page.key ? 'block' : 'none'} style:transform={playlistEnteringKey === page.key ? 'translate3d(0,100vh,0)' : undefined} inert={viewKey !== page.key} aria-hidden={viewKey !== page.key}>
       {#if isDetailSheetView(page.view) && !['dailyHistory', 'playlist', 'album', 'recommendation', 'artist'].includes(page.view)}
         <div class="cover-page-controls">
@@ -408,7 +409,7 @@
 
   /* Keep card and menu z-indices local to their route, below an outgoing detail sheet. */
   .mobile-route-page { min-height: 100%; isolation: isolate; }
-  .playlist-sheet-page { position: relative; z-index: 2; isolation: isolate; min-height: calc(var(--mobile-viewport-height, 100dvh) - var(--mobile-page-bar-height, 64px)); box-sizing: border-box; width: calc(100% + max(var(--mobile-content-gutter), env(safe-area-inset-left)) + max(var(--mobile-content-gutter), env(safe-area-inset-right))); margin: -16px calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-right))) 0 calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-left))); padding: 16px max(var(--mobile-content-gutter), env(safe-area-inset-right)) 0 max(var(--mobile-content-gutter), env(safe-area-inset-left)); border-radius: var(--radius-xl) var(--radius-xl) 0 0; overflow: clip; background: var(--bg); }
+  .playlist-sheet-page { position: relative; z-index: 2; isolation: isolate; min-height: calc(var(--mobile-viewport-height, 100vh) - var(--mobile-page-bar-height, 64px)); box-sizing: border-box; width: calc(100% + max(var(--mobile-content-gutter), env(safe-area-inset-left)) + max(var(--mobile-content-gutter), env(safe-area-inset-right))); margin: -16px calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-right))) 0 calc(-1 * max(var(--mobile-content-gutter), env(safe-area-inset-left))); padding: 16px max(var(--mobile-content-gutter), env(safe-area-inset-right)) 0 max(var(--mobile-content-gutter), env(safe-area-inset-left)); border-radius: var(--radius-xl) var(--radius-xl) 0 0; overflow: clip; background: var(--bg); }
   .playlist-sheet-page.mobile-route-outgoing { z-index: 3; margin: 0; }
   .mobile-route-outgoing { display: block !important; position: fixed; top: var(--route-outgoing-top, 0px); left: var(--route-outgoing-left, 0px); width: var(--route-outgoing-width, 100%); right: auto; z-index: 1; pointer-events: none; }
   :global(html.mobile-runtime) .mobile-shared-page.mobile-route-outgoing { width: var(--route-outgoing-width, 100%); }
@@ -422,16 +423,15 @@
     display: block; width: calc(100% / var(--dock-count)); height: 100%;
     border-radius: 999px; background: var(--md-primary-container); box-shadow: inset 0 0 0 1px var(--accent-bg-hover);
     transform: translateX(calc(var(--dock-active) * 100%));
-    transition: transform 320ms cubic-bezier(.22, .72, .24, 1), opacity 160ms ease;
+    transition: transform 320ms var(--ease-spring-soft), opacity 160ms var(--ease-out-expo);
   }
   .dock-selection.unselected { opacity: 0; }
   .mobile-tab-bar > .mobile-tab { position: relative; z-index: 1; }
   :global(html.mobile-runtime) .mobile-tab-bar.floating {
     --floating-dock-pad-inline: 4px;
     width: auto; height: var(--mobile-floating-height); display: flex; align-items: center; gap: 0; padding: 4px var(--floating-dock-pad-inline);
-    border: 1px solid var(--dock-glass-border); border-radius: 999px; background: var(--bg-surface);
-    background: var(--dock-glass-bg);
-    box-shadow: var(--dock-glass-shadow); backdrop-filter: var(--dock-glass-filter); -webkit-backdrop-filter: var(--dock-glass-filter);
+    border: 1px solid var(--dock-glass-border); border-radius: 999px; background: var(--dock-glass-bg);
+    box-shadow: var(--dock-glass-shadow);
     touch-action: none;
   }
   :global(html.mobile-runtime) .mobile-tab-bar.floating .mobile-tab { flex: 1 1 0; min-width: 44px; height: 50px; gap: 2px; border-radius: 999px; }

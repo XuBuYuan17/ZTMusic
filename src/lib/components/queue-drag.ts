@@ -19,12 +19,14 @@ interface DragSession {
   rowTop: number
   centers: number[]
   row: HTMLElement
+  rows: HTMLElement[]
+  listRect: { top: number; bottom: number; left: number }
   pending: boolean
   settling: boolean
 }
 
 const SHIFT_TRANSITION = 'transform 160ms cubic-bezier(.22, 1, .36, 1)'
-const SETTLE_TRANSITION = 'transform 150ms cubic-bezier(.22, 1, .36, 1), box-shadow 150ms ease'
+const SETTLE_TRANSITION = 'transform 150ms cubic-bezier(.22, 1, .36, 1)'
 
 function rowElements(list: HTMLElement): HTMLElement[] {
   return Array.from(list.querySelectorAll<HTMLElement>('[data-queue-index]'))
@@ -68,10 +70,12 @@ export function createQueueDrag(host: QueueDragHost) {
     const rowRect = s.row.getBoundingClientRect()
     const listRect = list.getBoundingClientRect()
     s.pending = false
+    s.listRect = { top: listRect.top, bottom: listRect.bottom, left: listRect.left }
+    s.rows = rowElements(list)
     s.rowHeight = rowRect.height || 60
     s.rowTop = rowRect.top - listRect.top + list.scrollTop
     s.grabOffset = Math.max(0, Math.min(s.rowHeight, s.startY - rowRect.top))
-    s.centers = rowElements(list).map(row => {
+    s.centers = s.rows.map(row => {
       const rect = row.getBoundingClientRect()
       return rect.top - listRect.top + list.scrollTop + rect.height / 2
     })
@@ -87,10 +91,9 @@ export function createQueueDrag(host: QueueDragHost) {
   function apply(s: DragSession): void {
     const list = host.list()
     if (!list) return
-    const listRect = list.getBoundingClientRect()
-    const pointerContent = s.pointerY - listRect.top + list.scrollTop
+    const pointerContent = s.pointerY - s.listRect.top + list.scrollTop
     const delta = pointerContent - s.grabOffset - s.rowTop
-    const rows = rowElements(list)
+    const rows = s.rows
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]!
       if (i === s.from) {
@@ -119,7 +122,7 @@ export function createQueueDrag(host: QueueDragHost) {
     const s = session
     const list = host.list()
     if (!s || !list || s.pending || s.settling) return
-    const rect = list.getBoundingClientRect()
+    const rect = s.listRect
     const edge = 44
     let speed = 0
     if (s.pointerY < rect.top + edge) speed = -Math.min(11, (rect.top + edge - s.pointerY) / 3)
@@ -148,8 +151,7 @@ export function createQueueDrag(host: QueueDragHost) {
     if (event.cancelable) event.preventDefault()
     const list = host.list()
     if (!list) return
-    const listRect = list.getBoundingClientRect()
-    const pointerContent = s.pointerY - listRect.top + list.scrollTop
+    const pointerContent = s.pointerY - s.listRect.top + list.scrollTop
     let nearest = 0
     let best = Number.POSITIVE_INFINITY
     for (let i = 0; i < s.centers.length; i++) {
@@ -173,7 +175,7 @@ export function createQueueDrag(host: QueueDragHost) {
 
   function settle(s: DragSession, commit: boolean): void {
     const list = host.list()
-    const rows = list ? rowElements(list) : []
+    const rows = s.rows
     s.settling = true
     const target = commit ? s.to : s.from
     const targetDelta = commit && list
@@ -239,6 +241,8 @@ export function createQueueDrag(host: QueueDragHost) {
       rowTop: 0,
       centers: [],
       row,
+      rows: [],
+      listRect: { top: 0, bottom: 0, left: 0 },
       pending: !handle,
       settling: false,
     }

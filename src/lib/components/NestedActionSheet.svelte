@@ -42,11 +42,9 @@
     border: 1px solid rgba(255, 255, 255, .12);
     border-bottom: none;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    background: rgba(28, 28, 32, .78);
+    background: rgb(28, 28, 32);
     color: rgba(255, 255, 255, .92);
     box-shadow: 0 -20px 50px rgba(0, 0, 0, .42);
-    backdrop-filter: blur(28px) saturate(160%);
-    -webkit-backdrop-filter: blur(28px) saturate(160%);
   }
   .nested-action-sheet.bare .nested-action-body { padding: 0; }
   .nested-action-sheet.bare :global(.m-sheet-handle) { color: rgba(255, 255, 255, .48); }

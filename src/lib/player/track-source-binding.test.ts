@@ -65,6 +65,6 @@ console.log('Native source transaction: binding commit, timeout and acknowledgem
 assert.match(component('PCPlayer'), /openSecondaryPanel\('quality'\)/)
 assert.doesNotMatch(component('PCPlayer'), /openSecondaryPanel\('theme'\)/)
 const shell = readFileSync(new URL('../../styles/shell.css', import.meta.url), 'utf8')
-assert.match(shell, /\.app-shell\s*\{[\s\S]*?padding: 0;\s*gap: 10px;/)
+assert.match(shell, /\.app-shell\s*\{[\s\S]*?padding: 0;\s*gap: 8px;/)
 assert.match(shell, /\.sidebar\s*\{[\s\S]*?border-radius: 0 var\(--radius-lg\) var\(--radius-lg\) 0;/)
 assert.match(shell, /\.main-area\s*\{[\s\S]*?border-radius: var\(--radius-lg\) 0 0 var\(--radius-lg\);/)

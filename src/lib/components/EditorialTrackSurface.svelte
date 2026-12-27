@@ -67,7 +67,7 @@
   :global(.editorial-track-surface .track-table tbody td.col-title) { font-weight: 500; }
   :global(.editorial-track-surface .track-table tbody td.col-dur) { min-width: max-content; text-align: right; color: var(--text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   :global(.editorial-track-surface .track-table tbody td.col-more) { display: grid; place-items: center; width: 36px; overflow: visible; }
-  :global(.editorial-track-surface .track-table tbody td.col-more .m-track-more) { position: static; top: auto; right: auto; translate: none; width: 32px; height: 32px; display: grid; place-items: center; }
+  :global(.editorial-track-surface .track-table tbody td.col-more .m-track-more) { position: static; top: auto; right: auto; transform: none; width: 32px; height: 32px; display: grid; place-items: center; }
 
   :global(.editorial-track-surface .track-table tbody tr.track-empty-row),
   :global(.editorial-track-surface .track-table tbody tr.loading-more-row) {

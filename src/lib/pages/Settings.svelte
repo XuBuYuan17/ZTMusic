@@ -18,6 +18,8 @@
   import AndroidPlayerSettings from '../components/AndroidPlayerSettings.svelte'
   import SettingsSources from '../components/SettingsSources.svelte'
   import PlaylistGroupsSettings from '../components/PlaylistGroupsSettings.svelte'
+  import ZtAccountSettings from '../components/ZtAccountSettings.svelte'
+  import AutostartSetting from '../components/AutostartSetting.svelte'
   import AboutPage from './AboutPage.svelte'
   import MobileDockSettings from '../components/MobileDockSettings.svelte'
   import DevicePairing from '../components/DevicePairing.svelte'
@@ -162,6 +164,7 @@
               </div>
             {/if}
           {/each}
+          {#if category === 'general'}<AutostartSetting />{/if}
           {#if category === 'playback'}
             <div class="m-settings-row">
               <div class="m-settings-copy"><strong>音量均衡（实验）</strong><span>根据歌曲响度信息降低音量，不支持的音源保持原音量</span>{#if loudnessError}<span role="alert">{loudnessError}</span>{/if}</div>
@@ -284,6 +287,7 @@
       {/if}
     </section>
   {/if}
+  {#if category === 'data'}<ZtAccountSettings />{/if}
   {#if category === 'data'}<PlaylistGroupsSettings />{/if}
   {#if category === 'playback'}<p class="m-settings-note">{t('settings.playbackNote')}</p>{/if}
   {#if category === 'data' && auth.isLoggedIn}
@@ -295,7 +299,8 @@
   .m-device-pairing { padding: 0 16px 10px; }
   .m-settings { --settings-group: #fff; display: grid; gap: 24px; max-width: 840px; margin-inline: auto; padding-bottom: 24px; }
   :global(html[data-theme="dark"]) .m-settings { --settings-group: #1c1c1e; }
-  :global(html:not(.mobile-runtime)) .m-settings { --md-primary: var(--accent); --md-primary-container: color-mix(in srgb, var(--accent) 12%, var(--settings-group)); --md-surface: var(--settings-group); }
+  :global(html:not(.mobile-runtime)) .m-settings { --md-primary: var(--accent); --md-primary-container: var(--settings-group); --md-surface: var(--settings-group); }
+  @supports (color: color-mix(in srgb, red, blue)) { :global(html:not(.mobile-runtime)) .m-settings { --md-primary-container: color-mix(in srgb, var(--accent) 12%, var(--settings-group)); } }
   .m-settings-title { position: relative; margin: 0; padding-left: 14px; font-size: 2.125rem; line-height: 1.2; }
   .m-settings-title::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 999px; background: var(--md-primary); }
   .m-settings-back { color: var(--md-primary); }

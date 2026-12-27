@@ -1,0 +1,36 @@
+# PocketBase 反代 location（哲听同步底座）
+# 渲染自 infra/hk-pocketbase/deploy/openresty/proxy.conf.in，落地路径：
+#   @PB_SITE_DIR@/proxy/pocketbase.conf
+# 这个目录已被 1Panel 生成的站点配置用 `include /www/sites/@PB_SITE@/proxy/*.conf;` 引进去了，
+# 所以只改这里、不动 conf.d，1Panel 重新生成站点配置时不会跟我们的改动打架。
+#
+# 注意：install-proxy.sh 会先把同目录下已有的 `location ^~ /`（1Panel 默认 proxy/root.conf）
+# 改名让位，否则 nginx 会报 duplicate location。
+
+location ^~ / {
+    proxy_pass @PB_UPSTREAM_URL@;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Port $server_port;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+    proxy_ssl_server_name off;
+    proxy_ssl_name $proxy_host;
+
+    # PocketBase 的实时订阅走 SSE 长连接（/api/realtime/clients）。
+    # nginx 默认 60s 读超时 + 响应缓冲会把事件流掐断或憋住，这两条不是可选优化。
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+
+    # 集合快照导入 / 头像上传的体积上限
+    client_max_body_size 64m;
+}
+
+# 后台 /_/ 的暴露策略，由 install-proxy.sh 的 PB_ADMIN_PATH_POLICY 注入（必须是单行）。
+# 默认拒绝；要开放就改成形如 `location ^~ /_/ { allow <你的固定IP>; deny all; }`
+@PB_ADMIN_PATH_POLICY@
