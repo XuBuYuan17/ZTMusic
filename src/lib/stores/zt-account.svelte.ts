@@ -1,5 +1,6 @@
 import { getStorageJson, removeStorage, setStorage } from '../utils/storage.ts'
 import { ztLogin, ztRegister, ztSetSyncEnabled, type ZtAccountSession, type ZtAccountUser } from '../services/zt-account.ts'
+import { ztLocalEnsureAccount, ztLocalSyncClearSession, ztLocalSyncSetSession } from '../services/zt-local-sync.ts'
 
 const STORAGE_KEY = 'zt_account_session'
 
@@ -13,6 +14,12 @@ let session = $state<ZtAccountSession | null>(restore())
 function save(next: ZtAccountSession): void {
   session = next
   setStorage(STORAGE_KEY, next)
+  void pushLocalSession()
+}
+
+async function pushLocalSession(): Promise<void> {
+  if (session?.token && session.user.id && session.user.syncEnabled) await ztLocalSyncSetSession(session.token, session.user.id, session.user.email)
+  else await ztLocalSyncClearSession()
 }
 
 export const ztAccount = {
@@ -24,10 +31,16 @@ export const ztAccount = {
   get syncEnabled(): boolean { return session?.user.syncEnabled === true },
   get user(): ZtAccountUser | null { return session?.user ?? null },
   async login(email: string, password: string): Promise<void> {
-    save(await ztLogin(email, password))
+    const next = await ztLogin(email, password)
+    const prepared = await ztLocalEnsureAccount(email, password, next.user.name)
+    save(next)
+    if (prepared) await pushLocalSession()
   },
   async register(email: string, password: string, inviteCode: string): Promise<void> {
-    save(await ztRegister(email, password, inviteCode))
+    const next = await ztRegister(email, password, inviteCode)
+    const prepared = await ztLocalEnsureAccount(email, password, next.user.name)
+    save(next)
+    if (prepared) await pushLocalSession()
   },
   async setSyncEnabled(enabled: boolean): Promise<void> {
     if (!session?.token || !session.user.id) throw new Error('请先登录 ZT 账户')
@@ -37,5 +50,10 @@ export const ztAccount = {
   logout(): void {
     session = null
     removeStorage(STORAGE_KEY)
+    void ztLocalSyncClearSession()
+  },
+  /** 把当前会话（重新）交给 Rust 同步层；应用启动或被外部恢复时调用。 */
+  async syncLocalSession(): Promise<void> {
+    await pushLocalSession()
   },
 }

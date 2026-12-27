@@ -39,7 +39,12 @@ ZT 账户（HK PocketBase，`https://sync.xubuyuan.top`）的**低频元数据�
 
 配置开关以 `users.syncEnabled` 为准（注册默认开启），设置页开关会同步 PATCH 到服务端；关闭时停止自动同步与手动同步，不影响本地偏好。
 
-### 阶段 2（下一步）：本地曲库（Rust 侧运输层）
+### 阶段 2（进行中）：本地曲库（Rust 侧运输层）
+
+进展（2026-12-27）：
+- 已完成 Rust 运输层：`schema v3`（`playlists.remote_id`、`sync_state`）、`sync_now` / `sync_status` / `sync_set_session` 命令，push/pull 覆盖 `favorites` / `playlists` / `playlist_tracks`
+- 已完成前端接线：`ztAccount.login/register` 在 Tauri 内用同邮箱口令创建或校验本地曲库账号；`sync_set_session` 带 email 把同邮箱本地账号设为 Rust 当前会话（重启后无需明文口令）；`ztSync.syncNow` 在偏好同步后调用 `sync_now`，失败单独显示为「本地曲库」错误，不影响偏好同步；设置页显示「本地曲库待同步 N 条」
+- 待办：歌词匹配偏好 outbox 埋点与 pull 合并；真实双设备收敛验证
 
 目标：把本地 SQLite 的收藏、歌单、歌单曲目、逐曲歌词偏好接到 PocketBase（集合 `favorites` / `playlists` / `playlist_tracks` / `lyric_match_prefs`），移动端布局（`mobile_dock_config`）已由阶段 1 的 `account_prefs` 同步。
 

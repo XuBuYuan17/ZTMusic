@@ -72,13 +72,20 @@
         <button class="zt-switch" type="button" role="switch" aria-checked={ztAccount.syncEnabled}
           aria-label="跨设备同步" disabled={busy} onclick={toggleSync}><span></span></button>
       </div>
-      <p class="zt-sync__hint">同步主题、强调色与移动底栏布局到同一 ZT 账户的其他设备；收藏、歌单与歌词绑定将在后续接入。</p>
+      <p class="zt-sync__hint">同步主题、强调色与移动底栏布局，以及本地曲库的收藏、歌单和歌单曲目到同一 ZT 账户的其他设备；歌词绑定将在后续接入。</p>
       {#if ztAccount.syncEnabled}
         <div class="zt-sync__meta">
           <span>最近同步</span>
           <small>{lastSyncLabel}</small>
         </div>
+        {#if ztSync.localSynced || ztSync.localPending > 0}
+          <div class="zt-sync__meta">
+            <span>本地曲库待同步</span>
+            <small>{ztSync.localPending} 条</small>
+          </div>
+        {/if}
         {#if ztSync.error}<p class="zt-sync__error" role="alert">{ztSync.error}</p>{/if}
+        {#if ztSync.localError}<p class="zt-sync__error" role="alert">本地曲库：{ztSync.localError}</p>{/if}
         <button class="zt-sync__button" type="button" disabled={ztSync.syncing}
           onclick={() => { void ztSync.syncNow({ manual: true }) }}>{ztSync.syncing ? '正在同步…' : '立即同步'}</button>
       {/if}

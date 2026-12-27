@@ -13,12 +13,16 @@ import {
   type ZtSyncMeta,
 } from '../services/zt-sync.ts'
 import { SETTING_CHANGED_EVENT } from '../utils/setting-events.ts'
+import { ztLocalSyncRun, ztLocalSyncStatus } from '../services/zt-local-sync.ts'
 
 export type ZtSyncStatus = 'logged-out' | 'disabled' | 'idle' | 'pending' | 'syncing' | 'synced' | 'error'
 
 let status = $state<ZtSyncStatus>('logged-out')
 let lastSyncAt = $state(0)
 let error = $state('')
+let localPending = $state(0)
+let localError = $state('')
+let localSynced = $state(false)
 let syncing = false
 let initialized = false
 let applyingRemote = false
@@ -96,6 +100,7 @@ async function syncNow(options: { manual?: boolean } = {}): Promise<void> {
   if (syncing) { pendingAgain = true; return }
   syncing = true
   error = ''
+  localError = ''
   status = 'syncing'
   clearTimer()
   try {
@@ -131,6 +136,19 @@ async function syncNow(options: { manual?: boolean } = {}): Promise<void> {
     saveSyncMeta({ accountId: userId, localChangedAt, lastSyncAt: now, lastRemoteUpdated: remoteUpdated, lastSnapshot: finalKey })
     lastSyncAt = now
     status = 'synced'
+
+    // 本地曲库（收藏 / 歌单 / 歌单曲目）在 Rust 侧同步；失败不影响上面的偏好同步结果。
+    await ztAccount.syncLocalSession()
+    const localResult = await ztLocalSyncRun()
+    if (localResult.supported) {
+      if (localResult.error) {
+        localError = localResult.error
+      } else if (localResult.summary) {
+        localSynced = true
+        localPending = localResult.summary.pending
+        if (localResult.summary.lastSyncAt) lastSyncAt = Math.max(lastSyncAt, localResult.summary.lastSyncAt)
+      }
+    }
   } catch (cause) {
     error = cause instanceof Error ? cause.message : '同步失败，请稍后再试'
     status = 'error'
@@ -140,26 +158,43 @@ async function syncNow(options: { manual?: boolean } = {}): Promise<void> {
   }
 }
 
+function refreshLocalStatus(): void {
+  void ztLocalSyncStatus().then((local) => {
+    if (!local) return
+    localSynced = local.configured
+    localPending = local.pending
+    if (local.lastSyncAt) lastSyncAt = Math.max(lastSyncAt, local.lastSyncAt)
+  })
+}
+
 function onAccountChanged(): void {
   error = ''
+  localError = ''
   if (!hasAccount()) {
     clearTimer()
     status = 'logged-out'
     lastSyncAt = 0
+    localPending = 0
+    localSynced = false
     return
   }
+  ztAccount.syncLocalSession()
   const meta = accountMeta()
   lastSyncAt = meta.lastSyncAt
   if (!ztAccount.syncEnabled) { clearTimer(); status = 'disabled'; return }
   status = 'idle'
+  refreshLocalStatus()
   schedule(500)
 }
 
 function onEnabledChanged(): void {
   if (!hasAccount()) { status = 'logged-out'; return }
   error = ''
+  localError = ''
+  ztAccount.syncLocalSession()
   if (!ztAccount.syncEnabled) { clearTimer(); status = 'disabled'; return }
   status = 'idle'
+  refreshLocalStatus()
   schedule(200)
 }
 
@@ -191,10 +226,14 @@ export const ztSync = {
   get status(): ZtSyncStatus { return status },
   get lastSyncAt(): number { return lastSyncAt },
   get error(): string { return error },
+  get localError(): string { return localError },
+  get localPending(): number { return localPending },
+  get localSynced(): boolean { return localSynced },
   get syncing(): boolean { return syncing },
   init,
   syncNow,
   markDirty,
   onAccountChanged,
   onEnabledChanged,
+  refreshLocalStatus,
 }
