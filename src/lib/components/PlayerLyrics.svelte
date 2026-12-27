@@ -37,6 +37,7 @@
   let returning = false, touching = false;
   let touchId: number | null = null;
   let touchY = 0, touchAt = 0, touchMoved = false, suppressClickUntil = 0;
+  const LYRIC_TOUCH_SLOP = 8;
   let returnTimer: ReturnType<typeof setTimeout> | null = null;
   function clampIndex(index: number, count: number): number { return count <= 0 ? 0 : index < 0 ? 0 : Math.min(index, count - 1); }
   function visualTimeAt(now: number): number {
@@ -232,27 +233,24 @@
   function onTouchStart(event: TouchEvent): void {
     if (!active || event.touches.length !== 1) return;
     const touch = event.touches[0]!;
-    touchId = touch.identifier;
-    touchY = touch.clientY;
-    touchAt = performance.now();
-    touchMoved = false;
-    touching = true;
-    manualVelocity = 0;
-    beginManual();
+    touchId = touch.identifier; touchY = touch.clientY; touchAt = performance.now();
+    touchMoved = false; touching = true; manualVelocity = 0; returning = false; clearReturnTimer();
   }
   function onTouchMove(event: TouchEvent): void {
     if (!touching || touchId === null) return;
     const touch = findTouch(event.touches, touchId);
     if (!touch) return;
-    event.preventDefault();
     const now = performance.now();
     const dy = touch.clientY - touchY;
-    const dt = Math.max(0.001, (now - touchAt) / 1000);
-    if (Math.abs(dy) > 2) {
+    if (!touchMoved) {
+      // 手指轻微抖动不算滚动；未过阈值前不能 preventDefault，否则会取消点击事件
+      if (Math.abs(dy) < LYRIC_TOUCH_SLOP) return;
       touchMoved = true;
       suppressClickUntil = now + 320;
-      scanning = true;
+      beginManual();
     }
+    event.preventDefault();
+    const dt = Math.max(0.001, (now - touchAt) / 1000);
     const bounds = engine.getManualBounds();
     manualOffset = rubberBand(manualOffset + dy, bounds.min, bounds.max);
     manualVelocity = dy / dt;
@@ -265,7 +263,8 @@
     touching = false;
     touchId = null;
     const now = performance.now();
-    if (cancel || !touchMoved || now - touchAt > 80 || Math.abs(manualVelocity) < 40) manualVelocity = 0;
+    if (!touchMoved) { manualVelocity = 0; return; }
+    if (cancel || now - touchAt > 80 || Math.abs(manualVelocity) < 40) manualVelocity = 0;
     if (!manualOffset) scanning = false;
     scheduleReturn();
     wake(now);

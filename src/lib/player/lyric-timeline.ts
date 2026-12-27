@@ -18,8 +18,9 @@ export interface IntervalState {
 }
 
 export const LYRIC_LOOKAHEAD_SECONDS = 0.12
-export const LYRIC_INTRO_SECONDS = 4
-export const LYRIC_GAP_SECONDS = 4.5
+export const LYRIC_INTRO_SECONDS = 6
+export const LYRIC_GAP_SECONDS = 7
+export const LYRIC_COUNTDOWN_SECONDS = 3.2
 export const LYRIC_RETRACT_SECONDS = 0.6
 export const LYRIC_LINE_HOLD_SECONDS = 1.8
 
@@ -49,12 +50,13 @@ export function buildLyricNodes(lines: readonly DisplayLyricLine[]): LyricNode[]
   for (const line of effective) {
     if (previousTime === null) {
       if (line.time >= LYRIC_INTRO_SECONDS) {
-        nodes.push({ kind: 'interval', start: 0, end: line.time, focusStart: 0, text: '', translation: '', lineIndex: -1 })
+        const start = Math.max(0, line.time - LYRIC_COUNTDOWN_SECONDS)
+        nodes.push({ kind: 'interval', start, end: line.time, focusStart: start, text: '', translation: '', lineIndex: -1 })
       }
     } else {
       const gap = line.time - previousTime
       if (gap >= LYRIC_GAP_SECONDS) {
-        const start = previousTime + Math.min(LYRIC_LINE_HOLD_SECONDS, gap - 1.2)
+        const start = Math.max(previousTime + LYRIC_LINE_HOLD_SECONDS, line.time - LYRIC_COUNTDOWN_SECONDS)
         if (line.time - start > LYRIC_RETRACT_SECONDS) {
           nodes.push({ kind: 'interval', start, end: line.time, focusStart: start, text: '', translation: '', lineIndex: -1 })
         }
