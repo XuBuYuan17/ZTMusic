@@ -4,7 +4,8 @@ import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { DEFAULT_MOBILE_DOCK, normalizeMobileDock, moveDockTab, toggleDockTab } from '../settings/mobile-dock.ts'
 
-const source = (await readFile(new URL('./mobile-dock.svelte.ts', import.meta.url), 'utf8')).replace(/^import .*\r?\n/m, '').replace('export const mobileDock', 'const mobileDock')
+const source = (await readFile(new URL('./mobile-dock.svelte.ts', import.meta.url), 'utf8')).replace(/^import .*\r?\n/gm, '').replace('export const mobileDock', 'const mobileDock')
+const notified = []
 const js = stripTypeScriptTypes(source) + '\nglobalThis.result = mobileDock'
 const data = new Map()
 let failWrites = false
@@ -13,7 +14,7 @@ const storage = {
   setItem: (key, value) => { if (failWrites) throw new Error('storage blocked'); data.set(key, String(value)) },
 }
 function create() {
-  const context = { localStorage: storage, $state: value => value, DEFAULT_MOBILE_DOCK, normalizeMobileDock, moveDockTab, toggleDockTab }
+  const context = { localStorage: storage, $state: value => value, DEFAULT_MOBILE_DOCK, normalizeMobileDock, moveDockTab, toggleDockTab, notifySettingChanged: key => notified.push(key), REMOTE_SETTINGS_EVENT: 'zheting:remote-settings-applied' }
   runInNewContext(js, context)
   return context.result
 }
@@ -27,6 +28,7 @@ dock.toggleTab('search')
 dock.setIcon('library', 'grid')
 dock.setLabels(false)
 assert.equal(dock.config.layout, 'floating')
+assert.ok(notified.includes('mobile_dock_config'), 'dock changes notify the sync layer')
 assert.deepEqual([...dock.config.tabs], ['explore', 'library', 'settings'])
 assert.equal(dock.config.icons.library, 'grid')
 assert.equal(dock.config.labels, false)

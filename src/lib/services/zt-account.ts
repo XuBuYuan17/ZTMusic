@@ -48,44 +48,72 @@ function pickError(body: unknown, status: number): Error {
   return new Error(`ZT 账户请求失败（${status}）`)
 }
 
-async function request<T>(path: string, body: unknown): Promise<T> {
+export interface ZtRequestOptions {
+  method?: string
+  token?: string
+  body?: unknown
+  query?: string
+}
+
+export async function ztApiRequest<T>(path: string, options: ZtRequestOptions = {}): Promise<T> {
+  const { method = 'POST', token, body, query } = options
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (token) headers.Authorization = token
   let response: Response
   try {
-    response = await fetch(`${ZT_ACCOUNT_BASE}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    response = await fetch(`${ZT_ACCOUNT_BASE}${path}${query ? `?${query}` : ''}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
     throw new Error('无法连接 ZT 账户服务，请检查网络')
   }
+  if (response.status === 204) return undefined as T
   const payload = await response.json().catch(() => null) as unknown
-  if (!response.ok) throw pickError(payload, response.status)
-  if (!payload || typeof payload !== 'object') throw new Error('ZT 账户服务返回异常')
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw new Error('ZT 账户登录已失效，请重新登录')
+    throw pickError(payload, response.status)
+  }
+  if (payload === null || typeof payload !== 'object') throw new Error('ZT 账户服务返回异常')
   return payload as T
+}
+
+function toUser(record: Record<string, unknown>): ZtAccountUser {
+  return {
+    id: typeof record.id === 'string' ? record.id : '',
+    email: typeof record.email === 'string' ? record.email : '',
+    name: typeof record.name === 'string' ? record.name : '',
+    syncEnabled: record.syncEnabled === true,
+  }
 }
 
 function toSession(body: { token?: unknown; record?: unknown }): ZtAccountSession {
   const record = body.record && typeof body.record === 'object' ? body.record as Record<string, unknown> : {}
   return {
     token: typeof body.token === 'string' ? body.token : '',
-    user: {
-      id: typeof record.id === 'string' ? record.id : '',
-      email: typeof record.email === 'string' ? record.email : '',
-      name: typeof record.name === 'string' ? record.name : '',
-      syncEnabled: record.syncEnabled === true,
-    },
+    user: toUser(record),
   }
 }
 
 export async function ztLogin(email: string, password: string): Promise<ZtAccountSession> {
-  const body = await request<{ token?: unknown; record?: unknown }>('/api/collections/users/auth-with-password', { identity: email, password })
+  const body = await ztApiRequest<{ token?: unknown; record?: unknown }>('/api/collections/users/auth-with-password', { body: { identity: email, password } })
   const session = toSession(body)
   if (!session.token) throw new Error('ZT 账户登录失败：未返回会话')
   return session
 }
 
 export async function ztRegister(email: string, password: string, inviteCode: string): Promise<ZtAccountSession> {
-  await request('/api/collections/users/records', { email, password, passwordConfirm: password, inviteCode })
+  await ztApiRequest('/api/collections/users/records', { body: { email, password, passwordConfirm: password, inviteCode, syncEnabled: true } })
   return ztLogin(email, password)
+}
+
+export async function ztSetSyncEnabled(token: string, userId: string, enabled: boolean): Promise<ZtAccountUser> {
+  const record = await ztApiRequest<Record<string, unknown>>(`/api/collections/users/records/${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    token,
+    body: { syncEnabled: enabled },
+  })
+  return toUser(record)
 }

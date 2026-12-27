@@ -38,6 +38,7 @@
 |---|---|
 | [UI 设计规范](design/ui-design.md) | 视觉令牌、组件规范、响应式布局 |
 | [平台适配现状](design/platform-adaptation.md) | Windows/Linux/Web/Android 适配情况 |
+| [ZT 跨设备同步设计](design/zt-sync.md) | PocketBase 同步底座、阶段规划、账号偏好同步与设置页 UI |
 
 ### 贡献指南
 
