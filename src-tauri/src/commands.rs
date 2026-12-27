@@ -29,15 +29,32 @@ pub struct LocalState {
     registry: Arc<Registry>,
     netease: Arc<NeteaseAuth>,
     user: Mutex<Option<i64>>,
+    sync: Mutex<Option<crate::sync::SyncSession>>,
 }
 
 impl LocalState {
     pub fn ready(db: Arc<Db>, registry: Arc<Registry>, netease: Arc<NeteaseAuth>) -> Self {
-        LocalState { db: Some(db), db_error: None, registry, netease, user: Mutex::new(None) }
+        LocalState { db: Some(db), db_error: None, registry, netease, user: Mutex::new(None), sync: Mutex::new(None) }
     }
 
     pub fn broken(reason: String, registry: Arc<Registry>, netease: Arc<NeteaseAuth>) -> Self {
-        LocalState { db: None, db_error: Some(reason), registry, netease, user: Mutex::new(None) }
+        LocalState { db: None, db_error: Some(reason), registry, netease, user: Mutex::new(None), sync: Mutex::new(None) }
+    }
+
+    fn set_sync_session(&self, token: Option<&str>, user_id: Option<&str>, base: Option<&str>) -> bool {
+        let mut slot = self.sync.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        match (token, user_id) {
+            (Some(token), Some(user_id)) if !token.is_empty() && !user_id.is_empty() => {
+                let base = base.filter(|value| !value.is_empty()).unwrap_or(crate::sync::DEFAULT_SYNC_BASE);
+                *slot = Some(crate::sync::SyncSession { base: base.to_string(), token: token.to_string(), user_id: user_id.to_string() });
+                true
+            }
+            _ => { *slot = None; false }
+        }
+    }
+
+    fn sync_session(&self) -> Option<crate::sync::SyncSession> {
+        self.sync.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
     pub fn netease_auth(&self) -> Arc<NeteaseAuth> {
@@ -285,7 +302,8 @@ mod logic {
         for track in tracks {
             let row = db::add_playlist_track(&tx, playlist_id, &track.track_uid, None, &favorite_meta(track), now)
                 .map_err(|e| e.to_string())?;
-            db::enqueue(&tx, user, db::OutboxTarget::PlaylistTracks, row, db::OutboxOp::Upsert, &change_payload(&track.track_uid), now)
+            let payload = serde_json::json!({"playlistId": playlist_id, "trackUid": track.track_uid}).to_string();
+            db::enqueue(&tx, user, db::OutboxTarget::PlaylistTracks, row, db::OutboxOp::Upsert, &payload, now)
                 .map_err(|e| e.to_string())?;
         }
         // 歌单自身的 updated_at 也要推进，否则列表排序停在旧值
@@ -310,7 +328,8 @@ mod logic {
             .ok();
         let removed = db::remove_playlist_track(&tx, playlist_id, track_uid, now).map_err(|e| e.to_string())?;
         if let (true, Some(row)) = (removed, row) {
-            db::enqueue(&tx, user, db::OutboxTarget::PlaylistTracks, row, db::OutboxOp::Delete, &change_payload(track_uid), now)
+            let payload = serde_json::json!({"playlistId": playlist_id, "trackUid": track_uid}).to_string();
+            db::enqueue(&tx, user, db::OutboxTarget::PlaylistTracks, row, db::OutboxOp::Delete, &payload, now)
                 .map_err(|e| e.to_string())?;
         }
         tx.commit().map_err(|e| e.to_string())?;
@@ -547,6 +566,37 @@ pub fn source_lyric_unbind(state: State<'_, LocalState>, track_uid: String) -> R
 #[tauri::command]
 pub fn local_pending_changes(state: State<'_, LocalState>) -> Result<i64, String> {
     logic::pending_changes(&state)
+}
+
+/// 登录 ZT 账户后把会话交给 Rust 侧同步（仅内存保存，不落盘）。
+#[tauri::command]
+pub fn sync_set_session(state: State<'_, LocalState>, token: Option<String>, user_id: Option<String>, base: Option<String>) -> bool {
+    state.set_sync_session(token.as_deref(), user_id.as_deref(), base.as_deref())
+}
+
+#[tauri::command]
+pub async fn sync_now(state: State<'_, LocalState>) -> Result<crate::sync::SyncSummary, String> {
+    let session = state.sync_session().ok_or_else(|| "ZT account session is not configured".to_string())?;
+    let db = state.db()?;
+    let user = state.user_id()?;
+    crate::sync::sync_now(&db, user, &session).await
+}
+
+#[tauri::command]
+pub fn sync_status(state: State<'_, LocalState>) -> Result<serde_json::Value, String> {
+    let pending = logic::pending_changes(&state).unwrap_or(0);
+    let last_sync_at = match state.db() {
+        Ok(db) => match state.user_id() {
+            Ok(user) => crate::sync::local_status(&db, user).map(|(_, last)| last).unwrap_or(0),
+            Err(_) => 0,
+        },
+        Err(_) => 0,
+    };
+    Ok(serde_json::json!({
+        "configured": state.sync_session().is_some(),
+        "pending": pending,
+        "lastSyncAt": last_sync_at,
+    }))
 }
 
 #[cfg(test)]
