@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/mock_data.dart';
 import '../features/player/lyric_match_panel.dart';
 import '../features/player/player_more_menu.dart';
+import '../features/player/player_secondary_sheet.dart';
 import '../features/song_menu/song_context_menu.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
@@ -151,6 +152,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           const Text('正在播放',
                               style: TextStyle(fontSize: 13, color: Colors.white60)),
                           const Spacer(),
+                          ZtPressable(
+                            semanticLabel: '歌词与音效设置',
+                            pressedScale: 0.88,
+                            onTap: () => showPlayerSecondarySheet(context),
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.tune, color: Colors.white60),
+                            ),
+                          ),
                           ZtPressable(
                             semanticLabel: '歌词匹配',
                             pressedScale: 0.88,
