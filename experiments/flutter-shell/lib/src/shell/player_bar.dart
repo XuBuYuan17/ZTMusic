@@ -163,7 +163,11 @@ class PlayerBar extends ConsumerWidget {
                       const SizedBox(width: 6),
                       SizedBox(
                         width: 96,
-                        child: ZtVolumeSlider(activeColor: c.accent),
+                        child: ZtVolumeSlider(
+                          activeColor: c.accent,
+                          initialValue: state.volume,
+                          onChanged: (v) => ref.read(playerProvider.notifier).setVolume(v),
+                        ),
                       ),
                     ],
                   ],
