@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/player/queue_panel.dart';
 import '../pages/player_page.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
@@ -76,7 +77,15 @@ class MiniPlayer extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Icon(Icons.queue_music, size: 22, color: c.textSecondary),
+                ZtPressable(
+                  semanticLabel: '播放队列',
+                  pressedScale: 0.88,
+                  onTap: () => showQueuePanel(context),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(Icons.queue_music, size: 22, color: c.textSecondary),
+                  ),
+                ),
               ],
             ),
           ),

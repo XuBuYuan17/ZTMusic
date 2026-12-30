@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
+import '../features/player/lyric_match_panel.dart';
+import '../features/player/player_more_menu.dart';
 import '../state/providers.dart';
 import '../theme/motion.dart';
 import '../widgets/aurora_background.dart';
@@ -83,6 +85,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     if (ref.read(playerProvider).playing) _clock.forward();
   }
 
+  void _openLyricMatch(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Container(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.75,
+        clipBehavior: Clip.antiAlias,
+        decoration: const BoxDecoration(
+          color: Color(0xFF141826),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: const SafeArea(top: false, child: LyricMatchPanel()),
+      ),
+    );
+  }
+
   String _fmt(double seconds) {
     final total = seconds.round();
     final m = total ~/ 60;
@@ -123,7 +142,24 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           const Text('正在播放',
                               style: TextStyle(fontSize: 13, color: Colors.white60)),
                           const Spacer(),
-                          const Icon(Icons.more_horiz, color: Colors.white60),
+                          ZtPressable(
+                            semanticLabel: '歌词匹配',
+                            pressedScale: 0.88,
+                            onTap: () => _openLyricMatch(context),
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.subtitles_outlined, color: Colors.white60),
+                            ),
+                          ),
+                          ZtPressable(
+                            semanticLabel: '更多',
+                            pressedScale: 0.88,
+                            onTap: () => showPlayerMoreMenu(context),
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.more_horiz, color: Colors.white60),
+                            ),
+                          ),
                         ],
                       ),
                     ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/player/player_extras.dart';
+import '../features/player/queue_panel.dart';
 import '../pages/player_page.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
@@ -148,10 +150,21 @@ class PlayerBar extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Icon(Icons.queue_music, size: 20, color: c.textSecondary),
-                    if (rightWidth >= 110) ...[
-                      const SizedBox(width: 18),
-                      Icon(Icons.volume_up_outlined, size: 20, color: c.textSecondary),
+                    ZtPressable(
+                      semanticLabel: '播放队列',
+                      pressedScale: 0.88,
+                      onTap: () => showQueuePanel(context),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(Icons.queue_music, size: 20, color: c.textSecondary),
+                      ),
+                    ),
+                    if (rightWidth >= 120) ...[
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        width: 96,
+                        child: ZtVolumeSlider(activeColor: c.accent),
+                      ),
                     ],
                   ],
                 ),
