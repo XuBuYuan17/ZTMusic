@@ -63,7 +63,8 @@ const MAX_ERROR_BODY_CHARS: usize = 512;
 /// 与 `src-tauri/src/lib.rs` 的 `APP_USER_AGENT` 同格式。
 /// 版本号取的是本 crate 的 `CARGO_PKG_VERSION`，不是宿主 App 的版本，服务端只用它做
 /// 「是不是哲听」的粗判，不影响接口行为；需要真实版本号时由 Dart 侧覆盖该头之前先议。
-const APP_USER_AGENT: &str = concat!(
+/// `pub(crate)`：webdav 模块共用同一份 UA，避免两处漂移。
+pub(crate) const APP_USER_AGENT: &str = concat!(
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) zheting/",
     env!("CARGO_PKG_VERSION"),
     " Chrome/120.0.0.0 Safari/537.36"
@@ -243,7 +244,8 @@ fn truncate_for_error(text: &str) -> String {
 
 /// 全局 tokio 运行时。FFI 函数是同步的，只能在这里 `block_on` 驱动 reqwest。
 /// 首次调用时惰性建，之后所有请求共用；建不起来（线程数受限等）时所有请求返回错误。
-fn runtime() -> Option<&'static tokio::runtime::Runtime> {
+/// `pub(crate)`：webdav 模块也在 FFI 里跑异步请求，共用这一个 runtime（原版同一条线程模型）。
+pub(crate) fn runtime() -> Option<&'static tokio::runtime::Runtime> {
     static RUNTIME: OnceLock<Option<tokio::runtime::Runtime>> = OnceLock::new();
     RUNTIME
         .get_or_init(|| {
@@ -264,7 +266,10 @@ fn runtime() -> Option<&'static tokio::runtime::Runtime> {
 /// 来源是入参 cookie，清理动作由上层会话负责。开了 jar 会让 Rust 侧留一份副本，
 /// 退出登录后被自动重放、多账号之间串号，且和手写的 `Cookie` 头叠加。
 /// `cookies` feature 仍留着，将来要做无状态外的缓存时不用再改依赖。
-fn client() -> Option<&'static reqwest::Client> {
+///
+/// `pub(crate)`：webdav 模块共用这一个 client（原版两个 webdav 命令拿的也是同一份
+/// `state.client`），15s 的默认超时对 PROPFIND 同样合适，大文件下载按请求覆盖成 600s。
+pub(crate) fn client() -> Option<&'static reqwest::Client> {
     static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
