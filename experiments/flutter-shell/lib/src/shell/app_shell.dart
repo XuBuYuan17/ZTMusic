@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/messages/chat_page.dart';
+import '../features/search/search_overlay.dart';
 import '../pages/about_page.dart';
 import '../pages/explore_page.dart';
 import '../pages/library_page.dart';
@@ -36,7 +38,19 @@ class AppShell extends ConsumerWidget {
       height: size.height,
       isAndroid: platform == TargetPlatform.android,
     );
-    return mobile ? const _MobileShell() : const _DesktopShell();
+    // 桌面快捷键：Ctrl/Cmd + K 打开搜索浮层（对应原仓库 installKeyboardShortcuts 的 onSearch）。
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+            showSearchOverlay(context, isMobile: mobile),
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
+            showSearchOverlay(context, isMobile: mobile),
+      },
+      child: Focus(
+        autofocus: true,
+        child: mobile ? const _MobileShell() : const _DesktopShell(),
+      ),
+    );
   }
 }
 
