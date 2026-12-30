@@ -1,7 +1,11 @@
 //! 哲听 Flutter 实验的 Rust 内核 FFI 门面。
 //!
 //! 对外只暴露稳定的 C ABI。这里保留版本号与 SSRF 白名单校验两个轻量导出，
-//! 网络代理（`zt_core_api_request`）在 [`api`] 模块；后续 WebDAV、同步传输继续按模块搬进来。
+//! 网络代理（`zt_core_api_request`）在 [`api`] 模块，本地数据库（`zt_core_db_*`）在
+//! [`db`] 模块；后续 WebDAV、同步传输继续按模块搬进来。
+//!
+//! 所有返回 `*mut c_char` 的导出共用 [`zt_core_string_free`] 释放，出错一律是
+//! `{"ok":false,...}` 的 JSON，不会把 panic 或裸指针漏给宿主。
 
 use std::ffi::{c_char, CStr, CString};
 
@@ -9,6 +13,9 @@ use std::ffi::{c_char, CStr, CString};
 use api::NETEASE_ALLOWED_HOSTS;
 
 mod api;
+// 数据层对外只经 C ABI 用，但模块本身是 pub：`pub use` 的门面（SCHEMA_VERSION / prefs_* /
+// open_at）要能被 rlib 使用者看到，才不会退化成"只在测试里用到的死代码"。
+pub mod db;
 
 const ABI_VERSION: u32 = 1;
 const CORE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-flutter-experiment");
@@ -20,7 +27,8 @@ pub extern "C" fn zt_core_abi_version() -> u32 {
 
 /// 返回新分配的 C 字符串，调用方必须用 [`zt_core_string_free`] 释放。
 ///
-/// 本库所有返回 `*mut c_char` 的函数（含 [`api::zt_core_api_request`]）共用这一个释放入口。
+/// 本库所有返回 `*mut c_char` 的函数（含 [`api::zt_core_api_request`] 与 [`db`] 的
+/// `zt_core_db_*`）共用这一个释放入口。
 #[no_mangle]
 pub extern "C" fn zt_core_version() -> *mut c_char {
     CString::new(CORE_VERSION)

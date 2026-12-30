@@ -424,7 +424,8 @@ fn to_json(response: ApiResponse) -> String {
 
 /// 把 String 变成调用方负责释放的 C 字符串。
 /// JSON 里的 NUL 早被 serde 转义成 `\\u0000`，`retain` 只是万一手工拼串时的兜底。
-fn into_c_string(mut text: String) -> *mut c_char {
+/// `pub(crate)`：db 模块的 `zt_core_db_*` 复用同一个出口，保证释放协议只有一处定义。
+pub(crate) fn into_c_string(mut text: String) -> *mut c_char {
     if text.contains('\0') {
         text.retain(|c| c != '\0');
     }
