@@ -28,6 +28,8 @@ typedef _DbTwoArgDart = Pointer<Utf8> Function(Pointer<Utf8> a, Pointer<Utf8> b)
 
 typedef _NoArgIntNative = Int32 Function();
 typedef _NoArgIntDart = int Function();
+typedef _I64ArgNative = Pointer<Utf8> Function(Int64 a);
+typedef _I64ArgDart = Pointer<Utf8> Function(int a);
 
 /// Rust 核（`rust/zt_core`）的 Dart 侧 FFI 门面。
 ///
@@ -72,6 +74,10 @@ class ZtCore {
   late final _NoArgIntDart? _nagiEnabled = _lookupNagiEnabled();
   late final _DbOneArgDart? _nagiPublish = _lookupJsonOneArg('zt_core_nagi_bridge_publish');
   late final _DbOneArgDart? _nagiPayload = _lookupJsonOneArg('zt_core_nagi_bridge_payload');
+  late final _DbOneArgDart? _syncSetSession = _lookupJsonOneArg('zt_core_sync_set_session');
+  late final _DbNoArgDart? _syncClearSession = _lookupJsonNoArg('zt_core_sync_clear_session');
+  late final _I64ArgDart? _syncStatus = _lookupSyncStatus();
+  late final _DbOneArgDart? _syncFlush = _lookupJsonOneArg('zt_core_sync_flush');
 
   _ApiRequestDart? _lookupApiRequest() {
     try {
@@ -156,6 +162,14 @@ class ZtCore {
   _DbNoArgDart? _lookupJsonNoArg(String symbol) {
     try {
       return _lib.lookupFunction<_DbNoArgNative, _DbNoArgDart>(symbol);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _I64ArgDart? _lookupSyncStatus() {
+    try {
+      return _lib.lookupFunction<_I64ArgNative, _I64ArgDart>('zt_core_sync_status');
     } catch (_) {
       return null;
     }
@@ -454,6 +468,28 @@ class ZtCore {
 
   Map<String, dynamic> nagiBridgePayload(Map<String, dynamic> request) =>
       _callJsonOneArg(_nagiPayload, 'zt_core_nagi_bridge_payload', request);
+
+  /// PocketBase 同步会话（只存 Rust 内存，token 不落盘）。入参 `{base, token, userId}`；
+  /// token/userId 任一为空即清空会话。返回 `{ok, active}`。
+  Map<String, dynamic> syncSetSession(Map<String, dynamic> session) =>
+      _callJsonOneArg(_syncSetSession, 'zt_core_sync_set_session', session);
+
+  Map<String, dynamic> syncClearSession() =>
+      _callJsonNoArg(_syncClearSession, 'zt_core_sync_clear_session');
+
+  /// 本地同步状态（不访问网络）：`{ok, active, pending, lastSyncAt}`。
+  Map<String, dynamic> syncStatus(int userId) {
+    final fn = _syncStatus;
+    if (fn == null) {
+      return {'ok': false, 'active': false, 'pending': 0, 'lastSyncAt': 0, 'error': 'zt_core_sync_status unavailable'};
+    }
+    return _decodeOrError(fn(userId), 'zt_core_sync_status');
+  }
+
+  /// 推送 outbox 并增量拉取（同步阻塞，单请求上限 15s，请放到 worker isolate）。
+  /// 入参 `{userId, limit, pull, nowMs}`；返回 `{ok, result, error?, code?}`。
+  Map<String, dynamic> syncFlush(Map<String, dynamic> request) =>
+      _callJsonOneArg(_syncFlush, 'zt_core_sync_flush', request);
 
   bool hostAllowed(String host) {
     final ptr = host.toNativeUtf8();
