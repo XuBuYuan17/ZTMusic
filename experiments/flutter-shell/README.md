@@ -25,11 +25,12 @@ experiments/flutter-shell/
 - **播放页原型**：3 个径向渐变的极光背景（`CustomPainter`，每帧无 blur）、毛玻璃控制栏（`BackdropFilter`，故意保留以对照 WebView 的开销）、滚动高亮歌词、进度条与播放/暂停（进度为 `AnimationController` 模拟的 4 分钟循环，无音频）。
 - **资料库 / 设置**：占位列表；设置页调用 Rust 核并显示加载状态、ABI 版本、SSRF 白名单自检结果。
 - **Rust 核 `zt_core`**：C ABI 导出 `zt_core_abi_version` / `zt_core_version` / `zt_core_string_free` / `zt_core_host_allowed`（与 `src-tauri/src/api.rs` 的网易云白名单一致，含单元测试）。
-- **CI**：`.github/workflows/flutter-experiment.yml`，仅 `workflow_dispatch` 手动触发。
+- **CI**：`.github/workflows/flutter-experiment.yml`，推送到 `experiment/flutter-ui` 即触发（`workflow_dispatch` 要等工作流进默认分支后才可用）。
 
 ## 怎么构建（全部交给 GitHub，不在本机装工具链）
 
 ```bash
+# 推送到 experiment/flutter-ui 自动触发；或手动触发（合并后）
 gh workflow run flutter-experiment.yml --ref experiment/flutter-ui \
   -f build_windows=true -f build_android=true
 gh run download <runId> -D ./artifacts

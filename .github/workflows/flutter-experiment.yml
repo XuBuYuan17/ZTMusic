@@ -1,7 +1,8 @@
 name: Flutter Experiment Build
 
-# 仅手动触发：experiment/flutter-ui 分支的 Flutter UI + Rust FFI 实验壳构建。
-# PR / push 不触发，不影响现有 Tauri 构建链路。
+# experiment/flutter-ui 分支的 Flutter UI + Rust FFI 实验壳构建。
+# 推送到该实验分支或 workflow_dispatch 手动触发；不影响现有 Tauri 构建链路。
+# 注：workflow_dispatch 需要工作流存在于默认分支才可用，合并前靠 push 触发。
 on:
   workflow_dispatch:
     inputs:
@@ -13,13 +14,19 @@ on:
         description: '构建 Android APK'
         type: boolean
         default: true
+  push:
+    branches:
+      - experiment/flutter-ui
+    paths:
+      - 'experiments/flutter-shell/**'
+      - '.github/workflows/flutter-experiment.yml'
 
 permissions:
   contents: read
 
 jobs:
   windows:
-    if: ${{ inputs.build_windows }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_windows }}
     runs-on: windows-latest
     defaults:
       run:
@@ -57,7 +64,7 @@ jobs:
           retention-days: 14
 
   android:
-    if: ${{ inputs.build_android }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_android }}
     runs-on: ubuntu-latest
     defaults:
       run:
