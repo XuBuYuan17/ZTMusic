@@ -11,6 +11,7 @@ enum ZtView {
   search,
   recent,
   liked,
+  cloudDisk,
   localMusic,
   messages,
   settings,

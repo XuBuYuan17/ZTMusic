@@ -11,6 +11,7 @@ import '../widgets/page_title.dart';
 import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
 import '../widgets/track_tile.dart';
+import 'cloud_disk_page.dart';
 import 'liked_page.dart';
 import 'playlist_page.dart';
 
@@ -38,6 +39,12 @@ class LibraryPage extends ConsumerWidget {
         ZtPageTitle(title: '资料库', showBrand: isMobile),
         const SizedBox(height: 14),
         const _ProfileCard(),
+        const SizedBox(height: 12),
+        const Row(
+          children: [
+            Expanded(child: CloudEntryCard()),
+          ],
+        ),
         const SizedBox(height: 22),
         const SectionHeader(title: '私人歌单'),
         const SizedBox(height: 6),

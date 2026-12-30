@@ -188,6 +188,10 @@ const ztNotifications = [
   ZtNotification('通知', '漫游模式', '有一条新的漫游路线等你发现'),
 ];
 
+/// 网易云云盘演示曲目（对照 CloudDisk.svelte）。
+final ztCloudTracks = [ztTracks[7], ztTracks[4], ztTracks[2], ztTracks[5], ztTracks[1]];
+const ztCloudCount = 710;
+
 const ztLyricsDemo = [
   '风从海面吹过来',
   '带着夏天的温度',
