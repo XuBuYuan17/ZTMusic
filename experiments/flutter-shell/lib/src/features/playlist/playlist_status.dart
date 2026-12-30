@@ -160,7 +160,7 @@ class PlaylistStatus extends StatelessWidget {
           if (detail != null) ...[
             const SizedBox(height: 6),
             Text(
-              detail!,
+              detail,
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, height: 1.5, color: c.textSecondary),
             ),
