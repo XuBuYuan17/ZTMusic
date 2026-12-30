@@ -1,0 +1,23 @@
+name: zt_player
+description: 哲听 Android 原生播放/歌词能力插件（迁移自 tauri-plugin-zt-player 的 Kotlin 侧）
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.zheting.zt_player
+        pluginClass: ZtPlayerPlugin
