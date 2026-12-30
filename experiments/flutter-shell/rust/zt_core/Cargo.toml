@@ -26,5 +26,10 @@ argon2 = "0.5"
 # 0.3 起该函数改名，锁在 0.2 才能逐字搬。已在 reqwest/rustls 的传递依赖树里，不新增编译单元。
 getrandom = "0.2"
 
+# 与 src-tauri 的 dev-channel 对齐：dev 构建换一套 AppUserModelID，Nagi 桥写出去的
+# `media_<id>.json` 跟着换名，正式版与 dev 版才不会互相覆盖同一个文件。默认不开（正式包口径）。
+[features]
+dev-channel = []
+
 [profile.release]
 lto = true

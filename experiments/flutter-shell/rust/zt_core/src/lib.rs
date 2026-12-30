@@ -20,6 +20,12 @@ pub mod db;
 // 同 db：模块 pub 是为了让 PROPFIND 解析、URL/origin 校验这些纯逻辑能被 rlib 使用者与测试
 // 直接调，对外真正的契约仍是 `zt_core_webdav_list_audio` / `zt_core_webdav_cache_audio`。
 pub mod webdav;
+// 原生媒体会话（元数据 + 播放状态）与待取走的媒体按键动作。同样声明为 pub：归一化规则与队列
+// 语义要能被 rlib 使用者与测试直接调，对外的契约是 `zt_core_media_*` / `zt_core_pending_action_*`。
+pub mod native_media;
+pub mod pending_action;
+// Nagi 歌词面板的本地文件桥：只写 `%LOCALAPPDATA%\Nagi\media_*.json`，不起监听、不联网。
+pub mod nagi_bridge;
 
 const ABI_VERSION: u32 = 1;
 const CORE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-flutter-experiment");
