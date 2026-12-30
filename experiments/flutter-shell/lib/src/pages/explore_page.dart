@@ -1,0 +1,186 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/mock_data.dart';
+import '../models/models.dart';
+import '../state/providers.dart';
+import '../theme/tokens.dart';
+import '../widgets/page_title.dart';
+import '../widgets/section_header.dart';
+import '../widgets/track_tile.dart';
+
+class ExplorePage extends ConsumerWidget {
+  const ExplorePage({super.key, this.isMobile = false});
+
+  final bool isMobile;
+
+  static const _special = [ztDailyPlaylist, ztHeartPlaylist, ztRoamPlaylist, ztRadarPlaylist];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = ZtColors.of(context);
+    final pad = isMobile ? 16.0 : 8.0;
+
+    return ListView(
+      padding: EdgeInsets.fromLTRB(pad, isMobile ? 10 : 8, pad, 28),
+      children: [
+        ZtPageTitle(
+          title: '发现',
+          showBrand: isMobile,
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: c.divider),
+            ),
+            child: Text('听歌手记', style: TextStyle(fontSize: 12, color: c.textSecondary)),
+          ),
+        ),
+        const SizedBox(height: 14),
+        _HeroBanner(onPlay: () {
+          ref.read(playerProvider.notifier).playTrack(ztTracks.first);
+        }),
+        const SizedBox(height: 20),
+        const SectionHeader(title: '专属歌单', action: '查看全部'),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth > 680 ? 4 : 2;
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _special.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.45,
+              ),
+              itemBuilder: (context, i) {
+                final p = _special[i];
+                return _SpecialCard(
+                  playlist: p,
+                  onTap: () => ref.read(openedPlaylistProvider.notifier).state = p,
+                );
+              },
+            );
+          },
+        ),
+        const SizedBox(height: 20),
+        const SectionHeader(title: '新歌速递'),
+        const SizedBox(height: 6),
+        for (var i = 0; i < 5 && i < ztTracks.length; i++) TrackTile(track: ztTracks[i], index: i),
+      ],
+    );
+  }
+}
+
+class _HeroBanner extends StatelessWidget {
+  const _HeroBanner({required this.onPlay});
+
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 172,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(ZtRadii.xl),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF6B2FB3), Color(0xFFB02A6B), Color(0xFF1B1035)],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Text('今日私藏',
+                style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600)),
+          ),
+          const Spacer(),
+          const Text('今晚的单曲循环',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white)),
+          const SizedBox(height: 3),
+          Text('哲听编辑部 · 每日更新',
+              style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.72))),
+          const SizedBox(height: 10),
+          InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onPlay,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Text('立即聆听',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1B1035))),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SpecialCard extends StatelessWidget {
+  const _SpecialCard({required this.playlist, required this.onTap});
+
+  final ZtPlaylist playlist;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(ZtRadii.lg),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(ZtRadii.lg),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: playlist.coverColors,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            const Spacer(),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    playlist.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
+                  ),
+                ),
+                const Icon(Icons.play_circle_outline, size: 18, color: Colors.white70),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              playlist.subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.78)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

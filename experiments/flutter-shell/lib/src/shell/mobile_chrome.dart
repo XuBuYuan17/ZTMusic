@@ -1,0 +1,133 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../pages/player_page.dart';
+import '../state/providers.dart';
+import '../theme/tokens.dart';
+import '../widgets/cover_art.dart';
+
+/// 底部导航上方的迷你播放条。
+class MiniPlayer extends ConsumerWidget {
+  const MiniPlayer({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = ZtColors.of(context);
+    final state = ref.watch(playerProvider);
+    final track = state.track;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Material(
+        color: c.elevated,
+        borderRadius: BorderRadius.circular(18),
+        elevation: 2,
+        shadowColor: Colors.black38,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => openPlayerPage(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                CoverArt(
+                  colors: track.coverColors,
+                  label: track.coverLabel,
+                  size: 40,
+                  radius: ZtRadii.sm,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: c.text,
+                        ),
+                      ),
+                      Text(
+                        track.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: c.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => ref.read(playerProvider.notifier).togglePlay(),
+                  icon: Icon(
+                    state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: c.text,
+                  ),
+                ),
+                Icon(Icons.queue_music, size: 22, color: c.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 移动端底部四标签：发现 / 搜索 / 资料库 / 设置（顺序与 Tauri 版一致）。
+class MobileBottomNav extends ConsumerWidget {
+  const MobileBottomNav({super.key});
+
+  static const _tabs = [
+    (ZtView.explore, Icons.explore_outlined, Icons.explore, '发现'),
+    (ZtView.search, Icons.search_outlined, Icons.search, '搜索'),
+    (ZtView.library, Icons.library_music_outlined, Icons.library_music, '资料库'),
+    (ZtView.settings, Icons.settings_outlined, Icons.settings, '设置'),
+  ];
+
+  int _indexFor(ZtView view) {
+    switch (view) {
+      case ZtView.explore:
+      case ZtView.messages:
+        return 0;
+      case ZtView.search:
+        return 1;
+      case ZtView.library:
+      case ZtView.recent:
+      case ZtView.localMusic:
+        return 2;
+      case ZtView.settings:
+      case ZtView.about:
+        return 3;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = ZtColors.of(context);
+    final active = ref.watch(activeViewProvider);
+    return NavigationBar(
+      height: 64,
+      selectedIndex: _indexFor(active),
+      backgroundColor: c.surface,
+      indicatorColor: c.accentSoft,
+      onDestinationSelected: (i) {
+        ref.read(activeViewProvider.notifier).state = _tabs[i].$1;
+        ref.read(openedPlaylistProvider.notifier).state = null;
+      },
+      destinations: [
+        for (final tab in _tabs)
+          NavigationDestination(
+            icon: Icon(tab.$2),
+            selectedIcon: Icon(tab.$3, color: c.accent),
+            label: tab.$4,
+          ),
+      ],
+    );
+  }
+}
