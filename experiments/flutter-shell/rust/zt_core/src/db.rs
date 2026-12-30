@@ -1,13 +1,17 @@
-//! 本地优先的 SQLite 底座（M3 第一步）：建表迁移 + 偏好读写 + C ABI。
+//! 本地优先的 SQLite 底座：建表迁移 + 账号 + 收藏/歌单 + 歌词偏好 + 变更出站队列 + C ABI。
 //!
-//! 搬自 `src-tauri/src/db/`，本轮只搬 [`schema`]（表结构与 `user_version` 迁移）与
-//! [`prefs`]（歌词匹配偏好 + 实验壳需要的设备级键值偏好）；accounts / library / outbox /
-//! track_uid 留到下一轮，所以这里的函数都直接收 `&Connection`，不复制原版的 `Db` 包装。
+//! 搬自 `src-tauri/src/db/`，七个子模块与原仓库一一对应：[`schema`]（表结构与
+//! `user_version` 迁移）、[`accounts`]（本地账号，argon2id）、[`library`]（收藏与跨音源
+//! 混排歌单）、[`prefs`]（歌词匹配偏好 + 实验壳需要的设备级键值偏好）、[`outbox`]（变更
+//! 出站队列）、[`track_uid`]（跨音源唯一键编解码）。所有函数都直接收 `&Connection`，不复制
+//! 原版的 `Db` 包装。
 //!
 //! 与 Tauri 版的差异集中在最外层：原版的 `Db` 是 `tauri::State`，这里改成一根进程级的
-//! `Mutex<Option<Connection>>`（实验壳只有一个库、一个用户），C ABI 见
-//! [`zt_core_db_open`] / [`zt_core_db_close`] / [`zt_core_db_prefs_get`] /
-//! [`zt_core_db_prefs_set`] / [`zt_core_db_prefs_remove`]。
+//! `Mutex<Option<Connection>>`（实验壳只有一个库、一个用户）。C ABI 分两层：
+//! 少量高频且形状简单的走 [`zt_core_db_open`] / [`zt_core_db_close`] /
+//! [`zt_core_db_prefs_get`] / [`zt_core_db_prefs_set`] / [`zt_core_db_prefs_remove`]，
+//! 账号 / 收藏 / 歌单 / 出站队列那二十多个操作统一走一个分发入口
+//! [`ffi::zt_core_db_invoke`]（方法表与协议见该模块的注释）。
 //!
 //! # C ABI 协议
 //!
@@ -29,8 +33,13 @@
 //! 阻塞语义：这些调用在当前线程上直接跑 SQLite，正常是微秒~毫秒级；单连接 + `Mutex`
 //! 串行，Dart 侧可以直接在 UI isolate 上调（与 [`crate::api`] 的网络代理不同）。
 
+mod accounts;
+mod ffi;
+mod library;
+mod outbox;
 mod prefs;
 mod schema;
+mod track_uid;
 
 use std::ffi::{c_char, CStr};
 use std::panic::AssertUnwindSafe;
@@ -42,12 +51,29 @@ use serde_json::{json, Value};
 
 use crate::api::into_c_string;
 
+// 与原仓库 `src-tauri/src/db/mod.rs` 的同一段 `pub use` 对齐（`DbError` 等是实验壳
+// 的键值偏好层新增的）。列出来而不是 `pub use xxx::*`：门面上有哪些函数要一眼能数清。
+pub use accounts::{
+    authenticate, change_password, create_user, delete_user, list_users, verify_password_for,
+    AccountError, LocalUser, MIN_PASSWORD_LEN,
+};
+pub use ffi::zt_core_db_invoke;
+pub use library::{
+    add_favorite, add_playlist_track, create_playlist, delete_playlist, is_favorite,
+    list_favorite_uids, list_favorites, list_playlist_tracks, list_playlists, remove_favorite,
+    remove_playlist_track, rename_playlist, reorder_playlist_tracks, Favorite, FavoriteMeta,
+    Playlist, PlaylistItem,
+};
+pub use outbox::{
+    enqueue, mark_sent, peek_pending, pending_count, OutboxEntry, OutboxOp, OutboxTarget,
+};
 pub use prefs::{
     get_lyric_pref, prefs_get, prefs_get_for, prefs_remove, prefs_remove_for, prefs_set,
     prefs_set_for, remember_auto_pref, set_lyric_pref, DbError, LyricPref, DEVICE_USER_ID,
     MAX_PREF_KEY_LEN,
 };
 pub use schema::{migrate, SCHEMA_VERSION};
+pub use track_uid::{build_track_uid, parse_track_uid, TrackSource};
 
 /// 与 `src-tauri/src/db/mod.rs` 一致。
 const BUSY_TIMEOUT_MS: u64 = 5000;
@@ -106,6 +132,20 @@ pub(crate) fn test_conn() -> SqlResult<Connection> {
     configure(&conn)?;
     migrate(&conn)?;
     Ok(conn)
+}
+
+/// 全局连接是进程级状态：凡是走 `zt_core_db_*` 导出（会 open/close 它）的测试都必须
+/// 串行跑，否则两个测试互相把对方的连接关掉。`db.rs` 与 `db::ffi` 两边的 ABI 用例
+/// 各自持这把锁；只测纯函数的用例（拿 `test_conn()` 的）不需要。
+#[cfg(test)]
+pub(crate) static FFI_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
+pub(crate) fn ffi_test_guard() -> MutexGuard<'static, ()> {
+    // 前一个持锁的用例 panic 了不该连带拖死这一个。
+    FFI_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// 包住一个 FFI 调用：内部错误转 JSON，panic 兜住不外溢。
@@ -317,6 +357,111 @@ mod tests {
         assert!(err.is_err(), "foreign_keys=ON 必须挡住孤儿行");
     }
 
+    /// 原仓库 `src-tauri/src/db/mod.rs` 的 `foreign_keys_are_enforced`：开着外键时，
+    /// 指向不存在用户的收藏必须写不进去。上一轮没有 library 模块时只能拿
+    /// `lyric_match_prefs` 代验（见上面那条），现在按原样搬回来。
+    #[test]
+    fn foreign_keys_are_enforced() {
+        let conn = open_in_memory().unwrap();
+        let err = add_favorite(
+            &conn,
+            999,
+            &build_track_uid(TrackSource::Netease, "1"),
+            &FavoriteMeta {
+                title: "t".into(),
+                artist: "a".into(),
+                album: String::new(),
+                duration_ms: 1000,
+                cover_url: String::new(),
+            },
+            1,
+        );
+        assert!(
+            err.is_err(),
+            "foreign_keys=ON must reject an orphan favorite row"
+        );
+    }
+
+    /// 四个模块在同一个连接上串一遍：注册 → 收藏 → 歌单 → 出站队列 → 歌词偏好。
+    /// 各模块自己的测试都只用自己那几张表，这条守的是"共用一根连接、共用一套
+    /// `user_id` 时互不冲突"，尤其是不撞上 `prefs` 那行 `DEVICE_USER_ID` 宿主行。
+    #[test]
+    fn every_module_cooperates_on_one_connection() {
+        let conn = open_in_memory().unwrap();
+        prefs_set(&conn, "theme", "dark").unwrap(); // 先落一行设备宿主（id = -1）
+
+        let user = create_user(&conn, "solo@x.com", "correct-horse-9", "独", 1).unwrap();
+        assert!(user > 0, "自增 id 必须是正数，才不会撞上 DEVICE_USER_ID");
+        assert_eq!(
+            list_users(&conn).unwrap().len(),
+            1,
+            "设备宿主行不进账号列表"
+        );
+
+        let uid = build_track_uid(TrackSource::WebDav, "https://h:8443/a.mp3");
+        let meta = FavoriteMeta {
+            title: "曲".into(),
+            artist: "人".into(),
+            album: String::new(),
+            duration_ms: 2000,
+            cover_url: String::new(),
+        };
+        add_favorite(&conn, user, &uid, &meta, 2).unwrap();
+        assert!(is_favorite(&conn, user, &uid).unwrap());
+
+        let playlist = create_playlist(&conn, user, "混排", 3).unwrap();
+        add_playlist_track(&conn, playlist, &uid, None, &meta, 4).unwrap();
+        assert_eq!(list_playlist_tracks(&conn, playlist).unwrap().len(), 1);
+
+        enqueue(
+            &conn,
+            user,
+            OutboxTarget::Favorites,
+            1,
+            OutboxOp::Upsert,
+            "{}",
+            5,
+        )
+        .unwrap();
+        assert_eq!(pending_count(&conn, user).unwrap(), 1);
+        assert_eq!(peek_pending(&conn, user, 10).unwrap().len(), 1);
+
+        set_lyric_pref(&conn, user, &uid, "ncm", "ncm:1", 100, true, 6).unwrap();
+        assert_eq!(
+            get_lyric_pref(&conn, user, &uid)
+                .unwrap()
+                .map(|p| p.binding_id),
+            Some("ncm:1".to_string())
+        );
+
+        // 删号（软删）只关掉登录入口：数据层按 `user_id` 查的接口照常返回数据，
+        // "换人登录后看不到上一个人的收藏"是上层用会话里的 user_id 保证的，不是这里。
+        assert!(delete_user(&conn, user, 7).unwrap());
+        assert_eq!(
+            authenticate(&conn, "solo@x.com", "correct-horse-9").err(),
+            Some(AccountError::UnknownAccount)
+        );
+        assert!(list_users(&conn).unwrap().is_empty());
+        assert_eq!(
+            list_favorites(&conn, user).unwrap().len(),
+            1,
+            "收藏行本身没被软删，仍按 user_id 可查"
+        );
+        assert_eq!(
+            pending_count(&conn, user).unwrap(),
+            1,
+            "待同步的数据不因删号而消失"
+        );
+        // 只有硬删（schema 的 ON DELETE CASCADE）才真的收走
+        conn.execute(
+            "DELETE FROM local_users WHERE id = ?1",
+            rusqlite::params![user],
+        )
+        .unwrap();
+        assert!(list_favorites(&conn, user).unwrap().is_empty());
+        assert_eq!(pending_count(&conn, user).unwrap(), 0);
+    }
+
     #[test]
     fn migrate_twice_is_a_no_op() {
         let conn = open_in_memory().unwrap();
@@ -391,9 +536,11 @@ mod tests {
     }
 
     /// 全局连接是进程级状态，所有走 ABI 的断言都排在同一个测试里按顺序跑，
-    /// 免得并行用例互相踩 open/close。
+    /// 再叠上 [`ffi_test_guard`] 与 `db::ffi` 那条 ABI 用例互斥（cargo 的测试线程是并行的）。
     #[test]
     fn ffi_surface_covers_open_prefs_and_close() {
+        let _serial = ffi_test_guard();
+
         // 1) 未 open 之前，prefs 读写必须 ok:false（且不能 panic）
         let value = reply(zt_core_db_prefs_get(c("theme").as_ptr()));
         assert_eq!(value["ok"], json!(false), "{value}");

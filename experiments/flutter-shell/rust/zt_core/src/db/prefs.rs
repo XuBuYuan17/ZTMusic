@@ -120,7 +120,8 @@ use serde_json::{Map, Value};
 /// 显式插入 `-1` 也不会把 `sqlite_sequence` 抬高，正数序列照常从 1 开始。
 pub const DEVICE_USER_ID: i64 = -1;
 /// 偏好行占用的邮箱，只为满足 `email NOT NULL UNIQUE`，不代表一个能登录的账号。
-const DEVICE_PREFS_EMAIL: &str = "device@zheting.local";
+/// `pub(crate)`：`accounts.rs` 的测试要拿它确认这行不会从账号列表里冒出来。
+pub(crate) const DEVICE_PREFS_EMAIL: &str = "device@zheting.local";
 /// 键长上限：偏好键是代码里写死的标识符，超长基本等于调用方把整段文本塞进来了。
 pub const MAX_PREF_KEY_LEN: usize = 128;
 
@@ -173,7 +174,9 @@ fn validate_key(key: &str) -> Result<(), DbError> {
     Ok(())
 }
 
-fn now_ms() -> i64 {
+/// 毫秒时间戳。`pub(crate)` 是给 `db::ffi` 的 C ABI 层复用的：数据层一律由调用方给时间，
+/// 但过 FFI 时不可能让 Dart 传时钟，就由这一层取。
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)

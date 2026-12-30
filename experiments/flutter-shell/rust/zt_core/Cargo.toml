@@ -18,6 +18,13 @@ tokio = { version = "1", default-features = false, features = ["rt-multi-thread"
 # 与 src-tauri/Cargo.toml 同版本同特性：bundled 自带 SQLite C 源码（走 cc），
 # 不依赖系统库，MSVC / windows-gnu / Android NDK 三个目标都能编。
 rusqlite = { version = "0.32", features = ["bundled"] }
+# 本地账号口令摘要，与 src-tauri/Cargo.toml 同版本：纯 Rust（blake2 + password-hash +
+# base64ct），没有 C 依赖，Android 交叉编译与 rusqlite bundled 一样无障碍。
+# 只取默认特性（不开 additional-algorithms，yd/scrypt 用不到）。
+argon2 = "0.5"
+# 盐的熵源，与 src-tauri 同为 0.2：`accounts.rs` 用的是 `getrandom::getrandom` 的 0.2 API，
+# 0.3 起该函数改名，锁在 0.2 才能逐字搬。已在 reqwest/rustls 的传递依赖树里，不新增编译单元。
+getrandom = "0.2"
 
 [profile.release]
 lto = true
