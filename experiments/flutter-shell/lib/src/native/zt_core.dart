@@ -19,6 +19,13 @@ typedef _StringFreeDart = void Function(Pointer<Utf8> ptr);
 typedef _ApiRequestNative = Pointer<Utf8> Function(Pointer<Utf8> requestJson);
 typedef _ApiRequestDart = Pointer<Utf8> Function(Pointer<Utf8> requestJson);
 
+typedef _DbNoArgNative = Pointer<Utf8> Function();
+typedef _DbNoArgDart = Pointer<Utf8> Function();
+typedef _DbOneArgNative = Pointer<Utf8> Function(Pointer<Utf8> a);
+typedef _DbOneArgDart = Pointer<Utf8> Function(Pointer<Utf8> a);
+typedef _DbTwoArgNative = Pointer<Utf8> Function(Pointer<Utf8> a, Pointer<Utf8> b);
+typedef _DbTwoArgDart = Pointer<Utf8> Function(Pointer<Utf8> a, Pointer<Utf8> b);
+
 /// Rust 核（`rust/zt_core`）的 Dart 侧 FFI 门面。
 ///
 /// 动态库缺失时（例如没编 Rust 核的纯界面预览）[maybe] 返回 null，
@@ -42,11 +49,43 @@ class ZtCore {
 
   late final _ApiRequestDart? _apiRequest = _lookupApiRequest();
 
+  late final _DbOneArgDart? _dbOpen = _lookupDb<_DbOneArgNative, _DbOneArgDart>('zt_core_db_open');
+  late final _DbNoArgDart? _dbClose = _lookupDb<_DbNoArgNative, _DbNoArgDart>('zt_core_db_close');
+  late final _DbOneArgDart? _dbPrefsGet =
+      _lookupDb<_DbOneArgNative, _DbOneArgDart>('zt_core_db_prefs_get');
+  late final _DbTwoArgDart? _dbPrefsSet =
+      _lookupDb<_DbTwoArgNative, _DbTwoArgDart>('zt_core_db_prefs_set');
+  late final _DbOneArgDart? _dbPrefsRemove =
+      _lookupDb<_DbOneArgNative, _DbOneArgDart>('zt_core_db_prefs_remove');
+
   _ApiRequestDart? _lookupApiRequest() {
     try {
       return _lib.lookupFunction<_ApiRequestNative, _ApiRequestDart>('zt_core_api_request');
     } catch (_) {
       return null;
+    }
+  }
+
+  T? _lookupDb<N extends Function, T extends Function>(String symbol) {
+    try {
+      return _lib.lookupFunction<N, T>(symbol);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _decodeOrError(Pointer<Utf8> out, String label) {
+    if (out == nullptr) {
+      return {'ok': false, 'error': '$label returned null'};
+    }
+    try {
+      final decoded = jsonDecode(out.toDartString());
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      return {'ok': false, 'error': 'invalid response json'};
+    } finally {
+      _stringFree(out);
     }
   }
 
@@ -138,6 +177,64 @@ class ZtCore {
       }
     } finally {
       calloc.free(input);
+    }
+  }
+
+  /// 数据库 / 偏好能力探测：旧版动态库没有 `zt_core_db_*` 时返回 false。
+  bool get supportsDb => _dbOpen != null && _dbPrefsGet != null && _dbPrefsSet != null;
+
+  /// 打开（或切换）数据库。`path` 为空或 `:memory:` 时打开内存库。
+  /// 返回值形如 `{"ok": bool, "error"?: string}`。
+  Map<String, dynamic> dbOpen(String path) {
+    final fn = _dbOpen;
+    if (fn == null) return {'ok': false, 'error': 'zt_core_db_open unavailable'};
+    final ptr = path.toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_db_open');
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  Map<String, dynamic> dbClose() {
+    final fn = _dbClose;
+    if (fn == null) return {'ok': false, 'error': 'zt_core_db_close unavailable'};
+    return _decodeOrError(fn(), 'zt_core_db_close');
+  }
+
+  /// 返回 `{"ok": bool, "value": string|null, "error"?: string}`。
+  Map<String, dynamic> dbPrefsGet(String key) {
+    final fn = _dbPrefsGet;
+    if (fn == null) return {'ok': false, 'value': null, 'error': 'zt_core_db_prefs_get unavailable'};
+    final ptr = key.toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_db_prefs_get');
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  Map<String, dynamic> dbPrefsSet(String key, String value) {
+    final fn = _dbPrefsSet;
+    if (fn == null) return {'ok': false, 'error': 'zt_core_db_prefs_set unavailable'};
+    final k = key.toNativeUtf8();
+    final v = value.toNativeUtf8();
+    try {
+      return _decodeOrError(fn(k, v), 'zt_core_db_prefs_set');
+    } finally {
+      calloc.free(k);
+      calloc.free(v);
+    }
+  }
+
+  Map<String, dynamic> dbPrefsRemove(String key) {
+    final fn = _dbPrefsRemove;
+    if (fn == null) return {'ok': false, 'error': 'zt_core_db_prefs_remove unavailable'};
+    final ptr = key.toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_db_prefs_remove');
+    } finally {
+      calloc.free(ptr);
     }
   }
 
