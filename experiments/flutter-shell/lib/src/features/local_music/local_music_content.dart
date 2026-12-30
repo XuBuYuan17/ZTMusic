@@ -217,13 +217,14 @@ Widget _reveal(
     tween: Tween<double>(begin: 0.0, end: open ? 1.0 : 0.0),
     duration: ZtMotion.effective(context, ZtMotion.medium),
     curve: ZtMotion.standard,
-    builder: (context, factor) => ClipRect(
+    builder: (context, factor, _) => ClipRect(
       child: Align(
         alignment: Alignment.topCenter,
         heightFactor: factor,
         child: child,
       ),
     ),
+    child: child,
   );
 }
 

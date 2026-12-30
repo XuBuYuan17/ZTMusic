@@ -61,7 +61,7 @@ class _WebDavPanelState extends State<WebDavPanel> {
 
   void _connect() {
     if (!_formReady || _connecting) return;
-    FocusScope.maybeOf(context)?.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _phase = _Phase.connecting;
       _message = '';

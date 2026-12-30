@@ -118,7 +118,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                 '保留后台播放与桌面歌词，从系统托盘恢复窗口',
                 _minimizeToTray,
                 (v) => setState(() => _minimizeToTray = v),
-                Icons.horizontal_dock,
+                Icons.minimize,
               ),
               Divider(height: 1, color: c.divider),
               _switchRow(
