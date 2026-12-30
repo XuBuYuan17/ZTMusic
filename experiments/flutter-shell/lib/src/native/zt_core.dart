@@ -55,6 +55,8 @@ class ZtCore {
   late final _DbTwoArgDart? _dbPrefsSet = _lookupDbPrefsSet();
   late final _DbOneArgDart? _dbPrefsRemove = _lookupDbPrefsRemove();
   late final _DbOneArgDart? _dbInvoke = _lookupDbInvoke();
+  late final _DbOneArgDart? _webdavList = _lookupWebdavList();
+  late final _DbOneArgDart? _webdavCache = _lookupWebdavCache();
 
   _ApiRequestDart? _lookupApiRequest() {
     try {
@@ -107,6 +109,22 @@ class ZtCore {
   _DbOneArgDart? _lookupDbInvoke() {
     try {
       return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_db_invoke');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbOneArgDart? _lookupWebdavList() {
+    try {
+      return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_webdav_list_audio');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbOneArgDart? _lookupWebdavCache() {
+    try {
+      return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_webdav_cache_audio');
     } catch (_) {
       return null;
     }
@@ -296,6 +314,46 @@ class ZtCore {
     final ptr = jsonEncode(payload).toNativeUtf8();
     try {
       return _decodeOrError(fn(ptr), 'zt_core_db_invoke');
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  /// WebDAV 能力探测（`zt_core_webdav_list_audio` / `zt_core_webdav_cache_audio`）。
+  bool get supportsWebdav => _webdavList != null && _webdavCache != null;
+
+  /// 列出 WebDAV 音频文件。入参 `{url, username, password}`；同步阻塞（≤15s），
+  /// 请放到 `Isolate.run` 调用。返回 `{ok, tracks, error}`。
+  Map<String, dynamic> webdavListAudio(Map<String, dynamic> request) {
+    final fn = _webdavList;
+    if (fn == null) {
+      return {'ok': false, 'tracks': const <Object?>[], 'error': 'zt_core_webdav_list_audio unavailable'};
+    }
+    final ptr = jsonEncode(request).toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_webdav_list_audio');
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  /// 下载并缓存 WebDAV 音频。入参 `{url, baseUrl, username, password, cacheDir}`；
+  /// 同步阻塞（长下载可达数百秒），必须在后台 isolate 调用。返回 `{ok, path, mime, cached, size, error}`。
+  Map<String, dynamic> webdavCacheAudio(Map<String, dynamic> request) {
+    final fn = _webdavCache;
+    if (fn == null) {
+      return {
+        'ok': false,
+        'path': null,
+        'mime': null,
+        'cached': false,
+        'size': 0,
+        'error': 'zt_core_webdav_cache_audio unavailable',
+      };
+    }
+    final ptr = jsonEncode(request).toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_webdav_cache_audio');
     } finally {
       calloc.free(ptr);
     }
