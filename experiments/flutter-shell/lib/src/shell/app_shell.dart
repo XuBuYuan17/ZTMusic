@@ -38,13 +38,39 @@ class AppShell extends ConsumerWidget {
       height: size.height,
       isAndroid: platform == TargetPlatform.android,
     );
-    // 桌面快捷键：Ctrl/Cmd + K 打开搜索浮层（对应原仓库 installKeyboardShortcuts 的 onSearch）。
+    // 全局键盘快捷键，对照原仓库 `app/keyboard-shortcuts.ts`：
+    // Ctrl/Cmd+K 搜索浮层；空格/K 播放暂停；←/→ 上一首/下一首；↑/↓ 音量；M 静音；? 快捷键帮助。
+    // 文本输入框聚焦时全部忽略。
+    final player = ref.read(playerProvider.notifier);
+    void guarded(void Function() action) {
+      if (_isEditingText()) return;
+      action();
+    }
+
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-            showSearchOverlay(context, isMobile: mobile),
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-            showSearchOverlay(context, isMobile: mobile),
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => guarded(
+              () => showSearchOverlay(context, isMobile: mobile),
+            ),
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () => guarded(
+              () => showSearchOverlay(context, isMobile: mobile),
+            ),
+        const SingleActivator(LogicalKeyboardKey.space): () =>
+            guarded(player.togglePlay),
+        const SingleActivator(LogicalKeyboardKey.keyK): () =>
+            guarded(player.togglePlay),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            guarded(player.previous),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            guarded(player.next),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            guarded(() => player.adjustVolume(0.05)),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            guarded(() => player.adjustVolume(-0.05)),
+        const SingleActivator(LogicalKeyboardKey.keyM): () =>
+            guarded(player.toggleMute),
+        const SingleActivator(LogicalKeyboardKey.slash, shift: true): () =>
+            guarded(() => _showShortcutHelp(context)),
       },
       child: Focus(
         autofocus: true,
@@ -52,6 +78,23 @@ class AppShell extends ConsumerWidget {
       ),
     );
   }
+}
+
+bool _isEditingText() {
+  final ctx = FocusManager.instance.primaryFocus?.context;
+  if (ctx == null) return false;
+  if (ctx.widget is EditableText) return true;
+  return ctx.findAncestorStateOfType<EditableTextState>() != null;
+}
+
+void _showShortcutHelp(BuildContext context) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      const SnackBar(
+        content: Text('快捷键：空格/K 播放暂停 · ←/→ 上一首/下一首 · ↑/↓ 音量 · M 静音 · Ctrl+K 搜索 · ? 帮助'),
+      ),
+    );
 }
 
 class _DesktopShell extends ConsumerWidget {

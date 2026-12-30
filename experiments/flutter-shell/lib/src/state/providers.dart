@@ -35,27 +35,56 @@ class PlayerState {
     required this.queue,
     required this.index,
     required this.playing,
+    this.volume = 0.8,
   });
 
   final List<ZtTrack> queue;
   final int index;
   final bool playing;
 
+  /// 音量 0..1（对应原仓库 player.volume，键盘 ↑/↓/M 快捷键驱动）。
+  final double volume;
+
   ZtTrack get track => queue[index];
 
-  PlayerState copyWith({List<ZtTrack>? queue, int? index, bool? playing}) {
+  PlayerState copyWith({
+    List<ZtTrack>? queue,
+    int? index,
+    bool? playing,
+    double? volume,
+  }) {
     return PlayerState(
       queue: queue ?? this.queue,
       index: index ?? this.index,
       playing: playing ?? this.playing,
+      volume: volume ?? this.volume,
     );
   }
 }
 
 class PlayerController extends Notifier<PlayerState> {
+  double _lastVolume = 0.8;
+
   @override
   PlayerState build() {
     return PlayerState(queue: ztTracks, index: 0, playing: false);
+  }
+
+  void setVolume(double value) {
+    final clamped = value.clamp(0.0, 1.0).toDouble();
+    if (clamped > 0) _lastVolume = clamped;
+    state = state.copyWith(volume: clamped);
+  }
+
+  void adjustVolume(double delta) => setVolume(state.volume + delta);
+
+  void toggleMute() {
+    if (state.volume > 0) {
+      _lastVolume = state.volume;
+      state = state.copyWith(volume: 0);
+    } else {
+      state = state.copyWith(volume: _lastVolume > 0 ? _lastVolume : 0.8);
+    }
   }
 
   void togglePlay() {
@@ -82,6 +111,7 @@ class PlayerController extends Notifier<PlayerState> {
         queue: [...state.queue, track],
         index: state.queue.length,
         playing: true,
+        volume: state.volume,
       );
     }
   }
