@@ -69,7 +69,7 @@ class ZtPlayer {
         })
         .handleError((Object error) {
           debugPrint('[zt_player] 状态流异常：$error');
-        }, test: (Object error) => error is PlatformException || error is MissingPluginException);
+        }, test: (Object? error) => error is PlatformException || error is MissingPluginException);
   }
 
   /// 原生版本号；非 Android 或插件未注册时为 null。
