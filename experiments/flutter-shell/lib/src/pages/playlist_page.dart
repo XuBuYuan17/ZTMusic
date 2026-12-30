@@ -5,13 +5,13 @@ import '../features/playlist/playlist_action_sheet.dart';
 import '../features/playlist/playlist_edit_modal.dart';
 import '../features/playlist/playlist_sort_sheet.dart';
 import '../features/playlist/playlist_toolbar.dart';
+import '../features/playlist/playlist_track_table.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/cover_art.dart';
 import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
-import '../widgets/track_tile.dart';
 
 class PlaylistPage extends ConsumerStatefulWidget {
   const PlaylistPage({
@@ -220,7 +220,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
             title: _selecting ? '多选模式 · 歌曲 ${tracks.length} 首' : '歌曲 ${tracks.length} 首',
           ),
           const SizedBox(height: 6),
-          for (var i = 0; i < tracks.length; i++) TrackTile(track: tracks[i], index: i),
+          PlaylistTrackTable(tracks: tracks, mobile: mobile),
         ],
       ],
     );
