@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/song_menu/song_context_menu.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
@@ -25,6 +26,7 @@ class TrackTile extends ConsumerWidget {
       hoverColor: c.hover,
       semanticLabel: '${track.title}，${track.artist}',
       onTap: () => ref.read(playerProvider.notifier).playTrack(track),
+      onLongPress: () => showSongContextMenu(context, track: track),
       pressedScale: 0.985,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
@@ -79,8 +81,16 @@ class TrackTile extends ConsumerWidget {
                 child: Icon(Icons.graphic_eq, size: 16, color: c.accent),
               ),
             Text(track.duration, style: TextStyle(fontSize: 12, color: c.textTertiary)),
-            const SizedBox(width: 8),
-            Icon(Icons.more_horiz, size: 18, color: c.textTertiary),
+            const SizedBox(width: 4),
+            ZtPressable(
+              semanticLabel: '歌曲操作',
+              pressedScale: 0.85,
+              onTap: () => showSongContextMenu(context, track: track),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(Icons.more_horiz, size: 18, color: c.textTertiary),
+              ),
+            ),
           ],
         ),
       ),
