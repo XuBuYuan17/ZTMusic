@@ -1,0 +1,100 @@
+name: Flutter Experiment Build
+
+# 仅手动触发：experiment/flutter-ui 分支的 Flutter UI + Rust FFI 实验壳构建。
+# PR / push 不触发，不影响现有 Tauri 构建链路。
+on:
+  workflow_dispatch:
+    inputs:
+      build_windows:
+        description: '构建 Windows 桌面版'
+        type: boolean
+        default: true
+      build_android:
+        description: '构建 Android APK'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: ${{ inputs.build_windows }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: experiments/flutter-shell
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Rust core (Windows DLL)
+        run: cargo build --release --manifest-path rust/zt_core/Cargo.toml
+
+      - name: Test Rust core
+        run: cargo test --manifest-path rust/zt_core/Cargo.toml
+
+      - name: Generate platform runners
+        run: flutter create --platforms=windows --org com.zheting --project-name zt_flutter_exp .
+
+      - name: Build Windows app
+        run: flutter build windows --release
+
+      - name: Copy zt_core.dll next to exe
+        shell: pwsh
+        run: Copy-Item rust/zt_core/target/release/zt_core.dll build/windows/x64/runner/Release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zt-flutter-exp-windows
+          path: experiments/flutter-shell/build/windows/x64/runner/Release/
+          retention-days: 14
+
+  android:
+    if: ${{ inputs.build_android }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: experiments/flutter-shell
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Resolve Android NDK
+        run: |
+          echo "ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)" >> "$GITHUB_ENV"
+
+      - name: Generate platform runners
+        run: flutter create --platforms=android --org com.zheting --project-name zt_flutter_exp .
+
+      - name: Build Rust core (.so per ABI)
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --release --manifest-path rust/zt_core/Cargo.toml
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zt-flutter-exp-android-apk
+          path: experiments/flutter-shell/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14

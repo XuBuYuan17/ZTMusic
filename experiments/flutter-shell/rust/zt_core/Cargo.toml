@@ -1,0 +1,12 @@
+[package]
+name = "zt_core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "哲听 Flutter 实验的 Rust 核心 FFI 门面"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[profile.release]
+lto = true

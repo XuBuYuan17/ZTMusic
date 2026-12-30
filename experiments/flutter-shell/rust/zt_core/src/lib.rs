@@ -1,0 +1,77 @@
+//! 哲听 Flutter 实验的 Rust 内核 FFI 门面。
+//!
+//! 对外只暴露稳定的 C ABI。当前先放版本号与 SSRF 白名单校验作为链路验证；
+//! 后续把 `src-tauri/src/api.rs` 的请求代理、WebDAV、同步传输逐步搬进来。
+
+use std::ffi::{c_char, CStr, CString};
+
+const ABI_VERSION: u32 = 1;
+const CORE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-flutter-experiment");
+
+/// 与 `src-tauri/src/api.rs` 的 `NETEASE_ALLOWED_HOSTS` 保持一致（精确匹配）。
+const NETEASE_ALLOWED_HOSTS: &[&str] = &[
+    "music.xubuyuan.top",
+    "music.163.com",
+    "interface.music.163.com",
+    "interface3.music.163.com",
+];
+
+#[no_mangle]
+pub extern "C" fn zt_core_abi_version() -> u32 {
+    ABI_VERSION
+}
+
+/// 返回新分配的 C 字符串，调用方必须用 [`zt_core_string_free`] 释放。
+#[no_mangle]
+pub extern "C" fn zt_core_version() -> *mut c_char {
+    CString::new(CORE_VERSION)
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "C" fn zt_core_string_free(ptr: *mut c_char) {
+    if ptr.is_null() {
+        return;
+    }
+    // SAFETY: 指针只来自本库的 zt_core_version，且每个指针只释放一次。
+    unsafe {
+        drop(CString::from_raw(ptr));
+    }
+}
+
+/// 返回 1 表示 host 在网易云白名单内，0 表示拒绝；空指针或非法 UTF-8 一律拒绝。
+#[no_mangle]
+pub extern "C" fn zt_core_host_allowed(host: *const c_char) -> i32 {
+    if host.is_null() {
+        return 0;
+    }
+    // SAFETY: 调用方保证传进来的是以 NUL 结尾的 C 字符串。
+    let Ok(text) = unsafe { CStr::from_ptr(host) }.to_str() else {
+        return 0;
+    };
+    i32::from(NETEASE_ALLOWED_HOSTS.iter().any(|h| *h == text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whitelist_matches_exactly() {
+        let allowed = CString::new("music.163.com").unwrap();
+        let denied_suffix = CString::new("attacker-music.163.com").unwrap();
+        assert_eq!(zt_core_host_allowed(allowed.as_ptr()), 1);
+        assert_eq!(zt_core_host_allowed(denied_suffix.as_ptr()), 0);
+        assert_eq!(zt_core_host_allowed(std::ptr::null()), 0);
+    }
+
+    #[test]
+    fn version_round_trips() {
+        let ptr = zt_core_version();
+        assert!(!ptr.is_null());
+        let text = unsafe { CStr::from_ptr(ptr) }.to_str().unwrap().to_owned();
+        zt_core_string_free(ptr);
+        assert!(text.ends_with("-flutter-experiment"));
+    }
+}
