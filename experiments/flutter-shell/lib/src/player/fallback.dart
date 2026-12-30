@@ -122,13 +122,13 @@ class FallbackMachine {
   /// 替换整个候选列表（切歌或填充完成）：游标复位到第一个、清空失败记录。
   void updateUrls(Iterable<Object?>? urls) {
     _urls.clear();
-    _absorb(urls);
+    _failed.clear();
     _index = -1;
     _attempts = 0;
     _failures = 0;
     _fillPending = false;
     _exhaustedReported = false;
-    _failed.clear();
+    _absorb(urls);
   }
 
   /// 增量合并后台填充出来的候选：忽略非字符串、空串、已失败项与重复项，
