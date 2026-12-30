@@ -49,14 +49,11 @@ class ZtCore {
 
   late final _ApiRequestDart? _apiRequest = _lookupApiRequest();
 
-  late final _DbOneArgDart? _dbOpen = _lookupDb<_DbOneArgNative, _DbOneArgDart>('zt_core_db_open');
-  late final _DbNoArgDart? _dbClose = _lookupDb<_DbNoArgNative, _DbNoArgDart>('zt_core_db_close');
-  late final _DbOneArgDart? _dbPrefsGet =
-      _lookupDb<_DbOneArgNative, _DbOneArgDart>('zt_core_db_prefs_get');
-  late final _DbTwoArgDart? _dbPrefsSet =
-      _lookupDb<_DbTwoArgNative, _DbTwoArgDart>('zt_core_db_prefs_set');
-  late final _DbOneArgDart? _dbPrefsRemove =
-      _lookupDb<_DbOneArgNative, _DbOneArgDart>('zt_core_db_prefs_remove');
+  late final _DbOneArgDart? _dbOpen = _lookupDbOpen();
+  late final _DbNoArgDart? _dbClose = _lookupDbClose();
+  late final _DbOneArgDart? _dbPrefsGet = _lookupDbPrefsGet();
+  late final _DbTwoArgDart? _dbPrefsSet = _lookupDbPrefsSet();
+  late final _DbOneArgDart? _dbPrefsRemove = _lookupDbPrefsRemove();
 
   _ApiRequestDart? _lookupApiRequest() {
     try {
@@ -66,9 +63,41 @@ class ZtCore {
     }
   }
 
-  T? _lookupDb<N extends Function, T extends Function>(String symbol) {
+  _DbOneArgDart? _lookupDbOpen() {
     try {
-      return _lib.lookupFunction<N, T>(symbol);
+      return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_db_open');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbNoArgDart? _lookupDbClose() {
+    try {
+      return _lib.lookupFunction<_DbNoArgNative, _DbNoArgDart>('zt_core_db_close');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbOneArgDart? _lookupDbPrefsGet() {
+    try {
+      return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_db_prefs_get');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbTwoArgDart? _lookupDbPrefsSet() {
+    try {
+      return _lib.lookupFunction<_DbTwoArgNative, _DbTwoArgDart>('zt_core_db_prefs_set');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbOneArgDart? _lookupDbPrefsRemove() {
+    try {
+      return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_db_prefs_remove');
     } catch (_) {
       return null;
     }
