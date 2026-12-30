@@ -25,6 +25,10 @@ argon2 = "0.5"
 # 盐的熵源，与 src-tauri 同为 0.2：`accounts.rs` 用的是 `getrandom::getrandom` 的 0.2 API，
 # 0.3 起该函数改名，锁在 0.2 才能逐字搬。已在 reqwest/rustls 的传递依赖树里，不新增编译单元。
 getrandom = "0.2"
+# B 站 WBI 签名的 `w_rid = md5(query + mixin)`。原版签名在前端做（`lxCrypto('md5', …)`），
+# Rust 侧要自己算。md-5 是纯 Rust（digest 0.10 那一套，block-buffer / crypto-common / typenum
+# 已在锁文件里），没有 C 依赖，MSVC / windows-gnu / Android NDK 都无障碍；不开 openssl。
+md-5 = "0.10"
 
 # 与 src-tauri 的 dev-channel 对齐：dev 构建换一套 AppUserModelID，Nagi 桥写出去的
 # `media_<id>.json` 跟着换名，正式版与 dev 版才不会互相覆盖同一个文件。默认不开（正式包口径）。

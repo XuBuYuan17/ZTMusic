@@ -3,7 +3,8 @@
 //! 对外只暴露稳定的 C ABI。这里保留版本号与 SSRF 白名单校验两个轻量导出，
 //! 网络代理（`zt_core_api_request`）在 [`api`] 模块，本地数据库（`zt_core_db_*`）在
 //! [`db`] 模块，WebDAV 扫描与音频缓存（`zt_core_webdav_*`）在 [`webdav`] 模块，
-//! PocketBase 同步（`zt_core_sync_*`）在 [`sync`] 模块。
+//! PocketBase 同步（`zt_core_sync_*`）在 [`sync`] 模块，B 站纯逻辑（`zt_core_bili_*`）在
+//! [`bilibili`] 模块。
 //!
 //! 所有返回 `*mut c_char` 的导出共用 [`zt_core_string_free`] 释放，出错一律是
 //! `{"ok":false,...}` 的 JSON，不会把 panic 或裸指针漏给宿主。
@@ -30,6 +31,9 @@ pub mod nagi_bridge;
 // pb_date / pb_escape / list_url 与合并策略这些纯逻辑要能被 rlib 使用者与测试直接调，
 // 对外的契约是 `zt_core_sync_set_session` / `zt_core_sync_status` / `zt_core_sync_flush`。
 pub mod sync;
+// B 站模块的纯逻辑（WBI 签名、BV 号 / 链接解析、接口地址与表单构造、响应映射）。
+// 目前只搬不联网的部分，会话与请求仍在 Dart 侧；对外的契约是 `zt_core_bili_*`。
+pub mod bilibili;
 
 const ABI_VERSION: u32 = 1;
 const CORE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-flutter-experiment");
