@@ -142,14 +142,22 @@ class _SongContextMenuState extends ConsumerState<_SongContextMenu> {
                     label: '查看歌手',
                     trailing: track.artist,
                     trailingIcon: Icons.chevron_right_rounded,
-                    onTap: () => closeAndTip('查看歌手「${track.artist}」（演示）'),
+                    onTap: () {
+                      final nav = ref.read(activeViewProvider.notifier);
+                      Navigator.of(context).pop();
+                      nav.state = ZtView.artist;
+                    },
                   ),
                   _ActionRow(
                     icon: Icons.library_music,
                     label: '查看专辑',
                     trailing: track.album,
                     trailingIcon: Icons.chevron_right_rounded,
-                    onTap: () => closeAndTip('查看专辑「${track.album}」（演示）'),
+                    onTap: () {
+                      final nav = ref.read(activeViewProvider.notifier);
+                      Navigator.of(context).pop();
+                      nav.state = ZtView.album;
+                    },
                   ),
                   _GroupDivider(colors: c),
                   _ActionRow(

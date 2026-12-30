@@ -14,6 +14,8 @@ enum ZtView {
   cloudDisk,
   dailyHistory,
   listeningStats,
+  artist,
+  album,
   localMusic,
   messages,
   settings,
