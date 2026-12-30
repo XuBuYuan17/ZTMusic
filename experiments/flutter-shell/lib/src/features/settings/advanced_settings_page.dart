@@ -6,12 +6,14 @@ import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import '../diagnostics/frame_diagnostics_page.dart';
 import '../diagnostics/playback_diagnostics_page.dart';
+import '../playlist/playlist_group_picker.dart';
 import 'settings_kit.dart';
 
 /// 高级设置：对应原仓库 `Settings.svelte` 中 `advanced` 分类
 /// （API 后端地址、接口缓存、持久缓存、`cache_limit_mb`、`PlaybackDiagnostics`、
-/// `FrameDiagnostics`），并保留 `MobileDockSettings` 与 `PlaylistGroupsSettings`
-/// 的入口说明。歌单分组可在本机临时增删改名，不写入存储。
+/// `FrameDiagnostics`），`MobileDockSettings` 只保留入口说明；歌单分组内嵌
+/// [PlaylistGroupsManager]（对照 `PlaylistGroupsSettings.svelte`），
+/// 可在本机临时增删改名，不写入存储。
 class AdvancedSettingsPage extends StatefulWidget {
   const AdvancedSettingsPage({super.key, this.isMobile = false, this.onBack});
 
@@ -29,14 +31,6 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
 
   final TextEditingController _apiCtrl =
       TextEditingController(text: _defaultApiBase);
-  final TextEditingController _groupCtrl = TextEditingController();
-  final TextEditingController _editCtrl = TextEditingController();
-
-  final List<_GroupSpec> _groups = [
-    _GroupSpec('热门', 3),
-    _GroupSpec('通勤', 12),
-    _GroupSpec('健身', 6),
-  ];
 
   int _cacheLimit = 2;
   String _apiStatus = '';
@@ -50,14 +44,9 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
   bool _frameSampling = false;
   String _frameStatus = '';
 
-  String _editing = '';
-  String _pendingDelete = '';
-
   @override
   void dispose() {
     _apiCtrl.dispose();
-    _groupCtrl.dispose();
-    _editCtrl.dispose();
     super.dispose();
   }
 
@@ -84,34 +73,6 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
     messenger?.showSnackBar(
       SnackBar(content: Text(text), duration: const Duration(milliseconds: 1600)),
     );
-  }
-
-  void _addGroup() {
-    final name = _groupCtrl.text.trim();
-    if (name.isEmpty) {
-      _snack('请输入分组名称');
-      return;
-    }
-    if (_groups.any((g) => g.name == name)) {
-      _snack('已存在同名分组');
-      return;
-    }
-    setState(() {
-      _groups.add(_GroupSpec(name.length > 30 ? name.substring(0, 30) : name, 0));
-      _groupCtrl.clear();
-    });
-  }
-
-  void _saveRename(_GroupSpec group) {
-    final name = _editCtrl.text.trim();
-    if (name.isEmpty) {
-      _snack('分组名称不能为空');
-      return;
-    }
-    setState(() {
-      group.name = name.length > 30 ? name.substring(0, 30) : name;
-      _editing = '';
-    });
   }
 
   @override
@@ -367,73 +328,7 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
           ),
         ),
         const SizedBox(height: 12),
-        SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '歌单分组',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: c.text,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '分组仅保存在本设备，删除分组不会删除歌单。',
-                style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: TextField(
-                        controller: _groupCtrl,
-                        maxLength: 30,
-                        style: TextStyle(fontSize: 14, color: c.text),
-                        decoration: InputDecoration(
-                          hintText: '新分组名称',
-                          counterText: '',
-                          hintStyle: TextStyle(fontSize: 14, color: c.textTertiary),
-                          filled: true,
-                          fillColor: c.layer,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(ZtRadii.sm),
-                            borderSide: BorderSide(color: c.divider),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(ZtRadii.sm),
-                            borderSide: BorderSide(color: c.accent),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(ZtRadii.sm),
-                            borderSide: BorderSide(color: c.divider),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _outlineButton(c, '新建分组', _addGroup),
-                ],
-              ),
-              const SizedBox(height: 6),
-              for (final group in _groups) ...[
-                Divider(height: 1, color: c.divider),
-                _groupRow(c, group),
-              ],
-            ],
-          ),
-        ),
+        const PlaylistGroupsManager(),
         const SizedBox(height: 12),
         Text(
           'API 地址、缓存与诊断在本实验壳内只做界面演示：不会修改真实配置，'
@@ -441,107 +336,6 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
           style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
         ),
       ],
-    );
-  }
-
-  Widget _groupRow(ZtColors c, _GroupSpec group) {
-    if (_editing == group.name) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 40,
-                child: TextField(
-                  controller: _editCtrl,
-                  autofocus: true,
-                  maxLength: 30,
-                  style: TextStyle(fontSize: 14, color: c.text),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 10,
-                    ),
-                    filled: true,
-                    fillColor: c.layer,
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(ZtRadii.sm),
-                      borderSide: BorderSide(color: c.divider),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(ZtRadii.sm),
-                      borderSide: BorderSide(color: c.accent),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(ZtRadii.sm),
-                      borderSide: BorderSide(color: c.divider),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            _textButton(c, '保存', () => _saveRename(group), accent: true),
-            _textButton(c, '取消', () => setState(() => _editing = '')),
-          ],
-        ),
-      );
-    }
-    if (_pendingDelete == group.name) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '删除「${group.name}」？歌单会保留。',
-                style: TextStyle(fontSize: 13, color: c.text, height: 1.4),
-              ),
-            ),
-            _textButton(c, '确认删除', () {
-              setState(() {
-                _groups.removeWhere((g) => g.name == group.name);
-                _pendingDelete = '';
-              });
-            }, danger: true),
-            _textButton(c, '取消', () => setState(() => _pendingDelete = '')),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(group.name, style: TextStyle(fontSize: 14, color: c.text)),
-                const SizedBox(height: 2),
-                Text(
-                  '${group.count} 个歌单',
-                  style: TextStyle(fontSize: 12, color: c.textTertiary),
-                ),
-              ],
-            ),
-          ),
-          _textButton(c, '重命名', () {
-            _editCtrl.text = group.name;
-            setState(() {
-              _editing = group.name;
-              _pendingDelete = '';
-            });
-          }, accent: true),
-          _textButton(c, '删除', () => setState(() {
-            _pendingDelete = group.name;
-            _editing = '';
-          }), danger: true),
-        ],
-      ),
     );
   }
 
@@ -652,37 +446,4 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
       ),
     );
   }
-
-  Widget _textButton(
-    ZtColors c,
-    String label,
-    VoidCallback onTap, {
-    bool accent = false,
-    bool danger = false,
-  }) {
-    final color =
-        danger ? const Color(0xFFFF7675) : accent ? c.accent : c.textSecondary;
-    return Padding(
-      padding: const EdgeInsets.only(left: 10),
-      child: ZtPressable(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(ZtRadii.sm),
-        semanticLabel: label,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GroupSpec {
-  _GroupSpec(this.name, this.count);
-
-  String name;
-  int count;
 }
