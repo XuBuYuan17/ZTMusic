@@ -171,6 +171,7 @@ Widget _pageFor(
     return PlaylistPage(
       playlist: opened,
       isMobile: mobile,
+      recommendation: view == ZtView.explore,
       onBack: () => ref.read(openedPlaylistProvider.notifier).state = null,
     );
   }

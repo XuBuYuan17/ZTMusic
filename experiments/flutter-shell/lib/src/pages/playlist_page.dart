@@ -19,11 +19,15 @@ class PlaylistPage extends ConsumerStatefulWidget {
     required this.playlist,
     this.isMobile = false,
     this.onBack,
+    this.recommendation = false,
   });
 
   final ZtPlaylist playlist;
   final bool isMobile;
   final VoidCallback? onBack;
+
+  /// 推荐歌单详情（原仓库 detailType=recommendation）：隐藏网易云专属的收藏/操作面板。
+  final bool recommendation;
 
   @override
   ConsumerState<PlaylistPage> createState() => _PlaylistPageState();
@@ -143,15 +147,16 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                               color: c.text),
                         ),
                       ),
-                      ZtPressable(
-                        pressedScale: 0.88,
-                        semanticLabel: '歌单操作',
-                        onTap: () => showPlaylistActionSheet(context, playlist: playlist),
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: Icon(Icons.more_horiz, size: 22, color: c.textSecondary),
+                      if (!widget.recommendation)
+                        ZtPressable(
+                          pressedScale: 0.88,
+                          semanticLabel: '歌单操作',
+                          onTap: () => showPlaylistActionSheet(context, playlist: playlist),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(Icons.more_horiz, size: 22, color: c.textSecondary),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -177,14 +182,15 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                         icon: const Icon(Icons.play_arrow_rounded, size: 18),
                         label: const Text('播放全部', style: TextStyle(fontSize: 13)),
                       ),
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          minimumSize: const Size(0, 36),
+                      if (!widget.recommendation)
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            minimumSize: const Size(0, 36),
+                          ),
+                          onPressed: () {},
+                          child: const Text('收藏', style: TextStyle(fontSize: 13)),
                         ),
-                        onPressed: () {},
-                        child: const Text('收藏', style: TextStyle(fontSize: 13)),
-                      ),
                     ],
                   ),
                 ],
