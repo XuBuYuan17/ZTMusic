@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
+import '../models/models.dart';
 import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
 import '../widgets/section_header.dart';
@@ -38,7 +39,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final pad = widget.isMobile ? 16.0 : 8.0;
     final trimmed = _query.trim();
     final results = trimmed.isEmpty
-        ? const []
+        ? <ZtTrack>[]
         : ztTracks
             .where((t) => t.title.contains(trimmed) || t.artist.contains(trimmed))
             .toList();
