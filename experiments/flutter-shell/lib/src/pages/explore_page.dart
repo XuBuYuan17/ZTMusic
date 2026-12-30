@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
 import '../features/explore/discover_modules.dart';
+import '../features/social/social_preview.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
@@ -73,6 +74,8 @@ class ExplorePage extends ConsumerWidget {
         const WeeklyListenModule(),
         const SizedBox(height: 20),
         const RecommendedPlaylistsModule(),
+        const SizedBox(height: 20),
+        const SocialPreviewSection(),
         const SizedBox(height: 20),
         const SectionHeader(title: '新歌速递'),
         const SizedBox(height: 6),
