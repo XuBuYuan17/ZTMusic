@@ -188,8 +188,10 @@ void main() {
       expect(find.text('正在配对…'), findsOneWidget);
       expect(find.text('正在等待另一台设备确认…'), findsOneWidget);
 
-      // 组件内部是 1500ms 的 Timer，推进到它走完，否则测试结束会留下 pending timer。
+      // 组件内部是 1500ms 的 Timer，推进到它走完，否则测试结束会留下 pending timer；
+      // 再多推进一帧让状态文案的淡入淡出把旧文案换掉。
       await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('已配对（演示）'), findsOneWidget);
       expect(find.text('重新配对'), findsOneWidget);

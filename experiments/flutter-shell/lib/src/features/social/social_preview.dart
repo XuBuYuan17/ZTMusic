@@ -218,7 +218,8 @@ class SocialPreviewSection extends ConsumerWidget {
             final textHeight =
                 scaler.scale(14) * 1.45 + 2 + scaler.scale(12) * 1.45;
             final topHeight = textHeight > 40 ? textHeight : 40.0;
-            final cardHeight = 14 * 2 + topHeight + 12 + 44;
+            // 预留几像素给字体行高差异（测试字体比系统字体略高）。
+            final cardHeight = 14 * 2 + topHeight + 12 + 44 + 6;
             return SizedBox(
               height: cardHeight,
               child: ListView.separated(
