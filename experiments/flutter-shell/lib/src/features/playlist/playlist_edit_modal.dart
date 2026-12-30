@@ -38,12 +38,13 @@ class ZtPlaylistEdit {
   bool get nameChanged => name != initialName;
   bool get descriptionChanged => description != initialDescription;
 
-  /// 并回歌单模型：简介为空时保留原副标题，其余字段不变。
+  /// 并回歌单模型：与 [descriptionChanged] 同一套 diff 语义——简介改过（含清空成
+  /// 空串）就按编辑结果写回 `subtitle`，未改则保留原副标题，其余字段不变。
   ZtPlaylist applyTo(ZtPlaylist playlist) {
     return ZtPlaylist(
       id: playlist.id,
       name: name,
-      subtitle: description.isEmpty ? playlist.subtitle : description,
+      subtitle: descriptionChanged ? description : playlist.subtitle,
       trackCount: playlist.trackCount,
       coverColors: playlist.coverColors,
       coverLabel: playlist.coverLabel,

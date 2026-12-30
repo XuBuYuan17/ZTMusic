@@ -30,7 +30,8 @@ class PreviewCard extends StatelessWidget {
 
   String get _coverLabel {
     if (label.isNotEmpty) return label;
-    if (title.isNotEmpty) return title.substring(0, 1);
+    // 按 rune 取首个码点，避免把 emoji 代理对截成半个字符
+    if (title.isNotEmpty) return String.fromCharCode(title.runes.first);
     return '♪';
   }
 

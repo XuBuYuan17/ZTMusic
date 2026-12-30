@@ -254,8 +254,9 @@ class _PairingStatus extends StatelessWidget {
       text = '已配对（演示）';
       leading = Icon(Icons.check_circle_outline, size: 16, color: c.accent);
     } else {
-      text = '配对码 3 分钟内有效，过期请点右上角刷新。';
-      leading = Icon(Icons.schedule, size: 16, color: c.textTertiary);
+      // 演示版没有过期计时器，不承诺时限，只说明可手动刷新。
+      text = '配对码仅本次配对有效，可点右上角刷新。';
+      leading = Icon(Icons.info_outline, size: 16, color: c.textTertiary);
     }
 
     return AnimatedSwitcher(

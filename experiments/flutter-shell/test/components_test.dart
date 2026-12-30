@@ -167,7 +167,7 @@ void main() {
       expect(find.text('在另一台设备输入下面的 6 位配对码'), findsOneWidget);
       expect(find.text('开始配对'), findsOneWidget);
       expect(
-        find.text('配对码 3 分钟内有效，过期请点右上角刷新。'),
+        find.text('配对码仅本次配对有效，可点右上角刷新。'),
         findsOneWidget,
       );
       // 一格一位，共 6 个数字 Text
@@ -780,7 +780,7 @@ void main() {
       expect(find.text('免责声明'), findsOneWidget);
       expect(find.textContaining('音乐版权归网易云音乐'), findsOneWidget);
       expect(find.text('技术栈与开源'), findsOneWidget);
-      expect(find.text('Svelte 5'), findsOneWidget);
+      expect(find.text('Flutter 3.50'), findsOneWidget);
       expect(find.textContaining('HarmonyOS Sans'), findsOneWidget);
       expect(find.text('NeteaseCloudMusicApi Enhanced'), findsOneWidget);
     });
@@ -804,8 +804,8 @@ void main() {
   });
 
   group('ZtPlaylistEdit 纯逻辑', () {
-    test('简介留空时 applyTo 保留原副标题，填了就覆盖', () {
-      const ZtPlaylistEdit keep = ZtPlaylistEdit(
+    test('简介改过时 applyTo 按编辑结果写回，未改时保留原副标题', () {
+      const ZtPlaylistEdit cleared = ZtPlaylistEdit(
         name: '雾中来信',
         description: '',
         tags: <String>['民谣'],
@@ -814,12 +814,23 @@ void main() {
         initialDescription: '循环中 · 12 首',
         original: _fogPlaylist,
       );
-      expect(keep.isNew, isFalse);
-      expect(keep.nameChanged, isFalse);
-      // 注意语义不一致：description 留空时 applyTo 会保留原副标题，
-      // 但 descriptionChanged 仍然算「改过」（'' != 原简介）。
-      expect(keep.descriptionChanged, isTrue);
-      expect(keep.applyTo(_fogPlaylist).subtitle, '循环中 · 12 首');
+      expect(cleared.isNew, isFalse);
+      expect(cleared.nameChanged, isFalse);
+      // 留空提交算「清空简介」：applyTo 与 descriptionChanged 语义一致，副标题跟着清空。
+      expect(cleared.descriptionChanged, isTrue);
+      expect(cleared.applyTo(_fogPlaylist).subtitle, '');
+
+      const ZtPlaylistEdit untouched = ZtPlaylistEdit(
+        name: '雾中来信',
+        description: '循环中 · 12 首',
+        tags: <String>['民谣'],
+        isPrivate: false,
+        initialName: '雾中来信',
+        initialDescription: '循环中 · 12 首',
+        original: _fogPlaylist,
+      );
+      expect(untouched.descriptionChanged, isFalse);
+      expect(untouched.applyTo(_fogPlaylist).subtitle, '循环中 · 12 首');
 
       final ZtPlaylistEdit overwrite = ZtPlaylistEdit(
         name: ' 雾中来信 ',

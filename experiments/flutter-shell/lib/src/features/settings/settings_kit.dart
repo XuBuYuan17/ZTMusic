@@ -74,36 +74,44 @@ class SettingsSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final enabled = onChanged != null;
-    return Row(
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 18, color: c.textSecondary),
-          const SizedBox(width: 10),
-        ],
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: enabled ? c.text : c.textTertiary,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 2),
+    // 整行可点即切换；点在 Switch 上时内层手势胜出，只会回调一次。
+    return ZtPressable(
+      onTap: enabled ? () => onChanged!(!value) : null,
+      pressedScale: 0.99,
+      hoverColor: enabled ? c.hover : null,
+      semanticLabel: title,
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 18, color: c.textSecondary),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  subtitle!,
-                  style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.35),
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: enabled ? c.text : c.textTertiary,
+                  ),
                 ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.35),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Switch(value: value, onChanged: onChanged),
-      ],
+          const SizedBox(width: 8),
+          Switch(value: value, onChanged: onChanged),
+        ],
+      ),
     );
   }
 }
@@ -158,7 +166,8 @@ class SettingsPrimaryButton extends StatelessWidget {
     final highlighted = onPressed != null || loading;
     final fg = highlighted ? Colors.white : c.textTertiary;
     return ZtPressable(
-      onTap: onPressed,
+      // 加载态吞掉点击，防重复提交；视觉上仍保持 accent 高亮。
+      onTap: loading ? null : onPressed,
       borderRadius: BorderRadius.circular(14),
       child: AnimatedContainer(
         duration: ZtMotion.effective(context, ZtMotion.fast),

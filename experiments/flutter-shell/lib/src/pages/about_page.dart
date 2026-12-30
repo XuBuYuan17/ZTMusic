@@ -14,13 +14,13 @@ const _contributors = [
 ];
 
 const _stack = [
-  ('Svelte 5', '界面与状态'),
-  ('Vite 8', '构建'),
-  ('Tauri 2', '桌面外壳'),
-  ('Rust', '原生桥接'),
-  ('TypeScript', '类型'),
-  ('Motion', '动画'),
-  ('SQLocal', '本地存储'),
+  ('Flutter 3.50', '界面'),
+  ('Dart 3', '语言'),
+  ('Riverpod 2', '状态'),
+  ('Rust', '核心 FFI'),
+  ('rusqlite', '本地存储'),
+  ('ZtPlayer', 'Android 原生插件'),
+  ('Material 3', '组件与主题'),
 ];
 
 /// 关于页，对照原仓库 `src/lib/pages/AboutPage.svelte`：

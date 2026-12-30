@@ -60,8 +60,10 @@ class _FollowDialogState extends State<_FollowDialog> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final label =
-        widget.userName.isNotEmpty ? widget.userName.substring(0, 1) : '友';
+    // 按 rune 取首个码点，避免把 emoji 代理对截成半个字符
+    final label = widget.userName.isNotEmpty
+        ? String.fromCharCode(widget.userName.runes.first)
+        : '友';
 
     return Dialog(
       backgroundColor: c.surface,

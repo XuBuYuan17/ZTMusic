@@ -38,7 +38,9 @@ class SocialPreview extends StatelessWidget {
     final firstTrack = previewTracks.isNotEmpty ? previewTracks.first : null;
     final avatarColors =
         firstTrack != null ? firstTrack.coverColors : _fallbackAvatarColors;
-    final avatarLabel = title.isNotEmpty ? title.substring(0, 1) : '友';
+    // 按 rune 取首个码点，避免把 emoji 代理对截成半个字符
+    final avatarLabel =
+        title.isNotEmpty ? String.fromCharCode(title.runes.first) : '友';
     final showBottom = previewTracks.isNotEmpty || onPlay != null;
 
     return ZtPressable(

@@ -214,7 +214,7 @@ class _RetryButton extends StatelessWidget {
       duration: ZtMotion.effective(context, ZtMotion.fast),
       child: ZtPressable(
         onTap: retrying ? null : onPressed,
-        semanticLabel: retrying ? '正在重试' : '重试',
+        semanticLabel: retrying ? '正在重试…' : '重试',
         pressedScale: 0.96,
         hoverColor: c.active,
         borderRadius: BorderRadius.circular(ZtRadii.lg),
