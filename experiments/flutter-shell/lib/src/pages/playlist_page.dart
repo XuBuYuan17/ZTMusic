@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/playlist/playlist_action_sheet.dart';
+import '../features/playlist/playlist_edit_modal.dart';
 import '../features/playlist/playlist_sort_sheet.dart';
+import '../features/playlist/playlist_toolbar.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
@@ -29,6 +31,20 @@ class PlaylistPage extends ConsumerStatefulWidget {
 
 class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   String _sort = '默认排序';
+  bool _selecting = false;
+  late ZtPlaylist _playlist;
+
+  @override
+  void initState() {
+    super.initState();
+    _playlist = widget.playlist;
+  }
+
+  @override
+  void didUpdateWidget(covariant PlaylistPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playlist != widget.playlist) _playlist = widget.playlist;
+  }
 
   int _durationSeconds(String value) {
     final parts = value.split(':');
@@ -39,7 +55,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   }
 
   List<ZtTrack> _sortedTracks() {
-    final tracks = List<ZtTrack>.of(widget.playlist.tracks);
+    final tracks = List<ZtTrack>.of(_playlist.tracks);
     switch (_sort) {
       case '按歌名':
         tracks.sort((a, b) => a.title.compareTo(b.title));
@@ -63,10 +79,21 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     if (picked != null && mounted) setState(() => _sort = picked);
   }
 
+  Future<void> _edit() async {
+    final result = await showPlaylistEditDialog(context, playlist: _playlist);
+    if (result != null && mounted) setState(() => _playlist = result.applyTo(_playlist));
+  }
+
+  void _tip(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final playlist = widget.playlist;
+    final playlist = _playlist;
     final mobile = widget.isMobile;
     final pad = mobile ? 16.0 : 8.0;
     final coverSize = mobile ? 96.0 : 132.0;
@@ -178,10 +205,19 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
             child: Text('歌单里还没有歌曲', style: TextStyle(fontSize: 13, color: c.textSecondary)),
           )
         else ...[
+          PlaylistToolbar(
+            trackCount: tracks.length,
+            sortLabel: _sort,
+            selecting: _selecting,
+            onSort: _pickSort,
+            onEdit: _edit,
+            onAddSongs: () => _tip('添加歌曲（演示）'),
+            onSelectMode: (selecting) => setState(() => _selecting = selecting),
+            onDelete: () => _tip('已删除所选歌曲（演示）'),
+          ),
+          const SizedBox(height: 8),
           SectionHeader(
-            title: '歌曲 ${tracks.length} 首',
-            action: _sort,
-            onAction: _pickSort,
+            title: _selecting ? '多选模式 · 歌曲 ${tracks.length} 首' : '歌曲 ${tracks.length} 首',
           ),
           const SizedBox(height: 6),
           for (var i = 0; i < tracks.length; i++) TrackTile(track: tracks[i], index: i),
