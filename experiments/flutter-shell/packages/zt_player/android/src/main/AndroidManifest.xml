@@ -1,5 +1,24 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- namespace 在 android/build.gradle.kts 里声明，manifest 不写 package。
-         本轮只有纯逻辑类，没有组件；移植 PlaybackService / LyricsOverlayService /
-         ZtShareFileProvider 时在这里补 uses-permission、service 与 provider。 -->
+         组件类名与 Kotlin 包名 com.zheting.zt_player 一致（迁移时从 com.zheting.player 改名）。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <application>
+        <!-- 仅应用内 MediaController 绑定；系统媒体控制走 MediaSession 通知，无需对外导出 Service。 -->
+        <service android:name="com.zheting.zt_player.PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback">
+            <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
+        </service>
+        <service android:name="com.zheting.zt_player.LyricsOverlayService" android:exported="false" />
+        <provider
+            android:name="com.zheting.zt_player.ZtShareFileProvider"
+            android:authorities="${applicationId}.ztshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/zt_share_paths" />
+        </provider>
+    </application>
 </manifest>

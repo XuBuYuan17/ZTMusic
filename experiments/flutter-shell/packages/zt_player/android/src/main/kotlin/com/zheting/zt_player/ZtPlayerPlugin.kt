@@ -36,8 +36,14 @@ class ZtPlayerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 "getVersion" -> JSONObject().put("version", VERSION)
                 "lyricLookup" -> lyricLookup(call)
                 "loudness" -> loudness(call)
-                // 只读检查点，不写：写入要等 PlaybackService 一起移植。
+                // 只读检查点，不写：写要等 MediaController 桥接进 PlaybackService 之后。
                 "playbackSnapshot" -> JSONObject().put("snapshot", NativePlaybackStore(appContext).silentSnapshot())
+                "systemCapabilities" -> JSONObject().put("capabilities", AndroidSystemAdapter.describe(appContext))
+                "streamResolverProbe" -> streamResolverProbe(call)
+                "listeningJournal" -> JSONObject().put("journal", listeningJournalRead(call))
+                "diagnosticsStatus" -> JSONObject()
+                    .put("debuggable", PlaybackDiagnostics.enabled(appContext))
+                    .put("serviceActive", PlaybackService.active)
                 else -> null
             }
         } catch (error: Exception) {
@@ -60,6 +66,28 @@ class ZtPlayerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             rows.put(JSONObject().put("at", line.at).put("text", line.text).put("translation", line.translation))
         }
         return JSONObject().put("lines", rows).put("index", NativeLyricTimeline.indexAt(lines, position))
+    }
+
+    /** 音源解析的纯本地逻辑演示：跨源 ID 匹配 + 音源基址白名单校验，全程不发网络请求。 */
+    private fun streamResolverProbe(call: MethodCall): JSONObject {
+        val resolver = StreamResolver(appContext)
+        val cross = resolver.crossSource(call.argument<String>("id") ?: "", call.argument<String>("choice") ?: "")
+        val validatedBase = runCatching { StreamResolver.validatedBase(call.argument<String>("base") ?: "") }.getOrNull()
+        return JSONObject()
+            .put("cross", cross != null)
+            .put("crossUri", cross?.uri?.toString().orEmpty())
+            .put("validatedBase", validatedBase ?: JSONObject.NULL)
+    }
+
+    /** 只读本地听歌日志（SQLite）；采样写入要等 PlaybackService 跑起来才发生。 */
+    private fun listeningJournalRead(call: MethodCall): JSONObject {
+        val cursor = call.argument<Number>("cursor")?.toLong() ?: 0L
+        val journal = ListeningJournal(appContext)
+        try {
+            return journal.read(cursor)
+        } finally {
+            journal.close()
+        }
     }
 
     private fun loudness(call: MethodCall): JSONObject {

@@ -57,6 +57,50 @@ class ZtPlayer {
     return snapshot is Map<String, dynamic> ? snapshot : null;
   }
 
+  /// 系统能力探测（API 等级、机型、悬浮窗权限、电池优化等），纯只读，不弹任何授权框。
+  static Future<Map<String, dynamic>?> systemCapabilities() async {
+    final Map<String, dynamic>? result = await _invoke('systemCapabilities');
+    final Object? capabilities = result?['capabilities'];
+    return capabilities is Map<String, dynamic> ? capabilities : null;
+  }
+
+  /// StreamResolver 本地逻辑演示：[id]/[choice] 能否构成跨源绑定、[base] 是否音源白名单。不发网络请求。
+  static Future<ZtStreamProbe?> streamResolverProbe({String id = '', String choice = '', String base = ''}) async {
+    final Map<String, dynamic>? result = await _invoke('streamResolverProbe', <String, Object?>{
+      'id': id,
+      'choice': choice,
+      'base': base,
+    });
+    if (result == null) return null;
+    return ZtStreamProbe(
+      cross: result['cross'] == true,
+      crossUri: result['crossUri'] as String? ?? '',
+      validatedBase: result['validatedBase'] is String ? result['validatedBase'] as String : null,
+    );
+  }
+
+  /// 本地听歌日志增量（SQLite 只读；未起过服务时 rows 为空、cursor 为 0）。
+  static Future<ZtListeningJournal?> listeningJournal({int cursor = 0}) async {
+    final Map<String, dynamic>? result = await _invoke('listeningJournal', <String, Object?>{'cursor': cursor});
+    final Object? journal = result?['journal'];
+    if (journal is! Map<String, dynamic>) return null;
+    return ZtListeningJournal(
+      cursor: (journal['cursor'] as num?)?.toInt() ?? 0,
+      rows: _mapList(journal['rows']),
+      cloudSyncFailed: journal['cloudSyncFailed'] == true,
+    );
+  }
+
+  /// 诊断状态：是否 debuggable 构建、原生 PlaybackService 是否在跑。
+  static Future<ZtDiagnosticsStatus?> diagnosticsStatus() async {
+    final Map<String, dynamic>? result = await _invoke('diagnosticsStatus');
+    if (result == null) return null;
+    return ZtDiagnosticsStatus(
+      debuggable: result['debuggable'] == true,
+      serviceActive: result['serviceActive'] == true,
+    );
+  }
+
   static bool get _isSupported => defaultTargetPlatform == TargetPlatform.android;
 
   static Future<Map<String, dynamic>?> _invoke(String method, [Map<String, Object?>? arguments]) async {
@@ -109,6 +153,39 @@ class ZtLoudness {
 
   /// 计算出的衰减量（dB）；元数据不可用时为 null。
   final double? attenuationDb;
+}
+
+class ZtStreamProbe {
+  const ZtStreamProbe({required this.cross, required this.crossUri, this.validatedBase});
+
+  /// [id]/[choice] 是否构成合法的跨源绑定（纯本地正则判定）。
+  final bool cross;
+
+  /// 绑定成功时的稳定 URI（`ztmusic://…`），否则为空串。
+  final String crossUri;
+
+  /// [base] 通过音源白名单校验后的规范化地址；不合法时为 null。
+  final String? validatedBase;
+}
+
+class ZtListeningJournal {
+  const ZtListeningJournal({required this.cursor, required this.rows, required this.cloudSyncFailed});
+
+  /// 下次增量读取的游标。
+  final int cursor;
+
+  /// 听歌记录行（day/session/milliseconds/plays/hours 等字段，原样来自 SQLite）。
+  final List<Map<String, dynamic>> rows;
+
+  /// 云同步（网易红心上报）是否处于失败状态。
+  final bool cloudSyncFailed;
+}
+
+class ZtDiagnosticsStatus {
+  const ZtDiagnosticsStatus({required this.debuggable, required this.serviceActive});
+
+  final bool debuggable;
+  final bool serviceActive;
 }
 
 List<Map<String, dynamic>> _mapList(Object? value) {

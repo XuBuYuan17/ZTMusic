@@ -57,5 +57,13 @@ kotlin {
     }
 }
 
-// 本轮移植的三个类只依赖 android.jar（Context / SharedPreferences / Settings / org.json），
-// 因此不引入 Media3 与 androidx；PlaybackService 那批进来时再补 media3-exoplayer/session 1.10.0。
+dependencies {
+    // 与原 tauri-plugin-zt-player 的 android/build.gradle.kts 对齐（版本一致，避免移植类行为漂移）。
+    // media3-session 传递引入 guava（PlaybackService 用 Futures/ListenableFuture）；
+    // media3-exoplayer 传递引入 media3-datasource（StreamResolver 的 DataSpec/ResolvingDataSource）；
+    // appcompat 供 LyricsOverlayService 的 AppCompatTextView，同时传递引入 androidx.core（ZtShareFileProvider）。
+    implementation("androidx.media3:media3-exoplayer:1.10.0")
+    implementation("androidx.media3:media3-session:1.10.0")
+    implementation("androidx.media3:media3-common:1.10.0")
+    implementation("androidx.appcompat:appcompat:1.6.1")
+}
