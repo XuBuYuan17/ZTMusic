@@ -90,7 +90,7 @@ const ztTracks = [
   ),
 ];
 
-const ztRecentTracks = [ztTracks[0], ztTracks[1], ztTracks[2], ztTracks[3], ztTracks[4]];
+final ztRecentTracks = [ztTracks[0], ztTracks[1], ztTracks[2], ztTracks[3], ztTracks[4]];
 
 const ztLikedPlaylist = ZtPlaylist(
   id: 'liked',
@@ -102,7 +102,7 @@ const ztLikedPlaylist = ZtPlaylist(
   tracks: ztTracks,
 );
 
-const ztDailyPlaylist = ZtPlaylist(
+final ztDailyPlaylist = ZtPlaylist(
   id: 'daily',
   name: '每日推荐',
   subtitle: '每天更新 · 06:00',
@@ -112,7 +112,7 @@ const ztDailyPlaylist = ZtPlaylist(
   tracks: [ztTracks[1], ztTracks[0], ztTracks[6]],
 );
 
-const ztHeartPlaylist = ZtPlaylist(
+final ztHeartPlaylist = ZtPlaylist(
   id: 'heart',
   name: '心动模式',
   subtitle: '从喜欢的歌出发',
@@ -122,7 +122,7 @@ const ztHeartPlaylist = ZtPlaylist(
   tracks: [ztTracks[2], ztTracks[4], ztTracks[0]],
 );
 
-const ztRoamPlaylist = ZtPlaylist(
+final ztRoamPlaylist = ZtPlaylist(
   id: 'roam',
   name: '漫游模式',
   subtitle: '漫游发现新歌',
@@ -132,7 +132,7 @@ const ztRoamPlaylist = ZtPlaylist(
   tracks: [ztTracks[5], ztTracks[3], ztTracks[7]],
 );
 
-const ztRadarPlaylist = ZtPlaylist(
+final ztRadarPlaylist = ZtPlaylist(
   id: 'radar',
   name: '私人雷达',
   subtitle: '按口味推荐 · 持续更新',
@@ -142,7 +142,7 @@ const ztRadarPlaylist = ZtPlaylist(
   tracks: [ztTracks[7], ztTracks[1], ztTracks[6]],
 );
 
-const ztPlaylists = [
+final ztPlaylists = [
   ztLikedPlaylist,
   ztDailyPlaylist,
   ztHeartPlaylist,
@@ -151,7 +151,7 @@ const ztPlaylists = [
 ];
 
 /// 资料库「私人歌单」扇形展示用的封面（取自前几个歌单）。
-const ztFanCovers = [
+final ztFanCovers = [
   ztLikedPlaylist,
   ztHeartPlaylist,
   ztRadarPlaylist,

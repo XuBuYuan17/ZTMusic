@@ -14,7 +14,7 @@ class ExplorePage extends ConsumerWidget {
 
   final bool isMobile;
 
-  static const _special = [ztDailyPlaylist, ztHeartPlaylist, ztRoamPlaylist, ztRadarPlaylist];
+  static final _special = [ztDailyPlaylist, ztHeartPlaylist, ztRoamPlaylist, ztRadarPlaylist];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
