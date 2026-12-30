@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/page_title.dart';
+import '../sync/device_pairing.dart';
 import 'settings_kit.dart';
 
 class SyncSettingsPage extends StatefulWidget {
@@ -246,6 +247,8 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        const DevicePairingCard(),
         const SizedBox(height: 12),
         Text(
           '同步账号与同步过程均为演示数据，未连接真实同步服务。',

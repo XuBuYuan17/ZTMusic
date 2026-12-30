@@ -5,6 +5,7 @@ import '../features/diagnostics/cover_preview.dart';
 import '../features/playlist/playlist_action_sheet.dart';
 import '../features/playlist/playlist_edit_modal.dart';
 import '../features/playlist/playlist_sort_sheet.dart';
+import '../features/playlist/playlist_status.dart';
 import '../features/playlist/playlist_toolbar.dart';
 import '../features/playlist/playlist_track_table.dart';
 import '../models/models.dart';
@@ -208,15 +209,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
         ),
         const SizedBox(height: 16),
         if (tracks.isEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 28),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(ZtRadii.lg),
-              border: Border.all(color: c.divider),
-            ),
-            child: Text('歌单里还没有歌曲', style: TextStyle(fontSize: 13, color: c.textSecondary)),
+          const PlaylistStatus(
+            kind: PlaylistStatusKind.empty,
+            message: '歌单里还没有歌曲',
+            detail: '可以在资料库新建歌单或把喜欢的歌添加进来',
           )
         else ...[
           PlaylistToolbar(
