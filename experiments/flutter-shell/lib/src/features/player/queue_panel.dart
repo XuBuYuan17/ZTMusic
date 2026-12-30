@@ -19,6 +19,7 @@ Future<void> showQueuePanel(BuildContext context) async {
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.7;
+      // heightFactor: 1 让面板高度贴合内容（面板外仍可点遮罩关闭），宽屏下限制最大宽度并居中。
       return Center(
         heightFactor: 1.0,
         child: ConstrainedBox(
@@ -94,6 +95,7 @@ class QueuePanel extends ConsumerWidget {
           else
             Flexible(
               child: ListView.builder(
+                primary: false,
                 shrinkWrap: true,
                 padding: EdgeInsets.fromLTRB(8, 8, 8, 12 + bottomInset),
                 itemCount: queue.length,

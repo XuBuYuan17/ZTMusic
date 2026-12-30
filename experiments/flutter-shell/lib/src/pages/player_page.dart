@@ -5,6 +5,7 @@ import '../data/mock_data.dart';
 import '../features/player/lyric_match_panel.dart';
 import '../features/player/player_more_menu.dart';
 import '../state/providers.dart';
+import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/aurora_background.dart';
 import '../widgets/glass_panel.dart';
@@ -97,7 +98,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
           color: Color(0xFF141826),
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        child: const SafeArea(top: false, child: LyricMatchPanel()),
+        // 播放页始终是极光深色底，歌词匹配面板固定用深色主题保证对比度。
+        child: SafeArea(
+          top: false,
+          child: Theme(
+            data: buildZtTheme(Brightness.dark),
+            child: const LyricMatchPanel(),
+          ),
+        ),
       ),
     );
   }

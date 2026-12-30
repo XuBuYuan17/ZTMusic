@@ -93,6 +93,7 @@ class _ZtVolumeSliderState extends State<ZtVolumeSlider> {
               height: _height,
               child: Stack(
                 alignment: Alignment.centerLeft,
+                clipBehavior: Clip.none,
                 children: [
                   Container(
                     width: trackWidth,
