@@ -28,6 +28,12 @@
 - 主题色取 `src/app.css`：深色 bg `#0a0a0a` / surface `#1a1a1a` / accent `#ff3b30`；浅色 bg `#d2d6df` / surface `#e7eaf0` / accent `#e60012`。见 `lib/src/theme/tokens.dart`。
 - 全屏播放页：极光背景（CustomPainter，3 个径向渐变）+ 毛玻璃控制栏（`BackdropFilter`）+ 滚动歌词。
 
+## 设计规范
+
+- 界面实现与审查遵循 **apple-design skill**（用户 2026-12-31 指定，来源 https://github.com/MrRoam/apple-design-skill ，已安装到 `~/.claude/skills/apple-design`）。
+- 落地要点：内容优先、层级靠间距与字重；按压即反馈、状态切换用可中断的弹簧动效（Flutter `SpringSimulation`/`AnimationController`），从克制无过冲起步；毛玻璃材质只用于内容上方的关键功能层（播放控制栏、导航），不玻璃化列表和正文；支持文字放大与减少动态效果（`MediaQuery.disableAnimations`）。
+- 该 skill 里的 CSS/JS 参数属于网页适配起点，不逐值照搬，按 Flutter 能力实现并实测。
+
 ## 构建约束
 
 - 本机不装 Flutter/Dart/SDK，一切编译、analyze、测试在 GitHub Actions（`flutter-experiment.yml`，push 到 `experiment/flutter-ui` 触发）。

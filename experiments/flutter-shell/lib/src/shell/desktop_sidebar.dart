@@ -37,7 +37,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
         children: [
           const SizedBox(height: 12),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: _collapsed ? 16 : 16),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: () => setState(() => _collapsed = !_collapsed),

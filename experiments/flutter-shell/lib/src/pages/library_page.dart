@@ -34,7 +34,7 @@ class LibraryPage extends ConsumerWidget {
       children: [
         ZtPageTitle(title: '资料库', showBrand: isMobile),
         const SizedBox(height: 14),
-        _ProfileCard(isMobile: isMobile),
+        const _ProfileCard(),
         const SizedBox(height: 22),
         const SectionHeader(title: '私人歌单'),
         const SizedBox(height: 6),
@@ -61,9 +61,7 @@ class LibraryPage extends ConsumerWidget {
 }
 
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.isMobile});
-
-  final bool isMobile;
+  const _ProfileCard();
 
   @override
   Widget build(BuildContext context) {
@@ -179,6 +177,7 @@ class _FanCovers extends StatelessWidget {
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
+                    key: ValueKey('fan-cover-${ztFanCovers[i].id}'),
                     borderRadius: BorderRadius.circular(ZtRadii.lg),
                     onTap: () => onOpen(ztFanCovers[i]),
                     child: Container(
