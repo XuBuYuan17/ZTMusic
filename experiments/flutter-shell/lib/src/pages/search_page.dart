@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
+import '../features/search/search_extras.dart';
 import '../models/models.dart';
+import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
-import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
 import '../widgets/track_tile.dart';
 
@@ -69,9 +70,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           ),
         ),
         const SizedBox(height: 18),
-        if (trimmed.isEmpty)
-          _SearchStart(c: c, onPick: _search)
-        else if (results.isEmpty)
+        if (trimmed.isEmpty) ...[
+          SearchSuggestionPanel(onSelect: _search),
+          const SizedBox(height: 18),
+          const _ExploreCategories(),
+        ] else if (results.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 36),
             child: Center(
@@ -82,66 +85,31 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ),
           )
         else ...[
+          SearchBestMatchCard(track: results.first),
+          const SizedBox(height: 14),
+          const SearchCategoryChips(),
+          const SizedBox(height: 12),
           SectionHeader(title: '搜索「$trimmed」'),
           const SizedBox(height: 6),
           for (final t in results) TrackTile(track: t),
+          const SizedBox(height: 16),
+          SearchCollectionsSection(
+            onOpen: (p) => ref.read(openedPlaylistProvider.notifier).state = p,
+          ),
         ],
       ],
     );
   }
 }
 
-class _SearchStart extends StatelessWidget {
-  const _SearchStart({required this.c, required this.onPick});
-
-  final ZtColors c;
-  final ValueChanged<String> onPick;
+class _ExploreCategories extends StatelessWidget {
+  const _ExploreCategories();
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: '歌曲热榜'),
-        const SizedBox(height: 6),
-        for (var i = 0; i < ztHotSearches.length; i++)
-          ZtPressable(
-            borderRadius: BorderRadius.circular(10),
-            hoverColor: c.hover,
-            pressedScale: 0.98,
-            onTap: () => onPick(ztHotSearches[i].$1),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 24,
-                    child: Text(
-                      '${i + 1}',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: i < 3 ? c.accent : c.textTertiary,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(ztHotSearches[i].$1,
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.text)),
-                        Text(ztHotSearches[i].$2,
-                            style: TextStyle(fontSize: 11, color: c.textSecondary)),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.north_east, size: 14, color: c.textTertiary),
-                ],
-              ),
-            ),
-          ),
-        const SizedBox(height: 18),
         const SectionHeader(title: '探索音乐'),
         const SizedBox(height: 10),
         LayoutBuilder(

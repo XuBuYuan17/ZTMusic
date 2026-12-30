@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/auth/login_page.dart';
+import '../features/auth/profile_page.dart';
+import '../features/settings/appearance_settings_page.dart';
+import '../features/settings/audio_source_settings_page.dart';
+import '../features/settings/playback_settings_page.dart';
+import '../features/settings/sync_settings_page.dart';
 import '../native/zt_core.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
+import '../widgets/pressable.dart';
+
+enum _SettingsSub { appearance, playback, audioSource, sync, profile, login }
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key, this.isMobile = false, this.onBack});
@@ -17,6 +26,7 @@ class SettingsPage extends ConsumerStatefulWidget {
 }
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
+  _SettingsSub? _sub;
   bool? _available;
   int? _abiVersion;
   String? _version;
@@ -68,8 +78,34 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
+  void _openSub(_SettingsSub sub) => setState(() => _sub = sub);
+
+  void _closeSub() => setState(() => _sub = null);
+
+  Widget? _subPage() {
+    final mobile = widget.isMobile;
+    switch (_sub) {
+      case null:
+        return null;
+      case _SettingsSub.appearance:
+        return AppearanceSettingsPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.playback:
+        return PlaybackSettingsPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.audioSource:
+        return AudioSourceSettingsPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.sync:
+        return SyncSettingsPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.profile:
+        return ProfilePage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.login:
+        return LoginPage(isMobile: mobile, onBack: _closeSub);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final sub = _subPage();
+    if (sub != null) return sub;
     final c = ZtColors.of(context);
     final pad = widget.isMobile ? 16.0 : 8.0;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -79,6 +115,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       children: [
         ZtPageTitle(title: '设置', showBrand: widget.isMobile, onBack: widget.onBack),
         const SizedBox(height: 16),
+        _card(
+          c,
+          Column(
+            children: [
+              _navRow(c, Icons.palette_outlined, '外观与主题', () => _openSub(_SettingsSub.appearance)),
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.play_circle_outline, '播放设置', () => _openSub(_SettingsSub.playback)),
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.library_music_outlined, '音源设置', () => _openSub(_SettingsSub.audioSource)),
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.sync, '同步与账号', () => _openSub(_SettingsSub.sync)),
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.person_outline, '个人主页', () => _openSub(_SettingsSub.profile)),
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.login, '登录页', () => _openSub(_SettingsSub.login)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         _card(
           c,
           Column(
@@ -200,6 +255,29 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ),
         if (trailing != null) ...[const SizedBox(width: 4), trailing],
       ],
+    );
+  }
+
+  Widget _navRow(ZtColors c, IconData icon, String label, VoidCallback onTap) {
+    return ZtPressable(
+      borderRadius: BorderRadius.circular(ZtRadii.md),
+      hoverColor: c.hover,
+      semanticLabel: label,
+      pressedScale: 0.985,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: c.textSecondary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(label, style: TextStyle(fontSize: 14, color: c.text)),
+            ),
+            Icon(Icons.chevron_right, size: 18, color: c.textTertiary),
+          ],
+        ),
+      ),
     );
   }
 

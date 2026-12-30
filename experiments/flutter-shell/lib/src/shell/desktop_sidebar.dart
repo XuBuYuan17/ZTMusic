@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/auth/login_page.dart';
 import '../state/providers.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
@@ -19,6 +20,21 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
   void _go(ZtView view) {
     ref.read(activeViewProvider.notifier).state = view;
     ref.read(openedPlaylistProvider.notifier).state = null;
+    ref.read(openedChatProvider.notifier).state = null;
+  }
+
+  void _openLogin() {
+    final c = ZtColors.of(context);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => Scaffold(
+          backgroundColor: c.bg,
+          body: SafeArea(
+            child: LoginPage(onBack: () => Navigator.of(routeContext).pop()),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -103,7 +119,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                 ),
                 _item(c, Icons.settings_outlined, '设置', ZtView.settings, active),
                 _item(c, Icons.info_outline, '关于', ZtView.about, active),
-                _plainItem(c, Icons.logout, '退出登录', () {}, accent: true),
+                _plainItem(c, Icons.logout, '退出登录', _openLogin, accent: true),
               ],
             ),
           ),

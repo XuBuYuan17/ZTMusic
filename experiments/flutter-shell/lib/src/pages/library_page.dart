@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
+import '../features/playlist/playlist_dialogs.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
@@ -51,7 +52,11 @@ class LibraryPage extends ConsumerWidget {
         const SizedBox(height: 6),
         for (var i = 0; i < 4; i++) TrackTile(track: ztRecentTracks[i]),
         const SizedBox(height: 16),
-        const SectionHeader(title: '我的歌单'),
+        SectionHeader(
+          title: '我的歌单',
+          action: '新建',
+          onAction: () => _createPlaylist(context, ref),
+        ),
         const SizedBox(height: 10),
         _PlaylistGrid(onOpen: (p) {
           ref.read(openedPlaylistProvider.notifier).state = p;
@@ -59,6 +64,20 @@ class LibraryPage extends ConsumerWidget {
       ],
     );
   }
+}
+
+Future<void> _createPlaylist(BuildContext context, WidgetRef ref) async {
+  final name = await showCreatePlaylistDialog(context);
+  if (name == null || name.isEmpty) return;
+  ref.read(openedPlaylistProvider.notifier).state = ZtPlaylist(
+    id: 'new-${DateTime.now().millisecondsSinceEpoch}',
+    name: name,
+    subtitle: '新建歌单 · 演示',
+    trackCount: 0,
+    coverColors: const [Color(0xFF7C6CF0), Color(0xFF2E3A8C)],
+    coverLabel: name.trim().substring(0, 1),
+    tracks: const [],
+  );
 }
 
 class _ProfileCard extends StatelessWidget {

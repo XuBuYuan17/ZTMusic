@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
+import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
+import '../widgets/pressable.dart';
 
-class MessagesPage extends StatelessWidget {
+class MessagesPage extends ConsumerWidget {
   const MessagesPage({super.key, this.isMobile = false, this.onBack});
 
   final bool isMobile;
@@ -13,7 +16,7 @@ class MessagesPage extends StatelessWidget {
   static const _filters = ['全部 58', '私信 28', '通知 30', '提及 0'];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = ZtColors.of(context);
     final pad = isMobile ? 16.0 : 8.0;
     return ListView(
@@ -47,52 +50,65 @@ class MessagesPage extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         for (final n in ztNotifications)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: c.surface,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ZtPressable(
               borderRadius: BorderRadius.circular(ZtRadii.md),
-              border: Border.all(color: c.divider),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: c.accentSoft,
-                  ),
-                  child: Icon(
-                    n.kind == '私信' ? Icons.mail_outline : Icons.notifications_none,
-                    size: 18,
-                    color: c.accent,
-                  ),
+              hoverColor: c.hover,
+              semanticLabel: '${n.kind}：${n.title}',
+              pressedScale: 0.985,
+              onTap: n.kind == '私信'
+                  ? () => ref.read(openedChatProvider.notifier).state = n.title
+                  : null,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(ZtRadii.md),
+                  border: Border.all(color: c.divider),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: c.accentSoft,
+                      ),
+                      child: Icon(
+                        n.kind == '私信' ? Icons.mail_outline : Icons.notifications_none,
+                        size: 18,
+                        color: c.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(n.title,
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.text)),
-                          const SizedBox(width: 6),
-                          Text(n.kind, style: TextStyle(fontSize: 11, color: c.textTertiary)),
+                          Row(
+                            children: [
+                              Text(n.title,
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.text)),
+                              const SizedBox(width: 6),
+                              Text(n.kind, style: TextStyle(fontSize: 11, color: c.textTertiary)),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(n.body,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: c.textSecondary)),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(n.body,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: c.textSecondary)),
-                    ],
-                  ),
+                    ),
+                    if (n.kind == '私信')
+                      Icon(Icons.chevron_right, size: 18, color: c.textTertiary),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
       ],

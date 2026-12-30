@@ -126,6 +126,7 @@ class MobileBottomNav extends ConsumerWidget {
       onDestinationSelected: (i) {
         ref.read(activeViewProvider.notifier).state = _tabs[i].$1;
         ref.read(openedPlaylistProvider.notifier).state = null;
+        ref.read(openedChatProvider.notifier).state = null;
       },
       destinations: [
         for (final tab in _tabs)

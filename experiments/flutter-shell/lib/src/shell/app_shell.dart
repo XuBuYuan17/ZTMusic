@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/messages/chat_page.dart';
 import '../pages/about_page.dart';
 import '../pages/explore_page.dart';
 import '../pages/library_page.dart';
@@ -145,6 +146,14 @@ Widget _pageFor(
       playlist: opened,
       isMobile: mobile,
       onBack: () => ref.read(openedPlaylistProvider.notifier).state = null,
+    );
+  }
+  final chatPeer = ref.watch(openedChatProvider);
+  if (chatPeer != null && view == ZtView.messages) {
+    return ChatPage(
+      isMobile: mobile,
+      peerName: chatPeer,
+      onBack: () => ref.read(openedChatProvider.notifier).state = null,
     );
   }
   switch (view) {

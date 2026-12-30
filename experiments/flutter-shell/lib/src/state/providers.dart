@@ -90,3 +90,6 @@ class PlaylistSelection {
 }
 
 final openedPlaylistProvider = StateProvider<ZtPlaylist?>((ref) => null);
+
+/// 当前打开的私信会话（对方昵称）；null 表示显示通知列表。
+final openedChatProvider = StateProvider<String?>((ref) => null);
