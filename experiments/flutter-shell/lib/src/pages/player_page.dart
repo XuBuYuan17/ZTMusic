@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/mock_data.dart';
 import '../features/player/lyric_match_panel.dart';
 import '../features/player/player_more_menu.dart';
+import '../features/song_menu/song_context_menu.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
@@ -208,7 +209,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     const SizedBox(height: 4),
                     Text(track.artist,
                         style: const TextStyle(fontSize: 14, color: Colors.white60)),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 10),
+                    // 播放页始终是极光深色底，操作条固定用深色主题保证对比度。
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 380),
+                      child: Theme(
+                        data: buildZtTheme(Brightness.dark),
+                        child: SongContextStrip(track: track),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Expanded(
                       child: LyricView(lines: ztLyricsDemo, currentIndex: lyricIndex),
                     ),
