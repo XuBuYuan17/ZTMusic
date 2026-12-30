@@ -3,8 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/login_page.dart';
 import '../features/auth/profile_page.dart';
+import '../features/settings/about_settings_page.dart';
+import '../features/settings/advanced_settings_page.dart';
+import '../features/settings/android_settings_page.dart';
 import '../features/settings/appearance_settings_page.dart';
 import '../features/settings/audio_source_settings_page.dart';
+import '../features/settings/data_settings_page.dart';
+import '../features/settings/general_settings_page.dart';
 import '../features/settings/playback_settings_page.dart';
 import '../features/settings/sync_settings_page.dart';
 import '../native/zt_core.dart';
@@ -13,7 +18,19 @@ import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
 import '../widgets/pressable.dart';
 
-enum _SettingsSub { appearance, playback, audioSource, sync, profile, login }
+enum _SettingsSub {
+  appearance,
+  playback,
+  audioSource,
+  sync,
+  general,
+  data,
+  advanced,
+  android,
+  about,
+  profile,
+  login,
+}
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key, this.isMobile = false, this.onBack});
@@ -99,6 +116,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return ProfilePage(isMobile: mobile, onBack: _closeSub);
       case _SettingsSub.login:
         return LoginPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.general:
+        return GeneralSettingsPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.data:
+        return DataSettingsPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.advanced:
+        return AdvancedSettingsPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.android:
+        return AndroidSettingsPage(isMobile: mobile, onBack: _closeSub);
+      case _SettingsSub.about:
+        return AboutSettingsPage(isMobile: mobile, onBack: _closeSub);
     }
   }
 
@@ -130,6 +157,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               _navRow(c, Icons.person_outline, '个人主页', () => _openSub(_SettingsSub.profile)),
               Divider(height: 1, color: c.divider),
               _navRow(c, Icons.login, '登录页', () => _openSub(_SettingsSub.login)),
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.tune, '通用', () => _openSub(_SettingsSub.general)),
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.folder_shared_outlined, '数据与账号', () => _openSub(_SettingsSub.data)),
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.build_outlined, '高级', () => _openSub(_SettingsSub.advanced)),
+              if (Theme.of(context).platform == TargetPlatform.android) ...[
+                Divider(height: 1, color: c.divider),
+                _navRow(c, Icons.android, 'Android 专属', () => _openSub(_SettingsSub.android)),
+              ],
+              Divider(height: 1, color: c.divider),
+              _navRow(c, Icons.info_outline, '关于设置', () => _openSub(_SettingsSub.about)),
             ],
           ),
         ),
