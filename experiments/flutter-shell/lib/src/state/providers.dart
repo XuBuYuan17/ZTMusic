@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +15,10 @@ enum ZtView {
   settings,
   about,
 }
+
+/// 目标平台（Android 固定走手持端外壳）。测试里通过 override 指定平台。
+final platformProvider =
+    Provider<TargetPlatform>((ref) => defaultTargetPlatform);
 
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
 

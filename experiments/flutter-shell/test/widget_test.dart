@@ -1,19 +1,19 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zt_flutter_exp/src/app.dart';
+import 'package:zt_flutter_exp/src/state/providers.dart';
 
-Widget _app() => const ProviderScope(child: ZtExperimentApp());
+/// flutter test 默认把目标平台报成 android，这里通过 platformProvider 指定平台。
+Widget _app(TargetPlatform platform) => ProviderScope(
+      overrides: [platformProvider.overrideWithValue(platform)],
+      child: const ZtExperimentApp(),
+    );
 
 void main() {
   group('桌面外壳', () {
-    // flutter test 默认把目标平台报成 android（手持端外壳），这里显式指定 Windows。
-    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
-    tearDown(() => debugDefaultTargetPlatformOverride = null);
-
     testWidgets('桌面外壳渲染侧栏与资料库页', (tester) async {
-      await tester.pumpWidget(_app());
+      await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(NavigationBar), findsNothing);
@@ -25,7 +25,7 @@ void main() {
     });
 
     testWidgets('资料库扇形封面可打开歌单详情', (tester) async {
-      await tester.pumpWidget(_app());
+      await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
       // 扇形中间那张（私人雷达）压在最上层，点它不会被相邻封面挡住
@@ -37,7 +37,7 @@ void main() {
     });
 
     testWidgets('设置页显示内核检测状态并可切换主题', (tester) async {
-      await tester.pumpWidget(_app());
+      await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
       await tester.tap(find.byIcon(Icons.settings_outlined));
@@ -51,11 +51,8 @@ void main() {
   });
 
   group('手持端外壳', () {
-    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
-    tearDown(() => debugDefaultTargetPlatformOverride = null);
-
     testWidgets('四标签与迷你播放条', (tester) async {
-      await tester.pumpWidget(_app());
+      await tester.pumpWidget(_app(TargetPlatform.android));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(NavigationBar), findsOneWidget);

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,10 +22,11 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final size = MediaQuery.sizeOf(context);
+    final platform = ref.watch(platformProvider);
     final mobile = shouldUseMobileLayout(
       width: size.width,
       height: size.height,
-      isAndroid: defaultTargetPlatform == TargetPlatform.android,
+      isAndroid: platform == TargetPlatform.android,
     );
     return mobile ? const _MobileShell() : const _DesktopShell();
   }
