@@ -28,8 +28,11 @@ void main() {
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // 扇形中间那张（私人雷达）压在最上层，点它不会被相邻封面挡住
-      await tester.tap(find.byKey(const ValueKey('fan-cover-radar')));
+      // 资料库顶部新增了云盘/日推/听歌统计入口卡，先滚到扇形封面再点
+      final cover = find.byKey(const ValueKey('fan-cover-radar'));
+      await tester.ensureVisible(cover);
+      await tester.pumpAndSettle();
+      await tester.tap(cover);
       // 等页面切换的 AnimatedSwitcher 完成，旧页面才会移出树
       await tester.pumpAndSettle();
 
