@@ -4,6 +4,8 @@ import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
+import '../diagnostics/frame_diagnostics_page.dart';
+import '../diagnostics/playback_diagnostics_page.dart';
 import 'settings_kit.dart';
 
 /// 高级设置：对应原仓库 `Settings.svelte` 中 `advanced` 分类
@@ -57,6 +59,23 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
     _groupCtrl.dispose();
     _editCtrl.dispose();
     super.dispose();
+  }
+
+  void _openDiagnostics(Widget Function(VoidCallback onBack) builder) {
+    final c = ZtColors.of(context);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => Scaffold(
+          backgroundColor: c.bg,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: builder(() => Navigator.of(routeContext).pop()),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _snack(String text) {
@@ -265,6 +284,28 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
                       ? '采样中 · 可离开设置'
                       : '采样完成 · 平均回调频率 58.6 Hz';
                 }),
+              ),
+              Divider(height: 1, color: c.divider),
+              _actionRow(
+                c,
+                title: '打开播放诊断',
+                subtitle: '查看当前曲目、点播耗时、URL 来源与最近点播记录',
+                action: '打开',
+                actionIsAccent: true,
+                onTap: () => _openDiagnostics(
+                  (back) => PlaybackDiagnosticsPage(isMobile: widget.isMobile, onBack: back),
+                ),
+              ),
+              Divider(height: 1, color: c.divider),
+              _actionRow(
+                c,
+                title: '打开界面性能页',
+                subtitle: 'FPS、帧耗时、掉帧比例与最近采样日志',
+                action: '打开',
+                actionIsAccent: true,
+                onTap: () => _openDiagnostics(
+                  (back) => FrameDiagnosticsPage(isMobile: widget.isMobile, onBack: back),
+                ),
               ),
             ],
           ),
