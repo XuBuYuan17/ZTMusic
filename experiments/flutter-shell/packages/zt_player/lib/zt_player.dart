@@ -6,10 +6,71 @@ import 'package:flutter/services.dart';
 /// 哲听 Android 原生能力的 Dart 门面（插件 `packages/zt_player`）。
 ///
 /// 只有 Android 有原生实现；Windows 等平台上通道没有 handler，所有方法都返回降级值
-/// （null / 空），不抛异常，调用方按「原生能力不可用」处理即可。
+/// （null / 空流），不抛异常，调用方按「原生能力不可用」处理即可。
 /// 通道协议：入参 Map，返回 JSON 字符串，成功带 `ok: true`，详见 `ZtPlayerPlugin.kt`。
 class ZtPlayer {
   static const MethodChannel _channel = MethodChannel('com.zheting.zt_player/methods');
+  static const EventChannel _stateChannel = EventChannel('com.zheting.zt_player/state');
+
+  /// 把队列交给原生 `PlaybackService`（Media3 MediaSessionService）并开始播放。
+  ///
+  /// 返回下发后的状态（见 [states] 的字段），原生不可用或命令失败时为 null。
+  /// [ZtPlaybackItem.url] 留空时由原生 `StreamResolver` 按 `id` 解析音源；
+  /// 带 http(s)/file/content 直链时插件直接把地址写进服务队列（跳过原生解析）。
+  /// [startIndex] 越界会被夹到队列范围内。
+  static Future<Map<String, dynamic>?> prepare(
+    List<ZtPlaybackItem> queue, {
+    int startIndex = 0,
+    bool playWhenReady = true,
+    Duration startPosition = Duration.zero,
+    String? mode,
+  }) async {
+    final Map<String, dynamic>? result = await _invoke('prepare', <String, Object?>{
+      'queue': <Map<String, Object?>>[
+        for (final ZtPlaybackItem item in queue) item.toMap(),
+      ],
+      'startIndex': startIndex,
+      'playWhenReady': playWhenReady,
+      'positionMs': startPosition.inMilliseconds,
+      if (mode != null) 'mode': mode,
+    });
+    return _stateOf(result);
+  }
+
+  /// 继续播放（队列为空时只把播放器置为准备状态，不报错）。
+  static Future<Map<String, dynamic>?> play() async => _stateOf(await _invoke('play'));
+
+  static Future<Map<String, dynamic>?> pause() async => _stateOf(await _invoke('pause'));
+
+  /// 跳到 [positionMs] 毫秒。
+  static Future<Map<String, dynamic>?> seek(int positionMs) async =>
+      _stateOf(await _invoke('seek', <String, Object?>{'positionMs': positionMs}));
+
+  /// 停止并清空原生队列（同时关悬浮歌词/蓝牙歌词的当次会话）。
+  static Future<Map<String, dynamic>?> stop() async => _stateOf(await _invoke('stop'));
+
+  /// 主动读一次状态；原生服务在跑时返回里会带完整快照 `state['snapshot']`（听歌模式、音量、队列曲目等）。
+  static Future<Map<String, dynamic>?> getState() async => _stateOf(await _invoke('getState'));
+
+  /// 播放状态流：`{connected, playing, positionMs, durationMs, index, trackId, title, artist,
+  /// queueLength, buffering, ended, volume, error}`，原生侧由 `Player.Listener` 事件 + 每秒采样推送，
+  /// 内容不变不重复发。广播流，多次 `listen` 共享同一个原生订阅（同一实例只回一次，避免原生侧重复建流）；
+  /// 最后一个订阅取消即停采样。非 Android 返回空流。
+  static Stream<Map<String, dynamic>> get states => _states ??= _buildStates();
+  static Stream<Map<String, dynamic>>? _states;
+
+  static Stream<Map<String, dynamic>> _buildStates() {
+    if (!_isSupported) return const Stream<Map<String, dynamic>>.empty();
+    return _stateChannel
+        .receiveBroadcastStream()
+        .expand<Map<String, dynamic>>((Object? event) {
+          final Map<String, dynamic>? state = _decodeState(event);
+          return state == null ? const <Map<String, dynamic>>[] : <Map<String, dynamic>>[state];
+        })
+        .handleError((Object error) {
+          debugPrint('[zt_player] 状态流异常：$error');
+        }, test: (Object error) => error is PlatformException || error is MissingPluginException);
+  }
 
   /// 原生版本号；非 Android 或插件未注册时为 null。
   static Future<String?> getVersion() async {
@@ -91,13 +152,14 @@ class ZtPlayer {
     );
   }
 
-  /// 诊断状态：是否 debuggable 构建、原生 PlaybackService 是否在跑。
+  /// 诊断状态：是否 debuggable 构建、原生 PlaybackService 是否在跑、MediaController 是否已连上。
   static Future<ZtDiagnosticsStatus?> diagnosticsStatus() async {
     final Map<String, dynamic>? result = await _invoke('diagnosticsStatus');
     if (result == null) return null;
     return ZtDiagnosticsStatus(
       debuggable: result['debuggable'] == true,
       serviceActive: result['serviceActive'] == true,
+      controllerConnected: result['controllerConnected'] == true,
     );
   }
 
@@ -124,6 +186,73 @@ class ZtPlayer {
       debugPrint('[zt_player] $method 返回非 JSON：${error.message}');
       return null;
     }
+  }
+
+  static Map<String, dynamic>? _stateOf(Map<String, dynamic>? result) {
+    final Object? state = result?['state'];
+    return state is Map<String, dynamic> ? state : null;
+  }
+
+  static Map<String, dynamic>? _decodeState(Object? event) {
+    if (event is String) {
+      try {
+        return _stringKeyMap(jsonDecode(event));
+      } on FormatException {
+        return null;
+      }
+    }
+    return _stringKeyMap(event);
+  }
+
+  static Map<String, dynamic>? _stringKeyMap(Object? value) {
+    if (value is! Map<Object?, Object?>) return null;
+    return <String, dynamic>{
+      for (final MapEntry<Object?, Object?> entry in value.entries) entry.key.toString(): entry.value,
+    };
+  }
+}
+
+/// 交给原生播放服务的一首歌。
+///
+/// [id] 是跨源稳定 ID（网易云数字 ID / BV 号），原生侧用它解析音源、写听歌日志和恢复队列，
+/// 必须非空。[url] 留空表示由原生 `StreamResolver` 解析；
+/// `ztmusic://song|bili|local/<id>` 与 http(s)/file/content 直链也被接受（后者跳过原生解析）。
+class ZtPlaybackItem {
+  const ZtPlaybackItem({
+    required this.id,
+    required this.title,
+    this.artist = '',
+    this.album = '',
+    this.coverUrl = '',
+    this.durationMs = 0,
+    this.url = '',
+    this.headers,
+  });
+
+  final String id;
+  final String title;
+  final String artist;
+  final String album;
+  final String coverUrl;
+  final int durationMs;
+  final String url;
+
+  /// 直链请求头（如 `Referer`）。media3 1.10 没有公开的「按曲目请求头」接口，
+  /// 当前只随元数据透传到原生侧留用，不会注入 HTTP 数据源；全局 UA 由 `StreamResolver.BROWSER_UA` 固定。
+  final Map<String, String>? headers;
+
+  Map<String, Object?> toMap() {
+    final Map<String, String>? itemHeaders = headers;
+    return <String, Object?>{
+      'id': id,
+      'title': title,
+      'artist': artist,
+      'album': album,
+      'coverUrl': coverUrl,
+      'durationMs': durationMs,
+      'url': url,
+      if (itemHeaders != null) 'headers': itemHeaders,
+    };
   }
 }
 
@@ -182,10 +311,13 @@ class ZtListeningJournal {
 }
 
 class ZtDiagnosticsStatus {
-  const ZtDiagnosticsStatus({required this.debuggable, required this.serviceActive});
+  const ZtDiagnosticsStatus({required this.debuggable, required this.serviceActive, this.controllerConnected = false});
 
   final bool debuggable;
   final bool serviceActive;
+
+  /// 插件的 MediaController 是否已连上 `PlaybackService`（未下发过播放命令时为 false）。
+  final bool controllerConnected;
 }
 
 List<Map<String, dynamic>> _mapList(Object? value) {
