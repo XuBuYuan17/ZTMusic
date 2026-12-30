@@ -5,6 +5,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/cover_art.dart';
 import '../../widgets/pressable.dart';
 import 'playlist_dialogs.dart';
+import 'playlist_edit_modal.dart';
 
 /// 歌单操作面板：收藏 / 分享 / 下一首插播 / 重命名 / 删除。
 /// [isBiliFolder] 为 true 时隐藏网易云专属的收藏与分享。
@@ -46,9 +47,10 @@ Future<void> showPlaylistActionSheet(
       }
 
       Future<void> handleRename() async {
-        final name = await showCreatePlaylistDialog(sheetContext);
-        if (!sheetContext.mounted || name == null) return;
-        closeThenTip('已重命名为「$name」（演示）');
+        // 对照 PlaylistEditModal.svelte：重命名走编辑弹窗（带出当前名称与简介）。
+        final edit = await showPlaylistEditDialog(sheetContext, playlist: playlist);
+        if (!sheetContext.mounted || edit == null || edit.name.isEmpty) return;
+        closeThenTip('已重命名为「${edit.name}」（演示）');
       }
 
       Future<void> handleDelete() async {
