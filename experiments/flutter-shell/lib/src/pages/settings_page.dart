@@ -91,6 +91,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           if (core.supportsSync) '同步',
           if (core.supportsMedia) '媒体会话',
           if (core.supportsNagi) 'Nagi 桥',
+          if (core.supportsBili) 'B站',
         ];
         _caps = caps.isEmpty ? '仅基础导出' : caps.join(' · ');
         _hostChecks = {

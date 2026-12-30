@@ -1,57 +1,59 @@
 # 哲听 Flutter 实验壳（`experiment/flutter-ui`）
 
-验证「Flutter（Dart UI，Windows + Android 共用一套）+ Rust 核心通过 FFI 调用」这条替代 Tauri/WebView 的路线。**当前处于 UI 先行阶段**：界面骨架与主要页面已用演示数据搭出，播放、网络、数据库尚未接入。设计决策见 [docs/architecture-decisions.md](docs/architecture-decisions.md)。
+对照原仓库 `main`（Tauri 2 + Svelte 5 版）一比一迁移到 **Flutter（Dart UI，Windows + Android）+ Riverpod + Rust 核心（C ABI JSON FFI）+ Android 原生插件** 的实验分支。设计决策见 [docs/architecture-decisions.md](docs/architecture-decisions.md)。
+
+当前状态：**UI 全部页面完成（演示数据）；M1 网络 / M2 纯逻辑 / M3 数据库 / M4 媒体会话 / 同步 / WebDAV / B 站纯逻辑的 Rust+Dart 层已落地并有测试；Android 原生插件已编译通过**。真实播放器接线（Dart 播放状态 → 原生/后端）与双设备真实同步尚未做。
 
 ## 目录
 
 ```
 experiments/flutter-shell/
-├── pubspec.yaml              # flutter + ffi + flutter_riverpod
-├── lib/
-│   ├── main.dart             # ProviderScope + ZtExperimentApp
-│   └── src/
-│       ├── app.dart          # MaterialApp，深/浅主题
-│       ├── theme/            # tokens.dart（取 Tauri 版 app.css 的颜色/布局规则）、app_theme.dart
-│       ├── models/           # ZtTrack / ZtPlaylist 等
-│       ├── data/mock_data.dart   # 演示数据（UI 阶段占位，后续逐块替换为真实数据源）
-│       ├── state/providers.dart  # Riverpod：主题、当前视图、模拟播放队列
-│       ├── shell/            # app_shell（PC/手持两套外壳）、desktop_sidebar、player_bar、mobile_chrome
-│       ├── pages/            # library / explore / search / recent / local_music / messages / settings / about / playlist / player
-│       ├── widgets/          # cover_art、section_header、track_tile、page_title、aurora_background、glass_panel、lyric_view
-│       └── native/zt_core.dart   # dart:ffi 绑定（动态库缺失时降级）
-├── rust/zt_core/             # Rust 核心 FFI（cdylib），零第三方依赖
-├── test/widget_test.dart     # widget 冒烟测试
+├── pubspec.yaml              # flutter + ffi + flutter_riverpod + zt_player(path)
+├── lib/src/
+│   ├── app.dart / shell/     # 双外壳、启动动画门、键盘快捷键、Ctrl+K 搜索浮层
+│   ├── theme/                # tokens（取自 app.css）、motion（apple-design 动效常量）
+│   ├── models/ data/ state/  # ZtTrack/ZtPlaylist、演示数据、Riverpod（主题/视图/播放器/音量）
+│   ├── pages/                # library/explore/search/recent/liked/cloud/disk/daily/listening/settings/about/playlist/player/local_music/messages
+│   ├── features/             # auth/explore/search/player/playlist/settings/diagnostics/social/sync/local_music/startup/details/messages/song_menu
+│   ├── api/                  # M1 Dart 传输层：ApiTransport / CookieJar / ApiCache
+│   ├── player/               # M2 纯逻辑：FallbackMachine / QueueController / UrlResolver
+│   └── native/zt_core.dart   # Rust 核 FFI 门面（api/db/db_invoke/webdav/sync/media/pending/nagi/bili + 能力探测）
+├── rust/zt_core/             # Rust 核心（cdylib）：api / db(schema,prefs,accounts,library,outbox,track_uid,ffi) / webdav / sync / native_media / pending_action / nagi_bridge / bilibili
+├── packages/zt_player/       # Android Flutter 插件：16 个 Kotlin 类移植 + MethodChannel/EventChannel
+├── test/                     # widget_test、pages_test、components_test、api_transport_test、player_fallback_test
 └── docs/architecture-decisions.md
 ```
 
-`windows/`、`android/` 平台工程不入库，由 CI 里的 `flutter create --platforms=... .` 现场生成。
+## 已落地模块（对照 origin/main）
 
-## 当前界面范围（演示数据）
-
-- **PC 外壳**（宽 > 高）：可折叠侧栏 + 底部播放条 + 全屏播放页（极光背景 / 毛玻璃控制栏 / 滚动歌词）。
-- **手持端外壳**（Android 或 竖屏窗口）：底部四标签（发现 / 搜索 / 资料库 / 设置）+ 迷你播放条。
-- **页面**：资料库（个人卡片、扇形私人歌单、最近播放、歌单网格）、歌单详情、发现（今日私藏、专属歌单、新歌速递）、搜索（本地过滤演示曲目、热榜、探索音乐分类）、最近播放、本地音乐空态、通知、设置（主题切换 + Rust 内核 FFI 检测）、关于。
-- **Rust 核 `zt_core`**：C ABI 导出 `zt_core_abi_version` / `zt_core_version` / `zt_core_string_free` / `zt_core_host_allowed`（与 `src-tauri/src/api.rs` 的网易云白名单一致，含单元测试）。
+- **界面**：双外壳（宽 > 高走 PC / Android 竖屏走手持端）、全部主要视图、全部设置分类子页（外观/播放/音源/同步/通用/数据/高级/Android/关于）、发现/搜索/歌单/播放页/队列面板/歌词匹配/次级面板/快捷菜单/诊断页/启动动画/壁纸层/social/配对等；apple-design 约定（`ZtPressable`、`ZtMotion`、尊重减少动态效果）。
+- **M1 网络**：`rust/zt_core/src/api.rs`（`zt_core_api_request`）+ `lib/src/api/api_transport.dart`（CookieJar/ApiCache、`fallback_body` 非 JSON 判失败、TTL 表、cookie 隔离键，28 单测）；WebDAV（`webdav.rs`）。
+- **M2 播放逻辑**：`lib/src/player/{fallback,queue,url_resolver}.dart`（44 单测）；真实音频引擎接入待做。
+- **M3 数据库**：`rust/zt_core/src/db*`（schema v4 逐字搬迁、prefs、accounts argon2、library、outbox、track_uid、`zt_core_db_invoke` 28 方法）；Dart `ZtCore.dbOpen/dbPrefs*/dbInvoke`。
+- **M4 媒体/同步/B站**：`native_media.rs`、`pending_action.rs`、`nagi_bridge.rs`、`sync.rs`（PocketBase 推拉）、`bilibili.rs`（WBI 签名/BV 解析/响应映射/表单，35 方法分发）及对应 Dart 绑定。
+- **Android 原生**：`packages/zt_player` 插件包——`PlaybackService`(Media3)、`LyricsOverlayService`、`BluetoothLyricsPublisher`、`StreamResolver`、`ListeningJournal`、`NativeLyricsRepository`、`NativeListeningSync`、`AndroidSystemAdapter`、`NativePlaybackStore`、`NativeLyricTimeline`、`Loudness` 等逐行移植；`ZtPlayerPlugin` MethodChannel（getVersion/lyricLookup/loudness/playbackSnapshot/systemCapabilities/streamResolverProbe/listeningJournal/diagnosticsStatus/prepare/play/pause/seek/stop/getState）+ EventChannel 状态流；Dart 门面 `ZtPlayer`。
+- **测试**：CI `flutter test` 共 110+ 用例（API 28、M2 44、页面 6、组件 32、widget 4）；Rust `cargo test` 228 用例（本地 windows-gnu 实测）。
 
 ## 构建（全部交给 GitHub，不在本机装工具链）
 
-推送到 `experiment/flutter-ui` 自动触发 `.github/workflows/flutter-experiment.yml`（`workflow_dispatch` 要等工作流进默认分支后才可用）：
+推送到 `experiment/flutter-ui` 自动触发 `.github/workflows/flutter-experiment.yml`：
+
+- Windows job：`cargo test/build --release`（zt_core）→ `flutter create --platforms=windows` → `flutter analyze --no-fatal-infos` → `flutter test` → `flutter build windows` → 复制 `zt_core.dll` → 上传 `zt-flutter-exp-windows`
+- Android job：`cargo-ndk` 三 ABI → `flutter create --platforms=android` → `flutter build apk --release`（含 `packages/zt_player` 插件与 Media3）→ 上传 `zt-flutter-exp-android-apk`
 
 ```bash
-gh run list --workflow=flutter-experiment.yml
+gh run list --branch experiment/flutter-ui --limit 3
 gh run download <runId> -D ./artifacts
 ```
 
-- Windows job：`cargo test` → `flutter create --platforms=windows` → `flutter analyze --no-fatal-infos` → `flutter test` → `flutter build windows` → 复制 `zt_core.dll` → 上传 `zt-flutter-exp-windows`
-- Android job：`cargo-ndk` 编三 ABI `.so` → `flutter build apk --release` → 上传 `zt-flutter-exp-android-apk`（debug 签名，仅测试安装）
-
 ## 本机验证范围（如实）
 
-本机不装 Flutter/Dart/SDK：Dart 侧只靠 CI 的 `flutter analyze` / `flutter test` / 两端编译验证；本地可以用 `cargo fmt --check` / `cargo check` 验 Rust 核。
+本机没有 Flutter/Dart/Android SDK，Dart 侧与 Android 插件只能靠 CI 的 `flutter analyze`/`flutter test`/两端打包验证；Rust 侧可用 windows-gnu 工具链 + MSYS2 gcc 本地 `cargo test --offline` 与 `cargo fmt --check`（见 `rust/zt_core`）。
 
 ## 下一步
 
-1. UI：对照 Tauri 版补齐剩余视图（播放队列、歌词匹配、评论/消息详情、设置子页、搜索子页、发现更多模块、移动端播放页手势）。
-2. M1 网络：把 `src-tauri/src/api.rs` 的 `api_request` 代理搬进 `zt_core`，Dart 侧 ApiClient 替换 mock 数据。
-3. M2 播放：media_kit 双实例预加载 + 移植 `url-resolver` / `fallback`。
-4. M3 起：rusqlite 数据层、桌面系统集成（SMTC/托盘/媒体键）、Android Media3 插件移植（同等功能）、PocketBase 同步。
+1. 真实播放：把 `PlaybackService`（Android）/ 桌面音频引擎接到 Dart `PlayerController` 与 `ZtCore` 媒体会话/待取动作。
+2. 真实数据：`ncm` 端点表 + `musicService` 映射接到 `ApiTransport`；SQLite 状态层替换演示数据。
+3. 同步：Dart 侧登录后 `syncSetSession` + `syncFlush` 的调度与冲突 UI；双设备收敛验证。
+4. Android 剩余：`switchSource`/`volume`/`overlay`/`bluetoothLyrics` 等桥接方法、`PlaybackStartupProbe`、宿主 Activity `ZtStartupHost`。
+5. B 站：网络命令（二维码登录/搜索/收藏夹/播放地址解析）与 `sources/*`、`bili_audio` 代理。
