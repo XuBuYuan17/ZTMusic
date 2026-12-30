@@ -94,6 +94,7 @@ class FallbackMachine {
     for (final Object? value in source) {
       if (value is! String) continue;
       if (value.trim().isEmpty) continue;
+      if (_failed.contains(value)) continue;
       if (_urls.contains(value)) continue;
       _urls.add(value);
     }

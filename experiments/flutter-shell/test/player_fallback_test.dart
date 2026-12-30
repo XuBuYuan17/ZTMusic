@@ -1134,26 +1134,26 @@ void main() {
           UrlResolver(fetcher: _FakeFetcher(<String, Map<String, dynamic>?>{}),
               cacheStore: store);
       resolver.memoryCache.putUrls('v1', <String>[
-        'https://v.example/a.mp3',
-        'https://v.example/b.mp3',
+        'https://m8.music.126.net/a.mp3',
+        'https://m8.music.126.net/b.mp3',
       ]);
       store.entries['v1'] = UrlCacheEntry(
         urls: <String>[
-          'https://v.example/a.mp3',
-          'https://v.example/b.mp3',
+          'https://m8.music.126.net/a.mp3',
+          'https://m8.music.126.net/b.mp3',
         ],
         expiresAt: DateTime(2027, 1, 1),
       );
 
-      resolver.invalidateCache('v1', 'https://v.example/a.mp3');
+      resolver.invalidateCache('v1', 'https://m8.music.126.net/a.mp3');
       expect(resolver.memoryCache.peek('v1')!.urls,
-          <String>['https://v.example/b.mp3']);
+          <String>['https://m8.music.126.net/b.mp3']);
 
-      await resolver.invalidate('v1', 'http://v.example/a.mp3');
-      expect(store.removed, <String>['v1|https://v.example/a.mp3']);
-      expect(store.entries['v1']!.urls, <String>['https://v.example/b.mp3']);
+      await resolver.invalidate('v1', 'http://m8.music.126.net/a.mp3');
+      expect(store.removed, <String>['v1|https://m8.music.126.net/a.mp3']);
+      expect(store.entries['v1']!.urls, <String>['https://m8.music.126.net/b.mp3']);
 
-      resolver.invalidateCache('v1', 'https://v.example/b.mp3');
+      resolver.invalidateCache('v1', 'https://m8.music.126.net/b.mp3');
       expect(resolver.memoryCache.peek('v1'), isNull);
     });
 
