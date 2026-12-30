@@ -26,6 +26,9 @@ typedef _DbOneArgDart = Pointer<Utf8> Function(Pointer<Utf8> a);
 typedef _DbTwoArgNative = Pointer<Utf8> Function(Pointer<Utf8> a, Pointer<Utf8> b);
 typedef _DbTwoArgDart = Pointer<Utf8> Function(Pointer<Utf8> a, Pointer<Utf8> b);
 
+typedef _NoArgIntNative = Int32 Function();
+typedef _NoArgIntDart = int Function();
+
 /// Rust 核（`rust/zt_core`）的 Dart 侧 FFI 门面。
 ///
 /// 动态库缺失时（例如没编 Rust 核的纯界面预览）[maybe] 返回 null，
@@ -57,6 +60,18 @@ class ZtCore {
   late final _DbOneArgDart? _dbInvoke = _lookupDbInvoke();
   late final _DbOneArgDart? _webdavList = _lookupWebdavList();
   late final _DbOneArgDart? _webdavCache = _lookupWebdavCache();
+  late final _DbOneArgDart? _mediaMetadataUpdate =
+      _lookupJsonOneArg('zt_core_media_metadata_update');
+  late final _DbOneArgDart? _mediaPlaybackUpdate =
+      _lookupJsonOneArg('zt_core_media_playback_update');
+  late final _DbNoArgDart? _mediaSnapshot = _lookupJsonNoArg('zt_core_media_snapshot');
+  late final _DbNoArgDart? _mediaReset = _lookupJsonNoArg('zt_core_media_reset');
+  late final _DbOneArgDart? _pendingPush = _lookupJsonOneArg('zt_core_pending_action_push');
+  late final _DbNoArgDart? _pendingPoll = _lookupJsonNoArg('zt_core_pending_action_poll');
+  late final _DbNoArgDart? _pendingClear = _lookupJsonNoArg('zt_core_pending_action_clear');
+  late final _NoArgIntDart? _nagiEnabled = _lookupNagiEnabled();
+  late final _DbOneArgDart? _nagiPublish = _lookupJsonOneArg('zt_core_nagi_bridge_publish');
+  late final _DbOneArgDart? _nagiPayload = _lookupJsonOneArg('zt_core_nagi_bridge_payload');
 
   _ApiRequestDart? _lookupApiRequest() {
     try {
@@ -125,6 +140,31 @@ class ZtCore {
   _DbOneArgDart? _lookupWebdavCache() {
     try {
       return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_webdav_cache_audio');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbOneArgDart? _lookupJsonOneArg(String symbol) {
+    try {
+      return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>(symbol);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbNoArgDart? _lookupJsonNoArg(String symbol) {
+    try {
+      return _lib.lookupFunction<_DbNoArgNative, _DbNoArgDart>(symbol);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _NoArgIntDart? _lookupNagiEnabled() {
+    try {
+      return _lib.lookupFunction<_NoArgIntNative, _NoArgIntDart>(
+          'zt_core_nagi_bridge_enabled');
     } catch (_) {
       return null;
     }
@@ -358,6 +398,62 @@ class ZtCore {
       calloc.free(ptr);
     }
   }
+
+  Map<String, dynamic> _callJsonOneArg(
+    _DbOneArgDart? fn,
+    String symbol,
+    Map<String, dynamic>? request,
+  ) {
+    if (fn == null) return {'ok': false, 'error': '$symbol unavailable'};
+    final ptr = (request == null ? jsonEncode(<String, dynamic>{}) : jsonEncode(request))
+        .toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), symbol);
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  Map<String, dynamic> _callJsonNoArg(_DbNoArgDart? fn, String symbol) {
+    if (fn == null) return {'ok': false, 'error': '$symbol unavailable'};
+    return _decodeOrError(fn(), symbol);
+  }
+
+  /// 原生媒体会话（对照 media_metadata/media_playback 命令）。
+  Map<String, dynamic> mediaMetadataUpdate(Map<String, dynamic> metadata) =>
+      _callJsonOneArg(_mediaMetadataUpdate, 'zt_core_media_metadata_update', metadata);
+
+  Map<String, dynamic> mediaPlaybackUpdate(Map<String, dynamic> playback) =>
+      _callJsonOneArg(_mediaPlaybackUpdate, 'zt_core_media_playback_update', playback);
+
+  Map<String, dynamic> mediaSnapshot() =>
+      _callJsonNoArg(_mediaSnapshot, 'zt_core_media_snapshot');
+
+  Map<String, dynamic> mediaReset() =>
+      _callJsonNoArg(_mediaReset, 'zt_core_media_reset');
+
+  /// 待取走的媒体按键动作（对照 pending_action / pollPendingAction）。
+  Map<String, dynamic> pendingActionPush(Map<String, dynamic> request) =>
+      _callJsonOneArg(_pendingPush, 'zt_core_pending_action_push', request);
+
+  Map<String, dynamic> pendingActionPoll() =>
+      _callJsonNoArg(_pendingPoll, 'zt_core_pending_action_poll');
+
+  Map<String, dynamic> pendingActionClear() =>
+      _callJsonNoArg(_pendingClear, 'zt_core_pending_action_clear');
+
+  /// Nagi 歌词面板本地文件桥（对照 nagi_bridge 命令）。
+  bool nagiBridgeEnabled() {
+    final fn = _nagiEnabled;
+    if (fn == null) return false;
+    return fn() != 0;
+  }
+
+  Map<String, dynamic> nagiBridgePublish(Map<String, dynamic> request) =>
+      _callJsonOneArg(_nagiPublish, 'zt_core_nagi_bridge_publish', request);
+
+  Map<String, dynamic> nagiBridgePayload(Map<String, dynamic> request) =>
+      _callJsonOneArg(_nagiPayload, 'zt_core_nagi_bridge_payload', request);
 
   bool hostAllowed(String host) {
     final ptr = host.toNativeUtf8();
