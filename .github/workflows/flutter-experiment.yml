@@ -51,7 +51,9 @@ jobs:
         run: flutter create --platforms=windows --org com.zheting --project-name zt_flutter_exp .
 
       - name: Analyze Dart
-        run: flutter analyze
+        # Flutter 3.50 把 package:flutter/material.dart 标成 deprecated info
+        # （迁移目标是 package:material_ui），这里只让真实的 error/warning 失败。
+        run: flutter analyze --no-fatal-infos
 
       - name: Widget tests
         run: flutter test
