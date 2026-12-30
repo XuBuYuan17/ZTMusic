@@ -82,3 +82,6 @@ AGENTS.md
 
 # svelte-check 的原生编译器缓存
 /.svelte-check/
+
+# Loop migration logs
+/.loop-logs/

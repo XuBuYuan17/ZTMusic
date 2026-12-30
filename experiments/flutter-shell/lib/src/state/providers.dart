@@ -10,6 +10,7 @@ enum ZtView {
   explore,
   search,
   recent,
+  liked,
   localMusic,
   messages,
   settings,

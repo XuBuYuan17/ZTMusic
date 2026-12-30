@@ -5,6 +5,7 @@ import '../features/messages/chat_page.dart';
 import '../pages/about_page.dart';
 import '../pages/explore_page.dart';
 import '../pages/library_page.dart';
+import '../pages/liked_page.dart';
 import '../pages/local_music_page.dart';
 import '../pages/messages_page.dart';
 import '../pages/playlist_page.dart';
@@ -75,6 +76,7 @@ class _MobileShell extends ConsumerWidget {
     final active = ref.watch(activeViewProvider);
     final opened = ref.watch(openedPlaylistProvider);
     final isSecondary = active == ZtView.recent ||
+        active == ZtView.liked ||
         active == ZtView.localMusic ||
         active == ZtView.messages ||
         active == ZtView.about;
@@ -165,6 +167,8 @@ Widget _pageFor(
       return SearchPage(isMobile: mobile);
     case ZtView.recent:
       return RecentPage(isMobile: mobile, onBack: onBack);
+    case ZtView.liked:
+      return LikedPage(isMobile: mobile, onBack: onBack);
     case ZtView.localMusic:
       return LocalMusicPage(isMobile: mobile, onBack: onBack);
     case ZtView.messages:

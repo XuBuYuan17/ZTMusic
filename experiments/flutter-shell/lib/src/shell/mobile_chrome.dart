@@ -115,6 +115,7 @@ class MobileBottomNav extends ConsumerWidget {
         return 1;
       case ZtView.library:
       case ZtView.recent:
+      case ZtView.liked:
       case ZtView.localMusic:
         return 2;
       case ZtView.settings:

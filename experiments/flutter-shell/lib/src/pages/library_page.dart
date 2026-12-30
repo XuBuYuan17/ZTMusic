@@ -11,6 +11,7 @@ import '../widgets/page_title.dart';
 import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
 import '../widgets/track_tile.dart';
+import 'liked_page.dart';
 import 'playlist_page.dart';
 
 class LibraryPage extends ConsumerWidget {
@@ -40,9 +41,7 @@ class LibraryPage extends ConsumerWidget {
         const SizedBox(height: 22),
         const SectionHeader(title: '私人歌单'),
         const SizedBox(height: 6),
-        _FanCovers(onOpen: (p) {
-          ref.read(openedPlaylistProvider.notifier).state = p;
-        }),
+        _FanCovers(onOpen: (p) => _openPlaylist(ref, p)),
         const SizedBox(height: 18),
         SectionHeader(
           title: '最近播放',
@@ -58,12 +57,18 @@ class LibraryPage extends ConsumerWidget {
           onAction: () => _createPlaylist(context, ref),
         ),
         const SizedBox(height: 10),
-        _PlaylistGrid(onOpen: (p) {
-          ref.read(openedPlaylistProvider.notifier).state = p;
-        }),
+        _PlaylistGrid(onOpen: (p) => _openPlaylist(ref, p)),
       ],
     );
   }
+}
+
+void _openPlaylist(WidgetRef ref, ZtPlaylist playlist) {
+  if (playlist.id == 'liked') {
+    openLiked(ref);
+    return;
+  }
+  ref.read(openedPlaylistProvider.notifier).state = playlist;
 }
 
 Future<void> _createPlaylist(BuildContext context, WidgetRef ref) async {
