@@ -243,7 +243,7 @@ class _DailyHistoryPageState extends ConsumerState<DailyHistoryPage> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _days.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  separatorBuilder: (context, index) => const SizedBox(width: 8),
                   itemBuilder: (context, i) {
                     final day = _days[i];
                     final key = _dateKey(day);
