@@ -8,5 +8,13 @@ description = "哲听 Flutter 实验的 Rust 核心 FFI 门面"
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]
 
+# 与 src-tauri 对齐：reqwest 走 rustls，不引 openssl，Android 交叉编译才能过。
+# tokio 只需要多线程 runtime 与 timer（FFI 同步接口里 block_on reqwest）。
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time"] }
+
 [profile.release]
 lto = true

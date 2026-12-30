@@ -1,20 +1,17 @@
 //! 哲听 Flutter 实验的 Rust 内核 FFI 门面。
 //!
-//! 对外只暴露稳定的 C ABI。当前先放版本号与 SSRF 白名单校验作为链路验证；
-//! 后续把 `src-tauri/src/api.rs` 的请求代理、WebDAV、同步传输逐步搬进来。
+//! 对外只暴露稳定的 C ABI。这里保留版本号与 SSRF 白名单校验两个轻量导出，
+//! 网络代理（`zt_core_api_request`）在 [`api`] 模块；后续 WebDAV、同步传输继续按模块搬进来。
 
 use std::ffi::{c_char, CStr, CString};
 
+// 白名单只有一份定义：api 模块的 SSRF 校验与下面的 zt_core_host_allowed 共用，避免两处漂移。
+use api::NETEASE_ALLOWED_HOSTS;
+
+mod api;
+
 const ABI_VERSION: u32 = 1;
 const CORE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-flutter-experiment");
-
-/// 与 `src-tauri/src/api.rs` 的 `NETEASE_ALLOWED_HOSTS` 保持一致（精确匹配）。
-const NETEASE_ALLOWED_HOSTS: &[&str] = &[
-    "music.xubuyuan.top",
-    "music.163.com",
-    "interface.music.163.com",
-    "interface3.music.163.com",
-];
 
 #[no_mangle]
 pub extern "C" fn zt_core_abi_version() -> u32 {
@@ -22,6 +19,8 @@ pub extern "C" fn zt_core_abi_version() -> u32 {
 }
 
 /// 返回新分配的 C 字符串，调用方必须用 [`zt_core_string_free`] 释放。
+///
+/// 本库所有返回 `*mut c_char` 的函数（含 [`api::zt_core_api_request`]）共用这一个释放入口。
 #[no_mangle]
 pub extern "C" fn zt_core_version() -> *mut c_char {
     CString::new(CORE_VERSION)
@@ -34,7 +33,8 @@ pub extern "C" fn zt_core_string_free(ptr: *mut c_char) {
     if ptr.is_null() {
         return;
     }
-    // SAFETY: 指针只来自本库的 zt_core_version，且每个指针只释放一次。
+    // SAFETY: 指针只来自本库返回 *mut c_char 的导出函数（zt_core_version / zt_core_api_request），
+    // 且每个指针只释放一次。
     unsafe {
         drop(CString::from_raw(ptr));
     }
