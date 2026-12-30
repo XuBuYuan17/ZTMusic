@@ -31,6 +31,8 @@ void main() {
       // 扇形中间那张（私人雷达）压在最上层，点它不会被相邻封面挡住
       await tester.tap(find.byKey(const ValueKey('fan-cover-radar')));
       await tester.pump(const Duration(milliseconds: 300));
+      // 再 pump 一帧让 AnimatedSwitcher 移除旧页面
+      await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.text('私人雷达'), findsOneWidget);
       expect(find.text('播放全部'), findsOneWidget);
@@ -42,7 +44,12 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 50));
 
+      expect(find.text('外观与主题'), findsOneWidget);
+      // Rust 内核卡片在设置入口卡片下方，滚动到可见
+      await tester.drag(find.byType(ListView).last, const Offset(0, -320));
+      await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Rust 内核（FFI）'), findsOneWidget);
       // 测试环境没有 zt_core 动态库，应降级为未加载而不是崩溃
       expect(find.text('未加载（仅界面预览）'), findsOneWidget);
