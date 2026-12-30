@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/providers.dart';
+import '../startup/wallpaper_layer.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/page_title.dart';
@@ -67,6 +68,9 @@ class AppearanceSettingsPage extends ConsumerWidget {
         const SizedBox(height: 20),
         const SettingsSectionTitle('动态效果'),
         const _MotionCard(),
+        const SizedBox(height: 20),
+        const SettingsSectionTitle('壁纸'),
+        const _WallpaperCard(),
       ],
     );
   }
@@ -416,6 +420,43 @@ class _MotionCardState extends State<_MotionCard> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// 壁纸遮罩浓度与背景模糊（对应 WallpaperLayer.svelte 的 appearance 片段）。
+class _WallpaperCard extends StatefulWidget {
+  const _WallpaperCard();
+
+  @override
+  State<_WallpaperCard> createState() => _WallpaperCardState();
+}
+
+class _WallpaperCardState extends State<_WallpaperCard> {
+  double _opacity = 0.55;
+  double _blur = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    return SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '背景遮罩与模糊只作用于启用了壁纸层的播放/发现视图；当前为本地演示状态。',
+            style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.4),
+          ),
+          const SizedBox(height: 8),
+          WallpaperControls(
+            opacity: _opacity,
+            blur: _blur,
+            onOpacity: (v) => setState(() => _opacity = v),
+            onBlur: (v) => setState(() => _blur = v),
           ),
         ],
       ),
