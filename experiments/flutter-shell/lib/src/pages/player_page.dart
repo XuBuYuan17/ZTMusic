@@ -3,13 +3,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
 import '../state/providers.dart';
+import '../theme/motion.dart';
 import '../widgets/aurora_background.dart';
 import '../widgets/glass_panel.dart';
 import '../widgets/lyric_view.dart';
+import '../widgets/pressable.dart';
 
 void openPlayerPage(BuildContext context) {
+  final reduced = ZtMotion.reduced(context);
   Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => const PlayerPage()),
+    PageRouteBuilder<void>(
+      transitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 320),
+      reverseTransitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 240),
+      pageBuilder: (context, animation, secondaryAnimation) => const PlayerPage(),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(parent: animation, curve: ZtMotion.emphasized);
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.98, end: 1.0).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    ),
   );
 }
 
@@ -192,9 +209,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Icon(Icons.shuffle, color: Colors.white54),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(24),
+                            ZtPressable(
                               onTap: () => ref.read(playerProvider.notifier).previous(),
+                              semanticLabel: '上一首',
+                              pressedScale: 0.9,
                               child: const Padding(
                                 padding: EdgeInsets.all(4),
                                 child: Icon(Icons.skip_previous_rounded, color: Colors.white, size: 34),
@@ -208,9 +226,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                   ? Icons.pause_circle_filled
                                   : Icons.play_circle_filled),
                             ),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(24),
+                            ZtPressable(
                               onTap: () => ref.read(playerProvider.notifier).next(),
+                              semanticLabel: '下一首',
+                              pressedScale: 0.9,
                               child: const Padding(
                                 padding: EdgeInsets.all(4),
                                 child: Icon(Icons.skip_next_rounded, color: Colors.white, size: 34),

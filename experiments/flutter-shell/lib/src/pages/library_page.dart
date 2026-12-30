@@ -7,6 +7,7 @@ import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/cover_art.dart';
 import '../widgets/page_title.dart';
+import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
 import '../widgets/track_tile.dart';
 import 'playlist_page.dart';
@@ -174,13 +175,13 @@ class _FanCovers extends StatelessWidget {
               offset: Offset((i - 2) * 46.0, (i - 2).abs() * 3.0),
               child: Transform.rotate(
                 angle: (i - 2) * 0.10,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: ValueKey('fan-cover-${ztFanCovers[i].id}'),
-                    borderRadius: BorderRadius.circular(ZtRadii.lg),
-                    onTap: () => onOpen(ztFanCovers[i]),
-                    child: Container(
+                child: ZtPressable(
+                  key: ValueKey('fan-cover-${ztFanCovers[i].id}'),
+                  borderRadius: BorderRadius.circular(ZtRadii.lg),
+                  semanticLabel: ztFanCovers[i].name,
+                  onTap: () => onOpen(ztFanCovers[i]),
+                  pressedScale: 0.96,
+                  child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(ZtRadii.lg),
                         boxShadow: [
@@ -191,12 +192,11 @@ class _FanCovers extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: CoverArt(
-                        colors: ztFanCovers[i].coverColors,
-                        label: ztFanCovers[i].coverLabel,
-                        size: 112,
-                        radius: ZtRadii.lg,
-                      ),
+                    child: CoverArt(
+                      colors: ztFanCovers[i].coverColors,
+                      label: ztFanCovers[i].coverLabel,
+                      size: 112,
+                      radius: ZtRadii.lg,
                     ),
                   ),
                 ),
@@ -248,8 +248,11 @@ class _PlaylistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    return InkWell(
+    return ZtPressable(
       borderRadius: BorderRadius.circular(ZtRadii.poster),
+      hoverColor: c.hover,
+      semanticLabel: playlist.name,
+      pressedScale: 0.97,
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

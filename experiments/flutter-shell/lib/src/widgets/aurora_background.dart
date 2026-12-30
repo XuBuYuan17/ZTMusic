@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/motion.dart';
+
 /// 动画极光背景。
 ///
 /// 对照 WebView 版的做法：每帧只用 3 个径向渐变圆（无 blur、无 backdrop-filter）
@@ -27,6 +29,17 @@ class _AuroraBackgroundState extends State<AuroraBackground>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 尊重系统「减少动态效果」：停掉循环动画，保留一个静止的渐变画面。
+    if (ZtMotion.reduced(context)) {
+      if (_controller.isAnimating) _controller.stop();
+    } else if (!_controller.isAnimating && !_controller.isCompleted) {
+      _controller.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -34,11 +47,12 @@ class _AuroraBackgroundState extends State<AuroraBackground>
 
   @override
   Widget build(BuildContext context) {
+    final reduced = ZtMotion.reduced(context);
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) => CustomPaint(
-          painter: _AuroraPainter(_controller.value),
+          painter: _AuroraPainter(reduced ? 0.32 : _controller.value),
           child: const SizedBox.expand(),
         ),
       ),

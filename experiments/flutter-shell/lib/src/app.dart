@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'shell/app_shell.dart';
 import 'state/providers.dart';
 import 'theme/app_theme.dart';
+import 'theme/motion.dart';
 
 class ZtExperimentApp extends ConsumerWidget {
   const ZtExperimentApp({super.key});
@@ -17,6 +18,8 @@ class ZtExperimentApp extends ConsumerWidget {
       theme: buildZtTheme(Brightness.light),
       darkTheme: buildZtTheme(Brightness.dark),
       themeMode: mode,
+      themeAnimationDuration: ZtMotion.medium,
+      themeAnimationCurve: ZtMotion.emphasized,
       home: const AppShell(),
     );
   }

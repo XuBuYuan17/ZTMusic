@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/providers.dart';
+import '../theme/motion.dart';
 import '../theme/tokens.dart';
+import '../widgets/pressable.dart';
 
 class DesktopSidebar extends ConsumerStatefulWidget {
   const DesktopSidebar({super.key});
@@ -25,8 +27,11 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
     final active = ref.watch(activeViewProvider);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final width = _collapsed ? 72.0 : 232.0;
+    final anim = ZtMotion.effective(context, ZtMotion.medium);
 
-    return Container(
+    return AnimatedContainer(
+      duration: anim,
+      curve: ZtMotion.standard,
       width: width,
       decoration: BoxDecoration(
         color: c.surface,
@@ -38,9 +43,12 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: InkWell(
+            child: ZtPressable(
               borderRadius: BorderRadius.circular(12),
+              hoverColor: c.hover,
+              semanticLabel: _collapsed ? '展开侧栏' : '收起侧栏',
               onTap: () => setState(() => _collapsed = !_collapsed),
+              pressedScale: 0.97,
               child: Row(
                 children: [
                   Container(
@@ -122,13 +130,12 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
     ZtView active, {
     bool badge = false,
   }) {
-    final isActive = active == view;
     return _plainItem(
       c,
       icon,
       label,
       () => _go(view),
-      selected: isActive,
+      selected: active == view,
       badge: badge,
     );
   }
@@ -145,10 +152,15 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
     final color = accent ? c.accent : (selected ? c.accent : c.textSecondary);
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
-      child: InkWell(
+      child: ZtPressable(
         borderRadius: BorderRadius.circular(10),
+        hoverColor: selected ? null : c.hover,
+        semanticLabel: label,
+        pressedScale: 0.98,
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: ZtMotion.fast,
+          curve: ZtMotion.standard,
           height: 44,
           padding: EdgeInsets.symmetric(horizontal: _collapsed ? 0 : 12),
           decoration: BoxDecoration(

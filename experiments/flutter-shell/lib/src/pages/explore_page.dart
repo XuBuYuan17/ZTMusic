@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
+import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
 import '../widgets/track_tile.dart';
 
@@ -113,8 +114,10 @@ class _HeroBanner extends StatelessWidget {
           Text('哲听编辑部 · 每日更新',
               style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.72))),
           const SizedBox(height: 10),
-          InkWell(
+          ZtPressable(
             borderRadius: BorderRadius.circular(20),
+            semanticLabel: '立即聆听',
+            pressedScale: 0.95,
             onTap: onPlay,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
@@ -140,8 +143,10 @@ class _SpecialCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return ZtPressable(
       borderRadius: BorderRadius.circular(ZtRadii.lg),
+      semanticLabel: playlist.name,
+      pressedScale: 0.97,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(12),

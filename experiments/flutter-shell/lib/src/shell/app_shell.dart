@@ -11,6 +11,7 @@ import '../pages/recent_page.dart';
 import '../pages/search_page.dart';
 import '../pages/settings_page.dart';
 import '../state/providers.dart';
+import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import 'desktop_sidebar.dart';
 import 'mobile_chrome.dart';
@@ -38,6 +39,7 @@ class _DesktopShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(activeViewProvider);
+    final opened = ref.watch(openedPlaylistProvider);
     return Scaffold(
       body: Row(
         children: [
@@ -48,7 +50,10 @@ class _DesktopShell extends ConsumerWidget {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
-                    child: _pageFor(context, ref, active, mobile: false),
+                    child: _PageTransition(
+                      transitionKey: '${active.name}-${opened?.id ?? ''}',
+                      child: _pageFor(context, ref, active, mobile: false),
+                    ),
                   ),
                 ),
                 const PlayerBar(),
@@ -67,6 +72,7 @@ class _MobileShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(activeViewProvider);
+    final opened = ref.watch(openedPlaylistProvider);
     final isSecondary = active == ZtView.recent ||
         active == ZtView.localMusic ||
         active == ZtView.messages ||
@@ -77,7 +83,10 @@ class _MobileShell extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: _pageFor(context, ref, active, mobile: true, onBack: back),
+        child: _PageTransition(
+          transitionKey: '${active.name}-${opened?.id ?? ''}',
+          child: _pageFor(context, ref, active, mobile: true, onBack: back),
+        ),
       ),
       bottomNavigationBar: const Column(
         mainAxisSize: MainAxisSize.min,
@@ -86,6 +95,39 @@ class _MobileShell extends ConsumerWidget {
           MobileBottomNav(),
         ],
       ),
+    );
+  }
+}
+
+/// 页面切换：淡入 + 极轻的上移（apple-design：克制、无明显过冲），尊重「减少动态效果」。
+class _PageTransition extends StatelessWidget {
+  const _PageTransition({required this.transitionKey, required this.child});
+
+  final String transitionKey;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = ZtMotion.effective(context, ZtMotion.medium);
+    return AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: ZtMotion.standard,
+      switchOutCurve: Curves.easeIn,
+      layoutBuilder: (current, previous) => Stack(
+        fit: StackFit.expand,
+        children: [...previous, if (current != null) current],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.012),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: KeyedSubtree(key: ValueKey(transitionKey), child: child),
     );
   }
 }

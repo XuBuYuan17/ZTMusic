@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/motion.dart';
+
 class LyricView extends StatefulWidget {
   const LyricView({
     super.key,
@@ -37,8 +39,8 @@ class _LyricViewState extends State<LyricView> {
         .toDouble();
     _controller.animateTo(
       target,
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
+      duration: ZtMotion.effective(context, ZtMotion.slow),
+      curve: ZtMotion.emphasized,
     );
   }
 

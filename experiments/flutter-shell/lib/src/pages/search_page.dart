@@ -5,6 +5,7 @@ import '../data/mock_data.dart';
 import '../models/models.dart';
 import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
+import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
 import '../widgets/track_tile.dart';
 
@@ -104,8 +105,10 @@ class _SearchStart extends StatelessWidget {
         const SectionHeader(title: '歌曲热榜'),
         const SizedBox(height: 6),
         for (var i = 0; i < ztHotSearches.length; i++)
-          InkWell(
+          ZtPressable(
             borderRadius: BorderRadius.circular(10),
+            hoverColor: c.hover,
+            pressedScale: 0.98,
             onTap: () => onPick(ztHotSearches[i].$1),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),

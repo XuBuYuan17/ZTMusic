@@ -5,6 +5,7 @@ import '../pages/player_page.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/cover_art.dart';
+import '../widgets/pressable.dart';
 
 class PlayerBar extends ConsumerWidget {
   const PlayerBar({super.key});
@@ -32,8 +33,9 @@ class PlayerBar extends ConsumerWidget {
             children: [
               SizedBox(
                 width: leftWidth,
-                child: InkWell(
+                child: ZtPressable(
                   borderRadius: BorderRadius.circular(10),
+                  semanticLabel: '打开播放页：${track.title}',
                   onTap: () => openPlayerPage(context),
                   child: Row(
                     children: [
@@ -93,12 +95,14 @@ class PlayerBar extends ConsumerWidget {
                           ref.read(playerProvider.notifier).previous();
                         }),
                         const SizedBox(width: 8),
-                        InkWell(
-                          customBorder: const CircleBorder(),
+                        ZtPressable(
                           onTap: () => ref.read(playerProvider.notifier).togglePlay(),
+                          semanticLabel: state.playing ? '暂停' : '播放',
+                          pressedScale: 0.9,
                           child: Container(
                             width: 40,
                             height: 40,
+                            alignment: Alignment.center,
                             decoration: BoxDecoration(color: c.text, shape: BoxShape.circle),
                             child: Icon(
                               state.playing ? Icons.pause : Icons.play_arrow,
@@ -160,8 +164,8 @@ class PlayerBar extends ConsumerWidget {
   }
 
   Widget _iconButton(ZtColors c, IconData icon, double size, VoidCallback onTap) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
+    return ZtPressable(
+      pressedScale: 0.88,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(4),

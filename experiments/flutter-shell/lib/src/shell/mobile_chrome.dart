@@ -5,6 +5,7 @@ import '../pages/player_page.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/cover_art.dart';
+import '../widgets/pressable.dart';
 
 /// 底部导航上方的迷你播放条。
 class MiniPlayer extends ConsumerWidget {
@@ -23,8 +24,10 @@ class MiniPlayer extends ConsumerWidget {
         borderRadius: BorderRadius.circular(18),
         elevation: 2,
         shadowColor: Colors.black38,
-        child: InkWell(
+        clipBehavior: Clip.antiAlias,
+        child: ZtPressable(
           borderRadius: BorderRadius.circular(18),
+          semanticLabel: '打开播放页：${track.title}',
           onTap: () => openPlayerPage(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -61,12 +64,16 @@ class MiniPlayer extends ConsumerWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => ref.read(playerProvider.notifier).togglePlay(),
-                  icon: Icon(
-                    state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    color: c.text,
+                ZtPressable(
+                  semanticLabel: state.playing ? '暂停' : '播放',
+                  pressedScale: 0.88,
+                  onTap: () => ref.read(playerProvider.notifier).togglePlay(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(
+                      state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      color: c.text,
+                    ),
                   ),
                 ),
                 Icon(Icons.queue_music, size: 22, color: c.textSecondary),

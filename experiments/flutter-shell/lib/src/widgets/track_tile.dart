@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
 import 'cover_art.dart';
+import 'pressable.dart';
 
 class TrackTile extends ConsumerWidget {
   const TrackTile({super.key, required this.track, this.index});
@@ -19,9 +20,12 @@ class TrackTile extends ConsumerWidget {
     final playing = ref.watch(playerProvider.select((s) => s.playing));
     final active = isCurrent && playing;
 
-    return InkWell(
+    return ZtPressable(
       borderRadius: BorderRadius.circular(ZtRadii.md),
+      hoverColor: c.hover,
+      semanticLabel: '${track.title}，${track.artist}',
       onTap: () => ref.read(playerProvider.notifier).playTrack(track),
+      pressedScale: 0.985,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         child: Row(
@@ -56,7 +60,7 @@ class TrackTile extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: active ? c.accent : c.text,
+                      color: isCurrent ? c.accent : c.text,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -69,14 +73,10 @@ class TrackTile extends ConsumerWidget {
                 ],
               ),
             ),
-            if (isCurrent)
+            if (active)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: Icon(
-                  playing ? Icons.graphic_eq : Icons.pause,
-                  size: 16,
-                  color: c.accent,
-                ),
+                child: Icon(Icons.graphic_eq, size: 16, color: c.accent),
               ),
             Text(track.duration, style: TextStyle(fontSize: 12, color: c.textTertiary)),
             const SizedBox(width: 8),
