@@ -456,9 +456,9 @@ class _PlayerSecondarySheetState extends State<PlayerSecondarySheet> {
           selected: _mode,
           onSelected: (i) => setState(() => _mode = i),
         ),
-        const _SectionHead(icon: Icons.fade_in, title: '淡入淡出与衔接'),
+        const _SectionHead(icon: Icons.graphic_eq, title: '淡入淡出与衔接'),
         _SwitchRow(
-          icon: Icons.fade_in,
+          icon: Icons.graphic_eq,
           title: '淡入淡出',
           subtitle: '切歌时音量渐变，不硬切',
           value: _fadeIn,
