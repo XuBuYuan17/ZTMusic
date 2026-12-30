@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/diagnostics/cover_preview.dart';
 import '../features/playlist/playlist_action_sheet.dart';
 import '../features/playlist/playlist_edit_modal.dart';
 import '../features/playlist/playlist_sort_sheet.dart';
@@ -122,11 +123,18 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   ),
                 ),
               ),
-            CoverArt(
-              colors: playlist.coverColors,
-              label: playlist.coverLabel,
-              size: coverSize,
-              radius: ZtRadii.poster,
+            ZtPressable(
+              pressedScale: 0.97,
+              semanticLabel: '查看封面',
+              onTap: playlist.tracks.isEmpty
+                  ? null
+                  : () => showCoverPreview(context, track: playlist.tracks.first),
+              child: CoverArt(
+                colors: playlist.coverColors,
+                label: playlist.coverLabel,
+                size: coverSize,
+                radius: ZtRadii.poster,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
