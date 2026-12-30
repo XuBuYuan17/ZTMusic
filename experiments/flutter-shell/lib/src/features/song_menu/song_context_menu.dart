@@ -28,7 +28,7 @@ Future<void> showSongContextMenu(
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: Colors.black.withValues(alpha: 0.45),
-    transitionDuration: reduced ? Duration.zero : ZtMotion.medium,
+    sheetAnimationStyle: AnimationStyle(duration: reduced ? Duration.zero : ZtMotion.medium),
     builder: (sheetContext) {
       final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.85;
       // heightFactor: 1 让面板高度贴合内容，宽屏下限制最大宽度并居中。
