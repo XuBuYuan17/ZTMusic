@@ -78,6 +78,9 @@ class ZtCore {
   late final _DbNoArgDart? _syncClearSession = _lookupJsonNoArg('zt_core_sync_clear_session');
   late final _I64ArgDart? _syncStatus = _lookupSyncStatus();
   late final _DbOneArgDart? _syncFlush = _lookupJsonOneArg('zt_core_sync_flush');
+  late final _DbOneArgDart? _biliInvoke = _lookupJsonOneArg('zt_core_bili_invoke');
+  late final _DbOneArgDart? _biliWbiSign = _lookupJsonOneArg('zt_core_bili_wbi_sign');
+  late final _DbOneArgDart? _biliParseBvid = _lookupJsonOneArg('zt_core_bili_parse_bvid');
 
   _ApiRequestDart? _lookupApiRequest() {
     try {
@@ -495,6 +498,43 @@ class ZtCore {
   /// 入参 `{userId, limit, pull, nowMs}`；返回 `{ok, result, error?, code?}`。
   Map<String, dynamic> syncFlush(Map<String, dynamic> request) =>
       _callJsonOneArg(_syncFlush, 'zt_core_sync_flush', request);
+
+  /// B 站模块能力探测。
+  bool get supportsBili => _biliInvoke != null && _biliParseBvid != null;
+
+  /// 调用 Rust 核的 B 站分发（35 个方法：WBI 签名、链接解析、URL 闸门、响应映射、表单构造）。
+  Map<String, dynamic> biliInvoke(String method, {Map<String, dynamic>? args}) {
+    final fn = _biliInvoke;
+    if (fn == null) {
+      return {'ok': false, 'result': null, 'error': 'zt_core_bili_invoke unavailable'};
+    }
+    final payload = <String, dynamic>{
+      'method': method,
+      if (args != null) 'args': args,
+    };
+    final ptr = jsonEncode(payload).toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_bili_invoke');
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  /// 签名热路径：入参 `{params, mixinKey|image+sub, wts?}`。
+  Map<String, dynamic> biliWbiSign(Map<String, dynamic> request) =>
+      _callJsonOneArg(_biliWbiSign, 'zt_core_bili_wbi_sign', request);
+
+  /// 解析用户粘贴文本中的 BV 号/短链/分 P。
+  Map<String, dynamic> biliParseBvid(String input) {
+    final fn = _biliParseBvid;
+    if (fn == null) return {'ok': false, 'error': 'zt_core_bili_parse_bvid unavailable'};
+    final ptr = input.toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_bili_parse_bvid');
+    } finally {
+      calloc.free(ptr);
+    }
+  }
 
   bool hostAllowed(String host) {
     final ptr = host.toNativeUtf8();
