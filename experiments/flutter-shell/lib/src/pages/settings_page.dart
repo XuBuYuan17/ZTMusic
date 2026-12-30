@@ -48,6 +48,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   int? _abiVersion;
   String? _version;
   String? _error;
+  String _caps = '';
   Map<String, bool> _hostChecks = const {};
 
   static const _probeHosts = [
@@ -82,6 +83,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _available = true;
         _abiVersion = core.abiVersion;
         _version = core.version;
+        final caps = <String>[
+          if (core.supportsApiRequest) '网络代理',
+          if (core.supportsDb) '数据库',
+          if (core.supportsDbInvoke) '数据分发',
+          if (core.supportsWebdav) 'WebDAV',
+          if (core.supportsSync) '同步',
+          if (core.supportsMedia) '媒体会话',
+          if (core.supportsNagi) 'Nagi 桥',
+        ];
+        _caps = caps.isEmpty ? '仅基础导出' : caps.join(' · ');
         _hostChecks = {
           for (final host in _probeHosts) host: core.hostAllowed(host),
         };
@@ -213,6 +224,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               _kv(c, '动态库', _available == true ? '已加载 zt_core' : '未加载（仅界面预览）'),
               if (_available == true) _kv(c, 'ABI', 'v$_abiVersion'),
               if (_version != null && _version!.isNotEmpty) _kv(c, '版本', _version!),
+              if (_available == true) _kv(c, '能力', _caps),
               if (_error != null) _kv(c, '错误', _error!),
               if (_hostChecks.isNotEmpty) ...[
                 const SizedBox(height: 10),

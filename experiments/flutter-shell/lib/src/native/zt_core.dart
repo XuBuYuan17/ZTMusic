@@ -433,6 +433,11 @@ class ZtCore {
     return _decodeOrError(fn(), symbol);
   }
 
+  /// 媒体会话 / 同步 / Nagi 桥能力探测。
+  bool get supportsMedia => _mediaSnapshot != null && _mediaMetadataUpdate != null;
+  bool get supportsSync => _syncFlush != null && _syncSetSession != null;
+  bool get supportsNagi => _nagiEnabled != null;
+
   /// 原生媒体会话（对照 media_metadata/media_playback 命令）。
   Map<String, dynamic> mediaMetadataUpdate(Map<String, dynamic> metadata) =>
       _callJsonOneArg(_mediaMetadataUpdate, 'zt_core_media_metadata_update', metadata);
