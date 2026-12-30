@@ -50,6 +50,12 @@ jobs:
       - name: Generate platform runners
         run: flutter create --platforms=windows --org com.zheting --project-name zt_flutter_exp .
 
+      - name: Analyze Dart
+        run: flutter analyze
+
+      - name: Widget tests
+        run: flutter test
+
       - name: Build Windows app
         run: flutter build windows --release
 
@@ -92,10 +98,11 @@ jobs:
         run: flutter create --platforms=android --org com.zheting --project-name zt_flutter_exp .
 
       - name: Build Rust core (.so per ABI)
+        working-directory: experiments/flutter-shell/rust/zt_core
         run: |
           cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
-            -o android/app/src/main/jniLibs \
-            build --release --manifest-path rust/zt_core/Cargo.toml
+            -o ../../android/app/src/main/jniLibs \
+            build --release
 
       - name: Build APK
         run: flutter build apk --release
