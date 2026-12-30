@@ -14,6 +14,7 @@ import '../widgets/track_tile.dart';
 import 'cloud_disk_page.dart';
 import 'daily_history_page.dart';
 import 'liked_page.dart';
+import 'listening_report_page.dart';
 import 'playlist_page.dart';
 
 class LibraryPage extends ConsumerWidget {
@@ -58,6 +59,8 @@ class LibraryPage extends ConsumerWidget {
               Expanded(child: DailyEntryCard()),
             ],
           ),
+        const SizedBox(height: 10),
+        const ListeningReportEntryCard(),
         const SizedBox(height: 22),
         const SectionHeader(title: '私人歌单'),
         const SizedBox(height: 6),

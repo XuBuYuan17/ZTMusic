@@ -13,6 +13,7 @@ enum ZtView {
   liked,
   cloudDisk,
   dailyHistory,
+  listeningStats,
   localMusic,
   messages,
   settings,

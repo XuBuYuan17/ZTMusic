@@ -8,6 +8,7 @@ import '../pages/library_page.dart';
 import '../pages/cloud_disk_page.dart';
 import '../pages/daily_history_page.dart';
 import '../pages/liked_page.dart';
+import '../pages/listening_report_page.dart';
 import '../pages/local_music_page.dart';
 import '../pages/messages_page.dart';
 import '../pages/playlist_page.dart';
@@ -81,6 +82,7 @@ class _MobileShell extends ConsumerWidget {
         active == ZtView.liked ||
         active == ZtView.cloudDisk ||
         active == ZtView.dailyHistory ||
+        active == ZtView.listeningStats ||
         active == ZtView.localMusic ||
         active == ZtView.messages ||
         active == ZtView.about;
@@ -177,6 +179,8 @@ Widget _pageFor(
       return CloudDiskPage(isMobile: mobile, onBack: onBack);
     case ZtView.dailyHistory:
       return DailyHistoryPage(isMobile: mobile, onBack: onBack);
+    case ZtView.listeningStats:
+      return ListeningReportPage(isMobile: mobile, onBack: onBack);
     case ZtView.localMusic:
       return LocalMusicPage(isMobile: mobile, onBack: onBack);
     case ZtView.messages:
