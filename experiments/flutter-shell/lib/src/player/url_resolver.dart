@@ -58,7 +58,7 @@ String normalizePlayUrl(Object? value) {
   final String trimmed = value.trim();
   if (trimmed.isEmpty) return '';
   if (!_insecureNeteaseUrl.hasMatch(trimmed)) return trimmed;
-  return trimmed.replaceFirstMapped(_insecureNeteaseUrl, (RegExpMatch match) {
+  return trimmed.replaceFirstMapped(_insecureNeteaseUrl, (Match match) {
     final String host = match.group(1) ?? '';
     final String boundary = match.group(2) ?? '';
     return 'https://$host$boundary';
