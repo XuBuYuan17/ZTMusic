@@ -54,6 +54,7 @@ class ZtCore {
   late final _DbOneArgDart? _dbPrefsGet = _lookupDbPrefsGet();
   late final _DbTwoArgDart? _dbPrefsSet = _lookupDbPrefsSet();
   late final _DbOneArgDart? _dbPrefsRemove = _lookupDbPrefsRemove();
+  late final _DbOneArgDart? _dbInvoke = _lookupDbInvoke();
 
   _ApiRequestDart? _lookupApiRequest() {
     try {
@@ -98,6 +99,14 @@ class ZtCore {
   _DbOneArgDart? _lookupDbPrefsRemove() {
     try {
       return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_db_prefs_remove');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _DbOneArgDart? _lookupDbInvoke() {
+    try {
+      return _lib.lookupFunction<_DbOneArgNative, _DbOneArgDart>('zt_core_db_invoke');
     } catch (_) {
       return null;
     }
@@ -262,6 +271,31 @@ class ZtCore {
     final ptr = key.toNativeUtf8();
     try {
       return _decodeOrError(fn(ptr), 'zt_core_db_prefs_remove');
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  /// `zt_core_db_invoke` 能力探测（accounts/library/outbox/歌词与账号偏好 28 个方法）。
+  bool get supportsDbInvoke => _dbInvoke != null;
+
+  /// 调用 Rust 核的数据库方法分发。
+  ///
+  /// 入参 `method` 如 `favorite_add`、`playlist_create`，`args` 字段名用 camelCase。
+  /// 返回 `{"ok": bool, "result": ..., "error"?: string, "code"?: string}`。
+  /// 账号相关方法（argon2 派生几十毫秒）建议在 worker isolate 中调用。
+  Map<String, dynamic> dbInvoke(String method, {Map<String, dynamic>? args}) {
+    final fn = _dbInvoke;
+    if (fn == null) {
+      return {'ok': false, 'result': null, 'error': 'zt_core_db_invoke unavailable'};
+    }
+    final payload = <String, dynamic>{
+      'method': method,
+      if (args != null) 'args': args,
+    };
+    final ptr = jsonEncode(payload).toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_db_invoke');
     } finally {
       calloc.free(ptr);
     }
