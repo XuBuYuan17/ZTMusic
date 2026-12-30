@@ -97,13 +97,14 @@ void _openPlaylist(WidgetRef ref, ZtPlaylist playlist) {
 Future<void> _createPlaylist(BuildContext context, WidgetRef ref) async {
   final name = await showCreatePlaylistDialog(context);
   if (name == null || name.isEmpty) return;
+  final trimmed = name.trim();
   ref.read(openedPlaylistProvider.notifier).state = ZtPlaylist(
     id: 'new-${DateTime.now().millisecondsSinceEpoch}',
     name: name,
     subtitle: '新建歌单 · 演示',
     trackCount: 0,
     coverColors: const [Color(0xFF7C6CF0), Color(0xFF2E3A8C)],
-    coverLabel: name.trim().substring(0, 1),
+    coverLabel: trimmed.isEmpty ? '歌' : String.fromCharCode(trimmed.runes.first),
     tracks: const [],
   );
 }

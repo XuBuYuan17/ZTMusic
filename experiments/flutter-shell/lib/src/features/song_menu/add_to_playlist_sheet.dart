@@ -100,7 +100,7 @@ class _AddToPlaylistSheetState extends State<_AddToPlaylistSheet> {
   Future<void> _createPlaylist() async {
     final name = await showCreatePlaylistDialog(context);
     if (!mounted || name == null) return;
-    final label = name.isEmpty ? '歌' : name.substring(0, 1);
+    final label = name.isEmpty ? '歌' : String.fromCharCode(name.runes.first);
     final playlist = ZtPlaylist(
       id: 'demo-new-${DateTime.now().millisecondsSinceEpoch}',
       name: name,

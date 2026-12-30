@@ -322,7 +322,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                 ),
               ),
               child: Text(
-                _account.isEmpty ? 'Z' : _account.substring(0, 1).toUpperCase(),
+                _account.isEmpty ? 'Z' : String.fromCharCode(_account.runes.first).toUpperCase(),
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
