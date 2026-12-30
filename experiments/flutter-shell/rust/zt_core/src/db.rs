@@ -120,7 +120,11 @@ fn db_slot() -> MutexGuard<'static, Option<Connection>> {
 }
 
 /// 借出全局连接跑一次操作；没 open 时回 `None`，由各导出函数自己决定错误形状。
-fn with_conn(build: impl FnOnce(&Connection) -> String) -> Option<String> {
+///
+/// `pub(crate)` + 泛型返回值：[`crate::sync`] 的一轮同步要多次"借连接 → 打网络 → 再借连接"，
+/// 每次借完立刻还（原版 `{ let conn = db.conn(); … }` 的同一条规则），所以它需要拿回任意类型
+/// 而不是本模块 FFI 用的 `String`。
+pub(crate) fn with_conn<T>(build: impl FnOnce(&Connection) -> T) -> Option<T> {
     let slot = db_slot();
     slot.as_ref().map(build)
 }
@@ -175,7 +179,10 @@ fn value_error(message: &str) -> String {
 }
 
 /// `Ok(&str)` 或一段错误文本（空指针 / 非法 UTF-8）。
-fn c_text<'a>(ptr: *const c_char, what: &str) -> Result<&'a str, String> {
+///
+/// `pub(crate)`：[`crate::sync`] 的导出函数收的也是 C 字符串 JSON，共用这一份判空与
+/// UTF-8 校验，避免每个模块各写一遍"空指针 / 非法 UTF-8"的话术。
+pub(crate) fn c_text<'a>(ptr: *const c_char, what: &str) -> Result<&'a str, String> {
     if ptr.is_null() {
         return Err(format!("{what} is a null pointer"));
     }
