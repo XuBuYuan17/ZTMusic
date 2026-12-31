@@ -75,7 +75,8 @@ void main() {
       await tester.pumpWidget(_wrap(available: false, fake: fake));
 
       expect(find.byType(LocalTrackRow), findsNWidgets(4));
-      expect(find.text('夜航'), findsOneWidget);
+      // 曲名与专辑列都是「夜航」
+      expect(find.text('夜航'), findsWidgets);
       expect(find.text('演示数据 · 接入后显示本机与 WebDAV 曲目总数'), findsOneWidget);
 
       await _openAndFill(
@@ -170,7 +171,8 @@ void main() {
       expect(find.byType(LocalTrackRow), findsNWidgets(2));
       expect(find.text('夜曲.flac'), findsOneWidget);
       expect(find.text('晨光'), findsOneWidget);
-      expect(find.text('dav.example.com'), findsNWidgets(2));
+      // 两行专辑列 + 面板已连接地址行
+      expect(find.text('dav.example.com'), findsNWidgets(3));
       expect(find.text('--:--'), findsNWidgets(2));
       expect(find.text('夜航'), findsNothing);
       expect(find.text('WebDAV 曲库 · 共 2 首音频'), findsOneWidget);
@@ -178,7 +180,8 @@ void main() {
       await tester.tap(find.text('断开连接'));
       await tester.pumpAndSettle();
       expect(find.byType(LocalTrackRow), findsNWidgets(4));
-      expect(find.text('夜航'), findsOneWidget);
+      // 曲名与专辑列都是「夜航」
+      expect(find.text('夜航'), findsWidgets);
       expect(find.text('夜曲.flac'), findsNothing);
     });
 
@@ -202,7 +205,8 @@ void main() {
       );
       expect(find.text('失败'), findsOneWidget);
       expect(find.byType(LocalTrackRow), findsNWidgets(4));
-      expect(find.text('夜航'), findsOneWidget);
+      // 曲名与专辑列都是「夜航」
+      expect(find.text('夜航'), findsWidgets);
     });
 
     testWidgets('列表调用抛异常时也展示失败文案', (WidgetTester tester) async {

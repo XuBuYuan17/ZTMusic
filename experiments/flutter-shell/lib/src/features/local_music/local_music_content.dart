@@ -844,8 +844,11 @@ class _SourceSegment extends StatelessWidget {
                     semanticLabel: '${_labels[i]} ${counts[i]} 首',
                     child: SizedBox(
                       height: 34,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           Text(
                             _labels[i],
@@ -865,6 +868,8 @@ class _SourceSegment extends StatelessWidget {
                             ),
                           ),
                         ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
