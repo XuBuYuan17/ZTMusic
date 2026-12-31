@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
 import '../features/explore/discover_modules.dart';
+import '../features/playlist/playlist_status.dart';
 import '../features/social/social_preview.dart';
 import '../models/models.dart';
+import '../state/feed_providers.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
@@ -12,24 +14,58 @@ import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
 import '../widgets/track_tile.dart';
 
-class ExplorePage extends ConsumerWidget {
+class ExplorePage extends ConsumerStatefulWidget {
   const ExplorePage({super.key, this.isMobile = false});
 
   final bool isMobile;
 
+  @override
+  ConsumerState<ExplorePage> createState() => _ExplorePageState();
+}
+
+class _ExplorePageState extends ConsumerState<ExplorePage> {
   static final _special = [ztDailyPlaylist, ztHeartPlaylist, ztRoamPlaylist, ztRadarPlaylist];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!ref.read(feedServiceAvailableProvider)) return;
+      ref.read(feedProvider.notifier).load();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final pad = isMobile ? 16.0 : 8.0;
+    final pad = widget.isMobile ? 16.0 : 8.0;
+    final bool available = ref.watch(feedServiceAvailableProvider);
+    final FeedState feed = ref.watch(feedProvider);
+    final bool feedLoading = feed.loading;
+    final bool feedLoaded = feed.loaded;
+
+    final bool showSpecialLoading =
+        available && feedLoading && feed.personalized.isEmpty;
+    final List<ZtPlaylist> specials =
+        available && feed.personalized.isNotEmpty ? feed.personalized : _special;
+    final bool specialFallback =
+        available && !feedLoading && feedLoaded && feed.personalized.isEmpty;
+
+    final bool showSongsLoading =
+        available && feedLoading && feed.recommendSongs.isEmpty;
+    final List<ZtTrack> songs = available && feed.recommendSongs.isNotEmpty
+        ? feed.recommendSongs.take(5).toList()
+        : ztTracks.take(5).toList();
+    final bool songsFallback =
+        available && !feedLoading && feedLoaded && feed.recommendSongs.isEmpty;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(pad, isMobile ? 10 : 8, pad, 28),
+      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
       children: [
         ZtPageTitle(
           title: '发现',
-          showBrand: isMobile,
+          showBrand: widget.isMobile,
           trailing: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
@@ -47,29 +83,39 @@ class ExplorePage extends ConsumerWidget {
         const SizedBox(height: 20),
         const SectionHeader(title: '专属歌单', action: '查看全部'),
         const SizedBox(height: 10),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final cols = constraints.maxWidth > 680 ? 4 : 2;
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _special.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: cols,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.45,
-              ),
-              itemBuilder: (context, i) {
-                final p = _special[i];
-                return _SpecialCard(
-                  playlist: p,
-                  onTap: () => ref.read(openedPlaylistProvider.notifier).state = p,
-                );
-              },
-            );
-          },
-        ),
+        if (showSpecialLoading)
+          const PlaylistStatus(
+            kind: PlaylistStatusKind.loading,
+            message: '正在加载专属歌单',
+            detail: '正在从网易云获取推荐歌单',
+          )
+        else ...[
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth > 680 ? 4 : 2;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: specials.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.45,
+                ),
+                itemBuilder: (context, i) {
+                  final p = specials[i];
+                  return _SpecialCard(
+                    playlist: p,
+                    onTap: () => ref.read(openedPlaylistProvider.notifier).state = p,
+                  );
+                },
+              );
+            },
+          ),
+          if (specialFallback)
+            const _FeedFallbackNotice(text: '推荐歌单已回退演示数据'),
+        ],
         const SizedBox(height: 20),
         const WeeklyListenModule(),
         const SizedBox(height: 20),
@@ -79,12 +125,37 @@ class ExplorePage extends ConsumerWidget {
         const SizedBox(height: 20),
         const SectionHeader(title: '新歌速递'),
         const SizedBox(height: 6),
-        for (var i = 0; i < 5 && i < ztTracks.length; i++) TrackTile(track: ztTracks[i], index: i),
+        if (showSongsLoading)
+          const PlaylistStatus(
+            kind: PlaylistStatusKind.loading,
+            message: '正在加载新歌速递',
+            detail: '正在从网易云获取每日推荐',
+          )
+        else ...[
+          for (var i = 0; i < songs.length; i++) TrackTile(track: songs[i], index: i),
+          if (songsFallback)
+            const _FeedFallbackNotice(text: '推荐歌曲已回退演示数据'),
+        ],
         const SizedBox(height: 20),
         const NewAlbumsModule(),
         const SizedBox(height: 20),
         const ToplistsModule(),
       ],
+    );
+  }
+}
+
+class _FeedFallbackNotice extends StatelessWidget {
+  const _FeedFallbackNotice({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(text, style: TextStyle(fontSize: 11, color: c.textTertiary)),
     );
   }
 }
