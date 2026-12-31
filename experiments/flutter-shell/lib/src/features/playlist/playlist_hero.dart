@@ -1,0 +1,456 @@
+import 'package:flutter/material.dart';
+
+import '../../theme/tokens.dart';
+import '../../widgets/cover_art.dart';
+import '../../widgets/pressable.dart';
+
+/// 页面正文的横向内边距。
+///
+/// 原版靠负 margin 让报头铺满整块内容卡（`daily-editorial.css` 的 `.editorial-hero` +
+/// `.editorial-page { margin: -32px -44px }`）；实验壳的内容区被 `shell/app_shell.dart`
+/// 的 `Padding(24,14,24,…)` 和 `_PageTransition` 的 `Stack(fit: StackFit.expand)`
+/// （默认 `Clip.hardEdge`）裁死，负偏移会被裁掉，所以报头只能铺满「内容盒」。
+/// 桌面 0（外壳已留 24，报头再按 [ztEditorialInset] 内缩文字），手持端 20。
+double ztPagePaddingX({required bool mobile}) => mobile ? 20 : 0;
+
+/// 报头内文与正文的横向内缩：桌面 20（外壳已留 24，合计 44 = 原版 `--editorial-gutter`），
+/// 手持端 0（页面自己留了 20）。报头铺底仍占满内容盒，只有文字与封面内缩。
+double ztEditorialInset({required bool mobile}) => mobile ? 0 : 20;
+
+/// 编辑式报头，对照 `components/PlaylistHero.svelte` + `styles/daily-editorial.css`：
+/// 封面主色铺满报头并向下淡出、左侧方形封面、右侧 kicker / 大标题 / 元信息 / 简介 / 按钮组，
+/// 动作行下方可挂 [trailing]（对应原版 `.editorial-dock-wrap`，历史日推用它放日期胶片条）。
+///
+/// 配色、断点与 `widgets/editorial_hero.dart`（我喜欢 / 最近播放 / 云盘用的
+/// `EditorialCollectionHero`）保持一致，避免同为编辑式报头却长得不一样。
+/// 原版封面是网络图，这里仍是渐变占位：铺底用封面双色渐变放大 1.12 倍 +
+/// `--hero-blur-opacity` 的透明度，代替 `blur(70px)` 的观感。
+class PlaylistHero extends StatelessWidget {
+  const PlaylistHero({
+    super.key,
+    required this.title,
+    required this.coverColors,
+    required this.coverLabel,
+    this.detailType = '歌单',
+    this.meta = const <String>[],
+    this.description,
+    this.compact = false,
+    this.playLabel = '播放全部',
+    this.playEnabled = true,
+    this.shuffleEnabled = true,
+    this.showShuffle = true,
+    this.onPlay,
+    this.onShuffle,
+    this.onMore,
+    this.onBack,
+    this.onCover,
+    this.moreLabel,
+    this.trailing,
+  });
+
+  final String title;
+  final List<Color> coverColors;
+  final String coverLabel;
+
+  /// kicker（原版 `.editorial-tag`）：歌单 / 专辑 / 「MAR · TUE · 今日推荐」。
+  final String detailType;
+
+  /// 元信息分段（原版 `.editorial-meta`），组件自己插 `·` 分隔符。
+  final List<String> meta;
+
+  /// 简介（原版 `.playlist-desc`），单行省略。
+  final String? description;
+
+  final bool compact;
+  final String playLabel;
+  final bool playEnabled;
+  final bool shuffleEnabled;
+  final bool showShuffle;
+  final VoidCallback? onPlay;
+  final VoidCallback? onShuffle;
+  final VoidCallback? onMore;
+  final VoidCallback? onBack;
+
+  /// 点击封面（实验壳的封面预览，原版没有）。
+  final VoidCallback? onCover;
+  final String? moreLabel;
+
+  /// 动作行下方的附加内容（原版 `.editorial-dock-wrap`）。
+  final Widget? trailing;
+
+  static const double _minHeight = 312; // `.editorial-hero { min-height }`
+  static const double _blurOpacityDark = 0.62; // `--hero-blur-opacity`
+  static const double _blurOpacityLight = 0.48;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final art = coverColors.length >= 2
+        ? coverColors
+        : <Color>[c.accent, c.accent.withValues(alpha: 0.6)];
+
+    // `.editorial-hero` 的 --hero-text* / --hero-cover-border / --hero-fade-*
+    final heroText = dark ? const Color(0xF0FFFFFF) : const Color(0xEB121216);
+    final heroSecondary =
+        dark ? const Color(0x94FFFFFF) : const Color(0x8F121216);
+    final coverBorder =
+        dark ? const Color(0x24FFFFFF) : const Color(0x8CFFFFFF);
+    final fadeMid = dark ? const Color(0x8F0F0F12) : const Color(0x85FAFAFA);
+    final fadeLow = dark ? const Color(0xE60F0F12) : const Color(0xEBFAFAFA);
+    final pill = dark
+        ? const Color(0x12FFFFFF) // --hero-surface-pill
+        : const Color(0x0E000000);
+
+    // 断点对齐 `@media (max-width: 768px)` / `(max-width: 900px)`
+    final width = MediaQuery.sizeOf(context).width;
+    final narrow = compact || width < 768;
+    final mid = !narrow && width < 900;
+    final coverSize = narrow ? 200.0 : (mid ? 168.0 : 192.0);
+    final bottom = narrow ? 22.0 : (mid ? 24.0 : 28.0);
+    final top = narrow ? 56.0 : 64.0;
+    // `.editorial-title { font-size: clamp(24px, 3vw, 34px) }`
+    final double titleSize =
+        narrow ? 24.0 : (width * 0.03).clamp(24.0, 34.0).toDouble();
+
+    final info = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: narrow ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        Text(
+          detailType,
+          textAlign: narrow ? TextAlign.center : TextAlign.left,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.72, // .06em
+            height: 1.3,
+            color: heroSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          title,
+          textAlign: narrow ? TextAlign.center : TextAlign.left,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: titleSize,
+            fontWeight: FontWeight.w700,
+            height: 1.18,
+            color: heroText,
+          ),
+        ),
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _MetaRow(segments: meta, color: heroSecondary, narrow: narrow),
+        ],
+        if (description != null && description!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620), // `.playlist-desc`
+            child: Text(
+              description!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: narrow ? TextAlign.center : TextAlign.left,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.45,
+                color: heroSecondary,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          alignment: narrow ? WrapAlignment.center : WrapAlignment.start,
+          children: [
+            _HeroPill(
+              icon: Icons.play_arrow_rounded,
+              label: playLabel,
+              filled: true,
+              enabled: playEnabled,
+              onTap: onPlay,
+            ),
+            if (showShuffle)
+              _HeroPill(
+                icon: Icons.shuffle,
+                label: '随机播放',
+                filled: false,
+                surface: pill,
+                foreground: heroText,
+                enabled: shuffleEnabled,
+                onTap: onShuffle,
+              ),
+            if (onMore != null)
+              ZtPressable(
+                pressedScale: 0.94,
+                semanticLabel: moreLabel ?? '$detailType操作',
+                borderRadius: BorderRadius.circular(999),
+                onTap: onMore,
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: pill, shape: BoxShape.circle),
+                  child: Icon(Icons.more_vert, size: 18, color: heroText),
+                ),
+              ),
+          ],
+        ),
+        if (trailing != null) ...[
+          const SizedBox(height: 18), // `.editorial-dock-wrap { margin-top: 18px }`
+          trailing!,
+        ],
+      ],
+    );
+
+    final cover = _HeroCover(
+      colors: art,
+      label: coverLabel,
+      size: coverSize,
+      border: coverBorder,
+      dark: dark,
+      onTap: onCover,
+    );
+
+    final inset = ztEditorialInset(mobile: narrow);
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(inset, top, inset, bottom),
+      child: narrow
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [cover, const SizedBox(height: 18), info],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [cover, const SizedBox(width: 28), Expanded(child: info)],
+            ),
+    );
+
+    return Stack(
+      children: [
+        Positioned.fill(child: ColoredBox(color: c.bg)),
+        // `.editorial-poster` + `.editorial-hero-bg`：模糊铺底，transform: scale(1.12)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: dark ? _blurOpacityDark : _blurOpacityLight,
+              child: Transform.scale(
+                scale: 1.12,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: art,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        // `.editorial-hero::after`：顶部薄薄一层压暗 + 向下淡出到页面底色
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const <double>[0, 0.48, 0.84, 1],
+                  colors: <Color>[
+                    const Color(0x14000000),
+                    fadeMid,
+                    fadeLow,
+                    c.bg,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: narrow ? 0 : _minHeight),
+          child: content,
+        ),
+        if (onBack != null)
+          // `.editorial-back { top: 12px; left: 16px }`
+          Positioned(
+            top: narrow ? 28 : 12,
+            left: 16,
+            child: ZtPressable(
+              pressedScale: 0.88,
+              semanticLabel: '返回',
+              borderRadius: BorderRadius.circular(999),
+              onTap: onBack,
+              child: Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: heroText.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.arrow_back, size: 18, color: heroText),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _HeroCover extends StatelessWidget {
+  const _HeroCover({
+    required this.colors,
+    required this.label,
+    required this.size,
+    required this.border,
+    required this.dark,
+    this.onTap,
+  });
+
+  final List<Color> colors;
+  final String label;
+  final double size;
+  final Color border;
+  final bool dark;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final art = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(ZtRadii.md),
+        border: Border.all(color: border),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.55 : 0.18),
+            blurRadius: dark ? 50 : 44,
+            offset: Offset(0, dark ? 22 : 20),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.35 : 0.10),
+            blurRadius: dark ? 14 : 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(ZtRadii.md - 1),
+        child: CoverArt(
+          colors: colors,
+          label: label,
+          size: size - 2,
+          radius: ZtRadii.md - 1,
+        ),
+      ),
+    );
+
+    if (onTap == null) return art;
+    return ZtPressable(
+      pressedScale: 0.98,
+      semanticLabel: '查看封面',
+      borderRadius: BorderRadius.circular(ZtRadii.md),
+      onTap: onTap,
+      child: art,
+    );
+  }
+}
+
+/// 元信息行：分段之间插一个 `·`，对应原版 `.editorial-meta` 的 flex + gap 8。
+class _MetaRow extends StatelessWidget {
+  const _MetaRow({
+    required this.segments,
+    required this.color,
+    required this.narrow,
+  });
+
+  final List<String> segments;
+  final Color color;
+  final bool narrow;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      alignment: narrow ? WrapAlignment.center : WrapAlignment.start,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (var i = 0; i < segments.length; i++) ...[
+          if (i > 0) Text('·', style: TextStyle(fontSize: 13.5, color: color)),
+          Text(segments[i], style: TextStyle(fontSize: 13.5, color: color)),
+        ],
+      ],
+    );
+  }
+}
+
+/// 报头胶囊按钮：`.editorial-play`（实心 accent）/ `.editorial-shuffle`（半透明药丸）。
+class _HeroPill extends StatelessWidget {
+  const _HeroPill({
+    required this.icon,
+    required this.label,
+    required this.filled,
+    required this.enabled,
+    this.surface,
+    this.foreground,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool filled;
+  final bool enabled;
+  final Color? surface;
+  final Color? foreground;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    final fg = filled ? Colors.white : (foreground ?? c.text);
+    final bg = filled ? c.accent : (surface ?? c.elevated);
+    return AnimatedOpacity(
+      opacity: enabled ? 1 : 0.45,
+      duration: const Duration(milliseconds: 150),
+      child: ZtPressable(
+        pressedScale: 0.96,
+        semanticLabel: label,
+        borderRadius: BorderRadius.circular(999),
+        onTap: enabled ? onTap : null,
+        child: Container(
+          height: 38,
+          padding: EdgeInsets.symmetric(horizontal: filled ? 22 : 18),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: fg),
+              const SizedBox(width: 7),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: filled ? FontWeight.w700 : FontWeight.w500,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

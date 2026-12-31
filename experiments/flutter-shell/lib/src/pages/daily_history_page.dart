@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
+import '../features/playlist/playlist_hero.dart';
+import '../features/playlist/playlist_track_table.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/pressable.dart';
-import '../widgets/section_header.dart';
-import '../widgets/track_tile.dart';
 
 const _months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const _weekdays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -35,8 +35,9 @@ List<ZtTrack> _tracksFor(DateTime day) {
 }
 
 /// 历史日推整页，对照原仓库 `src/lib/pages/pc/DailyHistory.svelte` +
-/// `DailyEditorialHero.svelte`：日期报头（月份 · 星期 · 今日推荐/历史日推）、
-/// 大标题「每日推荐」、日期与曲目数、播放全部/随机播放、胶片式日期条、曲目列表。
+/// `DailyEditorialHero.svelte`：编辑式报头（kicker「MAR · TUE · 今日推荐」/ 大标题「每日推荐」/
+/// 日期 · 曲目数 / 播放全部 + 随机播放）、报头内的胶片式日期切换条，
+/// 下面是与歌单页同款的无边框曲目列表。
 class DailyHistoryPage extends ConsumerStatefulWidget {
   const DailyHistoryPage({super.key, this.isMobile = false, this.onBack});
 
@@ -60,9 +61,7 @@ class _DailyHistoryPageState extends ConsumerState<DailyHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ZtColors.of(context);
     final mobile = widget.isMobile;
-    final pad = mobile ? 16.0 : 8.0;
     final today = _days.first;
     final isToday = _dateKey(_selected) == _dateKey(today);
     final statusLabel = isToday ? '今日推荐' : '历史日推';
@@ -70,243 +69,180 @@ class _DailyHistoryPageState extends ConsumerState<DailyHistoryPage> {
     final month = _months[_selected.month - 1];
     final weekday = _weekdays[_selected.weekday % 7];
 
+    final double padX = ztPagePaddingX(mobile: mobile);
+
     return ListView(
-      padding: EdgeInsets.fromLTRB(pad, mobile ? 10 : 8, pad, 28),
+      padding: EdgeInsets.fromLTRB(padX, 0, padX, 28),
       children: [
-        if (widget.onBack != null)
-          Row(
-            children: [
-              ZtPressable(
-                pressedScale: 0.88,
-                semanticLabel: '返回',
-                onTap: widget.onBack,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(Icons.arrow_back, size: 22, color: c.text),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text('每日推荐', style: TextStyle(fontSize: 12, color: c.textTertiary)),
-            ],
-          ),
-        const SizedBox(height: 10),
-        Container(
-          padding: EdgeInsets.all(mobile ? 16 : 20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(ZtRadii.xl),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF1E2A52), Color(0xFF141B33), Color(0xFF141414)],
-            ),
-            border: Border.all(color: c.divider),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Container(
-                    width: mobile ? 88 : 120,
-                    height: mobile ? 88 : 120,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(ZtRadii.poster),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF4E6FE0), Color(0xFF1A2450)],
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _selected.day.toString(),
-                          style: const TextStyle(
-                              fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white),
-                        ),
-                        Text(
-                          month,
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.4,
-                              color: Colors.white.withValues(alpha: 0.72)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '$month · $weekday · $statusLabel',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
-                            color: const Color(0xFF8FA8FF),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '每日推荐',
-                          style: TextStyle(
-                            fontSize: mobile ? 22 : 28,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${_dateKey(_selected)} · ${tracks.length} 首歌曲',
-                          style: TextStyle(
-                              fontSize: 12, color: Colors.white.withValues(alpha: 0.68)),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            ZtPressable(
-                              borderRadius: BorderRadius.circular(20),
-                              semanticLabel: '播放全部',
-                              pressedScale: 0.95,
-                              onTap: () => ref
-                                  .read(playerProvider.notifier)
-                                  .playTrack(tracks.first),
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: c.accent,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.play_arrow_rounded,
-                                        size: 16, color: Colors.white),
-                                    SizedBox(width: 4),
-                                    Text('播放全部',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: Colors.white)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            ZtPressable(
-                              borderRadius: BorderRadius.circular(20),
-                              semanticLabel: '随机播放',
-                              pressedScale: 0.95,
-                              onTap: () {
-                                final shuffled = List<ZtTrack>.of(tracks)..shuffle();
-                                ref.read(playerProvider.notifier).playTrack(shuffled.first);
-                              },
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.shuffle, size: 14, color: Colors.white),
-                                    SizedBox(width: 4),
-                                    Text('随机播放',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: Colors.white)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 78,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _days.length,
-                  separatorBuilder: (context, index) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) {
-                    final day = _days[i];
-                    final key = _dateKey(day);
-                    final active = key == _dateKey(_selected);
-                    return ZtPressable(
-                      borderRadius: BorderRadius.circular(12),
-                      semanticLabel: '$key 的每日推荐',
-                      pressedScale: 0.95,
-                      onTap: () => setState(() => _selected = day),
-                      child: AnimatedContainer(
-                        duration: ZtMotion.effective(context, ZtMotion.fast),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: active
-                              ? Colors.white.withValues(alpha: 0.18)
-                              : Colors.white.withValues(alpha: 0.06),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: active ? const Color(0xFF8FA8FF) : Colors.transparent,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xFF4E6FE0), Color(0xFF1A2450)],
-                                ),
-                              ),
-                              child: const Icon(Icons.calendar_today_outlined,
-                                  size: 15, color: Colors.white70),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              i == 0 ? '今天' : _formatShort(key),
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                                color: active
-                                    ? Colors.white
-                                    : Colors.white.withValues(alpha: 0.68),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
+        PlaylistHero(
+          title: '每日推荐',
+          coverColors: ztDailyPlaylist.coverColors,
+          coverLabel: '日',
+          detailType: '$month · $weekday · $statusLabel',
+          meta: <String>[_dateKey(_selected), '${tracks.length} 首歌曲'],
+          compact: mobile,
+          onPlay: () => ref.read(playerProvider.notifier).playTrack(tracks.first),
+          onShuffle: () {
+            final shuffled = List<ZtTrack>.of(tracks)..shuffle();
+            ref.read(playerProvider.notifier).playTrack(shuffled.first);
+          },
+          onBack: widget.onBack,
+          trailing: _DateDock(
+            days: _days,
+            selected: _selected,
+            onSelect: (day) => setState(() => _selected = day),
           ),
         ),
-        const SizedBox(height: 16),
-        SectionHeader(title: '${_dateKey(_selected)} 的歌曲'),
-        const SizedBox(height: 6),
-        for (var i = 0; i < tracks.length; i++) TrackTile(track: tracks[i], index: i),
+        const SizedBox(height: 22),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: ztEditorialInset(mobile: mobile)),
+          child: PlaylistTrackTable(tracks: tracks, mobile: mobile),
+        ),
       ],
+    );
+  }
+}
+
+/// 日期切换条，对照 `daily-editorial.css` 的 `.filmstrip-dock` / `.daily-date-chip`：
+/// 一块玻璃托盘里横向排开「30px 封面 + 日期」的药丸，选中态描边提亮。
+class _DateDock extends StatelessWidget {
+  const _DateDock({
+    required this.days,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<DateTime> days;
+  final DateTime selected;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final trayBorder =
+        dark ? Colors.white.withValues(alpha: .16) : Colors.black.withValues(alpha: .08);
+    final trayFill = dark
+        ? const Color(0xFF121216).withValues(alpha: .6)
+        : Colors.white.withValues(alpha: .68);
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: trayFill,
+            borderRadius: BorderRadius.circular(ZtRadii.lg),
+            border: Border.all(color: trayBorder),
+          ),
+          child: SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: days.length,
+              separatorBuilder: (context, index) => const SizedBox(width: 6),
+              itemBuilder: (context, i) {
+                final day = days[i];
+                final key = _dateKey(day);
+                final active = key == _dateKey(selected);
+                return _DateChip(
+                  label: i == 0 ? '今天' : _formatShort(key),
+                  day: day,
+                  active: active,
+                  dark: dark,
+                  semanticLabel: '$key 的每日推荐',
+                  onTap: () => onSelect(day),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DateChip extends StatelessWidget {
+  const _DateChip({
+    required this.label,
+    required this.day,
+    required this.active,
+    required this.dark,
+    required this.semanticLabel,
+    required this.onTap,
+  });
+
+  final String label;
+  final DateTime day;
+  final bool active;
+  final bool dark;
+  final String semanticLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final idleBorder =
+        dark ? Colors.white.withValues(alpha: .14) : Colors.black.withValues(alpha: .1);
+    final activeBorder =
+        dark ? Colors.white.withValues(alpha: .82) : const Color(0xFF121216).withValues(alpha: .6);
+    final idleFill =
+        dark ? Colors.white.withValues(alpha: .07) : Colors.black.withValues(alpha: .045);
+    final activeFill =
+        dark ? Colors.white.withValues(alpha: .18) : Colors.black.withValues(alpha: .1);
+    final idleText =
+        dark ? Colors.white.withValues(alpha: .78) : const Color(0xFF121216).withValues(alpha: .72);
+
+    return ZtPressable(
+      borderRadius: BorderRadius.circular(999),
+      semanticLabel: semanticLabel,
+      pressedScale: 0.95,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: ZtMotion.effective(context, ZtMotion.fast),
+        curve: ZtMotion.standard,
+        padding: const EdgeInsets.fromLTRB(4, 4, 13, 4),
+        decoration: BoxDecoration(
+          color: active ? activeFill : idleFill,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: active ? activeBorder : idleBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(ZtRadii.sm),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF4E6FE0), Color(0xFF1A2450)],
+                ),
+              ),
+              child: Text(
+                '${day.day}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? (dark ? Colors.white : const Color(0xFF121216)) : idleText,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

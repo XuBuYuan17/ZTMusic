@@ -3,12 +3,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zt_flutter_exp/src/app.dart';
 import 'package:zt_flutter_exp/src/features/library/library_desktop.dart';
+import 'package:zt_flutter_exp/src/pages/settings_page.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 
 /// 资料库 PC 版外层是 ListView；侧栏自身也有滚动区且排在前面，需限定在资料库桌面页子树内。
 Finder get _verticalScrollable => find
     .descendant(
       of: find.byType(LibraryDesktop),
+      matching: find.byWidgetPredicate(
+        (Widget w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    )
+    .first;
+
+/// 设置页的纵向滚动区（侧栏自身也有滚动容器，需限定到设置页子树）。
+Finder get _settingsScrollable => find
+    .descendant(
+      of: find.byType(SettingsPage),
       matching: find.byWidgetPredicate(
         (Widget w) => w is Scrollable && w.axisDirection == AxisDirection.down,
       ),
@@ -67,9 +78,13 @@ void main() {
       await tester.tap(find.byIcon(Icons.tune));
       await tester.pumpAndSettle();
 
-      expect(find.text('外观与主题'), findsOneWidget);
-      // Rust 内核卡片在设置入口卡片下方，滚动到可见
-      await tester.drag(find.byType(ListView).last, const Offset(0, -320));
+      expect(find.text('外观'), findsOneWidget);
+      // Rust 内核卡片在设置分组卡片下方，滚动到可见
+      await tester.scrollUntilVisible(
+        find.text('Rust 内核（FFI）'),
+        240,
+        scrollable: _settingsScrollable,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Rust 内核（FFI）'), findsOneWidget);
       // 测试环境没有 zt_core 动态库，应降级为未加载而不是崩溃

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/diagnostics/cover_preview.dart';
 import '../features/playlist/playlist_action_sheet.dart';
 import '../features/playlist/playlist_edit_modal.dart';
+import '../features/playlist/playlist_hero.dart';
 import '../features/playlist/playlist_sort_sheet.dart';
 import '../features/playlist/playlist_status.dart';
 import '../features/playlist/playlist_toolbar.dart';
@@ -12,9 +13,6 @@ import '../models/models.dart';
 import '../state/playlist_detail_providers.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
-import '../widgets/cover_art.dart';
-import '../widgets/pressable.dart';
-import '../widgets/section_header.dart';
 
 class PlaylistPage extends ConsumerStatefulWidget {
   const PlaylistPage({
@@ -39,6 +37,7 @@ class PlaylistPage extends ConsumerStatefulWidget {
 class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   String _sort = '默认排序';
   bool _selecting = false;
+  String _query = '';
 
   /// 编辑弹窗（`applyTo`）的结果，作用于当前展示的歌单（真实详情或传入的演示数据）。
   /// 歌单切换 / 真实详情到达时清空。
@@ -86,6 +85,17 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     return m * 60 + s;
   }
 
+  /// 对应 `playlist-hero-content.ts` 的 `heroDurationText`：满一小时说「N 小时 M 分钟」。
+  String _durationText(List<ZtTrack> tracks) {
+    final seconds =
+        tracks.fold<int>(0, (sum, track) => sum + _durationSeconds(track.duration));
+    final minutes = (seconds / 60).round();
+    if (minutes <= 0) return '';
+    return minutes >= 60
+        ? '${minutes ~/ 60} 小时 ${minutes % 60} 分钟'
+        : '$minutes 分钟';
+  }
+
   List<ZtTrack> _sortedTracks(ZtPlaylist playlist) {
     final tracks = List<ZtTrack>.of(playlist.tracks);
     switch (_sort) {
@@ -104,6 +114,18 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
         break;
     }
     return tracks;
+  }
+
+  /// 对应 `playlist-sort.ts` 的 `filterPlaylistTracks`：只搜已加载的曲目。
+  List<ZtTrack> _filterTracks(List<ZtTrack> tracks) {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return tracks;
+    return tracks
+        .where((track) =>
+            track.title.toLowerCase().contains(query) ||
+            track.artist.toLowerCase().contains(query) ||
+            track.album.toLowerCase().contains(query))
+        .toList();
   }
 
   Future<void> _pickSort() async {
@@ -130,8 +152,6 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final mobile = widget.isMobile;
-    final pad = mobile ? 16.0 : 8.0;
-    final coverSize = mobile ? 96.0 : 132.0;
 
     final bool available = ref.watch(playlistServiceAvailableProvider);
     final PlaylistDetailState detailState = ref.watch(playlistDetailProvider);
@@ -159,152 +179,133 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
         ? detailState.detail!
         : widget.playlist;
     final playlist = _edited ?? base;
-    final tracks = _sortedTracks(playlist);
+    final sorted = _sortedTracks(playlist);
+    final visible = _filterTracks(sorted);
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, mobile ? 10 : 8, pad, 28),
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.onBack != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 4, top: 2),
-                child: ZtPressable(
-                  pressedScale: 0.88,
-                  semanticLabel: '返回',
-                  onTap: widget.onBack,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(Icons.arrow_back, size: 22, color: c.text),
-                  ),
-                ),
-              ),
-            ZtPressable(
-              pressedScale: 0.97,
-              semanticLabel: '查看封面',
-              onTap: playlist.tracks.isEmpty
-                  ? null
-                  : () => showCoverPreview(context, track: playlist.tracks.first),
-              child: CoverArt(
-                colors: playlist.coverColors,
-                label: playlist.coverLabel,
-                size: coverSize,
-                radius: ZtRadii.poster,
-              ),
+    final currentId = ref.watch(playerProvider.select((s) => s.track.id));
+    final playing = ref.watch(playerProvider.select((s) => s.playing));
+    // 原版 heroPlayback：当前曲目属于本歌单时主按钮变成「暂停 / 继续」，否则是「播放全部」。
+    final containsCurrent =
+        playlist.tracks.any((track) => track.id == currentId);
+    final pressed = containsCurrent && playing;
+
+    final int total = playlist.trackCount > 0 ? playlist.trackCount : sorted.length;
+    final String durationText = _durationText(sorted);
+    final List<String> meta = <String>[
+      if (playlist.subtitle.isNotEmpty) playlist.subtitle,
+      '$total 首',
+      if (durationText.isNotEmpty) durationText,
+    ];
+
+    // 报头铺满内容盒（左右内缩由报头自己做），正文按 44 gutter 内缩与报头文字对齐。
+    final double inset = ztEditorialInset(mobile: mobile);
+
+    final List<Widget> body = <Widget>[
+      if (loadingDetail)
+        const PlaylistStatus(
+          kind: PlaylistStatusKind.loading,
+          message: '正在加载歌单详情',
+          detail: '正在从网易云获取歌曲列表',
+        )
+      else ...[
+        if (detailFailed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '歌单详情加载失败，显示演示数据（${detailState.error}）',
+              style: TextStyle(fontSize: 11, color: c.textTertiary),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          playlist.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: mobile ? 20 : 24,
-                              fontWeight: FontWeight.w800,
-                              color: c.text),
-                        ),
-                      ),
-                      if (!widget.recommendation)
-                        ZtPressable(
-                          pressedScale: 0.88,
-                          semanticLabel: '歌单操作',
-                          onTap: () => showPlaylistActionSheet(context, playlist: playlist),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(Icons.more_horiz, size: 22, color: c.textSecondary),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(playlist.subtitle, style: TextStyle(fontSize: 12, color: c.textSecondary)),
-                  const SizedBox(height: 2),
-                  Text('${playlist.trackCount} 首歌曲',
-                      style: TextStyle(fontSize: 12, color: c.textTertiary)),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: c.accent,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          minimumSize: const Size(0, 36),
-                        ),
-                        onPressed: tracks.isEmpty
-                            ? null
-                            : () => ref.read(playerProvider.notifier).playTrack(tracks.first),
-                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: const Text('播放全部', style: TextStyle(fontSize: 13)),
-                      ),
-                      if (!widget.recommendation)
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            minimumSize: const Size(0, 36),
-                          ),
-                          onPressed: () {},
-                          child: const Text('收藏', style: TextStyle(fontSize: 13)),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (loadingDetail)
+          ),
+        if (sorted.isEmpty)
           const PlaylistStatus(
-            kind: PlaylistStatusKind.loading,
-            message: '正在加载歌单详情',
-            detail: '正在从网易云获取歌曲列表',
+            kind: PlaylistStatusKind.empty,
+            message: '歌单里还没有歌曲',
+            detail: '可以在资料库新建歌单或把喜欢的歌添加进来',
           )
         else ...[
-          if (detailFailed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                '歌单详情加载失败，显示演示数据（${detailState.error}）',
-                style: TextStyle(fontSize: 11, color: c.textTertiary),
-              ),
-            ),
-          if (tracks.isEmpty)
-            const PlaylistStatus(
-              kind: PlaylistStatusKind.empty,
-              message: '歌单里还没有歌曲',
-              detail: '可以在资料库新建歌单或把喜欢的歌添加进来',
-            )
-          else ...[
-            PlaylistToolbar(
-              trackCount: tracks.length,
-              sortLabel: _sort,
-              selecting: _selecting,
-              onSort: _pickSort,
-              onEdit: _edit,
-              onAddSongs: () => _tip('添加歌曲（演示）'),
-              onSelectMode: (selecting) => setState(() => _selecting = selecting),
-              onDelete: () => _tip('已删除所选歌曲（演示）'),
-            ),
-            const SizedBox(height: 8),
-            SectionHeader(
-              title: _selecting ? '多选模式 · 歌曲 ${tracks.length} 首' : '歌曲 ${tracks.length} 首',
-            ),
-            const SizedBox(height: 6),
-            PlaylistTrackTable(tracks: tracks, mobile: mobile),
-          ],
+          PlaylistToolbar(
+            trackCount: sorted.length,
+            visibleCount: visible.length,
+            sortLabel: _sort,
+            selecting: _selecting,
+            onSort: _pickSort,
+            onEdit: _edit,
+            onAddSongs: () => _tip('添加歌曲（演示）'),
+            onSelectMode: (selecting) => setState(() => _selecting = selecting),
+            onDelete: () => _tip('已删除所选歌曲（演示）'),
+            onSearchChanged: (query) => setState(() => _query = query),
+          ),
+          const SizedBox(height: 14),
+          if (visible.isEmpty)
+            const _NoMatchRow()
+          else
+            PlaylistTrackTable(tracks: visible, mobile: mobile),
         ],
       ],
+    ];
+
+    return ListView(
+      padding: EdgeInsets.fromLTRB(ztPagePaddingX(mobile: mobile), 0,
+          ztPagePaddingX(mobile: mobile), 28),
+      children: [
+        PlaylistHero(
+          title: playlist.name,
+          coverColors: playlist.coverColors,
+          coverLabel: playlist.coverLabel,
+          meta: meta,
+          compact: mobile,
+          playLabel: pressed ? '暂停' : '播放全部',
+          playEnabled: visible.isNotEmpty || containsCurrent,
+          shuffleEnabled: visible.isNotEmpty,
+          onPlay: () {
+            if (pressed) {
+              ref.read(playerProvider.notifier).togglePlay();
+              return;
+            }
+            if (visible.isNotEmpty) {
+              ref.read(playerProvider.notifier).playTrack(visible.first);
+            }
+          },
+          onShuffle: () {
+            if (visible.isEmpty) return;
+            final shuffled = List<ZtTrack>.of(visible)..shuffle();
+            ref.read(playerProvider.notifier).playTrack(shuffled.first);
+          },
+          onMore: widget.recommendation
+              ? null
+              : () => showPlaylistActionSheet(context, playlist: playlist),
+          onBack: widget.onBack,
+          onCover: playlist.tracks.isEmpty
+              ? null
+              : () => showCoverPreview(context, track: playlist.tracks.first),
+        ),
+        const SizedBox(height: 18),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: body,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 搜索无结果时对应原版 `.track-empty-row`：居中的一行说明，不另起卡片。
+class _NoMatchRow extends StatelessWidget {
+  const _NoMatchRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      alignment: Alignment.center,
+      child: Text(
+        '没有匹配的歌曲',
+        style: TextStyle(fontSize: 13, color: c.textSecondary),
+      ),
     );
   }
 }

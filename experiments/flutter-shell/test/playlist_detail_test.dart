@@ -159,8 +159,8 @@ void main() {
     expect(find.text('真实歌单'), findsOneWidget);
     expect(find.text('演示歌单'), findsNothing);
     expect(find.text('真实副标题'), findsOneWidget);
-    expect(find.text('2 首歌曲'), findsOneWidget);
-    expect(find.text('歌曲 2 首'), findsOneWidget);
+    expect(find.text('2 首'), findsOneWidget);
+    expect(find.text('2 / 2'), findsOneWidget);
     expect(find.text('真实曲目一'), findsOneWidget);
     expect(find.text('真实曲目二'), findsOneWidget);
     expect(find.text('演示曲目'), findsNothing);

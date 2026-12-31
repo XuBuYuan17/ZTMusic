@@ -4,11 +4,13 @@ import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
 
-/// 歌单页工具栏：搜索、排序、编辑、添加歌曲、多选、删除。
-/// 只负责呈现与输入——搜索词、排序方式、多选状态都由页面持有，本组件不请求歌单详情。
+/// 歌单页工具栏，对照 `components/PlaylistToolbar.svelte`：
+/// 一行 = 搜索框（弹性）+ 排序分段控件 + `可见 / 已加载` 计数。
+/// 原版桌面栅格是 `auto minmax(260px,1fr) auto auto`，这里用 `Expanded` 等效。
 ///
-/// 传 null 的动作按钮不渲染（例如非本人歌单不给 [onEdit] / [onDelete]），
-/// 避免出现点了没反应的死控件。删除按钮只在 [selecting] 为 true 时出现。
+/// 搜索词、排序方式、多选状态都由页面持有，本组件只负责呈现与输入；
+/// 传 null 的动作按钮不渲染，避免出现点了没反应的死控件。删除按钮只在 [selecting] 为 true 时出现。
+/// 编辑 / 添加歌曲 / 多选 / 删除是实验壳额外的动作，原版没有，排在主行下方单独一行。
 class PlaylistToolbar extends StatefulWidget {
   const PlaylistToolbar({
     super.key,
@@ -18,12 +20,18 @@ class PlaylistToolbar extends StatefulWidget {
     this.onDelete,
     this.onSelectMode,
     this.onAddSongs,
+    this.onSearchChanged,
     this.sortLabel = '默认排序',
+    this.visibleCount,
     this.selecting = false,
   });
 
-  /// 已加载的歌曲数，用于右侧计数。
+  /// 已加载的歌曲数，用于右侧计数的分母。
   final int trackCount;
+
+  /// 过滤后可见的歌曲数，默认与 [trackCount] 相同。
+  final int? visibleCount;
+
   final VoidCallback? onSort;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
@@ -31,6 +39,10 @@ class PlaylistToolbar extends StatefulWidget {
   /// 切换多选：参数为「是否进入多选」。
   final ValueChanged<bool>? onSelectMode;
   final VoidCallback? onAddSongs;
+
+  /// 搜索词变化，页面用它过滤曲目（原版 `bind:search`）。
+  final ValueChanged<String>? onSearchChanged;
+
   final String sortLabel;
   final bool selecting;
 
@@ -51,75 +63,111 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
   void _clearQuery() {
     _searchCtrl.clear();
     setState(() => _hasQuery = false);
+    widget.onSearchChanged?.call('');
+  }
+
+  List<Widget> _toolButtons() {
+    return <Widget>[
+      if (widget.onEdit != null)
+        _ToolButton(
+          icon: Icons.edit_outlined,
+          label: '编辑',
+          onTap: widget.onEdit,
+        ),
+      if (widget.onAddSongs != null)
+        _ToolButton(
+          icon: Icons.playlist_add_rounded,
+          label: '添加歌曲',
+          onTap: widget.onAddSongs,
+        ),
+      if (widget.onSelectMode != null)
+        _ToolButton(
+          icon: widget.selecting
+              ? Icons.done_all_rounded
+              : Icons.checklist_rounded,
+          label: widget.selecting ? '完成' : '多选',
+          active: widget.selecting,
+          onTap: () => widget.onSelectMode?.call(!widget.selecting),
+        ),
+      if (widget.selecting && widget.onDelete != null)
+        _ToolButton(
+          icon: Icons.delete_outline_rounded,
+          label: '删除',
+          destructive: true,
+          onTap: widget.onDelete,
+        ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
+    final tools = _toolButtons();
+    final visible = widget.visibleCount ?? widget.trackCount;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 搜索框在宽屏占固定宽度、窄屏独占一行；Wrap 保证按钮换行而不溢出。
         final available =
-            constraints.maxWidth.isFinite ? constraints.maxWidth : 340.0;
-        final searchWidth = available < 560 ? available : 340.0;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+            constraints.maxWidth.isFinite ? constraints.maxWidth : 720.0;
+        final wide = available >= 640;
+        final search = _SearchField(
+          controller: _searchCtrl,
+          hasQuery: _hasQuery,
+          onChanged: (value) {
+            setState(() => _hasQuery = value.isNotEmpty);
+            widget.onSearchChanged?.call(value);
+          },
+          onClear: _clearQuery,
+        );
+        final sort = _SortPill(
+          label: widget.sortLabel,
+          onTap: widget.onSort,
+        );
+        final count = Text(
+          '$visible / ${widget.trackCount}',
+          style: TextStyle(
+            fontSize: 12,
+            color: c.textSecondary,
+            letterSpacing: 0.24,
+          ),
+        );
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              width: searchWidth,
-              child: _SearchField(
-                controller: _searchCtrl,
-                hasQuery: _hasQuery,
-                onChanged: (value) => setState(() => _hasQuery = value.isNotEmpty),
-                onClear: _clearQuery,
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: search),
+                  const SizedBox(width: 12),
+                  sort,
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 58,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: count,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(width: available, child: search),
+                  sort,
+                  count,
+                ],
               ),
-            ),
-            if (widget.onSort != null)
-              _ToolButton(
-                icon: Icons.swap_vert_rounded,
-                label: widget.sortLabel,
-                trailingIcon: Icons.expand_more_rounded,
-                onTap: widget.onSort,
-              ),
-            if (widget.onEdit != null)
-              _ToolButton(
-                icon: Icons.edit_outlined,
-                label: '编辑',
-                onTap: widget.onEdit,
-              ),
-            if (widget.onAddSongs != null)
-              _ToolButton(
-                icon: Icons.playlist_add_rounded,
-                label: '添加歌曲',
-                onTap: widget.onAddSongs,
-              ),
-            if (widget.onSelectMode != null)
-              _ToolButton(
-                icon: widget.selecting
-                    ? Icons.done_all_rounded
-                    : Icons.checklist_rounded,
-                label: widget.selecting ? '完成' : '多选',
-                active: widget.selecting,
-                onTap: () => widget.onSelectMode?.call(!widget.selecting),
-              ),
-            if (widget.selecting && widget.onDelete != null)
-              _ToolButton(
-                icon: Icons.delete_outline_rounded,
-                label: '删除',
-                destructive: true,
-                onTap: widget.onDelete,
-              ),
-            if (!widget.selecting)
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: Text(
-                  '共 ${widget.trackCount} 首',
-                  style: TextStyle(fontSize: 12, color: c.textTertiary),
-                ),
-              ),
+            if (tools.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: tools),
+            ],
           ],
         );
       },
@@ -127,6 +175,8 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
   }
 }
 
+/// 搜索框，对照 `.playlist-search`：高 40、圆角 12、`--bg-elevated` 底、
+/// 透明描边（hover / focus 才显色）、左放大镜右清空。
 class _SearchField extends StatelessWidget {
   const _SearchField({
     required this.controller,
@@ -155,18 +205,18 @@ class _SearchField extends StatelessWidget {
       maxLength: 40,
       textInputAction: TextInputAction.search,
       onChanged: onChanged,
-      style: TextStyle(fontSize: 14, color: c.text),
+      style: TextStyle(fontSize: 13, color: c.text),
       cursorColor: c.accent,
       decoration: InputDecoration(
         hintText: '搜索歌单内歌曲、歌手、专辑',
-        hintStyle: TextStyle(fontSize: 14, color: c.textTertiary),
+        hintStyle: TextStyle(fontSize: 13, color: c.textTertiary),
         filled: true,
         fillColor: c.elevated,
         isDense: true,
         counterText: '',
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.textSecondary),
-        prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 0),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+        prefixIcon: Icon(Icons.search_rounded, size: 16, color: c.textTertiary),
+        prefixIconConstraints: const BoxConstraints(minWidth: 39, minHeight: 0),
         suffixIcon: hasQuery
             ? ZtPressable(
                 onTap: onClear,
@@ -174,15 +224,62 @@ class _SearchField extends StatelessWidget {
                 semanticLabel: '清空搜索',
                 borderRadius: BorderRadius.circular(12),
                 child: Padding(
-                  padding: const EdgeInsets.all(11),
-                  child: Icon(Icons.close_rounded, size: 15, color: c.textSecondary),
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(Icons.close_rounded, size: 14, color: c.textSecondary),
                 ),
               )
             : null,
         suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 0),
-        border: _outline(c.divider),
-        enabledBorder: _outline(c.divider),
-        focusedBorder: _outline(c.accent, 1.2),
+        border: _outline(Colors.transparent),
+        enabledBorder: _outline(Colors.transparent),
+        focusedBorder: _outline(c.accent, 1),
+      ),
+    );
+  }
+}
+
+/// 排序分段控件，对照 `.playlist-sort-controls`：高 40、内边距 3、`--bg-elevated` 底，
+/// 里面是「排序名 + 尖角」的 32 高触发器。
+class _SortPill extends StatelessWidget {
+  const _SortPill({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    return ZtPressable(
+      onTap: onTap,
+      pressedScale: 0.98,
+      semanticLabel: '歌曲排序方式：$label',
+      borderRadius: BorderRadius.circular(ZtRadii.md),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+        decoration: BoxDecoration(
+          color: c.elevated,
+          borderRadius: BorderRadius.circular(ZtRadii.md),
+          border: Border.all(color: c.divider),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: c.text,
+                ),
+              ),
+            ),
+            Icon(Icons.expand_more, size: 18, color: c.textTertiary),
+            const SizedBox(width: 4),
+          ],
+        ),
       ),
     );
   }
@@ -195,7 +292,6 @@ class _ToolButton extends StatelessWidget {
     required this.onTap,
     this.active = false,
     this.destructive = false,
-    this.trailingIcon,
   });
 
   final IconData icon;
@@ -203,48 +299,44 @@ class _ToolButton extends StatelessWidget {
   final VoidCallback? onTap;
   final bool active;
   final bool destructive;
-  final IconData? trailingIcon;
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final enabled = onTap != null;
-    final fg = destructive ? c.accent : (active ? c.accent : c.text);
-    final bg = destructive
-        ? c.accentSoft
-        : (active ? c.accent.withValues(alpha: 0.16) : c.elevated);
+    final fg = destructive || active ? c.accent : c.text;
+    final bg = destructive || active ? c.accentSoft : c.elevated;
 
     return AnimatedOpacity(
-      opacity: enabled ? 1.0 : 0.4,
+      opacity: enabled ? 1.0 : 0.45,
       duration: ZtMotion.effective(context, ZtMotion.fast),
       child: ZtPressable(
         onTap: onTap,
         pressedScale: 0.96,
         semanticLabel: label,
-        hoverColor: c.hover,
-        borderRadius: BorderRadius.circular(ZtRadii.md),
+        borderRadius: BorderRadius.circular(ZtRadii.sm),
         child: AnimatedContainer(
           duration: ZtMotion.effective(context, ZtMotion.fast),
           curve: ZtMotion.standard,
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(ZtRadii.md),
-            border: Border.all(color: active || destructive ? c.accent : c.divider),
+            borderRadius: BorderRadius.circular(ZtRadii.sm),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: fg),
+              Icon(icon, size: 15, color: fg),
               const SizedBox(width: 6),
               Text(
                 label,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: fg,
+                ),
               ),
-              if (trailingIcon != null) ...[
-                const SizedBox(width: 2),
-                Icon(trailingIcon, size: 18, color: c.textTertiary),
-              ],
             ],
           ),
         ),

@@ -11,7 +11,7 @@ import 'package:zt_flutter_exp/src/state/account_providers.dart';
 import 'package:zt_flutter_exp/src/state/liked_providers.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';
-import 'package:zt_flutter_exp/src/widgets/track_tile.dart';
+import 'package:zt_flutter_exp/src/widgets/editorial_track_row.dart';
 
 const ZtTrack _realTrackOne = ZtTrack(
   id: 'real-like-1',
@@ -111,7 +111,7 @@ void _useTallViewport(WidgetTester tester) {
 }
 
 Finder _trackTileText(String text) =>
-    find.descendant(of: find.byType(TrackTile), matching: find.text(text));
+    find.descendant(of: find.byType(ZtEditorialTrackRow), matching: find.text(text));
 
 void main() {
   testWidgets('服务不可用时渲染演示喜欢列表且不调用接口', (tester) async {
@@ -129,10 +129,10 @@ void main() {
     expect(fake.likelistUids, isEmpty);
     expect(fake.detailIds, isEmpty);
 
-    expect(find.text('FAVORITES'), findsOneWidget);
+    expect(find.text('资料库 · 歌单'), findsOneWidget);
     expect(find.text('我喜欢的音乐'), findsOneWidget);
     expect(find.text('播放'), findsOneWidget);
-    expect(find.byType(TrackTile), findsNWidgets(ztLikedPlaylist.tracks.length));
+    expect(find.byType(ZtEditorialTrackRow), findsNWidgets(ztLikedPlaylist.tracks.length));
     expect(_trackTileText('夜航'), findsOneWidget);
     expect(_trackTileText('真实的喜欢一'), findsNothing);
     expect(find.textContaining('已回退演示数据'), findsNothing);
@@ -159,12 +159,11 @@ void main() {
       <String>['real-like-1', 'real-like-2'],
     ]);
 
-    expect(find.byType(TrackTile), findsNWidgets(2));
+    expect(find.byType(ZtEditorialTrackRow), findsNWidgets(2));
     expect(_trackTileText('真实的喜欢一'), findsOneWidget);
     expect(_trackTileText('真实的喜欢二'), findsOneWidget);
     expect(_trackTileText('夜航'), findsNothing);
     expect(find.textContaining('2 首歌曲'), findsOneWidget);
-    expect(find.text('歌曲 2 首'), findsOneWidget);
     expect(find.textContaining('已回退演示数据'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
@@ -190,7 +189,7 @@ void main() {
 
     expect(fake.likelistUids, isEmpty);
     expect(fake.detailIds, isEmpty);
-    expect(find.text('FAVORITES'), findsOneWidget);
+    expect(find.text('资料库 · 歌单'), findsOneWidget);
     expect(find.text('登录后查看我喜欢的音乐 · 已回退演示数据'), findsOneWidget);
     expect(_trackTileText('真实的喜欢一'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -217,7 +216,7 @@ void main() {
 
     expect(fake.likelistUids, <String>['42']);
     expect(fake.detailIds, isEmpty);
-    expect(find.text('FAVORITES'), findsOneWidget);
+    expect(find.text('资料库 · 歌单'), findsOneWidget);
     expect(find.text('喜欢列表超时 · 已回退演示数据'), findsOneWidget);
     expect(_trackTileText('夜航'), findsOneWidget);
     expect(_trackTileText('真实的喜欢一'), findsNothing);
@@ -245,7 +244,7 @@ void main() {
 
     expect(find.text('正在加载我喜欢的音乐'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('FAVORITES'), findsNothing);
+    expect(find.text('资料库 · 歌单'), findsNothing);
 
     completer.complete(
       const ServiceResult<List<String>>.ok(<String>['real-like-1']),
@@ -253,7 +252,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('正在加载我喜欢的音乐'), findsNothing);
-    expect(find.text('FAVORITES'), findsOneWidget);
+    expect(find.text('资料库 · 歌单'), findsOneWidget);
     expect(_trackTileText('真实的喜欢一'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });

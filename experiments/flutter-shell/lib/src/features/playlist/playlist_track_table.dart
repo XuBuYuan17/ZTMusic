@@ -9,22 +9,31 @@ import '../../widgets/cover_art.dart';
 import '../../widgets/pressable.dart';
 import '../song_menu/song_context_menu.dart';
 
-/// 列宽对应 Tauri 版 `PlaylistTrackTable.svelte` 的 `col-*`：序号、时长、更多是固定列，
-/// 标题 / 歌手 / 专辑按 5:3:3 分剩余宽度。表头与数据行共用同一份几何，不会错位。
-const double _kNumWidth = 44;
-const double _kDurationWidth = 64;
-const double _kMoreWidth = 40;
-const double _kCellGap = 12;
-const int _kTitleFlex = 5;
-const int _kArtistFlex = 3;
-const int _kAlbumFlex = 3;
+/// 桌面行的列几何，对照 `EditorialTrackSurface.svelte`：
+/// `grid-template-columns: 44px minmax(0,1.45fr) minmax(0,1fr) minmax(0,.85fr) auto 36px`
+/// + `gap: 16px`、`height: 58px`、`padding: 0 10px`。序号列（`.col-num`）在编辑式列表里是隐藏的。
+const double _kCoverColumn = 44;
+const double _kCoverSize = 40;
+const double _kMoreColumn = 36;
+const double _kCellGap = 16;
+const double _kRowHeight = 58;
+const double _kRowPaddingX = 10;
+const int _kTitleFlex = 145;
+const int _kArtistFlex = 100;
+const int _kAlbumFlex = 85;
 
-/// 歌单曲目表（桌面端形态），对照 `components/PlaylistTrackTable.svelte` +
-/// `components/SongRow.svelte`：表头 + 一行一曲，行可点播放、可长按或点「更多」开菜单，
-/// 当前曲目整行铺 accentSoft 底色、标题转 accent、序号位换成播放状态图标。
+/// 手持端紧凑行列几何，对照 `EditorialTrackSurface.svelte` 的 mobile-runtime 段：
+/// `48px minmax(0,1fr) 36px` + 两行 `22px / 18px`，专辑与时长列隐藏。
+const double _kMobileCoverSize = 48;
+const double _kMobileGap = 12;
+
+/// 歌单曲目表，对照 `components/PlaylistTrackTable.svelte` + `components/SongRow.svelte`
+/// 在 `.editorial-track-surface` 下的实际呈现：无表头、无序号，一行一曲
+/// （封面 40 + 标题 + 歌手 + 专辑 + 时长 + 竖向三点），当前曲目整行铺 `--accent-bg`
+/// 并把标题转成 accent、标题前挂三根均衡器条。
 ///
-/// [mobile] 为 true 时去掉表头，退化成封面 + 标题/歌手 + 时长 + 更多的紧凑行，
-/// 与手持端列表一致；窄屏判断由页面负责（`shouldUseMobileLayout`）。
+/// [mobile] 为 true 时退化成手持端紧凑行（封面 48 + 标题 / 歌手 – 专辑 + 三点），
+/// 窄屏判断由页面负责（`shouldUseMobileLayout`）。
 class PlaylistTrackTable extends ConsumerWidget {
   const PlaylistTrackTable({
     super.key,
@@ -33,7 +42,7 @@ class PlaylistTrackTable extends ConsumerWidget {
     this.onTapTrack,
   });
 
-  /// 曲目；列表顺序即展示顺序，序号取下标。
+  /// 曲目；列表顺序即展示顺序。
   final List<ZtTrack> tracks;
 
   /// 紧凑行模式（窄屏）。
@@ -46,34 +55,23 @@ class PlaylistTrackTable extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (tracks.isEmpty) return const _EmptyState();
 
-    if (mobile) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < tracks.length; i++)
-            _CompactRow(
-              // 同一首歌可能被加进歌单两次，光用 id 做 key 会冲突。
-              key: ValueKey<String>('compact-${tracks[i].id}-$i'),
-              track: tracks[i],
-              onTapTrack: onTapTrack,
-            ),
-        ],
-      );
-    }
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _TableHeader(),
         for (var i = 0; i < tracks.length; i++)
-          _DesktopRow(
-            key: ValueKey<String>('row-${tracks[i].id}-$i'),
-            track: tracks[i],
-            index: i,
-            onTapTrack: onTapTrack,
-          ),
+          mobile
+              ? _CompactRow(
+                  // 同一首歌可能被加进歌单两次，光用 id 做 key 会冲突。
+                  key: ValueKey<String>('compact-${tracks[i].id}-$i'),
+                  track: tracks[i],
+                  onTapTrack: onTapTrack,
+                )
+              : _DesktopRow(
+                  key: ValueKey<String>('row-${tracks[i].id}-$i'),
+                  track: tracks[i],
+                  onTapTrack: onTapTrack,
+                ),
       ],
     );
   }
@@ -93,104 +91,14 @@ void _playTrack(
   ref.read(playerProvider.notifier).playTrack(track);
 }
 
-/// 六个槽位的共享列几何。
-class _TrackColumns extends StatelessWidget {
-  const _TrackColumns({
-    required this.leading,
-    required this.title,
-    required this.artist,
-    required this.album,
-    required this.duration,
-    required this.trailing,
-  });
-
-  final Widget leading;
-  final Widget title;
-  final Widget artist;
-  final Widget album;
-  final Widget duration;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(
-          width: _kNumWidth,
-          child: Align(alignment: Alignment.center, child: leading),
-        ),
-        Expanded(flex: _kTitleFlex, child: title),
-        Expanded(
-          flex: _kArtistFlex,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _kCellGap),
-            child: artist,
-          ),
-        ),
-        Expanded(
-          flex: _kAlbumFlex,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _kCellGap),
-            child: album,
-          ),
-        ),
-        SizedBox(
-          width: _kDurationWidth,
-          child: Align(alignment: Alignment.centerRight, child: duration),
-        ),
-        SizedBox(
-          width: _kMoreWidth,
-          child: Align(alignment: Alignment.center, child: trailing),
-        ),
-      ],
-    );
-  }
-}
-
-class _TableHeader extends StatelessWidget {
-  const _TableHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ZtColors.of(context);
-    final label = TextStyle(
-      fontSize: 11,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.4,
-      color: c.textTertiary,
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _TrackColumns(
-            leading: Text('#', style: label),
-            title: Text('标题', style: label),
-            artist: Text('歌手', style: label),
-            album: Text('专辑', style: label),
-            duration: Text('时长', style: label),
-            trailing: const SizedBox.shrink(),
-          ),
-          const SizedBox(height: 6),
-          Divider(height: 1, thickness: 1, color: c.divider),
-        ],
-      ),
-    );
-  }
-}
-
 class _DesktopRow extends ConsumerWidget {
   const _DesktopRow({
     super.key,
     required this.track,
-    required this.index,
     this.onTapTrack,
   });
 
   final ZtTrack track;
-  final int index;
   final ValueChanged<ZtTrack>? onTapTrack;
 
   @override
@@ -198,8 +106,6 @@ class _DesktopRow extends ConsumerWidget {
     final c = ZtColors.of(context);
     final isCurrent =
         ref.watch(playerProvider.select((s) => s.track.id == track.id));
-    final playing = ref.watch(playerProvider.select((s) => s.playing));
-    final active = isCurrent && playing;
 
     return ZtPressable(
       borderRadius: BorderRadius.circular(ZtRadii.md),
@@ -211,68 +117,72 @@ class _DesktopRow extends ConsumerWidget {
       child: AnimatedContainer(
         duration: ZtMotion.effective(context, ZtMotion.fast),
         curve: ZtMotion.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        height: _kRowHeight,
+        padding: const EdgeInsets.symmetric(horizontal: _kRowPaddingX),
         decoration: BoxDecoration(
           color: isCurrent ? c.accentSoft : Colors.transparent,
           borderRadius: BorderRadius.circular(ZtRadii.md),
         ),
-        child: _TrackColumns(
-          leading: isCurrent
-              ? Icon(
-                  active ? Icons.graphic_eq : Icons.pause,
-                  size: 15,
-                  color: c.accent,
-                )
-              : Text(
-                  '${index + 1}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: c.textTertiary,
-                  ),
-                ),
-          title: Row(
-            children: [
-              CoverArt(
+        child: Row(
+          children: [
+            SizedBox(
+              width: _kCoverColumn,
+              child: CoverArt(
                 colors: track.coverColors,
                 label: track.coverLabel,
-                size: 34,
+                size: _kCoverSize,
                 radius: ZtRadii.sm,
               ),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  track.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isCurrent ? c.accent : c.text,
+            ),
+            const SizedBox(width: _kCellGap),
+            Expanded(
+              flex: _kTitleFlex,
+              child: Row(
+                children: [
+                  if (isCurrent) ...[
+                    _PlayingBars(color: c.accent),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: isCurrent ? c.accent : c.text,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-          artist: Text(
-            track.artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: c.textSecondary),
-          ),
-          album: Text(
-            track.album,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: c.textSecondary),
-          ),
-          duration: Text(
-            track.duration,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: c.textTertiary),
-          ),
-          trailing: _MoreButton(track: track, colors: c),
+            ),
+            const SizedBox(width: _kCellGap),
+            Expanded(
+              flex: _kArtistFlex,
+              child: _CellText(track.artist, color: c.textSecondary),
+            ),
+            const SizedBox(width: _kCellGap),
+            Expanded(
+              flex: _kAlbumFlex,
+              child: _CellText(track.album, color: c.textSecondary),
+            ),
+            const SizedBox(width: _kCellGap),
+            Text(
+              track.duration,
+              maxLines: 1,
+              style: TextStyle(fontSize: 12, color: c.textTertiary),
+            ),
+            const SizedBox(width: _kCellGap),
+            SizedBox(
+              width: _kMoreColumn,
+              child: Align(
+                alignment: Alignment.center,
+                child: _MoreButton(track: track, colors: c),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -290,8 +200,6 @@ class _CompactRow extends ConsumerWidget {
     final c = ZtColors.of(context);
     final isCurrent =
         ref.watch(playerProvider.select((s) => s.track.id == track.id));
-    final playing = ref.watch(playerProvider.select((s) => s.playing));
-    final active = isCurrent && playing;
 
     return ZtPressable(
       borderRadius: BorderRadius.circular(ZtRadii.md),
@@ -303,63 +211,122 @@ class _CompactRow extends ConsumerWidget {
       child: AnimatedContainer(
         duration: ZtMotion.effective(context, ZtMotion.fast),
         curve: ZtMotion.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: isCurrent ? c.accentSoft : Colors.transparent,
           borderRadius: BorderRadius.circular(ZtRadii.md),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             CoverArt(
               colors: track.coverColors,
               label: track.coverLabel,
-              size: 38,
+              size: _kMobileCoverSize,
               radius: ZtRadii.sm,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: _kMobileGap),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      if (isCurrent) ...[
+                        _PlayingBars(color: c.accent),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            height: 22 / 16,
+                            color: isCurrent ? c.accent : c.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   Text(
-                    track.title,
+                    track.album.isEmpty
+                        ? track.artist
+                        : '${track.artist} – ${track.album}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: isCurrent ? c.accent : c.text,
+                      fontSize: 12,
+                      height: 18 / 12,
+                      color: c.textSecondary,
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    track.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: c.textSecondary),
                   ),
                 ],
               ),
             ),
-            if (isCurrent)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Icon(
-                  active ? Icons.graphic_eq : Icons.pause,
-                  size: 15,
-                  color: c.accent,
-                ),
+            const SizedBox(width: _kMobileGap),
+            SizedBox(
+              width: _kMoreColumn,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: _MoreButton(track: track, colors: c),
               ),
-            Text(
-              track.duration,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: c.textTertiary),
             ),
-            const SizedBox(width: 2),
-            _MoreButton(track: track, colors: c),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CellText extends StatelessWidget {
+  const _CellText(this.text, {required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 13, color: color),
+    );
+  }
+}
+
+/// 当前曲目标题前的均衡器条，对照 `SongRow.svelte` 的 `.playing-bars`：
+/// 13×13、三根 3px 宽（9 / 13 / 6 高）、间距 2、accent 色。
+class _PlayingBars extends StatelessWidget {
+  const _PlayingBars({required this.color});
+
+  final Color color;
+
+  static const List<double> _heights = <double>[9, 13, 6];
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 13,
+      height: 13,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          for (var i = 0; i < _heights.length; i++) ...[
+            if (i > 0) const SizedBox(width: 2),
+            Container(
+              width: 3,
+              height: _heights[i],
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -375,19 +342,21 @@ class _MoreButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = colors;
     return ZtPressable(
-      borderRadius: BorderRadius.circular(ZtRadii.sm),
+      borderRadius: BorderRadius.circular(ZtRadii.md),
       hoverColor: c.hover,
       pressedScale: 0.85,
-      semanticLabel: '歌曲操作',
+      semanticLabel: '更多操作：${track.title}',
       onTap: () => showSongContextMenu(context, track: track),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Icon(Icons.more_horiz, size: 18, color: c.textTertiary),
+      child: SizedBox(
+        width: 32,
+        height: 32,
+        child: Icon(Icons.more_vert, size: 20, color: c.textSecondary),
       ),
     );
   }
 }
 
+/// 空态对照 `.track-empty-row`：无边框无底色的一行居中文案。
 class _EmptyState extends StatelessWidget {
   const _EmptyState();
 
@@ -395,13 +364,8 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 28),
+      constraints: const BoxConstraints(minHeight: 56),
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(ZtRadii.lg),
-        border: Border.all(color: c.divider),
-      ),
       child: Text(
         '还没有歌曲',
         style: TextStyle(fontSize: 13, color: c.textSecondary),

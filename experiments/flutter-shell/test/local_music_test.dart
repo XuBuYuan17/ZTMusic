@@ -170,7 +170,7 @@ void main() {
       expect(find.byType(LocalTrackRow), findsNWidgets(2));
       expect(find.text('夜曲.flac'), findsOneWidget);
       expect(find.text('晨光'), findsOneWidget);
-      expect(find.text('WebDAV · dav.example.com'), findsNWidgets(2));
+      expect(find.text('dav.example.com'), findsNWidgets(2));
       expect(find.text('--:--'), findsNWidgets(2));
       expect(find.text('夜航'), findsNothing);
       expect(find.text('WebDAV 曲库 · 共 2 首音频'), findsOneWidget);

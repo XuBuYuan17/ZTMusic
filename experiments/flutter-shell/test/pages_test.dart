@@ -22,7 +22,7 @@ void main() {
     await tester.pumpWidget(_wrap(const LikedPage()));
     await tester.pump();
 
-    expect(find.text('FAVORITES'), findsOneWidget);
+    expect(find.text('资料库 · 歌单'), findsOneWidget);
     expect(find.text('我喜欢的音乐'), findsOneWidget);
     expect(find.text('播放'), findsOneWidget);
   });
@@ -31,7 +31,7 @@ void main() {
     await tester.pumpWidget(_wrap(const CloudDiskPage()));
     await tester.pump();
 
-    expect(find.text('NETEASE CLOUD'), findsOneWidget);
+    expect(find.text('我的上传'), findsOneWidget);
     expect(find.text('网易云云盘'), findsOneWidget);
     expect(find.textContaining('共 710 首歌曲'), findsOneWidget);
   });
@@ -63,7 +63,7 @@ void main() {
     await tester.pumpWidget(_wrap(const RecentPage()));
     await tester.pump();
 
-    expect(find.text('RECENTLY PLAYED'), findsOneWidget);
+    expect(find.text('聆听足迹'), findsOneWidget);
     expect(find.text('最近播放'), findsOneWidget);
     expect(find.text('播放全部'), findsOneWidget);
   });
@@ -74,7 +74,8 @@ void main() {
 
     expect(find.text('我喜欢的音乐'), findsOneWidget);
     expect(find.text('默认排序'), findsOneWidget);
-    expect(find.text('标题'), findsOneWidget);
+    // 原版桌面曲目表表头 display:none，无「标题」表头行
+    expect(find.text('标题'), findsNothing);
     await tester.tap(find.text('默认排序'));
     await tester.pumpAndSettle();
     expect(find.text('按歌名'), findsOneWidget);

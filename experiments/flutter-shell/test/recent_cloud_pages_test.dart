@@ -15,7 +15,7 @@ import 'package:zt_flutter_exp/src/state/cloud_providers.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 import 'package:zt_flutter_exp/src/state/recent_providers.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';
-import 'package:zt_flutter_exp/src/widgets/track_tile.dart';
+import 'package:zt_flutter_exp/src/widgets/editorial_track_row.dart';
 
 const ZtTrack _realRecentOne = ZtTrack(
   id: 'real-recent-1',
@@ -168,7 +168,7 @@ void _useTallViewport(WidgetTester tester) {
 }
 
 Finder _trackTileText(String text) =>
-    find.descendant(of: find.byType(TrackTile), matching: find.text(text));
+    find.descendant(of: find.byType(ZtEditorialTrackRow), matching: find.text(text));
 
 /// 假核心：记录每次收到的入参，按顺序回灌预置出参（用尽后重复最后一条）。
 class _FakeCore {
@@ -320,10 +320,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.recentCalls, 0);
-      expect(find.text('RECENTLY PLAYED'), findsOneWidget);
+      expect(find.text('聆听足迹'), findsOneWidget);
       expect(find.text('最近播放'), findsOneWidget);
       expect(find.text('播放全部'), findsOneWidget);
-      expect(find.byType(TrackTile), findsNWidgets(ztRecentTracks.length));
+      expect(find.byType(ZtEditorialTrackRow), findsNWidgets(ztRecentTracks.length));
       expect(_trackTileText('夜航'), findsOneWidget);
       expect(_trackTileText('最近真实一'), findsNothing);
       expect(find.textContaining('已回退演示数据'), findsNothing);
@@ -344,12 +344,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.recentCalls, 1);
-      expect(find.byType(TrackTile), findsNWidgets(2));
+      expect(find.byType(ZtEditorialTrackRow), findsNWidgets(2));
       expect(_trackTileText('最近真实一'), findsOneWidget);
       expect(_trackTileText('最近真实二'), findsOneWidget);
       expect(_trackTileText('夜航'), findsNothing);
       expect(find.textContaining('共 2 首歌曲'), findsOneWidget);
-      expect(find.text('曲目 2 首'), findsOneWidget);
       expect(find.textContaining('已回退演示数据'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
 
@@ -376,7 +375,7 @@ void main() {
 
       expect(find.text('正在加载最近播放'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('RECENTLY PLAYED'), findsNothing);
+      expect(find.text('聆听足迹'), findsNothing);
 
       completer.complete(
         const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_realRecentOne]),
@@ -384,7 +383,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('正在加载最近播放'), findsNothing);
-      expect(find.text('RECENTLY PLAYED'), findsOneWidget);
+      expect(find.text('聆听足迹'), findsOneWidget);
       expect(_trackTileText('最近真实一'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
@@ -464,10 +463,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.cloudCalls, 0);
-      expect(find.text('NETEASE CLOUD'), findsOneWidget);
+      expect(find.text('我的上传'), findsOneWidget);
       expect(find.text('网易云云盘'), findsOneWidget);
       expect(find.textContaining('共 710 首歌曲'), findsOneWidget);
-      expect(find.byType(TrackTile), findsNWidgets(ztCloudTracks.length));
+      expect(find.byType(ZtEditorialTrackRow), findsNWidgets(ztCloudTracks.length));
       expect(_trackTileText('星星落进咖啡里'), findsOneWidget);
       expect(_trackTileText('云盘真实一'), findsNothing);
       expect(find.textContaining('已回退演示数据'), findsNothing);
@@ -488,12 +487,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.cloudCalls, 1);
-      expect(find.byType(TrackTile), findsNWidgets(2));
+      expect(find.byType(ZtEditorialTrackRow), findsNWidgets(2));
       expect(_trackTileText('云盘真实一'), findsOneWidget);
       expect(_trackTileText('云盘真实二'), findsOneWidget);
       expect(_trackTileText('星星落进咖啡里'), findsNothing);
-      expect(find.text('共 2 首歌曲 · 我的上传'), findsOneWidget);
-      expect(find.text('云盘歌曲 2 首'), findsOneWidget);
+      expect(find.text('共 2 首歌曲'), findsOneWidget);
       expect(find.textContaining('共 710 首歌曲'), findsNothing);
       expect(find.textContaining('已回退演示数据'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -520,7 +518,7 @@ void main() {
 
       expect(find.text('正在加载网易云云盘'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('NETEASE CLOUD'), findsNothing);
+      expect(find.text('我的上传'), findsNothing);
 
       completer.complete(
         const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_realCloudOne]),
@@ -528,7 +526,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('正在加载网易云云盘'), findsNothing);
-      expect(find.text('NETEASE CLOUD'), findsOneWidget);
+      expect(find.text('我的上传'), findsOneWidget);
       expect(_trackTileText('云盘真实一'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });

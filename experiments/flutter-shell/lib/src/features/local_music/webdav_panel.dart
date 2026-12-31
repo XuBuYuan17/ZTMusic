@@ -16,7 +16,11 @@ import '../settings/settings_kit.dart';
 /// 成功后把曲目写入 [localMusicProvider]；否则保持演示行为：本地校验 +
 /// 1.2 秒假等待 + 结果提示，不发请求。凭据仅存在 State 里，不落盘。
 class WebDavPanel extends ConsumerStatefulWidget {
-  const WebDavPanel({super.key});
+  const WebDavPanel({super.key, this.onConnectedChanged});
+
+  /// 连接状态回抛给页面：页头的 WebDAV 胶囊（原版 `.local-webdav-pill`）
+  /// 需要在连接成功后从「连接 WebDAV」变成「WebDAV · 已连接」。
+  final ValueChanged<bool>? onConnectedChanged;
 
   @override
   ConsumerState<WebDavPanel> createState() => _WebDavPanelState();
@@ -55,6 +59,8 @@ class _WebDavPanelState extends ConsumerState<WebDavPanel> {
   bool get _connecting => _phase == _Phase.connecting;
   bool get _connected => _phase == _Phase.connected;
 
+  void _syncConnected() => widget.onConnectedChanged?.call(_connected);
+
   bool get _formReady =>
       _url.text.trim().isNotEmpty &&
       _username.text.trim().isNotEmpty &&
@@ -82,6 +88,7 @@ class _WebDavPanelState extends ConsumerState<WebDavPanel> {
           _phase = _Phase.failed;
           _message = '连接失败：地址需以 http:// 或 https:// 开头';
         });
+        _syncConnected();
         return;
       }
       setState(() {
@@ -112,6 +119,7 @@ class _WebDavPanelState extends ConsumerState<WebDavPanel> {
         _message = '连接失败：地址需以 http:// 或 https:// 开头';
       }
     });
+    _syncConnected();
   }
 
   Future<void> _connectReal() async {
@@ -136,6 +144,7 @@ class _WebDavPanelState extends ConsumerState<WebDavPanel> {
         _message = '连接失败：${result.error ?? 'WebDAV 列表加载失败'}';
       }
     });
+    _syncConnected();
   }
 
   void _browse() {
@@ -151,6 +160,7 @@ class _WebDavPanelState extends ConsumerState<WebDavPanel> {
       _phase = _Phase.idle;
       _message = '';
     });
+    _syncConnected();
   }
 
   @override
