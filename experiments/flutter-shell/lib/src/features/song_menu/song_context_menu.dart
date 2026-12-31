@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/models.dart';
+import '../../state/like_providers.dart';
 import '../../state/providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
@@ -9,13 +10,9 @@ import '../../widgets/cover_art.dart';
 import '../../widgets/pressable.dart';
 import 'add_to_playlist_sheet.dart';
 
-/// 演示用的喜欢覆盖：Tauri 版由 `useTrackLike` 走服务端，这里只在本地覆盖
-/// mock 数据里的 `track.liked`，让菜单与操作条的状态一致。
-final _likeOverrideProvider =
-    StateProvider<Map<String, bool>>((ref) => const <String, bool>{});
-
 /// 底部「歌曲操作」面板，对照 Tauri 版 `SongContextMenu.svelte` 的移动端形态。
-/// 除「立即播放」接到 `playerProvider`、「添加到歌单」打开嵌套面板外，其余均为占位。
+/// 除「立即播放」接到 `playerProvider`、「喜欢」接到 [likeProvider]（核可用时走
+/// `/like`）、「添加到歌单」打开嵌套面板外，其余均为占位。
 Future<void> showSongContextMenu(
   BuildContext context, {
   required ZtTrack track,
@@ -75,8 +72,8 @@ class _SongContextMenuState extends ConsumerState<_SongContextMenu> {
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final track = widget.track;
-    final overrides = ref.watch(_likeOverrideProvider);
-    final liked = overrides[track.id] ?? track.liked;
+    ref.watch(likeProvider);
+    final liked = ref.read(likeProvider.notifier).isLiked(track);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final messenger = ScaffoldMessenger.of(context);
 
@@ -85,10 +82,21 @@ class _SongContextMenuState extends ConsumerState<_SongContextMenu> {
       _tip(messenger, c, text);
     }
 
-    void setLiked(bool value) {
-      ref.read(_likeOverrideProvider.notifier).state =
-          <String, bool>{...overrides, track.id: value};
-      _tip(messenger, c, value ? '已喜欢「${track.title}」（演示）' : '已取消喜欢（演示）');
+    Future<void> setLiked(bool value) async {
+      final LikeToggleResult result =
+          await ref.read(likeProvider.notifier).toggle(track, desired: value);
+      if (!mounted) return;
+      if (!result.ok) {
+        _tip(messenger, c, result.error ?? '操作失败');
+        return;
+      }
+      // 核不可用时只在本地生效，沿用「（演示）」文案。
+      final demo = result.offline ? '（演示）' : '';
+      _tip(
+        messenger,
+        c,
+        result.liked ? '已喜欢「${track.title}」$demo' : '已取消喜欢$demo',
+      );
     }
 
     return _SheetPanel(
@@ -436,7 +444,7 @@ class _InfoLine extends StatelessWidget {
 
 /// 歌曲上下文操作条（对照 `SongContextStrip.svelte` 的手持端形态）：
 /// 横向一排操作入口，放在曲目信息下方。点击均为演示占位，「更多」打开
-/// [showSongContextMenu]。喜欢状态与菜单共用本地覆盖。
+/// [showSongContextMenu]。喜欢状态与菜单共用 [likeProvider]，核可用时走 `/like`。
 class SongContextStrip extends ConsumerWidget {
   const SongContextStrip({super.key, required this.track});
 
@@ -445,8 +453,9 @@ class SongContextStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = ZtColors.of(context);
-    final overrides = ref.watch(_likeOverrideProvider);
-    final liked = overrides[track.id] ?? track.liked;
+    ref.watch(likeProvider);
+    final LikeController likes = ref.read(likeProvider.notifier);
+    final bool liked = likes.isLiked(track);
     final messenger = ScaffoldMessenger.of(context);
 
     return Container(
@@ -480,14 +489,20 @@ class SongContextStrip extends ConsumerWidget {
               label: liked ? '已喜欢' : '喜欢',
               colors: c,
               highlighted: liked,
-              onTap: () {
-                final next = !liked;
-                ref.read(_likeOverrideProvider.notifier).state =
-                    <String, bool>{...overrides, track.id: next};
+              onTap: () async {
+                final LikeToggleResult result =
+                    await likes.toggle(track, desired: !liked);
+                if (!result.ok) {
+                  _tip(messenger, c, result.error ?? '操作失败');
+                  return;
+                }
+                final demo = result.offline ? '（演示）' : '';
                 _tip(
                   messenger,
                   c,
-                  next ? '已喜欢「${track.title}」（演示）' : '已取消喜欢（演示）',
+                  result.liked
+                      ? '已喜欢「${track.title}」$demo'
+                      : '已取消喜欢$demo',
                 );
               },
             ),

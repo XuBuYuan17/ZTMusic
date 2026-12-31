@@ -10,12 +10,16 @@ import '../features/player/player_secondary_sheet.dart';
 import '../features/player/player_surface.dart';
 import '../features/player/queue_panel.dart';
 import '../models/models.dart';
+import '../state/lyric_providers.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/lyric_view.dart';
 import '../widgets/player_background.dart';
+
+/// 播放页当前该渲染的歌词：行、来源与是否在加载。
+typedef _LyricRender = ({List<ZtLyricLine> lines, LyricSource source, bool loading});
 
 void openPlayerPage(BuildContext context) {
   final reduced = ZtMotion.reduced(context);
@@ -66,6 +70,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
   double _coverDragX = 0;
   bool _nativeTimeline = false;
   bool _playing = false;
+  String? _lyricRequestedId;
 
   @override
   void initState() {
@@ -168,6 +173,48 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     }
   }
 
+  /// 曲目变化时（含首帧）在下一帧请求歌词。
+  ///
+  /// 真核不可用时压根不碰 [lyricProvider]——播放页直接用演示歌词，降级环境与测试
+  /// 里都不会多一次状态写入。放在 build 里靠 `_lyricRequestedId` 去重，切歌/首帧
+  /// 各触发一次。
+  void _scheduleLyricLoad(ZtTrack track) {
+    if (!ref.read(lyricServiceAvailableProvider)) return;
+    // 只认「provider 已经跟到这首歌」；状态被 clear() 掉后下一帧会再排一次。
+    if (_lyricRequestedId == track.id && ref.read(lyricProvider).trackId == track.id) return;
+    _lyricRequestedId = track.id;
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (!mounted) return;
+      ref.read(lyricProvider.notifier).loadFor(track);
+    });
+  }
+
+  /// 播放页该渲染哪一份歌词：真实歌词（`netease` / `none`）或演示回退（`demo`）。
+  _LyricRender _resolveLyric(ZtTrack track) {
+    if (!ref.watch(lyricServiceAvailableProvider)) {
+      return (lines: ztDemoLyricLines, source: LyricSource.demo, loading: false);
+    }
+    final LyricState lyric = ref.watch(lyricProvider);
+    if (lyric.trackId != track.id) {
+      // 切歌后 provider 还没跟上来：走加载态，不把上一首的词错当成这一首的。
+      return (lines: const <ZtLyricLine>[], source: LyricSource.none, loading: true);
+    }
+    return (lines: lyric.lines, source: lyric.source, loading: lyric.loading);
+  }
+
+  /// 底部「歌词来源：…」小字；对照原版 `PlayerLyrics.svelte` 的 `sourceLabel`。
+  /// 无歌词时不显示来源。
+  String? _lyricSourceLabel(LyricSource source) {
+    switch (source) {
+      case LyricSource.netease:
+        return '网易云';
+      case LyricSource.demo:
+        return '演示数据';
+      case LyricSource.none:
+        return null;
+    }
+  }
+
   void _toggleLiked() {
     setState(() => _liked = !_liked);
   }
@@ -224,6 +271,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     final bool native = _usesNativeTimeline(state);
     final double duration = native ? state.durationMs / 1000 : _demoDurationSeconds;
     final TargetPlatform platform = ref.watch(platformProvider);
+    _scheduleLyricLoad(track);
+    final _LyricRender lyric = _resolveLyric(track);
 
     return Theme(
       data: buildZtTheme(Brightness.dark),
@@ -253,8 +302,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
                         children: [
                           Positioned.fill(
                             child: mobile
-                                ? _buildMobile(context, state, track, duration, constraints)
-                                : _buildDesktop(context, state, track, duration, constraints),
+                                ? _buildMobile(context, state, track, duration, constraints, lyric)
+                                : _buildDesktop(context, state, track, duration, constraints, lyric),
                           ),
                           Positioned(
                             top: 0,
@@ -324,6 +373,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     ZtTrack track,
     double duration,
     BoxConstraints constraints,
+    _LyricRender lyric,
   ) {
     final double width = constraints.maxWidth;
     final double height = constraints.maxHeight;
@@ -371,12 +421,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
           child: Padding(
             padding: EdgeInsets.only(top: 24 * scale, bottom: 18 * scale),
             child: PlayerLyricsView(
-              lines: ztDemoLyricLines,
+              lines: lyric.lines,
               position: _position,
               layout: LyricLayout.desktop,
               scale: scale,
               showTranslation: _showTranslation,
               onSeek: _seek,
+              loading: lyric.loading,
+              sourceLabel: _lyricSourceLabel(lyric.source),
             ),
           ),
         ),
@@ -529,6 +581,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     ZtTrack track,
     double duration,
     BoxConstraints constraints,
+    _LyricRender lyric,
   ) {
     final double width = constraints.maxWidth;
     final double height = constraints.maxHeight;
@@ -548,11 +601,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
             SizedBox(height: gap),
             Expanded(
               child: PlayerLyricsView(
-                lines: ztDemoLyricLines,
+                lines: lyric.lines,
                 position: _position,
                 layout: LyricLayout.mobile,
                 showTranslation: _showTranslation,
                 onSeek: _seek,
+                loading: lyric.loading,
+                sourceLabel: _lyricSourceLabel(lyric.source),
               ),
             ),
           ],

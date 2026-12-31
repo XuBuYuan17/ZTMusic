@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zt_flutter_exp/src/models/models.dart';
 import 'package:zt_flutter_exp/src/pages/player_page.dart';
+import 'package:zt_flutter_exp/src/services/music_service.dart';
+import 'package:zt_flutter_exp/src/state/lyric_providers.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';
 
@@ -12,6 +15,75 @@ Widget _wrap({TargetPlatform platform = TargetPlatform.windows}) => ProviderScop
         home: const PlayerPage(),
       ),
     );
+
+Map<String, dynamic> _unusedCoreRequest(Map<String, dynamic> request) {
+  return const <String, dynamic>{
+    'ok': false,
+    'status': 0,
+    'body': '',
+    'error': 'unused',
+  };
+}
+
+/// 假歌词服务：记录请求 id，返回固定 LRC。
+class _FakeLyricService extends MusicService {
+  _FakeLyricService({this.payload, this.failWith}) : super(coreRequest: _unusedCoreRequest);
+
+  final ZtLyric? payload;
+  final String? failWith;
+  final List<String> requestedIds = <String>[];
+
+  @override
+  Future<ServiceResult<ZtLyric>> lyricWithTranslation(String id) {
+    requestedIds.add(id);
+    final String? error = failWith;
+    if (error != null) {
+      return Future<ServiceResult<ZtLyric>>.value(ServiceResult<ZtLyric>.fail(error));
+    }
+    return Future<ServiceResult<ZtLyric>>.value(
+        ServiceResult<ZtLyric>.ok(payload ?? const ZtLyric(lrc: '')));
+  }
+}
+
+/// 队列里放一首「真实数字 id」的曲目，才能触发歌词请求这条分支。
+class _NumericTrackPlayer extends PlayerController {
+  @override
+  PlayerState build() {
+    return PlayerState(
+      queue: <ZtTrack>[
+        const ZtTrack(
+          id: '123456789',
+          title: '真实曲',
+          artist: '真实者',
+          album: '真实专',
+          duration: '3:00',
+          coverColors: <Color>[Color(0xFF123456), Color(0xFF654321)],
+          coverLabel: '真',
+        ),
+      ],
+      index: 0,
+      playing: false,
+    );
+  }
+}
+
+Widget _wrapRealLyric({
+  required MusicService service,
+  TargetPlatform platform = TargetPlatform.windows,
+}) {
+  return ProviderScope(
+    overrides: <Override>[
+      platformProvider.overrideWithValue(platform),
+      lyricServiceAvailableProvider.overrideWithValue(true),
+      musicServiceProvider.overrideWithValue(service),
+      playerProvider.overrideWith(() => _NumericTrackPlayer()),
+    ],
+    child: MaterialApp(
+      theme: buildZtTheme(Brightness.dark),
+      home: const PlayerPage(),
+    ),
+  );
+}
 
 void main() {
   testWidgets('桌面播放页渲染双栏：封面信息、歌词、译文、音质标与来源', (tester) async {
@@ -84,6 +156,67 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
 
+    expect(find.text('风从海面吹过来'), findsOneWidget);
+    expect(find.text('歌词来源：演示数据'), findsOneWidget);
+  });
+
+  testWidgets('真核可用时播放页拉取网易云歌词并标注来源', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final _FakeLyricService service = _FakeLyricService(
+      payload: const ZtLyric(
+        lrc: '[00:12.00]真实的第一句\n[00:20.00]真实的第二句',
+        tlyric: '[00:20.00]the real second line',
+      ),
+    );
+
+    await tester.pumpWidget(_wrapRealLyric(service: service));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(service.requestedIds, <String>['123456789']);
+    expect(find.text('真实的第一句'), findsOneWidget);
+    expect(find.text('真实的第二句'), findsOneWidget);
+    expect(find.text('the real second line'), findsOneWidget);
+    expect(find.text('歌词来源：网易云'), findsOneWidget);
+    expect(find.text('歌词来源：演示数据'), findsNothing);
+    // 演示歌词不再出现在页面上。
+    expect(find.text('风从海面吹过来'), findsNothing);
+  });
+
+  testWidgets('接口返回空歌词时显示暂无歌词且不显示来源', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final _FakeLyricService service = _FakeLyricService(payload: const ZtLyric(lrc: ''));
+
+    await tester.pumpWidget(_wrapRealLyric(service: service));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(service.requestedIds, <String>['123456789']);
+    expect(find.text('暂无歌词'), findsOneWidget);
+    expect(find.textContaining('歌词来源：'), findsNothing);
+  });
+
+  testWidgets('歌词请求失败时回退演示歌词', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final _FakeLyricService service = _FakeLyricService(failWith: '歌词响应缺少 lrc');
+
+    await tester.pumpWidget(_wrapRealLyric(service: service));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(service.requestedIds, <String>['123456789']);
     expect(find.text('风从海面吹过来'), findsOneWidget);
     expect(find.text('歌词来源：演示数据'), findsOneWidget);
   });

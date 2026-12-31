@@ -209,6 +209,32 @@ class MusicService {
     );
   }
 
+  /// 歌词原文 + 翻译原文（`/lyric` 的 `lrc.lyric` / `tlyric.lyric`）。
+  ///
+  /// 与 [lyric] 的差别：保留 `tlyric` 供解析层配对译文；`/lyric` 响应里完全没有
+  /// `lrc` 字段时（形状不符）再试一次 `/lyric/new`。`ok` 且 [ZtLyric.hasLyric] 为
+  /// false 表示接口正常但这首歌没有歌词（纯音乐 / 未收录），不算失败。
+  Future<ServiceResult<ZtLyric>> lyricWithTranslation(String id) async {
+    final ServiceResult<ZtLyric> legacy = await _run(
+      () => _client.lyric(id),
+      _mapLyricPayload,
+    );
+    if (legacy.ok && (legacy.value?.hasLrcField ?? false)) return legacy;
+
+    final ServiceResult<ZtLyric> fresh = await _run(
+      () => _client.lyricNew(id),
+      _mapLyricPayload,
+    );
+    if (fresh.ok && (fresh.value?.hasLrcField ?? false)) return fresh;
+    // 任一接口给出了 `lrc` 字段（哪怕是空串）就采用，别把「无歌词」当成失败。
+    if (legacy.ok) return legacy;
+    if (fresh.ok) return fresh;
+    return ServiceResult<ZtLyric>.fail(
+      legacy.error ?? fresh.error ?? '歌词响应缺少 lrc',
+      status: legacy.status,
+    );
+  }
+
   /// 喜欢歌曲 id 列表（`/likelist`）：`ids` → 字符串 id 列表（数字 id 转字符串）。
   Future<ServiceResult<List<String>>> likelist(String uid) {
     return _run(
@@ -463,4 +489,130 @@ class MusicService {
       status: base.status,
     );
   }
+
+  /// 喜欢 / 取消喜欢歌曲（[NcmClient.like]）：成功返回 `ok=true`。
+  ///
+  /// 网易云的成败写在响应体 `code` 里，已由 [NcmClient] 收拢进 [NcmResult.ok]
+  /// （`code != 200` 即 `ok=false` 并带中文/英文错误说明），因此这里不再校验
+  /// 响应体形状——`/like` 成功时可能只回 `{"code":200}`，走 [_run] 会被误判成
+  /// 「响应数据为空」。[uid] 非空时底层改走 `/song/like`，为空走 `/like`。
+  Future<ServiceResult<bool>> like(
+    String id, {
+    required bool like,
+    String? uid,
+  }) async {
+    try {
+      final NcmResult result = await _client.like(id, like: like, uid: uid);
+      if (!result.ok) {
+        final String error = result.error ??
+            (result.status > 0 ? 'API error: ${result.status}' : '请求失败');
+        return ServiceResult<bool>.fail(error, status: result.status);
+      }
+      return ServiceResult<bool>.ok(true, status: result.status);
+    } catch (error) {
+      return ServiceResult<bool>.fail('请求失败: $error');
+    }
+  }
+
+  /// 历史日推日期列表（`/history/recommend/songs`，需登录）→ `yyyy-MM-dd` 字符串列表。
+  ///
+  /// 解析对照原仓库 `src/lib/services/dailyHistory.ts` 的 `toDateItems`：日期数组在
+  /// `data.dates`（兼容顶层 `dates`、`data` 直接是数组共三种形状），条目可能是
+  /// `'2026-11-19'` 这样的字符串，也可能是 `{ date: '2026-11-19', weekday: '周四' }`
+  /// 这样的对象；按接口顺序（最新在前）去重。只有匹配 `yyyy-MM-dd` 的条目保留，
+  /// 一条都不剩时返回空列表（页面据此回退演示数据）。
+  Future<ServiceResult<List<String>>> historyRecommendDates() {
+    return _run(
+      () => _client.historyRecommendSongs(),
+      (Map<String, dynamic> data) {
+        final Map<String, dynamic>? body = _mapOf(data['data']);
+        final Object? rawDates = body?['dates'] ?? data['dates'] ?? data['data'];
+        if (rawDates is! List<Object?>) {
+          throw const _MappingError('历史日推响应缺少 dates');
+        }
+        final RegExp datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+        final List<String> dates = <String>[];
+        for (final Object? entry in rawDates) {
+          final Object? value = entry is String ? entry : _mapOf(entry)?['date'];
+          if (value is! String) continue;
+          final String date = value.trim();
+          if (!datePattern.hasMatch(date) || dates.contains(date)) continue;
+          dates.add(date);
+        }
+        return dates;
+      },
+    );
+  }
+
+  /// 某日历史日推歌曲（`/history/recommend/songs/detail?date=yyyy-MM-dd`）→ 曲目列表。
+  ///
+  /// 解析对照原仓库 `dailyHistory.ts` 的 `loadDailyHistoryDetailData`：歌曲数组在
+  /// `data.songs`（兼容顶层 `songs` 与 `data.dailySongs`）。空 [date] 不发请求，
+  /// 直接返回空列表（与原实现一致）。
+  Future<ServiceResult<List<ZtTrack>>> historyRecommendSongsDetail({
+    String? date,
+  }) async {
+    final String target = (date ?? '').trim();
+    if (target.isEmpty) {
+      return ServiceResult<List<ZtTrack>>.ok(const <ZtTrack>[]);
+    }
+    return _run(
+      () => _client.historyRecommendSongsDetail(date: target),
+      (Map<String, dynamic> data) {
+        final Map<String, dynamic>? body = _mapOf(data['data']);
+        final Object? rawSongs =
+            body?['songs'] ?? data['songs'] ?? body?['dailySongs'];
+        if (rawSongs is! List<Object?>) {
+          throw const _MappingError('历史日推歌曲响应缺少 songs');
+        }
+        final List<ZtTrack> tracks = <ZtTrack>[];
+        for (final Object? entry in rawSongs) {
+          final ZtTrack? track = mapNeteaseTrack(entry);
+          if (track != null) tracks.add(track);
+        }
+        return tracks;
+      },
+    );
+  }
+}
+
+/// 歌词端点的原始载荷：主歌词与译文的 LRC 原文，未提供时为 null。
+///
+/// 解析交给 `player/lrc_parser.dart`，本类只负责把接口字段取出来，所以这里
+/// 不做任何时间轴处理，也不区分「纯音乐」和「接口没数据」——见 [hasLrcField]
+/// 与 [hasLyric] 两个粒度。
+class ZtLyric {
+  const ZtLyric({this.lrc, this.tlyric});
+
+  /// `lrc.lyric` 原文（可能为空串）。
+  final String? lrc;
+
+  /// `tlyric.lyric` 原文（多数歌曲没有）。
+  final String? tlyric;
+
+  /// 响应里是否带了 `lrc` 字段：空串也算带（表示「这首歌没有歌词」）。
+  bool get hasLrcField => lrc != null;
+
+  /// 是否有非空主歌词文本。
+  bool get hasLyric => lrc != null && lrc!.trim().isNotEmpty;
+
+  @override
+  String toString() =>
+      'ZtLyric(lrc: ${lrc?.length ?? 0} chars, tlyric: ${tlyric?.length ?? 0} chars)';
+}
+
+/// `/lyric`、`/lyric/new` 的响应 → [ZtLyric]。
+///
+/// 兼容 `{"lrc":{"lyric":"…"},"tlyric":{"lyric":"…"}}` 的标准形状，以及少数代理
+/// 把歌词平铺在顶层 `lyric` / `tlyric` 的形状。两个字段都不是字符串时视为响应
+/// 形状不符（抛 [_MappingError]，由调用方决定是否换端点重试）。
+ZtLyric _mapLyricPayload(Map<String, dynamic> data) {
+  final Object? rawLrc = _mapOf(data['lrc'])?['lyric'] ?? data['lyric'];
+  final Object? rawTlyric = _mapOf(data['tlyric'])?['lyric'] ?? data['tlyric'];
+  final String? lrc = rawLrc is String ? rawLrc : null;
+  final String? tlyric = rawTlyric is String ? rawTlyric : null;
+  if (lrc == null && tlyric == null) {
+    throw const _MappingError('歌词响应缺少 lrc');
+  }
+  return ZtLyric(lrc: lrc, tlyric: tlyric);
 }

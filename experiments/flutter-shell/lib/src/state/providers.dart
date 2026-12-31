@@ -8,6 +8,7 @@ import '../data/mock_data.dart';
 import '../models/models.dart';
 import '../player/android_playback_bridge.dart';
 import '../player/desktop_audio_engine.dart';
+import '../player/media_session_reporter.dart';
 import '../player/playback_url_fetcher.dart';
 import 'account_providers.dart';
 
@@ -89,20 +90,27 @@ class PlayerState {
 }
 
 class PlayerController extends Notifier<PlayerState> {
-  PlayerController({TrackUrlFetcher? urlFetcher, DesktopAudioEngine? desktopEngine})
-      : _injectedUrlFetcher = urlFetcher,
-        _injectedDesktopEngine = desktopEngine;
+  PlayerController({
+    TrackUrlFetcher? urlFetcher,
+    DesktopAudioEngine? desktopEngine,
+    MediaSessionReporter? mediaSessionReporter,
+  })  : _injectedUrlFetcher = urlFetcher,
+        _injectedDesktopEngine = desktopEngine,
+        _injectedMediaSessionReporter = mediaSessionReporter;
 
   double _lastVolume = 0.8;
   final AndroidPlaybackBridge _bridge = AndroidPlaybackBridge();
   final TrackUrlFetcher? _injectedUrlFetcher;
   final DesktopAudioEngine? _injectedDesktopEngine;
+  final MediaSessionReporter? _injectedMediaSessionReporter;
   final PrepareSequence _prepareSequence = PrepareSequence();
   final PrepareSequence _desktopSequence = PrepareSequence();
   TrackUrlFetcher? _resolvedUrlFetcher;
   bool _urlFetcherResolved = false;
   DesktopAudioEngine? _desktopEngine;
   bool _desktopEngineResolved = false;
+  MediaSessionReporter? _mediaSessionReporter;
+  bool _mediaSessionResolved = false;
   bool _desktopHasMedia = false;
   bool _disposed = false;
 
@@ -116,10 +124,30 @@ class PlayerController extends Notifier<PlayerState> {
     return _desktopEngine;
   }
 
+  /// 原生媒体会话上报器：注入优先；否则仅在桌面运行时创建。测试与 Android 下为 null，
+  /// 于是所有上报路径整体短路（零副作用，也就不会去碰 `zt_core` 动态库）。
+  MediaSessionReporter? get _mediaSession {
+    if (!_mediaSessionResolved) {
+      _mediaSessionResolved = true;
+      _mediaSessionReporter = _injectedMediaSessionReporter ??
+          (isDesktopAudioRuntime ? ZtCoreMediaSessionReporter() : null);
+    }
+    return _mediaSessionReporter;
+  }
+
   @override
   PlayerState build() {
     _disposed = false;
     _desktopHasMedia = false;
+    _mediaSessionResolved = false;
+    _mediaSessionReporter = null;
+    ref.onDispose(() {
+      // 取消未触发的防抖 timer，并按 Rust 协议清空会话。
+      // 保留 `_mediaSessionResolved = true`，免得 dispose 之后迟到的引擎流事件再懒创建一个。
+      _mediaSessionReporter?.dispose();
+      _mediaSessionReporter = null;
+      _mediaSessionResolved = true;
+    });
     if (_bridge.enabled) {
       final StreamSubscription<Map<String, dynamic>> subscription =
           _bridge.states.listen((Map<String, dynamic> event) {
@@ -135,6 +163,7 @@ class PlayerController extends Notifier<PlayerState> {
           (Duration position) {
             if (_disposed) return;
             state = state.copyWith(positionMs: durationToMs(position));
+            _reportMediaPlayback();
           },
           onError: (Object _) {},
         ),
@@ -144,6 +173,8 @@ class PlayerController extends Notifier<PlayerState> {
             final int ms = durationToMs(duration);
             if (ms <= 0) return;
             state = state.copyWith(durationMs: ms);
+            // 时长变化在上报器里是「必发」条件，顺带把真实时长补给系统卡片。
+            _reportMediaPlayback();
           },
           onError: (Object _) {},
         ),
@@ -151,6 +182,7 @@ class PlayerController extends Notifier<PlayerState> {
           (bool playing) {
             if (_disposed) return;
             state = state.copyWith(playing: playing);
+            _reportMediaPlayback();
           },
           onError: (Object _) {},
         ),
@@ -252,19 +284,78 @@ class PlayerController extends Notifier<PlayerState> {
     });
     if (_disposed || !_desktopSequence.isCurrent(sequence)) return;
     state = state.copyWith(nativeConnected: true);
+    // 直链真正交给引擎了，此时把元数据补给系统卡片最有意义（引擎还没拿到轨道时
+    // 上层已经先报过一次，重复的指纹会被上报器自己去重）。
+    _reportMediaMetadata();
   }
 
   void _onDesktopCompleted() {
     final List<ZtTrack> queue = state.queue;
-    if (queue.isEmpty) return;
+    if (queue.isEmpty) {
+      _resetMediaSession();
+      return;
+    }
     if (queue.length > 1) {
       next();
       return;
     }
     state = state.copyWith(playing: false, positionMs: 0);
+    _reportMediaPlayback();
     if (_desktopHasMedia) {
       _dispatchDesktop((DesktopAudioEngine engine) => engine.pause());
     }
+  }
+
+  /// 当前曲目 → 原生媒体会话元数据。没有上报器（测试/Android）时整体 no-op；
+  /// 队列空则等价于「无可播曲目」，改发 reset。
+  void _reportMediaMetadata() {
+    final MediaSessionReporter? reporter = _mediaSession;
+    if (reporter == null) return;
+    final List<ZtTrack> queue = state.queue;
+    if (queue.isEmpty) {
+      reporter.reset();
+      return;
+    }
+    final int index = state.index.clamp(0, queue.length - 1).toInt();
+    final ZtTrack track = queue[index];
+    reporter.updateMetadata(
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      durationMs: _mediaDurationMs(),
+      playing: state.playing,
+      positionMs: state.positionMs,
+    );
+  }
+
+  /// 当前播放态/进度 → 原生媒体会话。是否真的下发由上报器按阈值与防抖决定。
+  void _reportMediaPlayback() {
+    final MediaSessionReporter? reporter = _mediaSession;
+    if (reporter == null) return;
+    if (state.queue.isEmpty) {
+      reporter.reset();
+      return;
+    }
+    reporter.updatePlayback(
+      playing: state.playing,
+      positionMs: state.positionMs,
+      durationMs: _mediaDurationMs(),
+    );
+  }
+
+  /// 时长优先取引擎回报的 [PlayerState.durationMs]，为 0（刚切歌、引擎还没回报）时退回
+  /// `ZtTrack.duration`（`m:ss`）的解析值——原版 `getMetadata()` 读的是 store 里的 duration，
+  /// 同一个意思；喂 0 会让系统卡片停在 0:00。
+  int _mediaDurationMs() {
+    if (state.durationMs > 0) return state.durationMs;
+    final List<ZtTrack> queue = state.queue;
+    if (queue.isEmpty) return 0;
+    final int index = state.index.clamp(0, queue.length - 1).toInt();
+    return parseDurationMs(queue[index].duration);
+  }
+
+  void _resetMediaSession() {
+    _mediaSession?.reset();
   }
 
   /// Android 切歌准备：状态先同步更新（UI 不阻塞），再异步取当前曲目直链并下发队列。
@@ -325,6 +416,7 @@ class PlayerController extends Notifier<PlayerState> {
 
   void togglePlay() {
     state = state.copyWith(playing: !state.playing);
+    _reportMediaPlayback();
     _dispatch(() => state.playing ? _bridge.play() : _bridge.pause());
     _dispatchDesktop((DesktopAudioEngine engine) async {
       if (!_desktopHasMedia) return;
@@ -341,6 +433,7 @@ class PlayerController extends Notifier<PlayerState> {
     state = state.copyWith(index: nextIndex, positionMs: 0, durationMs: 0);
     _prepareAndroidQueue();
     _startDesktopCurrent();
+    _reportMediaMetadata();
   }
 
   void previous() {
@@ -349,6 +442,7 @@ class PlayerController extends Notifier<PlayerState> {
     state = state.copyWith(index: prevIndex, positionMs: 0, durationMs: 0);
     _prepareAndroidQueue();
     _startDesktopCurrent();
+    _reportMediaMetadata();
   }
 
   void playTrack(ZtTrack track) {
@@ -370,12 +464,14 @@ class PlayerController extends Notifier<PlayerState> {
     }
     _prepareAndroidQueue();
     _startDesktopCurrent();
+    _reportMediaMetadata();
   }
 
   /// 跳到指定进度（毫秒）；本地先更新，Android 上再下发原生 seek，桌面交给引擎。
   void seek(int ms) {
     final clamped = ms < 0 ? 0 : ms;
     state = state.copyWith(positionMs: clamped);
+    _reportMediaPlayback();
     _dispatch(() => _bridge.seek(clamped));
     _dispatchDesktop(
       (DesktopAudioEngine engine) => engine.seek(msToDuration(clamped)),
