@@ -1,7 +1,10 @@
-# features/search — 搜索页增强组件（search_extras.dart）
+# features/search — 搜索页增强组件（search_extras / search_start_view / search_overlay / link_import）
 
 - `SearchSuggestionPanel({Key? key, ValueChanged<String>? onSelect, List<String> history = 演示数据, List<String> hotSearches = 演示数据, String title = '搜索发现'})` — 搜索历史胶囊（可本地清空、点选后自动记入）+ 热门搜索胶囊；点选回调词文本。
 - `SearchBestMatchCard({Key? key, required ZtTrack track, VoidCallback? onPlay})` — 最佳匹配大卡片：封面渐变底、封面、标题、歌手·专辑、「立即播放」按钮；`onPlay` 为空时默认 `playerProvider.playTrack(track)`。
 - `SearchCollectionsSection({Key? key, List<ZtPlaylist> playlists = const [], ValueChanged<ZtPlaylist>? onOpen, String title = '相关结果'})` — 歌单 / 专辑 / 歌手分组小卡片；`playlists` 为空用内置演示歌单；`onOpen` 为空时默认写入 `openedPlaylistProvider`；专辑/歌手点击播放演示曲目。
 - `SearchCategoryChips({Key? key, List<String> labels = 演示数据, int initialIndex = 0, ValueChanged<int>? onSelected})` — 单选胶囊分类条，选中态用 accent 强调。
-- 接入：`SearchPage` 输入为空时，把 `SearchSuggestionPanel(onSelect: _search)` 放在搜索框下方替换现有热榜/分类区；有结果时在 `TrackTile` 列表前插入 `SearchCategoryChips`，再放 `SearchBestMatchCard(track: results.first)` 与 `SearchCollectionsSection(...)`。
+- `search_start_view.dart`：`SearchStartView({required ValueChanged<String> onQuery, required List<String> history, …})`（`StatelessWidget`）— 空查询起始页四段：最近搜索（单条删除 / 清空）→ 歌曲热榜（两列 1~10）→ 探索音乐（`ztSearchExploreTiles` 低饱和双列卡）→ 从链接导入音乐。历史与热榜都是受控数据（`history` 接 `searchHistoryProvider`，`hotChartTracks` 接真实热歌榜，为空回退 `ztSearchHotDemo`），增删清空通过回调交回页面。
+- `search_overlay.dart`：`showSearchOverlay(BuildContext context, {bool isMobile = false})` + `SearchOverlay`（`ConsumerStatefulWidget`）— 任意页面可呼出的搜索浮层：桌面居中毛玻璃卡片、手持全屏页，输入为空展示 `SearchSuggestionPanel`，输入时本地过滤 `ztTracks` 实时出结果，回车切到完整搜索页；关闭指点遮罩 / Esc /「取消」。
+- `link_import.dart`：`parseMusicLink(String input)` → `LinkImportTarget{kind, id, bvid, reason}`（`enum LinkImportKind { song, playlist, bilibili, unsupported }`）、`linkImportHintMessage(target)`、`linkImportAvailableProvider`。规则对照原仓库 `src/lib/search/links.ts`，另补 `/song/{id}`、`/playlist/{id}` 路径形态、`163cn.tv` 与 `b23.tv` 短链；`bilibili` / `unsupported` 只提示不发请求。
+- 接入现状：`pages/search_page.dart` 空查询渲染 `SearchStartView`，有结果时在 `TrackTile` 列表前放 `SearchBestMatchCard(track: results.first)`、`const SearchCategoryChips()`（目前只做展示、不参与过滤）与 `SearchCollectionsSection(...)`，「从链接导入」在 `linkImportAvailableProvider` 为真时真实调 `songDetail` / `playlistDetail`（单曲直接 `playQueue`、歌单写入 `openedPlaylistProvider` 并跳曲库），为假时保持演示（把焦点交回输入框）；`SearchSuggestionPanel` 由 `showSearchOverlay` 使用。

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/diagnostics/cover_preview.dart';
 import '../features/playlist/playlist_action_sheet.dart';
+import '../features/playlist/playlist_dialogs.dart';
 import '../features/playlist/playlist_edit_modal.dart';
 import '../features/playlist/playlist_hero.dart';
 import '../features/playlist/playlist_sort_sheet.dart';
@@ -10,9 +11,15 @@ import '../features/playlist/playlist_status.dart';
 import '../features/playlist/playlist_toolbar.dart';
 import '../features/playlist/playlist_track_table.dart';
 import '../models/models.dart';
+import '../state/playlist_actions_providers.dart';
 import '../state/playlist_detail_providers.dart';
+import '../state/playlist_write_providers.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
+
+/// 网易云歌单 id 恒为数字；演示歌单（`liked` / `daily` / `radar`…）与测试里的
+/// 假 id（`real-pl-1`）都不匹配，据此把写请求挡在真实歌单里。
+final RegExp _numericIdPattern = RegExp(r'^\d+$');
 
 class PlaylistPage extends ConsumerStatefulWidget {
   const PlaylistPage({
@@ -39,6 +46,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   bool _selecting = false;
   String _query = '';
 
+  /// 多选模式下勾中的曲目 id（只有真实歌单会用到，见 [_isRealPlaylist]）。
+  final Set<String> _selected = <String>{};
+
   /// 编辑弹窗（`applyTo`）的结果，作用于当前展示的歌单（真实详情或传入的演示数据）。
   /// 歌单切换 / 真实详情到达时清空。
   ZtPlaylist? _edited;
@@ -53,7 +63,22 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   void didUpdateWidget(covariant PlaylistPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.playlist != widget.playlist) _edited = null;
-    if (oldWidget.playlist.id != widget.playlist.id) _scheduleLoad();
+    if (oldWidget.playlist.id != widget.playlist.id) {
+      _selected.clear();
+      _scheduleLoad();
+    }
+  }
+
+  /// 当前展示的是不是**真实**网易云歌单：核可用 + 数字 id + 详情已从服务端取回。
+  ///
+  /// 只有这个条件成立才发写请求；演示歌单、详情加载失败回退、以及测试里用的
+  /// 假 id（`real-pl-1`）都保持原来的本地/演示行为，一个请求都不发。
+  bool get _isRealPlaylist {
+    if (!ref.read(playlistServiceAvailableProvider)) return false;
+    if (!ref.read(playlistActionsAvailableProvider)) return false;
+    if (!_numericIdPattern.hasMatch(widget.playlist.id)) return false;
+    final PlaylistDetailState state = ref.read(playlistDetailProvider);
+    return state.detail != null && state.id == widget.playlist.id;
   }
 
   /// 真实核可用时按当前 `playlist.id` 拉取完整详情；不可用时不触碰 provider。
@@ -133,13 +158,127 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     if (picked != null && mounted) setState(() => _sort = picked);
   }
 
+  /// 编辑歌单：真实歌单按 diff 发改名 / 改简介两个请求，演示歌单只改本地状态。
+  ///
+  /// 两个端点是分开的，可能一个成一个败——成了的那个字段照样并回本地展示（服务端
+  /// 已经是新值），失败的原样保留并提示，不假装保存成功。全部失败时本地不动。
+  ///
+  /// 已知偏差：`ZtPlaylist` 没有独立的简介字段，编辑弹窗回填的是 `subtitle`
+  /// （真实详情里是「N 首 · 创建者」），所以只有用户**动过**简介那栏才会发
+  /// `/playlist/desc/update`，没动就不覆盖服务端原简介。要彻底对齐需要给
+  /// 模型补 `description`（映射 `/playlist/detail` 的 `playlist.description`）。
   Future<void> _edit() async {
     final ZtPlaylist current = _edited ?? _basePlaylist();
     final result = await showPlaylistEditDialog(context, playlist: current);
-    if (result != null && mounted) {
-      final ZtPlaylist base = _basePlaylist();
-      setState(() => _edited = result.applyTo(base));
+    if (result == null || !mounted) return;
+
+    if (!_isRealPlaylist) {
+      setState(() => _edited = result.applyTo(_basePlaylist()));
+      return;
     }
+
+    final ZtPlaylist base = _basePlaylist();
+    final PlaylistWriteActions actions = ref.read(playlistWriteActionsProvider);
+    final List<String> failures = <String>[];
+    bool renamed = false;
+    bool descSaved = false;
+
+    if (result.nameChanged) {
+      final ActionResult r = await actions.rename(base.id, result.name);
+      if (r.ok) {
+        renamed = true;
+      } else {
+        failures.add(r.error ?? '重命名歌单失败');
+      }
+    }
+    if (result.descriptionChanged) {
+      final ActionResult r = await actions.updateDesc(base.id, result.description);
+      if (r.ok) {
+        descSaved = true;
+      } else {
+        failures.add(r.error ?? '更新歌单简介失败');
+      }
+    }
+    if (!mounted) return;
+
+    // 什么都没改：不发请求，也不弹提示，行为与演示路径一致（本地并回同样的值）。
+    if (!renamed && !descSaved) {
+      if (failures.isEmpty) {
+        setState(() => _edited = result.applyTo(_basePlaylist()));
+        return;
+      }
+      _tip(failures.join('；'));
+      return;
+    }
+
+    // 成功的那一项先并回本地；服务端真值随后由写操作的强制重拉覆盖。
+    final ZtPlaylist latest = _basePlaylist();
+    setState(() {
+      _edited = _withFields(
+        latest,
+        name: renamed ? result.name : null,
+        subtitle: descSaved ? result.description : null,
+      );
+    });
+    _tip(failures.isEmpty ? '已保存' : '部分未保存：${failures.join('；')}');
+  }
+
+  /// 删除整个歌单（真实接口，不可逆）：确认 → 删除 → 退回资料库。
+  Future<void> _deletePlaylist() async {
+    final ZtPlaylist current = _edited ?? _basePlaylist();
+    final bool confirmed = await showDeleteConfirmDialog(
+      context,
+      title: '删除歌单',
+      message: '确定删除「${current.name}」吗？删除后无法恢复。',
+    );
+    if (!confirmed || !mounted) return;
+
+    final ActionResult result =
+        await ref.read(playlistWriteActionsProvider).delete(current.id);
+    if (!mounted) return;
+    if (!result.ok) {
+      _tip(result.error ?? '删除歌单失败');
+      return;
+    }
+    _tip('已删除歌单');
+    // 宿主页面（资料库 / 外壳）用 onBack 收掉详情页；没有 onBack 时自己清状态。
+    final VoidCallback? onBack = widget.onBack;
+    if (onBack != null) {
+      onBack();
+    } else {
+      ref.read(openedPlaylistProvider.notifier).state = null;
+      ref.read(activeViewProvider.notifier).state = ZtView.library;
+    }
+  }
+
+  /// 删除多选勾中的歌曲：真实歌单走 `/playlist/tracks` `op=del`，演示歌单只提示。
+  Future<void> _removeSelected() async {
+    if (!_isRealPlaylist) {
+      _tip('已删除所选歌曲（演示）');
+      return;
+    }
+    final List<String> ids = _selected.toList(growable: false);
+    if (ids.isEmpty) {
+      _tip('先点歌曲行选中，再删除');
+      return;
+    }
+    final ZtPlaylist current = _edited ?? _basePlaylist();
+    final ActionResult result = await ref
+        .read(playlistWriteActionsProvider)
+        .removeTracks(current.id, ids);
+    if (!mounted) return;
+    if (!result.ok) {
+      _tip(result.error ?? '移除歌曲失败');
+      return;
+    }
+    setState(() => _selected.clear());
+    _tip('已移除 ${ids.length} 首歌曲');
+  }
+
+  void _toggleSelected(String trackId) {
+    setState(() {
+      if (!_selected.remove(trackId)) _selected.add(trackId);
+    });
   }
 
   void _tip(String text) {
@@ -160,6 +299,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
           next.detail != null &&
           !identical(next.detail, prev?.detail)) {
         _edited = null;
+        // 曲目列表换了一批，勾选的 id 未必还在里面，退回未选。
+        _selected.clear();
       }
     });
     ref.listen<bool>(playlistServiceAvailableProvider, (prev, next) {
@@ -167,6 +308,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     });
 
     final String playlistId = widget.playlist.id;
+    final bool real = _isRealPlaylist;
     final bool matches = available && detailState.id == playlistId;
     final bool loadingDetail =
         matches && detailState.loading && detailState.detail == null;
@@ -231,15 +373,36 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
             onSort: _pickSort,
             onEdit: _edit,
             onAddSongs: () => _tip('添加歌曲（演示）'),
-            onSelectMode: (selecting) => setState(() => _selecting = selecting),
-            onDelete: () => _tip('已删除所选歌曲（演示）'),
+            onSelectMode: (selecting) => setState(() {
+              _selecting = selecting;
+              if (!selecting) _selected.clear();
+            }),
+            onDelete: _removeSelected,
             onSearchChanged: (query) => setState(() => _query = query),
           ),
           const SizedBox(height: 14),
+          // 曲目行本身不带勾选框（`PlaylistTrackTable` 没这个形态），多选时用一行
+          // 小字说明点行即选中，并给出已选数量，避免出现「点了没反应」的死控件。
+          if (_selecting && real)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                _selected.isEmpty
+                    ? '多选模式：点歌曲行选中，再点取消'
+                    : '已选 ${_selected.length} 首',
+                style: TextStyle(fontSize: 11, color: c.textTertiary),
+              ),
+            ),
           if (visible.isEmpty)
             const _NoMatchRow()
           else
-            PlaylistTrackTable(tracks: visible, mobile: mobile),
+            PlaylistTrackTable(
+              tracks: visible,
+              mobile: mobile,
+              onTapTrack: (_selecting && real)
+                  ? (ZtTrack track) => _toggleSelected(track.id)
+                  : null,
+            ),
         ],
       ],
     ];
@@ -273,7 +436,16 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
           },
           onMore: widget.recommendation
               ? null
-              : () => showPlaylistActionSheet(context, playlist: playlist),
+              : () {
+                  // 真实歌单把「重命名 / 删除」交给页面走接口；演示歌单传 null，
+                  // 面板保持原来的本地提示。
+                  showPlaylistActionSheet(
+                    context,
+                    playlist: playlist,
+                    onRename: real ? _edit : null,
+                    onDeletePlaylist: real ? _deletePlaylist : null,
+                  );
+                },
           onBack: widget.onBack,
           onCover: playlist.tracks.isEmpty
               ? null
@@ -290,6 +462,26 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
       ],
     );
   }
+}
+
+/// 只替换名称 / 副标题（简介）两个字段，其余照 [playlist] 带过去。
+///
+/// 编辑弹窗的 `ZtPlaylistEdit.applyTo` 会同时并回名称与简介，而真实接口是两条独立
+/// 请求、可能只成一条，所以这里按字段单独并回；传 null 表示「这项没改/没成功」。
+ZtPlaylist _withFields(
+  ZtPlaylist playlist, {
+  String? name,
+  String? subtitle,
+}) {
+  return ZtPlaylist(
+    id: playlist.id,
+    name: name ?? playlist.name,
+    subtitle: subtitle ?? playlist.subtitle,
+    trackCount: playlist.trackCount,
+    coverColors: playlist.coverColors,
+    coverLabel: playlist.coverLabel,
+    tracks: playlist.tracks,
+  );
 }
 
 /// 搜索无结果时对应原版 `.track-empty-row`：居中的一行说明，不另起卡片。

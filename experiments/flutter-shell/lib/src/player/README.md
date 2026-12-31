@@ -1,18 +1,29 @@
 # lib/src/player —— 纯 Dart 播放逻辑层（M2 第一步）
 
 从 Tauri 版 `src/lib/player/` 移植**不依赖网络与音频输出**的那部分逻辑：候选 URL 遍历、
-播放队列、音质档位解析。全部可单测，随机源与时钟都能注入。本目录不做 UI、不发请求、
-不碰 media_kit；引擎的双 Audio 预加载状态机与封面取色（`engine.ts` / `colors.ts`）留到
+播放队列、音质档位解析。全部可单测，随机源与时钟都能注入。本目录不做 UI、不发请求；
+引擎的双 Audio 预加载状态机与封面取色（`engine.ts` / `colors.ts`）留到
 接真实播放器时再移（需要音频与图像解码能力，纯 Dart 段无法等价验证）。
+
+> 上面那句只适用于最初三行。接真实播放时补进来的 `desktop_audio_engine.dart` 与
+> `android_playback_bridge.dart` 会碰 media_kit / 平台通道，`playback_url_fetcher.dart`
+> 会经 `MusicService` 发请求——它们都把通道做成可注入的抽象，纯映射与节流函数仍可单测。
 
 | 文件 | 来源 | 公开入口 |
 |---|---|---|
 | `fallback.dart` | `fallback.ts` | `FallbackMachine`、`FallbackNextResult`、`FallbackState`、`FallbackStatus`、`defaultMaxConsecutiveFailures` |
 | `queue.dart` | `queue.ts` | `QueueTrack`/`QueueArtist`/`QueueAlbum`、`compactQueue`、`ShuffleState`、`QueueController`、`nextQueueIndex`/`commitNextIndex`/`prevQueueIndex`/`commitPrevIndex`、`PlayMode`、`maxQueueLength` |
 | `url_resolver.dart` | `url-resolver.ts` | `UrlResolver`、`ResolvedUrl`、`UrlSourceKind`、`UrlFetcher`、`UrlCacheStore`、`UrlCacheEntry`、`UrlMemoryCache`、`UrlFillResult`、`normalizePlayUrl`、`isPlayableUrl`、`defaultFallbackUrlTemplate`、`qualityOrder`、`orderedLevels`、`isBetterThanLevel`、`sourceKindForLevel` |
+| `lrc_parser.dart` | `utils/lyrics.ts`（`parseLRC` / `parseLyricResponse`） | `looksLikeLrc`、`parseLrc`；`state/lyric_providers.dart` 用它解析 `/lyric` 响应 |
+| `desktop_audio_engine.dart` | `engine.ts` 的桌面侧 | `isDesktopAudioRuntime`、`volumeToMediaKit`、`durationToMs`、`DesktopAudioEngine`、`MediaKitDesktopAudioEngine` |
+| `playback_url_fetcher.dart` | 接 `MusicService.songUrl` | `TrackUrlFetcher`、`MusicServiceUrlFetcher`、`fetchCurrentTrackUrlMap`、`PrepareSequence` |
+| `android_playback_bridge.dart` | Android 原生 `zt_player` 桥 | `parseDurationMs`、`toPlaybackItem`/`toPlaybackItems`、`applyNativeState`、`AndroidPlaybackBridge` |
+| `media_session_reporter.dart` | `native-media.ts` | `nativePositionThresholdSeconds`、`nativePlaybackDebounce`、`MediaSessionThrottle`、`MediaSessionReporter`、`ZtCoreMediaSessionReporter` |
 
 测试：`test/player_fallback_test.dart`（5 个 group、44 个 `test()`，覆盖遍历/重试/耗尽、
-队列增删与三种模式的下一首上一首、解析阶段顺序、LRU 与 TTL）。
+队列增删与三种模式的下一首上一首、解析阶段顺序、LRU 与 TTL）；后续文件各有
+`lrc_parser_test.dart` / `desktop_audio_engine_test.dart` /
+`media_session_reporter_test.dart` / `android_playback_bridge_test.dart`。
 
 ## 接线方式
 
@@ -70,5 +81,9 @@ machine.setFillPending(false);
 
 - `url_resolver.dart` 依赖 `../models/models.dart` 的 `ZtTrack`（音源接口签名按 M2 约定用
   曲目模型），所以它不是「零 Flutter 依赖」；`fallback.dart` 与 `queue.dart` 只依赖 `dart:math`。
+  后补的文件依赖更重：`lrc_parser.dart` 用 `widgets/lyric_view.dart` 的 `ZtLyricLine`，
+  `desktop_audio_engine.dart` 引 media_kit，`android_playback_bridge.dart` 引 `zt_player`
+  插件与 `state/providers.dart` 的 `PlayerState`，`media_session_reporter.dart` 引
+  `native/zt_core.dart`——真通道都由宿主注入或在非目标平台降级，测试仍只测纯函数与节流。
 - 本机无 Flutter/Dart SDK，本目录代码未经本地 `analyze`/`test` 验证，正确性依赖 CI
   （`flutter analyze --no-fatal-infos` + `flutter test`）。

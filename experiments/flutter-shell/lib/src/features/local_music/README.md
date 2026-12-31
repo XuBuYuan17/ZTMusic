@@ -1,10 +1,9 @@
 # local_music 功能层
 
-- `LocalTrackRow({Key? key, required ZtTrack track})` — `ConsumerWidget`，本地曲目行：`CoverArt` 封面占位 + 本机角标 + 「本机」标签 + 歌手 · 专辑 + 时长 + 当前播放高亮，点击 `ref.read(playerProvider.notifier).playTrack(track)`。行尾 `Icons.more_horiz` 与 `TrackTile` 保持一致，暂未挂菜单。
-- `WebDavPanel({Key? key})` — `StatefulWidget`，`SettingsCard` 卡片：服务器地址 / 用户名 / 密码（可显隐）/ 远端路径四个输入框，地址·用户名·密码为空时在该框下方提示且「连接」禁用；点击后 loading 1.2 秒，地址以 `http(s)://` 开头 → 「连接成功（演示）」，否则提示失败；已连接时展示状态胶囊 + 主机名，提供「浏览目录」「断开连接」。凭据只存在 State，不落盘、不发请求。
-- `LocalMusicContent({Key? key, bool isMobile = false})` — `StatelessWidget`，本地音乐页正文（自带 `ListView`，不含 Scaffold）：页头 → 导入入口（选择音频文件 / 连接 WebDAV，后者就地展开 `WebDavPanel`）→ 4 条演示曲目 + 批量管理占位 → 空态与接入说明。
+- `LocalTrackRow({super.key, required ZtTrack track, int index = 0, bool mobile = false, VoidCallback? onDelete, VoidCallback? onMenu})` — `ConsumerStatefulWidget`，本地曲目行：桌面端 `序号 / 40x40 封面占位块 / 曲名 / 歌手·专辑 / 格式+来源标签 / 时长 / 删除`，手持端 `封面 / 曲名 + 歌手·格式 / 更多`（无序号、无时长）。当前播放高亮 + 播放中在序号位显示小三角，点击 `ref.read(playerProvider.notifier).playTrack(track)`。标签由文件底部三个工具函数给出：`localTrackFormatLabel`（按后缀取格式，取不到不渲染）、`isLosslessFormat`（FLAC / WAV 用强调色）、`localTrackSourceLabel`（WebDAV「云端」/ 本机「本机」，判定见 `isWebDavTrack`）。`onDelete` 非空才渲染桌面端删除按钮，`onMenu` 非空才渲染行尾 `Icons.more_horiz`。
+- `WebDavPanel({super.key, ValueChanged<bool>? onConnectedChanged})` — `ConsumerStatefulWidget`，`SettingsCard` 卡片：服务器地址 / 用户名 / 密码（可显隐）/ 远端路径四个输入框，地址·用户名·密码为空时在该框下方提示且「连接」禁用。`localMusicServiceAvailableProvider` 为真时真实调用 `ZtCore.webdavListAudio`（经 `webDavListProvider`，在 worker isolate 执行，见 `state/local_music_providers.dart`），成功后曲目写入 `localMusicProvider` 并显示「已连接（N 首音频）」；核不可用时保持演示行为——本地校验 + 1.2 秒假等待 +「连接成功（演示）· 未发起真实网络请求」，不发请求。已连接提供「浏览目录」（仍需原生 PROPFIND，现为文字提示）与「断开连接」（`localMusicProvider.notifier.clear()`）。凭据只存在 State，不落盘。
+- `LocalMusicContent({super.key, bool isMobile = false, VoidCallback? onBack})` — `ConsumerStatefulWidget`，本地音乐页正文（自带 `ListView`，不含 Scaffold）：页头（标题 + 曲目数徽标 + WebDAV 状态胶囊 + 播放全部 + 导入菜单）→ 来源分段筛选 / 搜索 / 排序 / 重新扫描工具条 → 曲目列表 → 整页空态（「还没有本地歌曲」）与筛选空态。曲目列表取 `localMusicProvider.remoteTracks`，核不可用或列表为空时回退 `ztRecentTracks.take(4)` 演示数据；「播放全部」走 `playerProvider.notifier.playQueue(visible)`；手持端行尾菜单接 `showSongContextMenu`，桌面端「从曲库移除 / 清空本机导入」只记在界面状态里，不写存储。
 
-建议接入点（本目录未改动任何既有文件）：
-- 把 `pages/local_music_page.dart` 的 build 换成 `return LocalMusicContent(isMobile: isMobile);`；该签名没有 `onBack`，需要返回按钮时给 `LocalMusicContent` 增补 `onBack` 透传到内部 `ZtPageTitle`，或在页面层保留原标题行。
-- 演示列表来自 `ztRecentTracks.take(4)`，接真实曲库后改为监听 `LocalMusicStore`；本机与 WebDAV 都为空时切回原页面的「还没有本地音乐」空态卡片。
-- 「播放全部」需要 `PlayerController.playQueue`，「浏览目录」需要原生 WebDAV PROPFIND，二者当前以文字说明占位。
+接入现状：
+- `pages/local_music_page.dart` 已改为 `return LocalMusicContent(isMobile: isMobile, onBack: onBack);`，`onBack` 透传到手持端 `ZtPageTitle`。
+- 仍需原生侧能力、目前以状态条文字说明占位：本机文件与文件夹导入、拖放、曲库索引与「重新扫描」、WebDAV 目录 PROPFIND 浏览；`webdavCacheAudio` 缓存也未接（`LocalMusicState.baseUrl` 已为它留好字段）。

@@ -36,7 +36,11 @@ bool looksLikeNeteaseTrackId(String id) => _neteaseTrackIdPattern.hasMatch(id.tr
 ///
 /// * [trackId]：本状态对应的曲目 id（已去空白）；未加载过为 null。
 /// * [lines]：渲染用歌词行；[source] 为 [LyricSource.demo] 时是演示歌词。
-/// * [source]：来源，决定页面底部「歌词来源：…」文案。
+/// * [source]：来源，决定页面底部「歌词来源：…」文案（见 `pages/player_page.dart`
+///   的 `_lyricSourceLabel`）。对照原版 `PlayerLyrics.svelte` 的
+///   `sourceLabel && (source !== 'netease' || manual)`：[LyricSource.netease]
+///   不显示来源行，[LyricSource.demo] 显示「歌词来源：演示数据」，
+///   [LyricSource.none]（无歌词）同样隐藏。
 /// * [loading]：是否有一次真实请求在途。
 /// * [loaded]：至少一轮加载已完成（成功、空歌词或失败回退都算）。
 /// * [error]：失败摘要；成功或未尝试为 null。

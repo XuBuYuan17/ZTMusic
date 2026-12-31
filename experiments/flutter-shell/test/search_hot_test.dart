@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart' show Color;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zt_flutter_exp/src/models/models.dart';
 import 'package:zt_flutter_exp/src/services/music_service.dart';
 import 'package:zt_flutter_exp/src/state/account_providers.dart';
 import 'package:zt_flutter_exp/src/state/search_providers.dart';
@@ -66,6 +68,20 @@ class _RecordingStore implements SearchHistoryStore {
   }
 }
 
+/// 只覆写 playlistDetail 的假服务（热歌榜控制器测试用）。
+class _FakeChartService extends MusicService {
+  _FakeChartService(this.handler) : super(coreRequest: _unusedCoreRequest);
+
+  Future<ServiceResult<ZtPlaylist>> Function(String id) handler;
+  final List<String> ids = <String>[];
+
+  @override
+  Future<ServiceResult<ZtPlaylist>> playlistDetail(String id) {
+    ids.add(id);
+    return handler(id);
+  }
+}
+
 ProviderContainer _container({
   bool hotAvailable = true,
   MusicService? service,
@@ -74,6 +90,7 @@ ProviderContainer _container({
   final ProviderContainer container = ProviderContainer(
     overrides: <Override>[
       searchHotServiceAvailableProvider.overrideWithValue(hotAvailable),
+      hotChartAvailableProvider.overrideWithValue(hotAvailable),
       if (service != null) musicServiceProvider.overrideWithValue(service),
       if (store != null) searchHistoryStoreProvider.overrideWithValue(store),
     ],
@@ -82,6 +99,8 @@ ProviderContainer _container({
   // 挂空监听保住 Notifier 元素，避免 read 后无监听被回收（lyric 测试同款）。
   container.listen<SearchHotState>(
       searchHotProvider, (SearchHotState? previous, SearchHotState next) {});
+  container.listen<HotChartState>(
+      hotChartProvider, (HotChartState? previous, HotChartState next) {});
   container.listen<List<String>>(
       searchHistoryProvider, (List<String>? previous, List<String> next) {});
   return container;
@@ -95,6 +114,31 @@ const List<ZtHotSearch> _twoHot = <ZtHotSearch>[
 List<ZtHotSearch> _manyHot(int n) => <ZtHotSearch>[
       for (var i = 1; i <= n; i++) ZtHotSearch(title: '热榜词$i'),
     ];
+
+const List<Color> _chartCover = <Color>[Color(0xFF6E8FBF), Color(0xFF1F2C44)];
+
+ZtTrack _chartTrack(int i) => ZtTrack(
+      id: 'chart-$i',
+      title: '榜歌$i',
+      artist: '榜手$i',
+      album: '热歌榜',
+      duration: '3:0$i',
+      coverColors: _chartCover,
+      coverLabel: '榜',
+    );
+
+List<ZtTrack> _chartTracks(int n) =>
+    <ZtTrack>[for (var i = 1; i <= n; i++) _chartTrack(i)];
+
+ZtPlaylist _chartPlaylist(List<ZtTrack> tracks) => ZtPlaylist(
+      id: kHotChartPlaylistId,
+      name: '热歌榜',
+      subtitle: '${tracks.length} 首',
+      trackCount: tracks.length,
+      coverColors: _chartCover,
+      coverLabel: '热',
+      tracks: tracks,
+    );
 
 void main() {
   group('MusicService.searchHot 解析', () {
@@ -297,6 +341,133 @@ void main() {
       final SearchHotState state = container.read(searchHotProvider);
       expect(state.loaded, isTrue);
       expect(state.error, contains('热榜请求失败'));
+    });
+  });
+
+  group('HotChartController', () {
+    test('核不可用时不发请求，状态保持初始', () async {
+      final _FakeChartService service =
+          _FakeChartService((String id) async =>
+              ServiceResult<ZtPlaylist>.ok(_chartPlaylist(_chartTracks(3))));
+      final ProviderContainer container =
+          _container(hotAvailable: false, service: service);
+
+      await container.read(hotChartProvider.notifier).load();
+
+      final HotChartState state = container.read(hotChartProvider);
+      expect(service.ids, isEmpty);
+      expect(state.loading, isFalse);
+      expect(state.loaded, isFalse);
+      expect(state.tracks, isEmpty);
+      expect(state.error, isNull);
+    });
+
+    test('按原版歌单 id 请求，成功后只留前 10 首', () async {
+      final _FakeChartService service =
+          _FakeChartService((String id) async =>
+              ServiceResult<ZtPlaylist>.ok(_chartPlaylist(_chartTracks(12))));
+      final ProviderContainer container = _container(service: service);
+
+      await container.read(hotChartProvider.notifier).load();
+
+      expect(service.ids, <String>[kHotChartPlaylistId]);
+      final HotChartState state = container.read(hotChartProvider);
+      expect(state.loaded, isTrue);
+      expect(state.loading, isFalse);
+      expect(state.tracks.length, HotChartController.trackLimit);
+      expect(state.tracks.first.id, 'chart-1');
+      expect(state.tracks.last.id, 'chart${HotChartController.trackLimit}');
+      expect(state.error, isNull);
+    });
+
+    test('失败记录 error 不抛异常', () async {
+      final _FakeChartService service = _FakeChartService(
+        (String id) async => const ServiceResult<ZtPlaylist>.fail('接口 502'),
+      );
+      final ProviderContainer container = _container(service: service);
+
+      await container.read(hotChartProvider.notifier).load();
+
+      final HotChartState state = container.read(hotChartProvider);
+      expect(state.loaded, isTrue);
+      expect(state.tracks, isEmpty);
+      expect(state.error, '接口 502');
+    });
+
+    test('歌单能拉到但没有曲目 → 按失败处理', () async {
+      final _FakeChartService service = _FakeChartService(
+        (String id) async =>
+            ServiceResult<ZtPlaylist>.ok(_chartPlaylist(const <ZtTrack>[])),
+      );
+      final ProviderContainer container = _container(service: service);
+
+      await container.read(hotChartProvider.notifier).load();
+
+      final HotChartState state = container.read(hotChartProvider);
+      expect(state.loaded, isTrue);
+      expect(state.tracks, isEmpty);
+      expect(state.error, isNotNull);
+    });
+
+    test('控制器抛异常时兜底为 fail', () async {
+      final _FakeChartService service = _FakeChartService(
+        (String id) => throw StateError('炸了'),
+      );
+      final ProviderContainer container = _container(service: service);
+
+      await container.read(hotChartProvider.notifier).load();
+
+      final HotChartState state = container.read(hotChartProvider);
+      expect(state.loaded, isTrue);
+      expect(state.error, contains('热歌榜请求失败'));
+    });
+
+    test('在途时重复 load 被防重入拦住', () async {
+      final Completer<ServiceResult<ZtPlaylist>> completer =
+          Completer<ServiceResult<ZtPlaylist>>();
+      final _FakeChartService service =
+          _FakeChartService((String id) => completer.future);
+      final ProviderContainer container = _container(service: service);
+      final HotChartController notifier =
+          container.read(hotChartProvider.notifier);
+
+      final Future<void> first = notifier.load();
+      final Future<void> second = notifier.load();
+      expect(container.read(hotChartProvider).loading, isTrue);
+
+      completer.complete(
+          ServiceResult<ZtPlaylist>.ok(_chartPlaylist(_chartTracks(2))));
+      await first;
+      await second;
+
+      expect(service.ids.length, 1);
+      expect(container.read(hotChartProvider).tracks.length, 2);
+    });
+
+    test('loaded 后 load 跳过，retry 强制重拉', () async {
+      int round = 0;
+      final _FakeChartService service = _FakeChartService((String id) async {
+        round++;
+        if (round == 1) {
+          return const ServiceResult<ZtPlaylist>.fail('先失败');
+        }
+        return ServiceResult<ZtPlaylist>.ok(_chartPlaylist(_chartTracks(3)));
+      });
+      final ProviderContainer container = _container(service: service);
+      final HotChartController notifier =
+          container.read(hotChartProvider.notifier);
+
+      await notifier.load();
+      expect(container.read(hotChartProvider).error, '先失败');
+
+      await notifier.load();
+      expect(service.ids.length, 1, reason: 'loaded 后普通 load 跳过');
+
+      await notifier.retry();
+      expect(service.ids.length, 2);
+      final HotChartState state = container.read(hotChartProvider);
+      expect(state.tracks.length, 3);
+      expect(state.error, isNull);
     });
   });
 

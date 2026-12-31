@@ -447,22 +447,24 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             .where((t) => t.title.contains(trimmed) || t.artist.contains(trimmed))
             .toList();
 
-    // 热榜：核可用且还没加载过时补拉一次；不可用/已加载都不再调度。
-    final bool hotAvailable = ref.watch(searchHotServiceAvailableProvider);
-    final SearchHotState hotState = ref.watch(searchHotProvider);
+    // 热榜：热歌榜歌单（原版 HOT_CHART_ID），核可用且还没加载过时补拉一次；
+    // 不可用/已加载都不再调度。起始页只由热歌榜驱动，`searchHotProvider`
+    // （热搜词接口）不再接到这里。
+    final bool hotAvailable = ref.watch(hotChartAvailableProvider);
+    final HotChartState hotState = ref.watch(hotChartProvider);
     if (trimmed.isEmpty &&
         hotAvailable &&
         !hotState.loading &&
         !hotState.loaded) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ref.read(searchHotProvider.notifier).load();
+        if (mounted) ref.read(hotChartProvider.notifier).load();
       });
     }
     final bool hotReady =
-        hotAvailable && hotState.loaded && hotState.items.isNotEmpty;
+        hotAvailable && hotState.loaded && hotState.tracks.isNotEmpty;
     final bool hotLoading = hotAvailable && hotState.loading;
     final String? hotNotice =
-        hotAvailable && !hotLoading && !hotReady && hotState.error != null
+        hotAvailable && !hotLoading && hotState.error != null
             ? '热榜暂不可用，展示演示数据'
             : null;
     final List<String> history = ref.watch(searchHistoryProvider);
@@ -473,12 +475,16 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           onQuery: _search,
           onPlayHot: (track) =>
               ref.read(playerProvider.notifier).playTrack(track),
+          // 热歌榜整榜进队列，从点这首开始（原版 playHot）
+          onPlayHotChart: (index) => ref
+              .read(playerProvider.notifier)
+              .playQueue(hotState.tracks, startIndex: index),
           onImportTap: _handleImportTap,
           history: history,
           onRemoveHistory: (term) =>
               ref.read(searchHistoryProvider.notifier).remove(term),
           onClearHistory: () => ref.read(searchHistoryProvider.notifier).clear(),
-          hotItems: hotReady ? hotState.items : null,
+          hotChartTracks: hotReady ? hotState.tracks : null,
           hotLoading: hotLoading,
           hotNotice: hotNotice,
         )

@@ -2,6 +2,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/models.dart' show ZtPlaylist, ZtTrack;
 import '../native/zt_core.dart';
 import '../services/music_service.dart';
 import 'account_providers.dart';
@@ -119,6 +120,128 @@ class SearchHotController extends Notifier<SearchHotState> {
 final searchHotProvider =
     NotifierProvider<SearchHotController, SearchHotState>(
         SearchHotController.new);
+
+/// 热歌榜歌单 id，照抄原版 `components/search/SearchStartView.svelte`
+/// 的 `HOT_CHART_ID`（网易云「热歌榜」，`/playlist/detail?id=3778678`）。
+const String kHotChartPlaylistId = '3778678';
+
+/// 热歌榜数据是否可用：Rust 核已加载且暴露 `zt_core_api_request`。
+///
+/// 判定与 [searchHotServiceAvailableProvider] 相同，但独立可 override，
+/// 便于测试只放开热歌榜。
+final hotChartAvailableProvider = Provider<bool>(
+  (ref) => ZtCore.maybe?.supportsApiRequest == true,
+);
+
+/// 热歌榜（歌单曲目）状态（不可变）。
+///
+/// * [tracks]：已加载的榜单曲目（控制器侧已截到展示上限）；未加载/失败为空。
+/// * [loading]：是否有一次真实请求在途。
+/// * [loaded]：至少一轮加载已完成（成功或失败都算，不再自动重试）。
+/// * [error]：失败摘要；成功或未尝试为 null。
+class HotChartState {
+  const HotChartState({
+    this.tracks = const <ZtTrack>[],
+    this.loading = false,
+    this.loaded = false,
+    this.error,
+  });
+
+  final List<ZtTrack> tracks;
+  final bool loading;
+  final bool loaded;
+  final String? error;
+
+  HotChartState copyWith({
+    List<ZtTrack>? tracks,
+    bool? loading,
+    bool? loaded,
+    String? error,
+    bool clearError = false,
+  }) {
+    return HotChartState(
+      tracks: tracks ?? this.tracks,
+      loading: loading ?? this.loading,
+      loaded: loaded ?? this.loaded,
+      error: clearError ? null : (error ?? this.error),
+    );
+  }
+
+  @override
+  String toString() => 'HotChartState(tracks: ${tracks.length}, '
+      'loading: $loading, loaded: $loaded, error: $error)';
+}
+
+/// 热歌榜控制器：核可用时拉一次 `/playlist/detail?id=3778678` 的歌单曲目，
+/// 失败只记录不抛。
+///
+/// 数据源与原版一致（热歌榜歌单，每条都有真实歌曲 id，所以整榜进队列播放）；
+/// [SearchHotController] 保留但不再驱动起始页。[load] 在 `loaded` 或有请求
+/// 在途时跳过（防重入）；[retry] 强制再来一轮。核不可用时 [load] 直接返回，
+/// 状态保持初始空值，页面据此渲染演示热榜。
+class HotChartController extends Notifier<HotChartState> {
+  /// 展示上限，原版是 `(chart?.tracks ?? []).slice(0, 10)`，两列各 5 行。
+  static const int trackLimit = 10;
+
+  bool _disposed = false;
+  int _generation = 0;
+  bool _inFlight = false;
+
+  @override
+  HotChartState build() {
+    _disposed = false;
+    _generation = 0;
+    _inFlight = false;
+    ref.onDispose(() => _disposed = true);
+    return const HotChartState();
+  }
+
+  Future<void> load({bool force = false}) async {
+    if (_disposed) return;
+    if (!force && (_inFlight || state.loaded)) return;
+    if (!ref.read(hotChartAvailableProvider)) return;
+
+    final int generation = ++_generation;
+    _inFlight = true;
+    _publish(state.copyWith(loading: true, loaded: false, clearError: true));
+
+    final MusicService service = ref.read(musicServiceProvider);
+    ServiceResult<ZtPlaylist> result;
+    try {
+      result = await service.playlistDetail(kHotChartPlaylistId);
+    } catch (error) {
+      result = ServiceResult<ZtPlaylist>.fail('热歌榜请求失败: $error');
+    }
+    if (generation == _generation) _inFlight = false;
+    if (_disposed || generation != _generation) return;
+
+    final ZtPlaylist? playlist = result.value;
+    final List<ZtTrack> tracks = playlist?.tracks ?? const <ZtTrack>[];
+    // 歌单能返回但一首歌都没解析出来，等同于没拿到榜（原版同样按 error 处理）。
+    if (result.ok && tracks.isNotEmpty) {
+      _publish(HotChartState(
+        tracks: tracks.take(trackLimit).toList(growable: false),
+        loaded: true,
+      ));
+      return;
+    }
+    _publish(HotChartState(
+      loaded: true,
+      error: result.error ?? '热歌榜没有可用曲目',
+    ));
+  }
+
+  /// 强制重新加载（忽略 loaded / error）。
+  Future<void> retry() => load(force: true);
+
+  void _publish(HotChartState next) {
+    if (_disposed) return;
+    state = next;
+  }
+}
+
+final hotChartProvider = NotifierProvider<HotChartController, HotChartState>(
+    HotChartController.new);
 
 /// 无核 / 核不可用时的演示搜索历史（对照原版 localStorage 首屏内容）。
 const List<String> ztSearchHistoryDemo = <String>[

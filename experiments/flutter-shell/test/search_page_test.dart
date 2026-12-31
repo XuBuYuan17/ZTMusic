@@ -9,6 +9,7 @@ import 'package:zt_flutter_exp/src/pages/search_page.dart';
 import 'package:zt_flutter_exp/src/services/music_service.dart';
 import 'package:zt_flutter_exp/src/state/account_providers.dart';
 import 'package:zt_flutter_exp/src/state/music_service_availability.dart';
+import 'package:zt_flutter_exp/src/state/providers.dart';
 import 'package:zt_flutter_exp/src/state/search_providers.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';
 import 'package:zt_flutter_exp/src/widgets/track_tile.dart';
@@ -33,6 +34,53 @@ const ZtTrack _trackWind = ZtTrack(
   coverLabel: '风',
 );
 
+/// 热歌榜歌单（`playlistDetail(kHotChartPlaylistId)`）返回的真实曲目。
+const ZtTrack _chartOne = ZtTrack(
+  id: 'chart-1',
+  title: '热榜第一首',
+  artist: '榜一歌手',
+  album: '热歌榜',
+  duration: '3:30',
+  coverColors: <Color>[Color(0xFF6E8FBF), Color(0xFF1F2C44)],
+  coverLabel: '榜',
+);
+
+const ZtTrack _chartTwo = ZtTrack(
+  id: 'chart-2',
+  title: '热榜第二首',
+  artist: '榜二歌手',
+  album: '热歌榜',
+  duration: '4:12',
+  coverColors: <Color>[Color(0xFFC58A4A), Color(0xFF3B2611)],
+  coverLabel: '单',
+);
+
+const ZtTrack _chartThree = ZtTrack(
+  id: 'chart-3',
+  title: '热榜第三首',
+  artist: '榜三歌手',
+  album: '热歌榜',
+  duration: '2:56',
+  coverColors: <Color>[Color(0xFF3AA6A0), Color(0xFF143D4A)],
+  coverLabel: '歌',
+);
+
+const List<ZtTrack> _chartTracks = <ZtTrack>[
+  _chartOne,
+  _chartTwo,
+  _chartThree,
+];
+
+ZtPlaylist _chartPlaylist(List<ZtTrack> tracks) => ZtPlaylist(
+      id: '3778678',
+      name: '热歌榜',
+      subtitle: '${tracks.length} 首',
+      trackCount: tracks.length,
+      coverColors: const <Color>[Color(0xFF6E8FBF), Color(0xFF1F2C44)],
+      coverLabel: '热',
+      tracks: tracks,
+    );
+
 typedef _SearchHandler = Future<ServiceResult<List<ZtTrack>>> Function(
   String keywords,
 );
@@ -46,14 +94,19 @@ Map<String, dynamic> _unusedCoreRequest(Map<String, dynamic> request) {
   };
 }
 
-/// 假 MusicService：覆写 searchSongs 记录关键词；searchHot 可选注入结果。
+typedef _PlaylistHandler = Future<ServiceResult<ZtPlaylist>> Function(String id);
+
+/// 假 MusicService：覆写 searchSongs 记录关键词；searchHot / playlistDetail
+/// 可选注入结果（热榜区现在由 playlistDetail('3778678') 驱动）。
 class _FakeMusicService extends MusicService {
-  _FakeMusicService(this.onSearch, {this.onHotSearch})
+  _FakeMusicService(this.onSearch, {this.onHotSearch, this.onPlaylistDetail})
       : super(coreRequest: _unusedCoreRequest);
 
   final _SearchHandler onSearch;
   final Future<ServiceResult<List<ZtHotSearch>>> Function()? onHotSearch;
+  final _PlaylistHandler? onPlaylistDetail;
   final List<String> queries = <String>[];
+  final List<String> playlistIds = <String>[];
   int hotCalls = 0;
 
   @override
@@ -75,6 +128,16 @@ class _FakeMusicService extends MusicService {
     }
     return handler();
   }
+
+  @override
+  Future<ServiceResult<ZtPlaylist>> playlistDetail(String id) {
+    playlistIds.add(id);
+    final _PlaylistHandler? handler = onPlaylistDetail;
+    if (handler == null) {
+      return super.playlistDetail(id);
+    }
+    return handler(id);
+  }
 }
 
 Widget _wrap({
@@ -85,6 +148,9 @@ Widget _wrap({
   return ProviderScope(
     overrides: <Override>[
       searchServiceAvailableProvider.overrideWithValue(available),
+      // 起始页热榜走热歌榜歌单（hotChartAvailableProvider）；热搜词那条链路
+      // 仍保留在 provider 里，一起放开/关闭，保持测试语义单一。
+      hotChartAvailableProvider.overrideWithValue(hotAvailable),
       searchHotServiceAvailableProvider.overrideWithValue(hotAvailable),
       if (service != null) musicServiceProvider.overrideWithValue(service),
     ],
@@ -240,55 +306,58 @@ void main() {
     );
   });
 
-  testWidgets('热榜核可用时先加载再展示真实热榜，点行回填搜索词', (tester) async {
-    final hot = Completer<ServiceResult<List<ZtHotSearch>>>();
+  testWidgets('热榜核可用时先加载热歌榜再展示真实曲目，点第 2 行整榜进队列',
+      (tester) async {
+    final hot = Completer<ServiceResult<ZtPlaylist>>();
     final fake = _FakeMusicService(
       (String keywords) async =>
           const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_trackSunny]),
-      onHotSearch: () => hot.future,
+      onPlaylistDetail: (String id) => hot.future,
     );
     await tester.pumpWidget(
       _wrap(available: true, service: fake, hotAvailable: true),
     );
     await tester.pump();
 
-    expect(fake.hotCalls, 1);
+    // 原版取热歌榜歌单 3778678，不是热搜词接口
+    expect(fake.playlistIds, <String>[kHotChartPlaylistId]);
+    expect(fake.hotCalls, 0, reason: '起始页不再拉热搜词接口');
     expect(find.text('正在加载热榜…'), findsOneWidget);
     expect(find.text('播放全部'), findsNothing);
     expect(find.text('潮汐信号'), findsNothing);
 
-    hot.complete(const ServiceResult<List<ZtHotSearch>>.ok(<ZtHotSearch>[
-      ZtHotSearch(title: '热榜一号', subtitle: '歌手甲'),
-      ZtHotSearch(title: '热榜二号'),
-    ]));
+    hot.complete(ServiceResult<ZtPlaylist>.ok(_chartPlaylist(_chartTracks)));
     await tester.pump();
     await tester.pump();
 
     expect(find.text('正在加载热榜…'), findsNothing);
-    expect(find.text('热榜一号'), findsOneWidget);
-    expect(find.text('歌手甲'), findsOneWidget);
-    expect(find.text('热榜二号'), findsOneWidget);
+    expect(find.text('热榜第一首'), findsOneWidget);
+    // 副标题是歌手（原版 row.artists → '未知歌手' 由映射兜底）
+    expect(find.text('榜二歌手'), findsOneWidget);
+    expect(find.text('热榜第三首'), findsOneWidget);
     expect(find.text('潮汐信号'), findsNothing);
     expect(find.text('播放全部'), findsOneWidget);
 
-    // 点真实热榜行：把歌名回填搜索框并发起搜索
-    await tester.tap(find.text('热榜二号'));
+    await tester.tap(find.text('热榜第二首'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
 
-    expect(fake.queries, <String>['热榜二号']);
-    expect(find.text('搜索「热榜二号」'), findsOneWidget);
-    expect(find.descendant(of: find.byType(TrackTile), matching: find.text('晴天')),
-        findsOneWidget);
+    final ProviderContainer container =
+        ProviderScope.containerOf(tester.element(find.byType(SearchPage)));
+    final PlayerState player = container.read(playerProvider);
+    expect(player.track.id, 'chart-2');
+    expect(player.queue.length, _chartTracks.length);
+    expect(player.queue.map((ZtTrack t) => t.id),
+        <String>['chart-1', 'chart-2', 'chart-3']);
+    expect(fake.queries, isEmpty, reason: '真实热榜行是播放，不再回填搜索词');
   });
 
-  testWidgets('热榜加载失败回退演示榜单并给出小字提示', (tester) async {
+  testWidgets('热榜「播放全部」把整榜进队列并从第一首播', (tester) async {
     final fake = _FakeMusicService(
       (String keywords) async =>
           const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_trackSunny]),
-      onHotSearch: () async =>
-          const ServiceResult<List<ZtHotSearch>>.fail('接口 502'),
+      onPlaylistDetail: (String id) async =>
+          ServiceResult<ZtPlaylist>.ok(_chartPlaylist(_chartTracks)),
     );
     await tester.pumpWidget(
       _wrap(available: true, service: fake, hotAvailable: true),
@@ -296,9 +365,35 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(fake.hotCalls, 1);
+    expect(find.text('热榜第一首'), findsOneWidget);
+    await tester.tap(find.text('播放全部'));
+    await tester.pump();
+    await tester.pump();
+
+    final ProviderContainer container =
+        ProviderScope.containerOf(tester.element(find.byType(SearchPage)));
+    final PlayerState player = container.read(playerProvider);
+    expect(player.track.id, 'chart-1');
+    expect(player.queue.length, _chartTracks.length);
+  });
+
+  testWidgets('热歌榜加载失败回退演示榜单并给出小字提示', (tester) async {
+    final fake = _FakeMusicService(
+      (String keywords) async =>
+          const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_trackSunny]),
+      onPlaylistDetail: (String id) async =>
+          const ServiceResult<ZtPlaylist>.fail('接口 502'),
+    );
+    await tester.pumpWidget(
+      _wrap(available: true, service: fake, hotAvailable: true),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(fake.playlistIds.length, 1, reason: '失败后不自动重试');
     expect(find.text('正在加载热榜…'), findsNothing);
     expect(find.text('潮汐信号'), findsOneWidget);
+    expect(find.text('热榜第一首'), findsNothing);
     expect(find.text('热榜暂不可用，展示演示数据'), findsOneWidget);
     expect(find.text('播放全部'), findsOneWidget);
   });
@@ -307,19 +402,28 @@ void main() {
     final fake = _FakeMusicService(
       (String keywords) async =>
           const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_trackSunny]),
-      onHotSearch: () async => const ServiceResult<List<ZtHotSearch>>.ok(
-        <ZtHotSearch>[ZtHotSearch(title: '不该出现的热榜')],
-      ),
+      onPlaylistDetail: (String id) async =>
+          ServiceResult<ZtPlaylist>.ok(_chartPlaylist(_chartTracks)),
     );
     await tester.pumpWidget(_wrap(available: true, service: fake));
     await tester.pump();
     await tester.pump();
 
-    expect(fake.hotCalls, 0, reason: '热榜不可用时不应发请求');
+    expect(fake.playlistIds, isEmpty, reason: '热榜不可用时不应发请求');
+    expect(fake.hotCalls, 0);
     expect(find.text('潮汐信号'), findsOneWidget);
-    expect(find.text('不该出现的热榜'), findsNothing);
+    expect(find.text('热榜第一首'), findsNothing);
     expect(find.text('正在加载热榜…'), findsNothing);
     expect(find.text('热榜暂不可用，展示演示数据'), findsNothing);
+
+    // 演示行仍走 onPlayHot：播放演示曲，不发起搜索
+    await tester.tap(find.text('旧日信号'));
+    await tester.pump();
+    await tester.pump();
+    final ProviderContainer container =
+        ProviderScope.containerOf(tester.element(find.byType(SearchPage)));
+    expect(container.read(playerProvider).track.title, '旧日信号');
+    expect(fake.queries, isEmpty);
   });
 
   testWidgets('搜索历史改由 provider 维护：点词前移、清空后不随重建复现',

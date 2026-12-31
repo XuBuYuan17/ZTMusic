@@ -9,10 +9,16 @@ import 'playlist_edit_modal.dart';
 
 /// 歌单操作面板：收藏 / 分享 / 下一首插播 / 重命名 / 删除。
 /// [isBiliFolder] 为 true 时隐藏网易云专属的收藏与分享。
+///
+/// [onRename] / [onDeletePlaylist] 给了就表示「这一项由页面真做」：面板先收起，
+/// 再把确认弹窗、请求与提示都交给页面（真实网易云歌单走这条路）。不传时保持原样
+/// ——重命名只弹编辑弹窗并提示（演示），删除在面板内确认后提示「已删除（演示）」。
 Future<void> showPlaylistActionSheet(
   BuildContext context, {
   required ZtPlaylist playlist,
   bool isBiliFolder = false,
+  Future<void> Function()? onRename,
+  Future<void> Function()? onDeletePlaylist,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   await showModalBottomSheet<void>(
@@ -47,6 +53,13 @@ Future<void> showPlaylistActionSheet(
       }
 
       Future<void> handleRename() async {
+        // 页面接管（真实歌单）：面板收起后由页面走编辑弹窗 + 真实接口。
+        final rename = onRename;
+        if (rename != null) {
+          Navigator.of(sheetContext).pop();
+          await rename();
+          return;
+        }
         // 对照 PlaylistEditModal.svelte：重命名走编辑弹窗（带出当前名称与简介）。
         final edit = await showPlaylistEditDialog(sheetContext, playlist: playlist);
         if (!sheetContext.mounted || edit == null || edit.name.isEmpty) return;
@@ -54,6 +67,13 @@ Future<void> showPlaylistActionSheet(
       }
 
       Future<void> handleDelete() async {
+        // 页面接管（真实歌单）：确认弹窗与删除请求都在页面，避免面板销毁后失效。
+        final deletePlaylist = onDeletePlaylist;
+        if (deletePlaylist != null) {
+          Navigator.of(sheetContext).pop();
+          await deletePlaylist();
+          return;
+        }
         final confirmed = await showDeleteConfirmDialog(
           sheetContext,
           title: '删除歌单',

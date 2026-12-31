@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_transport.dart' show normalizeCookieForRequest;
 import '../native/zt_core.dart';
 import '../services/music_service.dart';
+import 'playlist_actions_providers.dart';
 
 /// 会话 cookie 在 Rust 核偏好库（`dbPrefsGet`）里的键名。
 const String neteaseCookiePrefsKey = 'netease.cookie';
@@ -138,7 +139,9 @@ class AccountController extends Notifier<AccountState> {
     );
   }
 
-  /// 退出登录：清请求层 cookie、清偏好库里的 `netease.cookie`、重置状态。
+  /// 退出登录：清请求层 cookie、清偏好库里的 `netease.cookie`、重置状态，
+  /// 并作废旧账号的「我的歌单」缓存（[myPlaylistsProvider] 重新 build 即空态，
+  /// 避免下一个账号看到上一个账号的歌单列表）。
   Future<void> logout() async {
     _service.cookies.clear();
     final ZtCore? core = ZtCore.maybe;
@@ -146,6 +149,7 @@ class AccountController extends Notifier<AccountState> {
       core.dbPrefsRemove(neteaseCookiePrefsKey);
     }
     state = const AccountState();
+    ref.invalidate(myPlaylistsProvider);
   }
 }
 

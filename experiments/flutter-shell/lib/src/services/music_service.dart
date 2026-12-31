@@ -715,6 +715,90 @@ class MusicService {
       return ServiceResult<bool>.fail('请求失败: $error');
     }
   }
+
+  /// 只关心成败的写接口共用的收拢（[renamePlaylist] / [updatePlaylistDesc] /
+  /// [deletePlaylist] / [removeTracksFromPlaylist]）：语义与 [like]、
+  /// [addTracksToPlaylist] 一致——成败已写在响应体 `code` 里并由 [NcmClient]
+  /// 归并进 [NcmResult.ok]，所以不走 [_run]（成功时往往只有 `{"code":200}`，
+  /// 套 [_run] 会被误判成「响应数据为空」）。异常不外抛。
+  Future<ServiceResult<bool>> _write(
+    Future<NcmResult> Function() send,
+  ) async {
+    try {
+      final NcmResult result = await send();
+      if (!result.ok) {
+        final String error = result.error ??
+            (result.status > 0 ? 'API error: ${result.status}' : '请求失败');
+        return ServiceResult<bool>.fail(error, status: result.status);
+      }
+      return ServiceResult<bool>.ok(true, status: result.status);
+    } catch (error) {
+      return ServiceResult<bool>.fail('请求失败: $error');
+    }
+  }
+
+  /// 重命名歌单（[NcmClient.playlistRename]，`/playlist/name/update`）。
+  ///
+  /// 空 [playlistId] 或空 [name] 都不发请求，直接失败——网易云会把空名改成
+  /// 「未命名歌单」，不如自己拦住。[name] 会先 trim。
+  Future<ServiceResult<bool>> renamePlaylist(String playlistId, String name) async {
+    final String pid = playlistId.trim();
+    if (pid.isEmpty) {
+      return const ServiceResult<bool>.fail('缺少歌单 id');
+    }
+    final String title = name.trim();
+    if (title.isEmpty) {
+      return const ServiceResult<bool>.fail('歌单名称不能为空');
+    }
+    return _write(() => _client.playlistRename(pid, title));
+  }
+
+  /// 修改歌单简介（[NcmClient.playlistUpdateDesc]，`/playlist/desc/update`）。
+  ///
+  /// 与 [renamePlaylist] 的差别：简介**允许空串**——清空简介是合法操作，只有
+  /// 空 [playlistId] 才拦下来不发请求。
+  Future<ServiceResult<bool>> updatePlaylistDesc(
+    String playlistId,
+    String desc,
+  ) async {
+    final String pid = playlistId.trim();
+    if (pid.isEmpty) {
+      return const ServiceResult<bool>.fail('缺少歌单 id');
+    }
+    return _write(() => _client.playlistUpdateDesc(pid, desc));
+  }
+
+  /// 删除歌单（[NcmClient.playlistDelete]）。空 [playlistId] 不发请求。
+  ///
+  /// 这个接口不可逆，调用方（页面）必须自己先弹确认；本方法只管发一次请求。
+  Future<ServiceResult<bool>> deletePlaylist(String playlistId) async {
+    final String pid = playlistId.trim();
+    if (pid.isEmpty) {
+      return const ServiceResult<bool>.fail('缺少歌单 id');
+    }
+    return _write(() => _client.playlistDelete(pid));
+  }
+
+  /// 从歌单移除歌曲（[NcmClient.playlistRemoveTrack]，`/playlist/tracks` `op=del`）。
+  ///
+  /// 与 [addTracksToPlaylist] 同形：空 [playlistId] / 空（或全空白）[trackIds]
+  /// 都不发请求——`tracks=` 传空串时服务端语义不确定，宁可自己拦。传入的 id
+  /// 会去掉空白项后原样逗号拼接（拼接由 [NcmClient] 负责）。
+  Future<ServiceResult<bool>> removeTracksFromPlaylist(
+    String playlistId,
+    List<String> trackIds,
+  ) async {
+    final String pid = playlistId.trim();
+    if (pid.isEmpty) {
+      return const ServiceResult<bool>.fail('缺少歌单 id');
+    }
+    final List<String> ids =
+        trackIds.where((String id) => id.trim().isNotEmpty).toList();
+    if (ids.isEmpty) {
+      return const ServiceResult<bool>.fail('缺少歌曲 id');
+    }
+    return _write(() => _client.playlistRemoveTrack(pid, ids));
+  }
 }
 
 /// `/user/playlist` 的单条 → 面板用的歌单摘要；不可写或关键字段缺失返回 null。

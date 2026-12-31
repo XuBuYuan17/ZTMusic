@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../data/mock_data.dart';
 import '../../models/models.dart';
-import '../../services/music_service.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
@@ -64,7 +63,8 @@ const _trackStarfall = ZtTrack(
   coverLabel: '星',
 );
 
-/// 演示热榜：核可用时由 `MusicService.searchHot` 的真实热榜替换；
+/// 演示热榜：核可用时由热歌榜歌单（`kHotChartPlaylistId`，见
+/// `state/search_providers.dart`）的真实曲目替换；
 /// 核不可用或加载失败时回退这份演示曲池（凑满 10 首，保持测试可控）。
 final List<ZtTrack> ztSearchHotDemo = <ZtTrack>[
   ...ztTracks,
@@ -72,7 +72,7 @@ final List<ZtTrack> ztSearchHotDemo = <ZtTrack>[
   _trackStarfall,
 ];
 
-/// 热榜行的统一渲染单元：演示曲目与真实热榜词条都折算成它。
+/// 热榜行的统一渲染单元：演示曲目与热歌榜曲目都折算成它。
 class _HotEntry {
   const _HotEntry({
     required this.title,
@@ -91,8 +91,8 @@ class _HotEntry {
 ///
 /// 历史与热榜都是受控数据：[history] 来自 `searchHistoryProvider`
 /// （持久层见 `state/search_providers.dart`），增删清空通过回调交回页面；
-/// [hotItems] 为真实热榜（核可用且加载成功时），null / 空则回退
-/// [ztSearchHotDemo] 演示榜单。核不可用时渲染与接核前完全一致。
+/// [hotChartTracks] 为热歌榜歌单的真实曲目（核可用且加载成功时），null / 空
+/// 则回退 [ztSearchHotDemo] 演示榜单。核不可用时渲染与接核前完全一致。
 class SearchStartView extends StatelessWidget {
   const SearchStartView({
     super.key,
@@ -101,29 +101,35 @@ class SearchStartView extends StatelessWidget {
     this.onRemoveHistory,
     this.onClearHistory,
     this.onPlayHot,
+    this.onPlayHotChart,
     this.onImportTap,
-    this.hotItems,
+    this.hotChartTracks,
     this.hotLoading = false,
     this.hotNotice,
   });
 
-  /// 点历史词 / 分类卡 / 真实热榜词时回填搜索词并发起搜索。
+  /// 点历史词 / 分类卡 / 演示热榜行时回填搜索词并发起搜索。
   final ValueChanged<String> onQuery;
 
   /// 删除单条历史 / 清空历史（页面接 provider；未提供时按钮点击为 no-op）。
   final ValueChanged<String>? onRemoveHistory;
   final VoidCallback? onClearHistory;
 
-  /// 点演示热榜行：原版是整榜进队列，这里交给页面决定（未提供则退化为按歌名搜索）。
+  /// 点演示热榜行：核不可用时没有真实队列可放，交给页面决定
+  /// （未提供则退化为按歌名搜索）。
   final ValueChanged<ZtTrack>? onPlayHot;
+
+  /// 点热歌榜第 [index] 行：原版 `playHot(index)` 把整榜进队列并从这首开始。
+  final ValueChanged<int>? onPlayHotChart;
 
   /// 「从链接导入音乐」：页面决定行为——核可用时弹链接导入对话框
   /// （见 `link_import.dart`），不可用时保持原版把焦点交回输入框。
   final VoidCallback? onImportTap;
   final List<String> history;
 
-  /// 真实热榜条目（`MusicService.searchHot` 的结果）；空则回退演示榜单。
-  final List<ZtHotSearch>? hotItems;
+  /// 热歌榜歌单曲目（`playlistDetail(kHotChartPlaylistId)` 的结果，控制器已截断）；
+  /// 空则回退演示榜单。
+  final List<ZtTrack>? hotChartTracks;
 
   /// 核可用且热榜请求在途：热榜区显示「正在加载热榜…」。
   final bool hotLoading;
@@ -140,16 +146,28 @@ class SearchStartView extends StatelessWidget {
     }
   }
 
-  /// 真实热榜行按原逻辑把歌名回填搜索框；演示行仍可整榜进队列。
+  /// 热榜区展示上限：原版两列各 5 行（`slice(0, 10)`），控制器侧已截一次，
+  /// 这里再兜一层，避免调用方塞进长列表破坏两列版式。
+  static const int _hotRowLimit = 10;
+
+  /// 热歌榜行：整榜进队列并从点这首开始（原版 `playHot(index)`）；
+  /// 演示行按原逻辑播放演示曲。
   List<_HotEntry> _hotEntries() {
-    final List<ZtHotSearch>? items = hotItems;
-    if (items != null && items.isNotEmpty) {
+    final List<ZtTrack>? tracks = hotChartTracks;
+    if (tracks != null && tracks.isNotEmpty) {
       return <_HotEntry>[
-        for (final ZtHotSearch item in items.take(10))
+        for (var i = 0; i < tracks.length && i < _hotRowLimit; i++)
           _HotEntry(
-            title: item.title,
-            subtitle: item.subtitle,
-            onTap: () => onQuery(item.title),
+            title: tracks[i].title,
+            subtitle: tracks[i].artist,
+            onTap: () {
+              final handler = onPlayHotChart;
+              if (handler != null) {
+                handler(i);
+              } else {
+                onQuery(tracks[i].title);
+              }
+            },
           ),
       ];
     }
