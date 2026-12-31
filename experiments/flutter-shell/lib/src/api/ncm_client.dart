@@ -53,10 +53,13 @@ class NcmClient {
 
   int _nowMs() => _clock().millisecondsSinceEpoch;
 
+  /// [cookie] 为 null 时由 [ApiTransport] 从 cookie jar 取；传空串表示本次强制不带
+  /// cookie（对应原实现的 `noCookie: true`）。
   Future<NcmResult> _send(
     NcmEndpoint endpoint, {
     Map<String, dynamic> params = const <String, dynamic>{},
     Map<String, dynamic>? body,
+    String? cookie,
   }) async {
     try {
       final Map<String, dynamic> raw = await _transport.request(
@@ -66,6 +69,7 @@ class NcmClient {
         method: endpoint.method,
         params: params,
         body: body,
+        cookie: cookie,
         allowErrorBody: endpoint.allowErrorBody,
       );
       return _toResult(raw);
@@ -384,6 +388,117 @@ class NcmClient {
       'ids': jsonEncode(ids),
       'timestamp': _nowMs(),
     });
+  }
+
+  // ── 登录 / 会话 ────────────────────────────────────────────────
+
+  /// 二维码登录第一步：GET `/login/qr/key`。返回的 `data.unikey` 是后续两步的 key。
+  /// 原实现 `noCookie` + `saveCookie: false`：不带已有 cookie。
+  Future<NcmResult> loginQrKey() {
+    return _send(
+      NcmEndpoints.loginQrKey,
+      params: <String, dynamic>{'timestamp': _nowMs(), 'noCookie': true},
+      cookie: '',
+    );
+  }
+
+  /// 二维码登录第二步：GET `/login/qr/create`，`qrimg=true` 让服务端一并返回 base64 图。
+  /// 原实现 `noCookie` + `saveCookie: false`：不带已有 cookie。
+  Future<NcmResult> loginQrCreate(String key, {bool qrimg = true}) {
+    return _send(
+      NcmEndpoints.loginQrCreate,
+      params: <String, dynamic>{
+        'key': key,
+        'qrimg': qrimg,
+        'timestamp': _nowMs(),
+        'noCookie': true,
+      },
+      cookie: '',
+    );
+  }
+
+  /// 二维码登录轮询：GET `/login/qr/check`。服务端把轮询状态写在 `body.code`：
+  /// 800 过期 / 801 待扫码 / 802 待确认 / 803 登录成功（803 时响应带新 cookie）。
+  ///
+  /// 注意 803 等状态码不是 200，按 [NcmResult] 的通用判定 `ok` 会是 false，调用方应
+  /// 以 `result.data?['code']` 为准（与原 `auth.svelte.ts` 的轮询逻辑一致）。
+  /// 803 响应带回的 cookie 由 [ApiTransport] 的 [CookieJar] 自动保存。
+  Future<NcmResult> loginQrCheck(String key) {
+    return _send(
+      NcmEndpoints.loginQrCheck,
+      params: <String, dynamic>{
+        'key': key,
+        'timestamp': _nowMs(),
+        'noCookie': true,
+      },
+      cookie: '',
+    );
+  }
+
+  /// 手机号登录：POST `/login/cellphone`，`phone`/`password` 全在 body。
+  /// 登录成功后响应带回的 cookie（响应头，或 body 的 `cookie` / `data.cookie`）
+  /// 由 [ApiTransport] 的 [CookieJar] 自动合并且保存，后续请求自动携带。
+  Future<NcmResult> loginCellphone(String phone, String password) {
+    return _send(
+      NcmEndpoints.loginCellphone,
+      body: <String, dynamic>{'phone': phone, 'password': password},
+    );
+  }
+
+  /// 邮箱登录：POST `/login`（端点是 `/login` 不是 `/login/email`），
+  /// `email`/`password` 全在 body。cookie 保存行为同 [loginCellphone]。
+  Future<NcmResult> loginEmail(String email, String password) {
+    return _send(
+      NcmEndpoints.loginEmail,
+      body: <String, dynamic>{'email': email, 'password': password},
+    );
+  }
+
+  /// 退出登录：POST `/logout`，timestamp 放 query，body 必须是 `{}`（与原实现一致，
+  /// 依赖「有 body 才带 cookie」的语义）。请求结束后无论成败都清空 [CookieJar]
+  /// （对齐原 `auth.logout()` 的 `clearCookie()`）。
+  Future<NcmResult> logout() async {
+    final NcmResult result = await _send(
+      NcmEndpoints.logout,
+      params: <String, dynamic>{'timestamp': _nowMs()},
+      body: const <String, dynamic>{},
+    );
+    _transport.cookies.clear();
+    return result;
+  }
+
+  /// 查询登录态：POST `/login/status`，params 带 `timestamp` 与 `ua=pc`，body 恒为对象；
+  /// [cookie] 非空时放 body 的 `cookie` 字段（原实现 `cookie ? {cookie} : {}`）。
+  ///
+  /// 判定口径对齐原 `classifyLoginStatus`：`code` 301/302、`account.anonimousUser`
+  /// 为 true、或 code=200 且 `account` 为 null 都表示未登录/已失效；`code` 可能在外层
+  /// 也可能在 `data` 内层，两处都要看。这里只透传原始结果，不替调用方下结论。
+  Future<NcmResult> loginStatus([String? cookie]) {
+    return _send(
+      NcmEndpoints.loginStatus,
+      params: <String, dynamic>{'timestamp': _nowMs(), 'ua': 'pc'},
+      body: cookie != null && cookie.isNotEmpty
+          ? <String, dynamic>{'cookie': cookie}
+          : <String, dynamic>{},
+    );
+  }
+
+  /// 校验配对会话 cookie：POST `/login/status`，cookie 放 body。
+  /// 原实现 `noCookie` + `saveCookie: false`：不发送 CookieJar 里的 cookie，也不把
+  /// 响应 cookie 写进 CookieJar。校验通过后由调用方自行 `transport.cookies.set(cookie)`。
+  ///
+  /// [ApiTransport] 本身没有「不保存响应 cookie」开关，这里在请求前记录 CookieJar
+  /// 原始值、请求后恢复，等效于 `saveCookie: false`。
+  Future<NcmResult> verifyPairedCookie(String cookie) async {
+    final String before = _transport.cookies.raw();
+    final NcmResult result = await _send(
+      NcmEndpoints.verifyPairedCookie,
+      params: <String, dynamic>{'timestamp': _nowMs(), 'ua': 'pc'},
+      body: <String, dynamic>{'cookie': cookie},
+      cookie: '',
+    );
+    _transport.cookies.set(before.isEmpty ? null : before);
+    return result;
   }
 
   // ── 首页 / 推荐 ────────────────────────────────────────────────

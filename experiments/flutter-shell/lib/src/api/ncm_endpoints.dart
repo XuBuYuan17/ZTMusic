@@ -58,7 +58,7 @@ class NcmEndpoint {
   bool get isPost => method == 'POST';
 }
 
-/// 原 `client.ts` 里 `ncm` 对象的端点表（不含登录流程与私信/通知，见下方省略项）。
+/// 原 `client.ts` 里 `ncm` 对象的端点表（不含私信/通知，见下方省略项）。
 ///
 /// 对照表（本表 id ← 原 `ncm` 方法 → 路径）：
 /// * searchSongs / searchArtists / searchPlaylists ← 同名 → `/search`（type 1 / 100 / 1000）
@@ -86,10 +86,12 @@ class NcmEndpoint {
 ///   artistSub / album ← 同名
 /// * toplist / toplistDetail / topPlaylist / topSongs ← 同名（toplistDetail → `/top/list`）
 /// * scrobble / vipInfo / vipInfoV2 ← 同名
+/// * loginQrKey / loginQrCreate / loginQrCheck / loginCellphone / loginEmail /
+///   logout / loginStatus / verifyPairedCookie ← 同名 → `/login/qr/key`、
+///   `/login/qr/create`、`/login/qr/check`、`/login/cellphone`、`/login`、`/logout`、
+///   `/login/status`（`loginStatus` 与 `verifyPairedCookie` 共用 `/login/status`）
 ///
 /// 省略项（均为真实存在但不在本次客户端范围）：
-/// * 登录流程：`loginQrKey`、`loginQrCreate`、`loginQrCheck`、`loginCellphone`、
-///   `loginEmail`、`logout`、`loginStatus`、`verifyPairedCookie`
 /// * 私信/通知：`msgPrivate`、`msgRecentContact`、`msgPrivateHistory`、`sendText`、
 ///   `sendSong`、`sendAlbum`、`sendPlaylist`、`msgComments`、`msgForwards`、`msgNotices`
 /// * 心动模式：`intelligenceList`（`/playmode/intelligence/list`）
@@ -345,6 +347,73 @@ abstract final class NcmEndpoints {
     paramKeys: <String>['limit', 'offset', 'timestamp'],
   );
 
+  // ── 登录 / 会话 ────────────────────────────────────────────────
+  /// 二维码登录第一步：取 unikey。原实现 `noCookie` + `saveCookie: false`。
+  static const NcmEndpoint loginQrKey = NcmEndpoint(
+    id: 'loginQrKey',
+    endpoint: '/login/qr/key',
+    paramKeys: <String>['timestamp', 'noCookie'],
+  );
+
+  /// 二维码登录第二步：按 key 生成二维码图。原实现 `noCookie` + `saveCookie: false`。
+  static const NcmEndpoint loginQrCreate = NcmEndpoint(
+    id: 'loginQrCreate',
+    endpoint: '/login/qr/create',
+    paramKeys: <String>['key', 'qrimg', 'timestamp', 'noCookie'],
+  );
+
+  /// 轮询扫码状态（800 过期 / 801 待扫 / 802 待确认 / 803 成功）。
+  /// 原实现 `noCookie` + `saveCookie: false` + `allowErrorBody: true`。
+  static const NcmEndpoint loginQrCheck = NcmEndpoint(
+    id: 'loginQrCheck',
+    endpoint: '/login/qr/check',
+    allowErrorBody: true,
+    paramKeys: <String>['key', 'timestamp', 'noCookie'],
+  );
+
+  static const NcmEndpoint loginCellphone = NcmEndpoint(
+    id: 'loginCellphone',
+    endpoint: '/login/cellphone',
+    method: 'POST',
+    bodyKeys: <String>['phone', 'password'],
+  );
+
+  /// 邮箱登录走 `/login`（不是 `/login/email`）。
+  static const NcmEndpoint loginEmail = NcmEndpoint(
+    id: 'loginEmail',
+    endpoint: '/login',
+    method: 'POST',
+    bodyKeys: <String>['email', 'password'],
+  );
+
+  /// 退出登录：timestamp 在 query，body 必须是 `{}`。
+  static const NcmEndpoint logout = NcmEndpoint(
+    id: 'logout',
+    endpoint: '/logout',
+    method: 'POST',
+    requiresCookie: true,
+    paramKeys: <String>['timestamp'],
+  );
+
+  /// 查询登录态：timestamp / ua 在 query，显式传入的 cookie 放 body。
+  static const NcmEndpoint loginStatus = NcmEndpoint(
+    id: 'loginStatus',
+    endpoint: '/login/status',
+    method: 'POST',
+    requiresCookie: true,
+    paramKeys: <String>['timestamp', 'ua'],
+    bodyKeys: <String>['cookie'],
+  );
+
+  /// 校验配对会话 cookie：cookie 走 body，不用也不保存 CookieJar 里的 cookie。
+  static const NcmEndpoint verifyPairedCookie = NcmEndpoint(
+    id: 'verifyPairedCookie',
+    endpoint: '/login/status',
+    method: 'POST',
+    paramKeys: <String>['timestamp', 'ua'],
+    bodyKeys: <String>['cookie'],
+  );
+
   // ── 首页 / 推荐 ────────────────────────────────────────────────
   static const NcmEndpoint personalized = NcmEndpoint(
     id: 'personalized',
@@ -578,6 +647,14 @@ abstract final class NcmEndpoints {
     'likelist': likelist,
     'songLikeCheck': songLikeCheck,
     'userCloud': userCloud,
+    'loginQrKey': loginQrKey,
+    'loginQrCreate': loginQrCreate,
+    'loginQrCheck': loginQrCheck,
+    'loginCellphone': loginCellphone,
+    'loginEmail': loginEmail,
+    'logout': logout,
+    'loginStatus': loginStatus,
+    'verifyPairedCookie': verifyPairedCookie,
     'personalized': personalized,
     'recommendResource': recommendResource,
     'banner': banner,

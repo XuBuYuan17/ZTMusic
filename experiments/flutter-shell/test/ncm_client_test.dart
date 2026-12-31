@@ -579,6 +579,335 @@ void main() {
     });
   });
 
+  group('NcmClient 登录 / 会话', () {
+    test('登录端点表：路径/方法/cookie 需求/参数与 body 键/TTL 对齐原 client.ts', () {
+      expect(NcmEndpoints.loginQrKey.endpoint, '/login/qr/key');
+      expect(NcmEndpoints.loginQrKey.method, 'GET');
+      expect(NcmEndpoints.loginQrKey.requiresCookie, isFalse);
+      expect(NcmEndpoints.loginQrKey.paramKeys,
+          <String>['timestamp', 'noCookie']);
+      expect(NcmEndpoints.loginQrCreate.endpoint, '/login/qr/create');
+      expect(NcmEndpoints.loginQrCreate.method, 'GET');
+      expect(NcmEndpoints.loginQrCreate.paramKeys,
+          <String>['key', 'qrimg', 'timestamp', 'noCookie']);
+      expect(NcmEndpoints.loginQrCheck.endpoint, '/login/qr/check');
+      expect(NcmEndpoints.loginQrCheck.method, 'GET');
+      expect(NcmEndpoints.loginQrCheck.allowErrorBody, isTrue);
+      expect(NcmEndpoints.loginQrCheck.paramKeys,
+          <String>['key', 'timestamp', 'noCookie']);
+      expect(NcmEndpoints.loginCellphone.endpoint, '/login/cellphone');
+      expect(NcmEndpoints.loginCellphone.method, 'POST');
+      expect(NcmEndpoints.loginCellphone.bodyKeys,
+          <String>['phone', 'password']);
+      expect(NcmEndpoints.loginEmail.endpoint, '/login');
+      expect(NcmEndpoints.loginEmail.method, 'POST');
+      expect(NcmEndpoints.loginEmail.bodyKeys, <String>['email', 'password']);
+      expect(NcmEndpoints.logout.endpoint, '/logout');
+      expect(NcmEndpoints.logout.method, 'POST');
+      expect(NcmEndpoints.logout.requiresCookie, isTrue);
+      expect(NcmEndpoints.logout.paramKeys, <String>['timestamp']);
+      expect(NcmEndpoints.loginStatus.endpoint, '/login/status');
+      expect(NcmEndpoints.loginStatus.method, 'POST');
+      expect(NcmEndpoints.loginStatus.requiresCookie, isTrue);
+      expect(NcmEndpoints.loginStatus.paramKeys, <String>['timestamp', 'ua']);
+      expect(NcmEndpoints.loginStatus.bodyKeys, <String>['cookie']);
+      expect(NcmEndpoints.verifyPairedCookie.endpoint, '/login/status');
+      expect(NcmEndpoints.verifyPairedCookie.method, 'POST');
+      expect(NcmEndpoints.verifyPairedCookie.requiresCookie, isFalse);
+      expect(NcmEndpoints.verifyPairedCookie.paramKeys,
+          <String>['timestamp', 'ua']);
+      expect(NcmEndpoints.verifyPairedCookie.bodyKeys, <String>['cookie']);
+      for (final String id in <String>[
+        'loginQrKey',
+        'loginQrCreate',
+        'loginQrCheck',
+        'loginCellphone',
+        'loginEmail',
+        'logout',
+        'loginStatus',
+        'verifyPairedCookie',
+      ]) {
+        expect(NcmEndpoints.byId(id), isNotNull, reason: id);
+        expect(NcmEndpoints.byId(id)!.cacheTtlSeconds, 0, reason: id);
+      }
+    });
+
+    test('loginQrKey / loginQrCreate：GET、noCookie 参数、强制不带已有 cookie', () async {
+      final CookieJar jar = CookieJar()..set('MUSIC_U=existing');
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(body: '{"code":200,"data":{"code":200,"unikey":"qr-key-1"}}'),
+        _coreResponse(
+            body: '{"code":200,"data":{"qrurl":"https://qr","qrimg":"data:image/png;base64,AAA"}}'),
+      ]);
+      final NcmClient client = _clientWith(core, jar: jar, clock: _fixedClock);
+
+      final NcmResult keyResult = await client.loginQrKey();
+      final NcmResult imgResult = await client.loginQrCreate('qr-key-1');
+      await client.loginQrCreate('qr-key-1', qrimg: false);
+
+      final Map<String, dynamic> keyReq = core.requests[0];
+      expect(keyReq['endpoint'], '/login/qr/key');
+      expect(keyReq['method'], 'GET');
+      expect(keyReq['body'], isNull);
+      expect(keyReq['cookie'], '');
+      expect(_paramsOf(keyReq),
+          <String, dynamic>{'timestamp': _fixedMs, 'noCookie': true});
+      expect(keyResult.ok, isTrue);
+      expect(keyResult.data!['data'],
+          <String, dynamic>{'code': 200, 'unikey': 'qr-key-1'});
+
+      final Map<String, dynamic> imgReq = core.requests[1];
+      expect(imgReq['endpoint'], '/login/qr/create');
+      expect(imgReq['method'], 'GET');
+      expect(imgReq['cookie'], '');
+      expect(_paramsOf(imgReq), <String, dynamic>{
+        'key': 'qr-key-1',
+        'qrimg': true,
+        'timestamp': _fixedMs,
+        'noCookie': true,
+      });
+      expect(imgResult.ok, isTrue);
+      expect(imgResult.data!['data'],
+          <String, dynamic>{
+            'qrurl': 'https://qr',
+            'qrimg': 'data:image/png;base64,AAA',
+          });
+
+      final Map<String, dynamic> imgReq2 = core.requests[2];
+      expect(_paramsOf(imgReq2)['qrimg'], isFalse);
+    });
+
+    test('loginQrCheck：状态码 803 解析、allowErrorBody、响应 cookie 自动落 jar', () async {
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(
+          body: '{"code":803,"message":"授权登陆成功"}',
+          cookie: 'MUSIC_U=qr-session; Path=/; HttpOnly',
+        ),
+        _coreResponse(body: '{"code":800,"message":"二维码不存在或已过期"}'),
+        _coreResponse(body: '{"code":801,"message":"等待扫码"}'),
+      ]);
+      final ApiTransport transport = ApiTransport(coreRequest: core.handle);
+      final NcmClient client = NcmClient(transport: transport, clock: _fixedClock);
+
+      final NcmResult ok = await client.loginQrCheck('k1');
+      final NcmResult expired = await client.loginQrCheck('k2');
+      final NcmResult waiting = await client.loginQrCheck('k3');
+
+      final Map<String, dynamic> req = core.requests[0];
+      expect(req['endpoint'], '/login/qr/check');
+      expect(req['method'], 'GET');
+      expect(req['allowErrorBody'], isTrue);
+      expect(req['cookie'], '');
+      expect(_paramsOf(req),
+          <String, dynamic>{'key': 'k1', 'timestamp': _fixedMs, 'noCookie': true});
+      // 803 不是 200，按通用判定 ok 为 false，但 data 原样保留给调用方读 code。
+      expect(ok.ok, isFalse);
+      expect(ok.data!['code'], 803);
+      expect(ok.data!['message'], '授权登陆成功');
+      expect(expired.data!['code'], 800);
+      expect(waiting.data!['code'], 801);
+      expect(transport.cookies.isLoggedIn(), isTrue);
+      expect(transport.cookies.raw(), 'MUSIC_U=qr-session');
+    });
+
+    test('loginCellphone：POST /login/cellphone、参数进 body、body.cookie 自动保存', () async {
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(
+          body: '{"code":200,"profile":{"userId":7,"nickname":"小哲"},"cookie":"MUSIC_U=cell-tok; __csrf=c1"}',
+        ),
+        _coreResponse(body: '{"code":200}'),
+      ]);
+      final ApiTransport transport = ApiTransport(coreRequest: core.handle);
+      final NcmClient client = NcmClient(transport: transport, clock: _fixedClock);
+
+      final NcmResult result = await client.loginCellphone('13800000000', 'secret');
+
+      final Map<String, dynamic> payload = core.requests[0];
+      expect(payload['endpoint'], '/login/cellphone');
+      expect(payload['method'], 'POST');
+      expect(payload['allowErrorBody'], isFalse);
+      expect(payload['cookie'], '');
+      expect(_paramsOf(payload), isEmpty);
+      expect(_bodyOf(payload),
+          <String, dynamic>{'phone': '13800000000', 'password': 'secret'});
+      expect(result.ok, isTrue);
+      expect(result.data!['profile'],
+          <String, dynamic>{'userId': 7, 'nickname': '小哲'});
+      expect(transport.cookies.isLoggedIn(), isTrue);
+      expect(transport.cookies.raw(), 'MUSIC_U=cell-tok; __csrf=c1');
+
+      await client.userLevel();
+      expect(core.requests[1]['cookie'], 'MUSIC_U=cell-tok; __csrf=c1; os=pc');
+    });
+
+    test('loginCellphone：业务 code 非 200 判失败且不落 cookie', () async {
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(body: '{"code":502,"msg":"密码错误"}'),
+      ]);
+      final ApiTransport transport = ApiTransport(coreRequest: core.handle);
+      final NcmClient client = NcmClient(transport: transport, clock: _fixedClock);
+
+      final NcmResult result = await client.loginCellphone('13800000000', 'bad');
+
+      expect(result.ok, isFalse);
+      expect(result.status, 200);
+      expect(result.error, '密码错误');
+      expect(transport.cookies.isLoggedIn(), isFalse);
+      expect(transport.cookies.raw(), '');
+    });
+
+    test('loginEmail：POST /login、data.cookie 嵌套字段自动保存', () async {
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(
+          body: '{"code":200,"data":{"cookie":"MUSIC_U=nested-mail","profile":{"userId":8}}}',
+        ),
+      ]);
+      final ApiTransport transport = ApiTransport(coreRequest: core.handle);
+      final NcmClient client = NcmClient(transport: transport, clock: _fixedClock);
+
+      final NcmResult result = await client.loginEmail('a@b.com', 'pw');
+
+      final Map<String, dynamic> payload = core.requests.first;
+      expect(payload['endpoint'], '/login');
+      expect(payload['method'], 'POST');
+      expect(_paramsOf(payload), isEmpty);
+      expect(_bodyOf(payload),
+          <String, dynamic>{'email': 'a@b.com', 'password': 'pw'});
+      expect(result.ok, isTrue);
+      expect(transport.cookies.raw(), 'MUSIC_U=nested-mail');
+    });
+
+    test('logout：POST /logout、body 为 {}、带登录 cookie、结束后清空 CookieJar', () async {
+      final CookieJar jar = CookieJar()..set('MUSIC_U=tok; __csrf=1');
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(body: '{"code":200}'),
+      ]);
+      final NcmClient client = _clientWith(core, jar: jar, clock: _fixedClock);
+
+      final NcmResult result = await client.logout();
+
+      final Map<String, dynamic> payload = core.requests.first;
+      expect(payload['endpoint'], '/logout');
+      expect(payload['method'], 'POST');
+      expect(payload['cookie'], 'MUSIC_U=tok; __csrf=1; os=pc');
+      expect(_paramsOf(payload), <String, dynamic>{'timestamp': _fixedMs});
+      expect(payload['body'], isA<Map<String, dynamic>>());
+      expect(_bodyOf(payload), isEmpty);
+      expect(result.ok, isTrue);
+      expect(jar.isLoggedIn(), isFalse);
+      expect(jar.raw(), '');
+
+      // 请求失败也要清本地 cookie（原 auth.logout 的 try/catch + clearCookie）。
+      final CookieJar failJar = CookieJar()..set('MUSIC_U=still');
+      final _FakeCore failCore = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(ok: false, status: 502, body: ''),
+      ]);
+      final NcmResult failed =
+          await _clientWith(failCore, jar: failJar, clock: _fixedClock).logout();
+      expect(failed.ok, isFalse);
+      expect(failJar.isLoggedIn(), isFalse);
+    });
+
+    test('loginStatus：POST /login/status、timestamp+ua=pc、cookie 可放 body、登录态字段解析', () async {
+      final CookieJar jar = CookieJar()..set('MUSIC_U=user-tok');
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(
+          body: '{"code":200,"account":{"id":7},"profile":{"userId":7,"nickname":"小哲"}}',
+        ),
+      ]);
+      final NcmClient client = _clientWith(core, jar: jar, clock: _fixedClock);
+
+      final NcmResult plain = await client.loginStatus();
+      final NcmResult explicit = await client.loginStatus('MUSIC_U=other');
+
+      final Map<String, dynamic> req0 = core.requests[0];
+      expect(req0['endpoint'], '/login/status');
+      expect(req0['method'], 'POST');
+      expect(req0['allowErrorBody'], isFalse);
+      expect(req0['cookie'], 'MUSIC_U=user-tok; os=pc');
+      expect(_paramsOf(req0),
+          <String, dynamic>{'timestamp': _fixedMs, 'ua': 'pc'});
+      expect(_bodyOf(req0), isEmpty);
+      expect(plain.ok, isTrue);
+      expect(plain.data!['profile'],
+          <String, dynamic>{'userId': 7, 'nickname': '小哲'});
+      expect(plain.data!['account'], <String, dynamic>{'id': 7});
+
+      final Map<String, dynamic> req1 = core.requests[1];
+      expect(_paramsOf(req1),
+          <String, dynamic>{'timestamp': _fixedMs, 'ua': 'pc'});
+      expect(_bodyOf(req1), <String, dynamic>{'cookie': 'MUSIC_U=other'});
+      expect(req1['cookie'], 'MUSIC_U=user-tok; os=pc');
+      expect(explicit.ok, isTrue);
+    });
+
+    test('loginStatus：匿名账号 / account 为 null / code 301 的判定字段透传', () async {
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(
+          body: '{"code":200,"account":{"anonimousUser":true}}',
+        ),
+        _coreResponse(
+          body: '{"code":200,"data":{"code":200,"account":null}}',
+        ),
+        _coreResponse(body: '{"code":301,"message":"需要登录"}'),
+      ]);
+      final NcmClient client = _clientWith(core, clock: _fixedClock);
+
+      final NcmResult anon = await client.loginStatus();
+      final NcmResult missing = await client.loginStatus();
+      final NcmResult expired = await client.loginStatus();
+
+      expect(anon.ok, isTrue);
+      final Object? anonAccount = anon.data!['account'];
+      expect(anonAccount, isA<Map<String, dynamic>>());
+      expect((anonAccount! as Map<String, dynamic>)['anonimousUser'], isTrue);
+
+      expect(missing.ok, isTrue);
+      final Object? inner = missing.data!['data'];
+      expect(inner, isA<Map<String, dynamic>>());
+      expect((inner! as Map<String, dynamic>)['account'], isNull);
+
+      expect(expired.ok, isFalse);
+      expect(expired.error, '需要登录');
+      expect(expired.data!['code'], 301);
+    });
+
+    test('verifyPairedCookie：cookie 走 body、不发送也不保存 CookieJar 的 cookie', () async {
+      final CookieJar jar = CookieJar()..set('MUSIC_U=old-device');
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(
+          body: '{"code":200,"profile":{"userId":9,"nickname":"配对"},"cookie":"MUSIC_U=should-not-save"}',
+        ),
+        _coreResponse(
+          body: '{"code":200,"profile":{"userId":9},"cookie":"MUSIC_U=should-not-save"}',
+        ),
+      ]);
+      final NcmClient client = _clientWith(core, jar: jar, clock: _fixedClock);
+
+      final NcmResult first = await client.verifyPairedCookie('MUSIC_U=paired');
+      final Map<String, dynamic> req = core.requests[0];
+      expect(req['endpoint'], '/login/status');
+      expect(req['method'], 'POST');
+      expect(req['allowErrorBody'], isFalse);
+      expect(req['cookie'], '');
+      expect(_paramsOf(req),
+          <String, dynamic>{'timestamp': _fixedMs, 'ua': 'pc'});
+      expect(_bodyOf(req), <String, dynamic>{'cookie': 'MUSIC_U=paired'});
+      expect(first.ok, isTrue);
+      expect(first.data!['profile'],
+          <String, dynamic>{'userId': 9, 'nickname': '配对'});
+      // 响应里即便带了 cookie 也不写进 jar，原有 cookie 保持原样。
+      expect(jar.raw(), 'MUSIC_U=old-device');
+      expect(jar.isLoggedIn(), isTrue);
+
+      // jar 原本为空时，校验后也必须保持为空。
+      jar.clear();
+      await client.verifyPairedCookie('MUSIC_U=paired');
+      expect(jar.raw(), '');
+      expect(jar.isLoggedIn(), isFalse);
+    });
+  });
+
   group('netease_mapper', () {
     test('mapNeteaseTrack：name/ar/al/dt/picUrl 字段归一', () {
       final Map<String, dynamic> json = <String, dynamic>{
