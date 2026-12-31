@@ -42,11 +42,9 @@ Map<String, dynamic> _unusedCoreRequest(Map<String, dynamic> request) {
 
 /// 假 MusicService：只记录并返回注入的歌曲/歌单详情结果。
 class _FakeMusicService extends MusicService {
-  _FakeMusicService({this.songResult, this.playlistResult})
-      : super(coreRequest: _unusedCoreRequest);
+  _FakeMusicService({this.songResult}) : super(coreRequest: _unusedCoreRequest);
 
   final ServiceResult<List<ZtTrack>>? songResult;
-  final ServiceResult<ZtPlaylist>? playlistResult;
 
   final List<List<String>> songDetailCalls = <List<String>>[];
   final List<String> playlistDetailCalls = <String>[];
@@ -61,8 +59,7 @@ class _FakeMusicService extends MusicService {
   @override
   Future<ServiceResult<ZtPlaylist>> playlistDetail(String id) async {
     playlistDetailCalls.add(id);
-    return playlistResult ??
-        const ServiceResult<ZtPlaylist>.ok(_playlistReal);
+    return const ServiceResult<ZtPlaylist>.ok(_playlistReal);
   }
 }
 
