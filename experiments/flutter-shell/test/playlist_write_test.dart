@@ -616,7 +616,8 @@ void main() {
         .at(index);
 
     Future<void> drainSnackBar(WidgetTester tester) async {
-      await tester.pump(const Duration(seconds: 3));
+      // 默认 SnackBar 时长 4s，等 5s 再断言消失。
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
     }

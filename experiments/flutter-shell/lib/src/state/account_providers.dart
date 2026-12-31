@@ -149,7 +149,8 @@ class AccountController extends Notifier<AccountState> {
       core.dbPrefsRemove(neteaseCookiePrefsKey);
     }
     state = const AccountState();
-    ref.invalidate(myPlaylistsProvider);
+    // 同步清空而不是 invalidate：invalidate 的延迟销毁会让紧接着读/load 的新实例被误标 disposed。
+    ref.read(myPlaylistsProvider.notifier).clear();
   }
 }
 

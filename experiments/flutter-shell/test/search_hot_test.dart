@@ -376,7 +376,7 @@ void main() {
       expect(state.loading, isFalse);
       expect(state.tracks.length, HotChartController.trackLimit);
       expect(state.tracks.first.id, 'chart-1');
-      expect(state.tracks.last.id, 'chart${HotChartController.trackLimit}');
+      expect(state.tracks.last.id, 'chart-${HotChartController.trackLimit}');
       expect(state.error, isNull);
     });
 
