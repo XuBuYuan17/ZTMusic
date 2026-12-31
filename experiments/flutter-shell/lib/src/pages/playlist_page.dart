@@ -9,6 +9,7 @@ import '../features/playlist/playlist_status.dart';
 import '../features/playlist/playlist_toolbar.dart';
 import '../features/playlist/playlist_track_table.dart';
 import '../models/models.dart';
+import '../state/playlist_detail_providers.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/cover_art.dart';
@@ -38,18 +39,43 @@ class PlaylistPage extends ConsumerStatefulWidget {
 class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   String _sort = '默认排序';
   bool _selecting = false;
-  late ZtPlaylist _playlist;
+
+  /// 编辑弹窗（`applyTo`）的结果，作用于当前展示的歌单（真实详情或传入的演示数据）。
+  /// 歌单切换 / 真实详情到达时清空。
+  ZtPlaylist? _edited;
 
   @override
   void initState() {
     super.initState();
-    _playlist = widget.playlist;
+    _scheduleLoad();
   }
 
   @override
   void didUpdateWidget(covariant PlaylistPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.playlist != widget.playlist) _playlist = widget.playlist;
+    if (oldWidget.playlist != widget.playlist) _edited = null;
+    if (oldWidget.playlist.id != widget.playlist.id) _scheduleLoad();
+  }
+
+  /// 真实核可用时按当前 `playlist.id` 拉取完整详情；不可用时不触碰 provider。
+  void _scheduleLoad() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!ref.read(playlistServiceAvailableProvider)) return;
+      ref.read(playlistDetailProvider.notifier).load(widget.playlist.id);
+    });
+  }
+
+  /// 当前 id 对应的基础歌单：真实详情优先，否则回退传入的 [PlaylistPage.playlist]。
+  ZtPlaylist _basePlaylist() {
+    final bool available = ref.read(playlistServiceAvailableProvider);
+    final PlaylistDetailState detailState = ref.read(playlistDetailProvider);
+    if (available &&
+        detailState.id == widget.playlist.id &&
+        detailState.detail != null) {
+      return detailState.detail!;
+    }
+    return widget.playlist;
   }
 
   int _durationSeconds(String value) {
@@ -60,8 +86,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     return m * 60 + s;
   }
 
-  List<ZtTrack> _sortedTracks() {
-    final tracks = List<ZtTrack>.of(_playlist.tracks);
+  List<ZtTrack> _sortedTracks(ZtPlaylist playlist) {
+    final tracks = List<ZtTrack>.of(playlist.tracks);
     switch (_sort) {
       case '按歌名':
         tracks.sort((a, b) => a.title.compareTo(b.title));
@@ -86,8 +112,12 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   }
 
   Future<void> _edit() async {
-    final result = await showPlaylistEditDialog(context, playlist: _playlist);
-    if (result != null && mounted) setState(() => _playlist = result.applyTo(_playlist));
+    final ZtPlaylist current = _edited ?? _basePlaylist();
+    final result = await showPlaylistEditDialog(context, playlist: current);
+    if (result != null && mounted) {
+      final ZtPlaylist base = _basePlaylist();
+      setState(() => _edited = result.applyTo(base));
+    }
   }
 
   void _tip(String text) {
@@ -99,11 +129,37 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final playlist = _playlist;
     final mobile = widget.isMobile;
     final pad = mobile ? 16.0 : 8.0;
     final coverSize = mobile ? 96.0 : 132.0;
-    final tracks = _sortedTracks();
+
+    final bool available = ref.watch(playlistServiceAvailableProvider);
+    final PlaylistDetailState detailState = ref.watch(playlistDetailProvider);
+    ref.listen<PlaylistDetailState>(playlistDetailProvider, (prev, next) {
+      if (next.id == widget.playlist.id &&
+          next.detail != null &&
+          !identical(next.detail, prev?.detail)) {
+        _edited = null;
+      }
+    });
+    ref.listen<bool>(playlistServiceAvailableProvider, (prev, next) {
+      if (next && prev != true) _scheduleLoad();
+    });
+
+    final String playlistId = widget.playlist.id;
+    final bool matches = available && detailState.id == playlistId;
+    final bool loadingDetail =
+        matches && detailState.loading && detailState.detail == null;
+    final bool detailFailed = matches &&
+        detailState.loaded &&
+        !detailState.loading &&
+        detailState.error != null &&
+        detailState.detail == null;
+    final ZtPlaylist base = matches && detailState.detail != null
+        ? detailState.detail!
+        : widget.playlist;
+    final playlist = _edited ?? base;
+    final tracks = _sortedTracks(playlist);
 
     return ListView(
       padding: EdgeInsets.fromLTRB(pad, mobile ? 10 : 8, pad, 28),
@@ -208,29 +264,45 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
           ],
         ),
         const SizedBox(height: 16),
-        if (tracks.isEmpty)
+        if (loadingDetail)
           const PlaylistStatus(
-            kind: PlaylistStatusKind.empty,
-            message: '歌单里还没有歌曲',
-            detail: '可以在资料库新建歌单或把喜欢的歌添加进来',
+            kind: PlaylistStatusKind.loading,
+            message: '正在加载歌单详情',
+            detail: '正在从网易云获取歌曲列表',
           )
         else ...[
-          PlaylistToolbar(
-            trackCount: tracks.length,
-            sortLabel: _sort,
-            selecting: _selecting,
-            onSort: _pickSort,
-            onEdit: _edit,
-            onAddSongs: () => _tip('添加歌曲（演示）'),
-            onSelectMode: (selecting) => setState(() => _selecting = selecting),
-            onDelete: () => _tip('已删除所选歌曲（演示）'),
-          ),
-          const SizedBox(height: 8),
-          SectionHeader(
-            title: _selecting ? '多选模式 · 歌曲 ${tracks.length} 首' : '歌曲 ${tracks.length} 首',
-          ),
-          const SizedBox(height: 6),
-          PlaylistTrackTable(tracks: tracks, mobile: mobile),
+          if (detailFailed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '歌单详情加载失败，显示演示数据（${detailState.error}）',
+                style: TextStyle(fontSize: 11, color: c.textTertiary),
+              ),
+            ),
+          if (tracks.isEmpty)
+            const PlaylistStatus(
+              kind: PlaylistStatusKind.empty,
+              message: '歌单里还没有歌曲',
+              detail: '可以在资料库新建歌单或把喜欢的歌添加进来',
+            )
+          else ...[
+            PlaylistToolbar(
+              trackCount: tracks.length,
+              sortLabel: _sort,
+              selecting: _selecting,
+              onSort: _pickSort,
+              onEdit: _edit,
+              onAddSongs: () => _tip('添加歌曲（演示）'),
+              onSelectMode: (selecting) => setState(() => _selecting = selecting),
+              onDelete: () => _tip('已删除所选歌曲（演示）'),
+            ),
+            const SizedBox(height: 8),
+            SectionHeader(
+              title: _selecting ? '多选模式 · 歌曲 ${tracks.length} 首' : '歌曲 ${tracks.length} 首',
+            ),
+            const SizedBox(height: 6),
+            PlaylistTrackTable(tracks: tracks, mobile: mobile),
+          ],
         ],
       ],
     );
