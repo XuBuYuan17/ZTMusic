@@ -95,7 +95,7 @@
 //! | `bili_fav_membership` | `bvid`* | 收藏夹归属数组 |
 //! | `bili_fav_info` | `folder`* | `{ "id", "title", "intro", "privacy", "cover" }` |
 //! | `bili_fav_edit` | `folder`*, `title`*, `intro`*, `privacy`* | `true` |
-//! | `bili_resolve` | `bvid`* | `{ "bvid", "cid", "renditions": [ … ] }` |
+//! | `bili_resolve` | `bvid`* | `{ "bvid", "cid", "renditions": [ … ] }`（每条音轨的 `urls` 为本机代理地址） |
 //! | `bili_view_detail` | `bvid`* | `{ "cid", "title", "part", "desc", "duration", "pages", "bgm" }` |
 //! | `bili_subtitles` | `query`*, `fetchBody` | 字幕轨道数组（抓正文时每条带 `lines`） |
 

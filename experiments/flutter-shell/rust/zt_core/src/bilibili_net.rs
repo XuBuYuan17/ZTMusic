@@ -18,9 +18,11 @@
 //!
 //! # 与原始实现的差异
 //!
-//! - `bili_resolve` 不再注册本机音频代理（`bili_audio` 尚未搬迁），返回
-//!   `{ "bvid", "cid", "renditions": [{ "id", "bandwidth", "urls" }] }`，`urls` 是过闸门后的
-//!   CDN 直链（带 `Referer` 才能播；等代理层搬来后再换成代理地址）。
+//! - `bili_resolve` 把每条音轨注册进本机音频代理（[`crate::bili_audio`]）后返回
+//!   `{ "bvid", "cid", "renditions": [{ "id", "bandwidth", "urls" }] }`，其中 `urls` 只有一条
+//!   `http://127.0.0.1:<port>/audio/<token>`（CDN 镜像组留在代理内部，播放器不需要也不应该
+//!   自己带 Referer 访问 CDN）；同一分辨率的几条音轨共用一个 `RenditionGroup`。与原实现的
+//!   平铺 `{ "url", "urls" }` 相比外层保留了 zt_core 既有的 `bvid` / `cid` / `renditions` 结构。
 //! - `bili_subtitles` 多了一个可选参数 `fetchBody`（默认 `true`，与原实现一样顺带抓正文；
 //!   传 `false` 只返回轨道列表与已过滤的 `url`）。抓正文时只带视频页 `Referer` 一条头
 //!   （原实现在默认 `Referer: https://www.bilibili.com/` 之上又追加了一条，reqwest 的
@@ -795,7 +797,44 @@ async fn op_resolve(net: &Net, bvid: String) -> Result<Value, InvokeError> {
     if renditions.is_empty() {
         return Err(InvokeError::data("当前视频没有可用音频"));
     }
-    Ok(json!({ "bvid": bvid, "cid": cid, "renditions": renditions }))
+    let proxy = crate::bili_audio::global();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_nanos())
+        .unwrap_or_default();
+    let group = format!("{bvid}-{cid}-{nanos:x}");
+    // Each registered URL is one rendition. The frontend reloads the decoder
+    // between renditions; a proxy range request never mixes encodings.
+    let mut local = Vec::with_capacity(renditions.len());
+    for item in &renditions {
+        let urls: Vec<reqwest::Url> = item["urls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter_map(crate::bilibili::bili_audio_url)
+            .collect();
+        if urls.is_empty() {
+            continue;
+        }
+        let rendition = item["id"].as_i64().unwrap_or_default();
+        let token = crate::bili_audio::make_token(&bvid, cid, nanos, local.len());
+        let url = proxy
+            .register_with_group(&group, token, urls, rendition)
+            .map_err(|_| InvokeError::data("本机音频代理不可用"))?;
+        local.push(json!({
+            "id": rendition,
+            "bandwidth": item["bandwidth"].as_i64().unwrap_or(0),
+            "urls": [url],
+        }));
+        if local.len() >= crate::bilibili::MAX_RENDITIONS {
+            break;
+        }
+    }
+    if local.is_empty() {
+        return Err(InvokeError::data("当前视频没有可用音频"));
+    }
+    Ok(json!({ "bvid": bvid, "cid": cid, "renditions": local }))
 }
 
 async fn op_subtitles(
@@ -998,6 +1037,7 @@ mod tests {
     impl Drop for NetGuard {
         fn drop(&mut self) {
             *SESSION.lock().unwrap_or_else(|p| p.into_inner()) = Session::default();
+            crate::bili_audio::global().stop();
         }
     }
 
@@ -2036,34 +2076,33 @@ mod tests {
             })
         );
 
-        // 播放地址：view → playurl → 音轨按 AAC / 码率排序并过滤外链
+        // 播放地址：view → playurl → 音轨按 AAC / 码率排序并过滤外链，再注册进本机代理
         let resolved = ok(dispatch_with(
             &net,
             "bili_resolve",
             &json!({"bvid": TEST_BVID}),
         ));
-        assert_eq!(
-            resolved,
-            json!({
-                "bvid": TEST_BVID,
-                "cid": 123,
-                "renditions": [
-                    {
-                        "id": 30280,
-                        "bandwidth": 192000,
-                        "urls": [
-                            "https://upos-sz-mirrorcos.bilivideo.com/a.m4s",
-                            "https://upos-sz-mirrorali.bilivideo.com/a.m4s",
-                        ],
-                    },
-                    {
-                        "id": 30216,
-                        "bandwidth": 64000,
-                        "urls": ["https://upos-sz-mirrorcos.bilivideo.com/b.m4s"],
-                    },
-                ],
-            })
-        );
+        assert_eq!(resolved["bvid"], json!(TEST_BVID));
+        assert_eq!(resolved["cid"], json!(123));
+        let renditions = resolved["renditions"].as_array().unwrap();
+        assert_eq!(renditions.len(), 2);
+        assert_eq!(renditions[0]["id"], json!(30280));
+        assert_eq!(renditions[0]["bandwidth"], json!(192000));
+        assert_eq!(renditions[1]["id"], json!(30216));
+        assert_eq!(renditions[1]["bandwidth"], json!(64000));
+        let port = crate::bili_audio::global()
+            .local_port()
+            .expect("resolve starts the local audio proxy");
+        for (index, rendition) in renditions.iter().enumerate() {
+            let urls = rendition["urls"].as_array().unwrap();
+            assert_eq!(urls.len(), 1);
+            let url = urls[0].as_str().unwrap();
+            let prefix = format!("http://127.0.0.1:{port}/audio/{TEST_BVID}-123-");
+            assert!(url.starts_with(&prefix), "{url}");
+            assert!(url.ends_with(&format!("-{index}")), "{url}");
+        }
+        assert_eq!(crate::bili_audio::global().entries_count(), 2);
+        assert_eq!(crate::bili_audio::global().groups_count(), 1);
 
         // 字幕列表（fetchBody:false 只列轨道，不碰 CDN）
         let sub_query = subtitle_query(TEST_BVID, 123, MIXIN, 1702204169).unwrap();

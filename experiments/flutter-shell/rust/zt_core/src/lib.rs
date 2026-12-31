@@ -4,7 +4,7 @@
 //! 网络代理（`zt_core_api_request`）在 [`api`] 模块，本地数据库（`zt_core_db_*`）在
 //! [`db`] 模块，WebDAV 扫描与音频缓存（`zt_core_webdav_*`）在 [`webdav`] 模块，
 //! PocketBase 同步（`zt_core_sync_*`）在 [`sync`] 模块，B 站纯逻辑（`zt_core_bili_*`）在
-//! [`bilibili`] 模块。
+//! [`bilibili`] 模块，B 站音频本机代理（`zt_core_bili_audio_*`）在 [`bili_audio`] 模块。
 //!
 //! 所有返回 `*mut c_char` 的导出共用 [`zt_core_string_free`] 释放，出错一律是
 //! `{"ok":false,...}` 的 JSON，不会把 panic 或裸指针漏给宿主。
@@ -37,6 +37,10 @@ pub mod bilibili;
 // B 站网络命令层（对照原 `bili_*` Tauri 命令）：接进 `zt_core_bili_invoke` 的同一张方法表，
 // 持有进程级登录会话（可选经设备偏好落盘）。模块 pub 是为了让会话与请求构造能被测试直接调。
 pub mod bilibili_net;
+// B 站音频本机代理（loopback HTTP，对应原 `src-tauri/src/bili_audio.rs`）：注册 CDN 镜像组、
+// Range 转发与镜像切换。`bili_resolve` 注册音轨后返回这里的代理地址，对外的契约是
+// `zt_core_bili_audio_*`。
+pub mod bili_audio;
 
 const ABI_VERSION: u32 = 1;
 const CORE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-flutter-experiment");
