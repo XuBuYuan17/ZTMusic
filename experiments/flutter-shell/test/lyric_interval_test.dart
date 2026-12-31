@@ -36,7 +36,7 @@ List<double> _dotOpacities(WidgetTester tester) {
     of: find.descendant(of: find.byType(PlayerLyricsView), matching: find.byType(ExcludeSemantics)),
     matching: find.byType(Opacity),
   );
-  return tester.widgetList<Opacity>(hosts).map((Widget widget) => widget.opacity).toList();
+  return tester.widgetList<Opacity>(hosts).map((Opacity widget) => widget.opacity).toList();
 }
 
 void main() {

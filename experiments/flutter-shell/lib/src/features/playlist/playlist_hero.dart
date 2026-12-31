@@ -494,6 +494,7 @@ class _HeroPill extends StatelessWidget {
   final String label;
   final bool filled;
   final bool enabled;
+  final bool active;
   final Color? surface;
   final Color? foreground;
   final Color? activeSurface;

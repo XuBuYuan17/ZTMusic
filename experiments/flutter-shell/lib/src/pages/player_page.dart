@@ -184,7 +184,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
     final RenderObject? stageBox = _stageKey.currentContext?.findRenderObject();
     if (target is! RenderBox || stageBox is! RenderBox || !target.hasSize) return null;
     final Offset origin = target.localToGlobal(Offset.zero, ancestor: stageBox);
-    final Offset far = target.localToGlobal(target.size.bottomRight(Alignment.bottomRight), ancestor: stageBox);
+    final Offset far = target.localToGlobal(
+      Offset(target.size.width, target.size.height),
+      ancestor: stageBox,
+    );
     return Rect.fromPoints(origin, far);
   }
 
@@ -752,7 +755,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
           animation: _morph,
           builder: (context, _) {
             final double p = _morph.value;
-            final double elapsed = _morph.duration.inMilliseconds.toDouble() * p;
+            final double elapsed =
+                (_morph.duration ?? Duration.zero).inMilliseconds.toDouble() * p;
             // 出场层：chromeDuration 300ms 淡出 + 下移；入场层：45ms 后 contentDuration 420ms 淡入上移。
             final double outT = _morphSegment(elapsed, 0.0, _morphChrome.inMilliseconds.toDouble());
             final double inT = _morphSegment(

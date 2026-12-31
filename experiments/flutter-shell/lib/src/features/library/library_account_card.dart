@@ -324,7 +324,7 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
   static const Duration _rollDuration = Duration(milliseconds: 560);
   static const Duration _hoverDuration = Duration(milliseconds: 180);
   static const double _liftY = 2.0;
-  static const RegExp _parts = RegExp(r'^(\d+(?:\.\d+)?)(.*)$');
+  static final RegExp _parts = RegExp(r'^(\d+(?:\.\d+)?)(.*)$');
 
   late final AnimationController _roller = AnimationController(
     vsync: this,

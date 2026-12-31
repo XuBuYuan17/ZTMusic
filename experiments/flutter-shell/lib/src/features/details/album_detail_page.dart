@@ -442,20 +442,14 @@ class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     required this.title,
     required this.mobile,
-    this.action,
-    this.onAction,
   });
 
   final String title;
   final bool mobile;
-  final String? action;
-  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final String? label = action;
-    final VoidCallback? onTap = onAction;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -472,25 +466,6 @@ class _SectionHeader extends StatelessWidget {
             ),
           ),
         ),
-        if (label != null && onTap != null)
-          ZtPressable(
-            onTap: onTap,
-            semanticLabel: label,
-            pressedScale: 0.96,
-            hoverColor: c.hover,
-            borderRadius: BorderRadius.circular(999),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: c.textSecondary,
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }

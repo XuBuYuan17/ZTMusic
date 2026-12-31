@@ -140,7 +140,7 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel>
     if (!_autoplayEnabled) return;
     if (_paused) {
       // `.pc-dot-fill` 用 `animation-play-state: paused` 冻结在当前进度。
-      _progress.pause();
+      _progress.stop(canceled: false);
     } else {
       _resume();
     }
