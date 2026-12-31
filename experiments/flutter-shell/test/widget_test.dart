@@ -10,46 +10,36 @@ Widget _app(TargetPlatform platform) => ProviderScope(
       child: const ZtExperimentApp(),
     );
 
-void _useTallViewport(WidgetTester tester) {
-  final Size originalSize = tester.view.physicalSize;
-  final double originalRatio = tester.view.devicePixelRatio;
-  addTearDown(() {
-    tester.view.physicalSize = originalSize;
-    tester.view.devicePixelRatio = originalRatio;
-  });
-  tester.view.devicePixelRatio = 1.0;
-  tester.view.physicalSize = const Size(1400, 2400);
-}
-
 void main() {
   group('桌面外壳', () {
     testWidgets('桌面外壳渲染侧栏与资料库页', (tester) async {
-      _useTallViewport(tester);
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(NavigationBar), findsNothing);
       // 折叠图标侧栏：无文字 logo，用首页图标确认 rail 存在
       expect(find.byIcon(Icons.home_outlined), findsOneWidget);
+      // 资料库 PC 版内容是长列表：先滚到歌单柜标题与最近播放区
+      await tester.scrollUntilVisible(find.text('私人歌单'), 220, scrollable: find.byType(Scrollable).first);
       expect(find.text('私人歌单'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('最近播放'), 220, scrollable: find.byType(Scrollable).first);
       expect(find.text('最近播放'), findsWidgets);
       // 底部播放条存在
       expect(find.byIcon(Icons.skip_previous_rounded), findsOneWidget);
     });
 
     testWidgets('资料库扇形封面可打开歌单详情', (tester) async {
-      _useTallViewport(tester);
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // PC 歌单柜默认网格视图，先切到手牌（browse）视图再点扇形封面
+      // PC 歌单柜默认网格视图，先滚到模式键切到手牌（browse）视图再点扇形封面
       final browse = find.byKey(const ValueKey('library-mode-browse'));
-      await tester.ensureVisible(browse);
+      await tester.scrollUntilVisible(browse, 220, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       await tester.tap(browse);
       await tester.pumpAndSettle();
       final cover = find.byKey(const ValueKey('fan-cover-radar'));
-      await tester.ensureVisible(cover);
+      await tester.scrollUntilVisible(cover, 220, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       await tester.tap(cover);
       // 等页面切换的 AnimatedSwitcher 完成，旧页面才会移出树
@@ -60,7 +50,6 @@ void main() {
     });
 
     testWidgets('设置页显示内核检测状态并可切换主题', (tester) async {
-      _useTallViewport(tester);
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
