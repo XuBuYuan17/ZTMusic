@@ -342,12 +342,13 @@ void main() {
       final LikeController controller = container.read(likeProvider.notifier);
 
       final Future<LikeToggleResult> first = controller.toggle(_track);
-      final LikeToggleResult other = await controller.toggle(_likedTrack);
-      expect(other.ok, isTrue);
+      final Future<LikeToggleResult> second = controller.toggle(_likedTrack);
+      // 两次请求都已在途（共用同一门控），互不阻塞
       expect(service.likeCalls.length, 2);
 
       service.likeGate!.complete(ServiceResult<bool>.ok(true));
       expect((await first).ok, isTrue);
+      expect((await second).ok, isTrue);
       expect(container.read(likeProvider), <String, bool>{
         'like-1': true,
         'like-2': false,
