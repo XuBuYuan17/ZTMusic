@@ -44,8 +44,28 @@
 | `stop` | — | 会话命令 `stop`（关悬浮歌词/蓝牙歌词会话、清队列）；被拒时 `controller.stop()+clearMediaItems()` | `{state:{…}}` |
 | `getState` | — | 会话命令 `state` | `{state:{…, snapshot:{…}}}` |
 
+播放桥接补齐（本轮，Dart 门面同名列）：
+
+| 方法 | 入参 | 原生动作（服务 `execute` action） | 返回 |
+|---|---|---|---|
+| `next` / `previous` | — | 会话命令 `next` / `previous`（服务侧 `seekToNextMediaItem`/`seekToPreviousMediaItem`）；被拒时 controller 同名调用 | `{state:{…}}` |
+| `setVolume` | `volume`（0..1） | 会话命令 `volume{volume}`（服务侧用户音量，叠加响度系数）；被拒时 `controller.volume =` | `{state:{…}}` |
+| `setPlayMode` | `mode`：`list`/`repeat`/`shuffle` | 会话命令 `mode{mode}`（`repeat`→`REPEAT_MODE_ONE`，`list`→`REPEAT_MODE_ALL`）；被拒时 controller 的 `setShuffleModeEnabled`/`setRepeatMode` | `{state:{…}}` |
+| `switchSource` | `id, index, token, choice, quality?, remember?, url?, attenuationDb?` | 会话命令 `switchSource`（校验与换源全在服务 `StreamResolver`，无 controller 兜底，拒绝即回错） | `{state:{…}}` |
+| `setOverlayEnabled` | `enabled, bilingual?, locked?, through?, opacity?, fontSize?, font?` | 会话命令 `overlay`；打开前检查 `Settings.canDrawOverlays`（无权限回 `permission_denied`），无 controller 兜底 | `{state:{…, snapshot:{…}}}` |
+| `setBluetoothLyricsEnabled` | `enabled` | 会话命令 `bluetoothLyrics{enabled}`，无 controller 兜底 | `{state:{…, snapshot:{…}}}` |
+| `setLoudnessEnabled` | `enabled` | 会话命令 `loudness{enabled}`，无 controller 兜底 | `{state:{…, snapshot:{…}}}` |
+| `lyricsSync` | `key, lines:[{at,text,translation?}], instrumental?` | 会话命令 `lyricsSync`（写共享歌词缓存，key 需与当前曲目 `NativeLyricsRepository.key` 一致） | `{accepted:bool}` |
+| `lyricsInvalidate` | `key` | 会话命令 `lyricsInvalidate` | `{accepted:true}` |
+
 `state` 字段：`connected, playing, positionMs, durationMs, index, trackId, title, artist, queueLength,
-buffering, ended, volume, error`；来自服务快照时另有 `mode`、`revision`（`getState` 还会内嵌完整 `snapshot`）。
+buffering, ended, volume, error`；来自服务快照时另有 `mode`、`revision`（`getState` 及本轮三个开关方法会内嵌完整 `snapshot`，
+可读 `overlayEnabled`/`overlayVisible`/`overlayPermission`/`overlayRequested`/`overlaySettings`/`bluetoothLyricsEnabled`/
+`audioSourceChoice`/`audioSourceNotice`/`sourceSwitchStatus` 等字段）。
+
+服务 `execute` 的 action 覆盖情况：`state`、`queue`/`start`、`play`、`pause`、`next`、`previous`、`seek`、`volume`、`loudness`、
+`mode`、`stop`、`switchSource`、`overlay`、`bluetoothLyrics`、`lyricsSync`、`lyricsInvalidate` 均已桥接；
+只有 `journal` 未单独桥接——`listeningJournal` 直接读本地 SQLite，不触发服务侧的 `journal.sample(player)`。
 
 ## EventChannel
 
@@ -71,14 +91,19 @@ buffering, ended, volume, error`；来自服务快照时另有 `mode`、`revisio
   `NativePlaybackStore.configuration()` 继承上一次的同名字段（显式传入优先），所以配置只需设一次。
   Dart 侧还没暴露这三个入参，账号/音源配置属于后续里程碑。
 - 会话命令与控制器连接各有超时（连接 6s、命令 8s），超时回 `result.error`，Dart 侧降级为 null，不会让 Future 悬死。
-- 未桥接的原生能力：`switchSource`、`volume`、`loudness{enabled}`、`overlay`、`bluetoothLyrics`、`journal` 写、
-  `lyricsSync`/`lyricsInvalidate`（`shareImage` / `cacheChunk` 同理，见待办）。
+- `next`/`previous` 服务与兜底都调用 `seekToNextMediaItem`/`seekToPreviousMediaItem`：单曲循环模式下不会自动跨曲，
+  只跳到相邻曲目（与原服务语义一致）。
+- `switchSource` 没有 controller 侧兜底，且服务要求调用方自己给出当前曲目的 `id`/`index` 和唯一的 `token`
+  （`sourceSwitch != null` 时第二次切换会被拒绝）；插件不做前端解析，`choice`/`url` 原样交给服务校验。
+- `setOverlayEnabled` / `setBluetoothLyricsEnabled` / `setLoudnessEnabled` 只在服务侧生效（无 controller 兜底），
+  服务命令被拒绝或超时回 `result.error`，Dart 侧为 null。
+- 服务 `journal` 动作未单独桥接：`listeningJournal{cursor}` 直接读本地 SQLite（不触发采样），
+  需要服务采样时用 `stop` 或等服务的 `Player.Listener`/检查点定时器。
+- 仍未桥接的原生能力：`shareImage`、`cacheStatus` / `cacheChunk`（见待办）。
 
 ## 待办
 
 - `shareImage`（Activity chooser + FileProvider URI 授权）与 `cacheStatus` / `cacheChunk`（本地音频缓存写入）。
-- 播放控制面补全：`next` / `previous`（`controller.seekToNextMediaItem()`）、`switchSource`（换音源，UI 需要）、
-  `volume` / `loudness` / `overlay` / `bluetoothLyrics` / `lyricsSync`，都复用同一套 `sendServiceCommand`。
 - 把 `base` / `cookie` / `quality` 提到 `ZtPlayer.prepare` 的具名参数上（原生侧已支持透传与继承），跟账号里程碑一起做。
 - 队列带直链时的检查点恢复：要么让 Dart 侧只传稳定 `id`，要么给 `PlaybackService.mediaItem()` 加直链分支（会破坏
   与 `origin/main` 的逐行一致，需先定夺）。

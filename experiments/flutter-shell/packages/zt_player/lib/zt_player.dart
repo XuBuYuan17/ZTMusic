@@ -49,6 +49,110 @@ class ZtPlayer {
   /// 停止并清空原生队列（同时关悬浮歌词/蓝牙歌词的当次会话）。
   static Future<Map<String, dynamic>?> stop() async => _stateOf(await _invoke('stop'));
 
+  /// 下一首（服务 `next`；服务拒绝时退回 controller 的 `seekToNextMediaItem`）。
+  static Future<Map<String, dynamic>?> next() async => _stateOf(await _invoke('next'));
+
+  /// 上一首（服务 `previous`；服务拒绝时退回 controller 的 `seekToPreviousMediaItem`）。
+  static Future<Map<String, dynamic>?> previous() async => _stateOf(await _invoke('previous'));
+
+  /// 设置用户音量（0.0～1.0，越界会夹紧）。服务侧会再乘以响度均衡系数；返回的是用户音量语义的 state。
+  static Future<Map<String, dynamic>?> setVolume(double volume) async {
+    if (!volume.isFinite) return null;
+    final double clamped = volume.clamp(0.0, 1.0).toDouble();
+    return _stateOf(await _invoke('setVolume', <String, Object?>{'volume': clamped}));
+  }
+
+  /// 切换播放模式：`list`（列表）/ `repeat`（单曲循环）/ `shuffle`（随机）。
+  /// 与 `prepare(mode:)` 同义，服务侧把 `repeat` 映射为 `REPEAT_MODE_ONE`、`list` 映射为 `REPEAT_MODE_ALL`。
+  static Future<Map<String, dynamic>?> setPlayMode(String mode) async =>
+      _stateOf(await _invoke('setPlayMode', <String, Object?>{'mode': mode}));
+
+  /// 切换当前曲目的音源（服务端 `switchSource`）。
+  ///
+  /// [id] / [index] 必须与原生当前曲目一致；[token] 是单次切换标识（1～80 位字母数字或 `-`，切换未结束时服务会拒绝第二次）；
+  /// [choice] 为 `auto`、`netease`、`plugin:xxx` 或跨源绑定（`bilibili:BV...` / `netease:...`），
+  /// 非 `auto` 且不是跨源绑定时需带 HTTPS 的 [url]（可选 [attenuationDb]，-60～0）。
+  /// [quality] 取 `standard|higher|exhigh|lossless`；[remember] 为 true 时成功加载后记住该绑定。
+  static Future<Map<String, dynamic>?> switchSource({
+    required String id,
+    required int index,
+    required String token,
+    required String choice,
+    String quality = 'standard',
+    bool remember = false,
+    String? url,
+    double? attenuationDb,
+  }) async {
+    final Map<String, Object?> arguments = <String, Object?>{
+      'id': id,
+      'index': index,
+      'token': token,
+      'choice': choice,
+      'quality': quality,
+      'remember': remember,
+      if (url != null && url.isNotEmpty) 'url': url,
+      if (attenuationDb != null && attenuationDb.isFinite) 'attenuationDb': attenuationDb,
+    };
+    return _stateOf(await _invoke('switchSource', arguments));
+  }
+
+  /// 开/关悬浮歌词；可选样式参数在打开时透传给服务（缺省沿用 `overlay-lyrics` 偏好）。
+  /// 打开需要 `SYSTEM_ALERT_WINDOW` 权限（无权限时原生回错，返回 null）。
+  /// 返回的 state 内嵌 `snapshot`（含 `overlayEnabled`/`overlayVisible`/`overlaySettings`）。
+  static Future<Map<String, dynamic>?> setOverlayEnabled(
+    bool enabled, {
+    bool? bilingual,
+    bool? locked,
+    bool? through,
+    double? opacity,
+    double? fontSize,
+    String? font,
+  }) async {
+    final Map<String, Object?> arguments = <String, Object?>{
+      'enabled': enabled,
+      if (bilingual != null) 'bilingual': bilingual,
+      if (locked != null) 'locked': locked,
+      if (through != null) 'through': through,
+      if (opacity != null && opacity.isFinite) 'opacity': opacity,
+      if (fontSize != null && fontSize.isFinite) 'fontSize': fontSize,
+      if (font != null && font.isNotEmpty) 'font': font,
+    };
+    return _stateOf(await _invoke('setOverlayEnabled', arguments));
+  }
+
+  /// 开/关蓝牙歌词（AVRCP 会话标题显示当前歌词行）；返回的 state 内嵌 `snapshot`（含 `bluetoothLyricsEnabled`）。
+  static Future<Map<String, dynamic>?> setBluetoothLyricsEnabled(bool enabled) async =>
+      _stateOf(await _invoke('setBluetoothLyricsEnabled', <String, Object?>{'enabled': enabled}));
+
+  /// 开/关响度均衡（按曲目衰减元数据调整输出音量）；返回的 state 内嵌 `snapshot`。
+  static Future<Map<String, dynamic>?> setLoudnessEnabled(bool enabled) async =>
+      _stateOf(await _invoke('setLoudnessEnabled', <String, Object?>{'enabled': enabled}));
+
+  /// 把前端解析好的歌词交给原生共享缓存（`key` 需与原生当前曲目一致，如 `netease:<id>`）。
+  /// 返回服务是否接受（`false` 通常是 key 不匹配或空歌词且非纯音乐），非 Android / 命令失败为 null。
+  static Future<bool?> lyricsSync({
+    required String key,
+    required List<ZtLyricLine> lines,
+    bool instrumental = false,
+  }) async {
+    final Map<String, dynamic>? result = await _invoke('lyricsSync', <String, Object?>{
+      'key': key,
+      'lines': <Map<String, Object?>>[
+        for (final ZtLyricLine line in lines) line.toMap(),
+      ],
+      if (instrumental) 'instrumental': true,
+    });
+    if (result == null) return null;
+    return result['accepted'] == true;
+  }
+
+  /// 让原生丢弃指定曲目的歌词缓存（key 不匹配当前曲目时服务返回 true 但不改动）。
+  static Future<bool?> lyricsInvalidate(String key) async {
+    final Map<String, dynamic>? result = await _invoke('lyricsInvalidate', <String, Object?>{'key': key});
+    if (result == null) return null;
+    return result['accepted'] == true;
+  }
+
   /// 主动读一次状态；原生服务在跑时返回里会带完整快照 `state['snapshot']`（听歌模式、音量、队列曲目等）。
   static Future<Map<String, dynamic>?> getState() async => _stateOf(await _invoke('getState'));
 
@@ -263,6 +367,12 @@ class ZtLyricLine {
   final int at;
   final String text;
   final String translation;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+        'at': at,
+        'text': text,
+        'translation': translation,
+      };
 }
 
 class ZtLyricLookup {

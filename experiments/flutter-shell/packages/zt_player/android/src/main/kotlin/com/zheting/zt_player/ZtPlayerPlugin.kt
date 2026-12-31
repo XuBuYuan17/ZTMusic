@@ -194,6 +194,20 @@ class ZtPlayerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChan
                 }
             }
             "stop" -> withController(reply) { control -> stopPlayback(control, reply) }
+            "next" -> withController(reply) { control -> skipTrack(control, reply, forward = true) }
+            "previous" -> withController(reply) { control -> skipTrack(control, reply, forward = false) }
+            "setVolume" -> withController(reply) { control -> setVolumeCommand(call, control, reply) }
+            "setPlayMode" -> withController(reply) { control -> setPlayModeCommand(call, control, reply) }
+            "switchSource" -> withController(reply) { control -> switchSourceCommand(call, control, reply) }
+            "setOverlayEnabled" -> withController(reply) { control -> setOverlayEnabledCommand(call, control, reply) }
+            "setBluetoothLyricsEnabled" -> withController(reply) { control ->
+                toggleSettingCommand(call, control, reply, "bluetoothLyrics")
+            }
+            "setLoudnessEnabled" -> withController(reply) { control ->
+                toggleSettingCommand(call, control, reply, "loudness")
+            }
+            "lyricsSync" -> withController(reply) { control -> lyricsSyncCommand(call, control, reply) }
+            "lyricsInvalidate" -> withController(reply) { control -> lyricsInvalidateCommand(call, control, reply) }
             "getState" -> withController(reply) { control ->
                 sendServiceCommand(control, JSONObject().put("action", "state")) { snapshot ->
                     replyState(reply, control, snapshot, withSnapshot = true)
@@ -424,6 +438,163 @@ class ZtPlayerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChan
                 control.clearMediaItems()
             }
             replyState(reply, control, snapshot)
+        }
+    }
+
+    /** 上一首/下一首：与服务的 `seekToNextMediaItem`/`seekToPreviousMediaItem` 语义一致（受模式影响，不做跨端跳转）。 */
+    private fun skipTrack(control: MediaController, reply: ReplyOnce, forward: Boolean) {
+        val action = if (forward) "next" else "previous"
+        sendServiceCommand(control, JSONObject().put("action", action)) { snapshot ->
+            if (snapshot == null) runCatching {
+                if (forward) control.seekToNextMediaItem() else control.seekToPreviousMediaItem()
+            }
+            replyState(reply, control, snapshot)
+        }
+    }
+
+    private fun setVolumeCommand(call: MethodCall, control: MediaController, reply: ReplyOnce) {
+        val volume = call.argument<Number>("volume")?.toDouble()
+        if (volume == null || !volume.isFinite() || volume < 0.0 || volume > 1.0) {
+            reply.error("invalid_arguments", "setVolume 需要 0..1 的 volume")
+            return
+        }
+        val payload = JSONObject().put("action", "volume").put("data", JSONObject().put("volume", volume))
+        sendServiceCommand(control, payload) { snapshot ->
+            // 服务侧会把用户音量乘上响度均衡系数；退回 controller 时只能直接设输出音量。
+            if (snapshot == null) runCatching { control.volume = volume.toFloat() }
+            replyState(reply, control, snapshot)
+        }
+    }
+
+    private fun setPlayModeCommand(call: MethodCall, control: MediaController, reply: ReplyOnce) {
+        val mode = call.argument<String>("mode")
+        if (mode == null || mode !in MODES) {
+            reply.error("invalid_arguments", "setPlayMode 需要 list/repeat/shuffle")
+            return
+        }
+        val payload = JSONObject().put("action", "mode").put("data", JSONObject().put("mode", mode))
+        sendServiceCommand(control, payload) { snapshot ->
+            if (snapshot == null) runCatching {
+                control.setShuffleModeEnabled(mode == "shuffle")
+                control.setRepeatMode(if (mode == "repeat") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL)
+            }
+            replyState(reply, control, snapshot)
+        }
+    }
+
+    /** 换音源完全由服务的 `StreamResolver` 完成，没有 controller 侧兜底：服务拒绝即回错。 */
+    private fun switchSourceCommand(call: MethodCall, control: MediaController, reply: ReplyOnce) {
+        val id = call.argument<String>("id")?.takeIf { it.isNotBlank() }
+        val index = call.argument<Number>("index")?.toInt()
+        val token = call.argument<String>("token")?.takeIf { TOKEN_PATTERN.matches(it) }
+        val choice = call.argument<String>("choice")?.takeIf { it.isNotBlank() }
+        val quality = call.argument<String>("quality") ?: "standard"
+        if (id == null || index == null || index < 0 || token == null || choice == null || quality !in QUALITIES) {
+            reply.error(
+                "invalid_arguments",
+                "switchSource 需要 id/index≥0/token(1..80 位字母数字或 -)/choice，quality 为 standard|higher|exhigh|lossless",
+            )
+            return
+        }
+        val data = JSONObject()
+            .put("id", id)
+            .put("index", index)
+            .put("token", token)
+            .put("choice", choice)
+            .put("quality", quality)
+        if (call.argument<Any?>("remember") == true) data.put("remember", true)
+        call.argument<String>("url")?.takeIf { it.isNotBlank() }?.let { data.put("url", it) }
+        call.argument<Number>("attenuationDb")?.toDouble()
+            ?.takeIf { it.isFinite() && it in -60.0..0.0 }
+            ?.let { data.put("attenuationDb", it) }
+        val payload = JSONObject().put("action", "switchSource").put("data", data)
+        sendServiceCommand(control, payload) { snapshot ->
+            if (snapshot != null) replyState(reply, control, snapshot)
+            else reply.error("playback_command_failed", "原生播放服务拒绝了 switchSource 命令")
+        }
+    }
+
+    private fun setOverlayEnabledCommand(call: MethodCall, control: MediaController, reply: ReplyOnce) {
+        val enabled = call.argument<Any?>("enabled") as? Boolean
+        if (enabled == null) {
+            reply.error("invalid_arguments", "setOverlayEnabled 需要布尔值 enabled")
+            return
+        }
+        if (enabled && !android.provider.Settings.canDrawOverlays(appContext)) {
+            reply.error("permission_denied", "缺少悬浮窗权限（SYSTEM_ALERT_WINDOW）")
+            return
+        }
+        val data = JSONObject().put("enabled", enabled)
+        (call.argument<Any?>("bilingual") as? Boolean)?.let { data.put("bilingual", it) }
+        (call.argument<Any?>("locked") as? Boolean)?.let { data.put("locked", it) }
+        (call.argument<Any?>("through") as? Boolean)?.let { data.put("through", it) }
+        call.argument<Number>("opacity")?.toDouble()?.takeIf { it.isFinite() }?.let { data.put("opacity", it) }
+        call.argument<Number>("fontSize")?.toDouble()?.takeIf { it.isFinite() }?.let { data.put("fontSize", it) }
+        call.argument<String>("font")?.takeIf { it.isNotBlank() }?.let { data.put("font", it) }
+        val payload = JSONObject().put("action", "overlay").put("data", data)
+        sendServiceCommand(control, payload) { snapshot ->
+            if (snapshot == null) reply.error("playback_command_failed", "原生播放服务拒绝了 overlay 命令")
+            else replyState(reply, control, snapshot, withSnapshot = true)
+        }
+    }
+
+    /** 服务侧纯开关类命令（`loudness` / `bluetoothLyrics`），入参都是 `data.enabled`，没有 controller 兜底。 */
+    private fun toggleSettingCommand(call: MethodCall, control: MediaController, reply: ReplyOnce, action: String) {
+        val enabled = call.argument<Any?>("enabled") as? Boolean
+        if (enabled == null) {
+            reply.error("invalid_arguments", "${call.method} 需要布尔值 enabled")
+            return
+        }
+        val payload = JSONObject().put("action", action).put("data", JSONObject().put("enabled", enabled))
+        sendServiceCommand(control, payload) { snapshot ->
+            if (snapshot == null) reply.error("playback_command_failed", "原生播放服务拒绝了 $action 命令")
+            else replyState(reply, control, snapshot, withSnapshot = true)
+        }
+    }
+
+    /** `lyricsSync` 的返回值是 `{accepted}` 而不是快照，不能走 [replyState]；[sendServiceCommand] 原样交付 JSON。 */
+    private fun lyricsSyncCommand(call: MethodCall, control: MediaController, reply: ReplyOnce) {
+        val key = call.argument<String>("key")?.takeIf { it.isNotBlank() }
+        val rawLines = call.argument<Any?>("lines") as? List<*>
+        if (key == null || rawLines == null) {
+            reply.error("invalid_arguments", "lyricsSync 需要非空 key 与 lines 数组")
+            return
+        }
+        if (rawLines.size > MAX_LYRIC_LINES) {
+            reply.error("invalid_arguments", "歌词行数超过 $MAX_LYRIC_LINES")
+            return
+        }
+        val lines = JSONArray()
+        for (row in rawLines) {
+            val map = stringKeyMap(row)
+            val at = map?.get("at") as? Number
+            val text = map?.get("text") as? String
+            if (map == null || at == null || text == null) {
+                reply.error("invalid_arguments", "lines 每项需要 {at:数字, text:字符串, translation?:字符串}")
+                return
+            }
+            val translation = map["translation"] as? String ?: ""
+            lines.put(JSONObject().put("at", at.toLong()).put("text", text).put("translation", translation))
+        }
+        val data = JSONObject().put("key", key).put("lines", lines)
+        if (call.argument<Any?>("instrumental") == true) data.put("instrumental", true)
+        val payload = JSONObject().put("action", "lyricsSync").put("data", data)
+        sendServiceCommand(control, payload) { result ->
+            if (result == null) reply.error("playback_command_failed", "原生播放服务拒绝了 lyricsSync 命令")
+            else reply.success(JSONObject().put("accepted", result.optBoolean("accepted")))
+        }
+    }
+
+    private fun lyricsInvalidateCommand(call: MethodCall, control: MediaController, reply: ReplyOnce) {
+        val key = call.argument<String>("key")
+        if (key.isNullOrBlank()) {
+            reply.error("invalid_arguments", "lyricsInvalidate 需要非空 key")
+            return
+        }
+        val payload = JSONObject().put("action", "lyricsInvalidate").put("data", JSONObject().put("key", key))
+        sendServiceCommand(control, payload) { result ->
+            if (result == null) reply.error("playback_command_failed", "原生播放服务拒绝了 lyricsInvalidate 命令")
+            else reply.success(JSONObject().put("accepted", result.optBoolean("accepted", true)))
         }
     }
 
@@ -718,6 +889,9 @@ class ZtPlayerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChan
         const val COMMAND_TIMEOUT_MS = 8000L
         val SESSION_HOSTS = setOf("song", "bili", "local")
         val MODES = setOf("list", "shuffle", "repeat")
+        val QUALITIES = setOf("standard", "higher", "exhigh", "lossless")
+        val TOKEN_PATTERN = Regex("[a-zA-Z0-9-]{1,80}")
         val RESOLVER_KEYS = listOf("base", "cookie", "quality")
+        const val MAX_LYRIC_LINES = 6000
     }
 }
