@@ -88,6 +88,7 @@ class ZtCore {
   late final _DbOneArgDart? _biliAudioStart = _lookupJsonOneArg('zt_core_bili_audio_start');
   late final _DbOneArgDart? _biliAudioStop = _lookupJsonOneArg('zt_core_bili_audio_stop');
   late final _DbOneArgDart? _biliAudioStatus = _lookupJsonOneArg('zt_core_bili_audio_status');
+  late final _DbOneArgDart? _sourcesInvoke = _lookupJsonOneArg('zt_core_sources_invoke');
 
   _ApiRequestDart? _lookupApiRequest() {
     try {
@@ -562,6 +563,29 @@ class ZtCore {
 
   Map<String, dynamic> biliAudioStatus() =>
       _callJsonOneArg(_biliAudioStatus, 'zt_core_bili_audio_status', const <String, dynamic>{});
+
+  /// 音源 Provider 契约/注册表/归一化能力探测。
+  bool get supportsSources => _sourcesInvoke != null;
+
+  /// 调用 Rust 核的 sources 分发（list_providers / provider_caps /
+  /// default_provider / normalize_track / same_track / parse_track_key /
+  /// netease_encrypt）。
+  Map<String, dynamic> sourcesInvoke(String method, {Map<String, dynamic>? args}) {
+    final fn = _sourcesInvoke;
+    if (fn == null) {
+      return {'ok': false, 'result': null, 'error': 'zt_core_sources_invoke unavailable'};
+    }
+    final payload = <String, dynamic>{
+      'method': method,
+      if (args != null) 'args': args,
+    };
+    final ptr = jsonEncode(payload).toNativeUtf8();
+    try {
+      return _decodeOrError(fn(ptr), 'zt_core_sources_invoke');
+    } finally {
+      calloc.free(ptr);
+    }
+  }
 
   bool hostAllowed(String host) {
     final ptr = host.toNativeUtf8();

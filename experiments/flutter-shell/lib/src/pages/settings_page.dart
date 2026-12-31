@@ -92,6 +92,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           if (core.supportsMedia) '媒体会话',
           if (core.supportsNagi) 'Nagi 桥',
           if (core.supportsBili) 'B站',
+          if (core.supportsBiliAudio) 'B站音频代理',
+          if (core.supportsSources) '音源注册表',
         ];
         _caps = caps.isEmpty ? '仅基础导出' : caps.join(' · ');
         _hostChecks = {
