@@ -260,7 +260,7 @@ class SyncAccountController extends Notifier<SyncAccountState> {
         );
         return false;
       }
-      return _applySession(
+      return await _applySession(
         base: target,
         token: token,
         recordId: record.id,
@@ -307,7 +307,7 @@ class SyncAccountController extends Notifier<SyncAccountState> {
       final _AccountRecord record = _readRecord(response['record'], fallbackEmail: mail);
       final String token = _asString(response['token']);
       if (token.isNotEmpty && record.id.isNotEmpty) {
-        return _applySession(
+        return await _applySession(
           base: target,
           token: token,
           recordId: record.id,
