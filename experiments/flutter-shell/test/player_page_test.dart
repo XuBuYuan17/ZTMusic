@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zt_flutter_exp/src/models/models.dart';
 import 'package:zt_flutter_exp/src/pages/player_page.dart';
 import 'package:zt_flutter_exp/src/services/music_service.dart';
+import 'package:zt_flutter_exp/src/state/account_providers.dart';
 import 'package:zt_flutter_exp/src/state/lyric_providers.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';

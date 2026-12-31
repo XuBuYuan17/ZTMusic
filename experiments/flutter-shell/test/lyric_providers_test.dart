@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zt_flutter_exp/src/models/models.dart';
 import 'package:zt_flutter_exp/src/services/music_service.dart';
+import 'package:zt_flutter_exp/src/state/account_providers.dart';
 import 'package:zt_flutter_exp/src/state/lyric_providers.dart';
 import 'package:zt_flutter_exp/src/widgets/lyric_view.dart' show ZtLyricLine, ztDemoLyricLines;
 
@@ -45,7 +46,7 @@ _Harness _harness({bool available = true}) {
   );
   // 挂一个监听保持 provider 存活，并让断言读到最新状态。
   final ProviderSubscription<LyricState> subscription =
-      container.listen<LyricState>(lyricProvider, (LyricState previous, LyricState next) {});
+      container.listen<LyricState>(lyricProvider, (LyricState? previous, LyricState next) {});
   addTearDown(subscription.close);
   addTearDown(container.dispose);
   return (container: container, service: service);

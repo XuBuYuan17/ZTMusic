@@ -57,7 +57,6 @@ class _FakeMusicService extends MusicService {
   _FakeMusicService({
     this.likeResult,
     this.likeGate,
-    this.likelistIds = const <String>[],
   }) : super(coreRequest: _unusedCoreRequest);
 
   /// like 的返回；null 表示成功。
@@ -70,7 +69,7 @@ class _FakeMusicService extends MusicService {
   Object? likeThrows;
 
   /// likelist 返回的 id 列表（用于「刷新喜欢页」断言）。
-  List<String> likelistIds;
+  List<String> likelistIds = <String>[];
 
   final List<_LikeCall> likeCalls = <_LikeCall>[];
   final List<String> likelistUids = <String>[];
