@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/mock_data.dart';
 import '../models/models.dart';
 import '../player/android_playback_bridge.dart';
+import '../player/playback_url_fetcher.dart';
+import 'account_providers.dart';
 
 enum ZtView {
   library,
@@ -86,8 +88,15 @@ class PlayerState {
 }
 
 class PlayerController extends Notifier<PlayerState> {
+  PlayerController({TrackUrlFetcher? urlFetcher})
+      : _injectedUrlFetcher = urlFetcher;
+
   double _lastVolume = 0.8;
   final AndroidPlaybackBridge _bridge = AndroidPlaybackBridge();
+  final TrackUrlFetcher? _injectedUrlFetcher;
+  final PrepareSequence _prepareSequence = PrepareSequence();
+  TrackUrlFetcher? _resolvedUrlFetcher;
+  bool _urlFetcherResolved = false;
 
   @override
   PlayerState build() {
@@ -101,10 +110,60 @@ class PlayerController extends Notifier<PlayerState> {
     return PlayerState(queue: ztTracks, index: 0, playing: false);
   }
 
+  /// Android 播放路径取直链能力：优先用注入的 [_injectedUrlFetcher]（测试用），
+  /// 否则懒读 `musicServiceProvider`。非 Android 不会调用到这里。
+  TrackUrlFetcher? _resolveUrlFetcher() {
+    final TrackUrlFetcher? injected = _injectedUrlFetcher;
+    if (injected != null) return injected;
+    if (!_urlFetcherResolved) {
+      _urlFetcherResolved = true;
+      try {
+        _resolvedUrlFetcher =
+            MusicServiceUrlFetcher(ref.read(musicServiceProvider)).fetch;
+      } catch (_) {
+        _resolvedUrlFetcher = null;
+      }
+    }
+    return _resolvedUrlFetcher;
+  }
+
   /// 仅 Android 下发原生命令；不 await、不抛异常，保证状态机先立即更新。
   void _dispatch(Future<void> Function() command) {
     if (!_bridge.enabled) return;
     unawaited(command());
+  }
+
+  /// Android 切歌准备：状态先同步更新（UI 不阻塞），再异步取当前曲目直链并下发队列。
+  /// 只取当前曲目直链，其余队列项 url 留空由原生 `StreamResolver` 解析；
+  /// 取直链失败仍下发队列；期间再次切歌则旧结果按序号丢弃。
+  void _prepareAndroidQueue() {
+    if (!_bridge.enabled) return;
+    final List<ZtTrack> queue = state.queue;
+    if (queue.isEmpty) return;
+    final int index = state.index.clamp(0, queue.length - 1).toInt();
+    final int sequence = _prepareSequence.begin();
+    final ZtTrack current = queue[index];
+    unawaited(_prepareAndroidQueueAsync(sequence, queue, index, current));
+  }
+
+  Future<void> _prepareAndroidQueueAsync(
+    int sequence,
+    List<ZtTrack> queue,
+    int index,
+    ZtTrack current,
+  ) async {
+    final Map<String, String>? urls = await fetchCurrentTrackUrlMap(
+      current,
+      fetcher: _resolveUrlFetcher(),
+      isStale: () => !_prepareSequence.isCurrent(sequence),
+    );
+    if (urls == null || !_prepareSequence.isCurrent(sequence)) return;
+    await _bridge.prepareQueue(
+      queue,
+      index,
+      playWhenReady: state.playing,
+      urls: urls,
+    );
   }
 
   void setVolume(double value) {
@@ -132,16 +191,14 @@ class PlayerController extends Notifier<PlayerState> {
   void next() {
     final nextIndex = (state.index + 1) % state.queue.length;
     state = state.copyWith(index: nextIndex, positionMs: 0);
-    _dispatch(() =>
-        _bridge.prepareQueue(state.queue, state.index, playWhenReady: state.playing));
+    _prepareAndroidQueue();
   }
 
   void previous() {
     final prevIndex =
         (state.index - 1 + state.queue.length) % state.queue.length;
     state = state.copyWith(index: prevIndex, positionMs: 0);
-    _dispatch(() =>
-        _bridge.prepareQueue(state.queue, state.index, playWhenReady: state.playing));
+    _prepareAndroidQueue();
   }
 
   void playTrack(ZtTrack track) {
@@ -156,8 +213,7 @@ class PlayerController extends Notifier<PlayerState> {
         volume: state.volume,
       );
     }
-    _dispatch(() =>
-        _bridge.prepareQueue(state.queue, state.index, playWhenReady: true));
+    _prepareAndroidQueue();
   }
 
   /// 跳到指定进度（毫秒）；本地先更新，Android 上再下发原生 seek。

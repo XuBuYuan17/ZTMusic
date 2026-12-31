@@ -25,8 +25,9 @@ int parseDurationMs(String text) {
 }
 
 /// `ZtTrack` → 原生队列项。封面是渐变占位，没有真实 URL，[ZtPlaybackItem.coverUrl] 留空；
-/// [ZtPlaybackItem.url] 也留空，由原生 `StreamResolver` 按 [id] 解析音源。
-ZtPlaybackItem toPlaybackItem(ZtTrack track) {
+/// [url] 为空时 [ZtPlaybackItem.url] 也留空，由原生 `StreamResolver` 按 [id] 解析音源；
+/// 传入 http(s)/file/content 直链时原生跳过解析直接播放。
+ZtPlaybackItem toPlaybackItem(ZtTrack track, {String url = ''}) {
   return ZtPlaybackItem(
     id: track.id,
     title: track.title,
@@ -34,7 +35,20 @@ ZtPlaybackItem toPlaybackItem(ZtTrack track) {
     album: track.album,
     coverUrl: '',
     durationMs: parseDurationMs(track.duration),
+    url: url,
   );
+}
+
+/// 按 `track.id → url` 映射生成整条原生队列；未命中或空串的曲目 url 留空，
+/// 由原生 `StreamResolver` 按 id 解析。
+List<ZtPlaybackItem> toPlaybackItems(
+  List<ZtTrack> queue, {
+  Map<String, String>? urls,
+}) {
+  return <ZtPlaybackItem>[
+    for (final ZtTrack track in queue)
+      toPlaybackItem(track, url: urls?[track.id] ?? ''),
+  ];
 }
 
 bool _boolField(Map<String, dynamic> event, String key, bool fallback) {
@@ -122,6 +136,7 @@ class AndroidPlaybackBridge {
   List<ZtTrack> _lastQueue = const <ZtTrack>[];
   int _lastIndex = 0;
   bool _lastPlayWhenReady = true;
+  Map<String, String> _lastUrls = const <String, String>{};
 
   Stream<Map<String, dynamic>> get states => enabled
       ? ZtPlayer.states
@@ -131,14 +146,18 @@ class AndroidPlaybackBridge {
     List<ZtTrack> queue,
     int startIndex, {
     bool playWhenReady = true,
+    Map<String, String>? urls,
   }) async {
     if (!enabled || queue.isEmpty) return;
     final int clamped = startIndex.clamp(0, queue.length - 1).toInt();
     _lastQueue = List<ZtTrack>.unmodifiable(queue);
     _lastIndex = clamped;
     _lastPlayWhenReady = playWhenReady;
+    _lastUrls = urls == null
+        ? const <String, String>{}
+        : Map<String, String>.unmodifiable(urls);
     await _guard(() => ZtPlayer.prepare(
-          <ZtPlaybackItem>[for (final ZtTrack t in queue) toPlaybackItem(t)],
+          toPlaybackItems(_lastQueue, urls: _lastUrls),
           startIndex: clamped,
           playWhenReady: playWhenReady,
         ));
@@ -171,9 +190,7 @@ class AndroidPlaybackBridge {
     final int target = (_lastIndex + delta + length) % length;
     _lastIndex = target;
     await _guard(() => ZtPlayer.prepare(
-          <ZtPlaybackItem>[
-            for (final ZtTrack t in _lastQueue) toPlaybackItem(t),
-          ],
+          toPlaybackItems(_lastQueue, urls: _lastUrls),
           startIndex: target,
           playWhenReady: _lastPlayWhenReady,
         ));
