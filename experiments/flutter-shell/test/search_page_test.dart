@@ -182,6 +182,13 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('搜索「新」'), findsOneWidget);
-    expect(find.text('风的形状'), findsNothing);
+    expect(
+      find.descendant(of: find.byType(TrackTile), matching: find.text('晴天')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(TrackTile), matching: find.text('风的形状')),
+      findsNothing,
+    );
   });
 }
