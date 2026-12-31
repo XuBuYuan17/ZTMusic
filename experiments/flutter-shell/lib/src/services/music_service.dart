@@ -304,4 +304,163 @@ class MusicService {
       },
     );
   }
+
+  /// 最近播放歌曲（`/record/recent/song`，需登录）：`data.list` 里每条取
+  /// `data`（或 `song`）歌曲对象映射为曲目列表。
+  Future<ServiceResult<List<ZtTrack>>> recentPlayedSongs({int limit = 100}) {
+    return _run(
+      () => _client.recentPlayedSongs(limit: limit),
+      (Map<String, dynamic> data) {
+        final Map<String, dynamic>? body = _mapOf(data['data']);
+        final Object? rawList = body?['list'];
+        if (rawList is! List<Object?>) {
+          throw const _MappingError('最近播放响应缺少 data.list');
+        }
+        final List<ZtTrack> tracks = <ZtTrack>[];
+        for (final Object? entry in rawList) {
+          final Map<String, dynamic>? item = _mapOf(entry);
+          if (item == null) continue;
+          final Object? song = item['data'] ?? item['song'] ?? item;
+          final ZtTrack? track = mapNeteaseTrack(song);
+          if (track != null) tracks.add(track);
+        }
+        return tracks;
+      },
+    );
+  }
+
+  /// 网易云云盘（`/user/cloud`，需登录）：`data` 数组条目映射为曲目列表。
+  ///
+  /// 兼容两种条目形状：带 `simpleSong` 完整歌曲对象的，和只有 `songId` /
+  /// `songName` / `artist` / `album` / `duration` 平铺字段的（对照原仓库
+  /// `src/lib/services/cloud-disk.ts` 的 `cloudTracks`）。
+  Future<ServiceResult<List<ZtTrack>>> userCloud({int limit = 200, int offset = 0}) {
+    return _run(
+      () => _client.userCloud(limit: limit, offset: offset),
+      (Map<String, dynamic> data) {
+        final Object? rawList = data['data'];
+        if (rawList is! List<Object?>) {
+          throw const _MappingError('云盘响应缺少 data');
+        }
+        final List<ZtTrack> tracks = <ZtTrack>[];
+        for (final Object? entry in rawList) {
+          final Map<String, dynamic>? item = _mapOf(entry);
+          if (item == null) continue;
+          final Map<String, dynamic>? simple = _mapOf(item['simpleSong']);
+          final String? id =
+              _idString(simple?['id']) ?? _idString(item['songId']) ?? _idString(item['id']);
+          if (id == null) continue;
+          final String title = _firstNonEmpty(<Object?>[
+                simple?['name'],
+                item['songName'],
+                item['name'],
+              ]) ??
+              '';
+          if (title.isEmpty) continue;
+          final Object? rawArtists = simple?['ar'] ?? simple?['artists'];
+          final Object? rawArtist = item['artist'];
+          final Object? rawAlbum = simple?['al'] ?? simple?['album'] ?? item['album'];
+          final Object? rawDuration = simple?['dt'] ?? item['duration'];
+          final Map<String, dynamic> song = <String, dynamic>{
+            'id': id,
+            'name': title,
+            if (rawDuration is num) 'dt': rawDuration,
+          };
+          if (rawArtists is List<Object?>) {
+            song['ar'] = rawArtists;
+          } else if (rawArtist is String && rawArtist.trim().isNotEmpty) {
+            song['ar'] = <Object?>[
+              <String, dynamic>{'name': rawArtist},
+            ];
+          }
+          if (rawAlbum is Map<Object?, Object?>) {
+            song['al'] = rawAlbum;
+          } else if (rawAlbum is String && rawAlbum.trim().isNotEmpty) {
+            song['al'] = <String, dynamic>{'name': rawAlbum};
+          }
+          final ZtTrack? track = mapNeteaseTrack(song);
+          if (track != null) tracks.add(track);
+        }
+        return tracks;
+      },
+    );
+  }
+
+  /// 专辑详情（`/album`）：响应顶层 `album` + `songs` → [ZtAlbum]。
+  ///
+  /// 网易云 `/album` 响应自带完整 `songs` 数组（含 `dt`/`ar`/`al`），
+  /// 因此不再二次调用 `/song/detail`；`songs` 缺失时曲目列表为空。
+  Future<ServiceResult<ZtAlbum>> albumDetail(String id) {
+    return _run(
+      () => _client.album(id),
+      (Map<String, dynamic> data) {
+        if (_mapOf(data['album']) == null) {
+          throw const _MappingError('专辑响应缺少 album');
+        }
+        final ZtAlbum? album = mapNeteaseAlbum(data);
+        if (album == null) {
+          throw const _MappingError('专辑不存在或响应缺少专辑信息');
+        }
+        return album;
+      },
+    );
+  }
+
+  /// 歌手详情（`/artist/detail`），并合并 `/artist/songs` 热门歌曲（前 20 首）
+  /// 与 `/artist/album` 专辑列表（前 50 张）。
+  ///
+  /// 两个附属请求失败时忽略（保留主信息，歌曲/专辑为空），不拖垮详情。
+  Future<ServiceResult<ZtArtistDetail>> artistDetail(String id) async {
+    final ServiceResult<ZtArtistDetail> base = await _run(
+      () => _client.artistDetail(id),
+      (Map<String, dynamic> data) {
+        final ZtArtistDetail? artist = mapNeteaseArtist(data);
+        if (artist == null) {
+          throw const _MappingError('歌手不存在或响应缺少 artist');
+        }
+        return artist;
+      },
+    );
+    final ZtArtistDetail? baseValue = base.ok ? base.value : null;
+    if (baseValue == null) {
+      return ServiceResult<ZtArtistDetail>.fail(
+        base.error ?? '歌手详情加载失败',
+        status: base.status,
+      );
+    }
+
+    List<ZtTrack> hotSongs = baseValue.hotSongs;
+    final ServiceResult<List<ZtTrack>> songsResult = await _run(
+      () => _client.artistSongs(id, limit: 20),
+      (Map<String, dynamic> data) {
+        if (data['songs'] is! List<Object?>) {
+          throw const _MappingError('歌手歌曲响应缺少 songs');
+        }
+        return mapNeteaseArtistSongs(data);
+      },
+    );
+    if (songsResult.ok && songsResult.value != null) {
+      hotSongs = songsResult.value!;
+    }
+
+    List<ZtAlbum> albums = baseValue.albums;
+    final ServiceResult<List<ZtAlbum>> albumsResult = await _run(
+      () => _client.artistAlbums(id, limit: 50),
+      (Map<String, dynamic> data) {
+        final Object? raw = data['hotAlbums'] ?? data['albums'];
+        if (raw is! List<Object?>) {
+          throw const _MappingError('歌手专辑响应缺少 hotAlbums');
+        }
+        return mapNeteaseArtistAlbums(data);
+      },
+    );
+    if (albumsResult.ok && albumsResult.value != null) {
+      albums = albumsResult.value!;
+    }
+
+    return ServiceResult<ZtArtistDetail>.ok(
+      baseValue.copyWith(hotSongs: hotSongs, albums: albums),
+      status: base.status,
+    );
+  }
 }
