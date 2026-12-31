@@ -233,13 +233,14 @@ class PlaylistHero extends StatelessWidget {
 
     return Stack(
       children: [
-        Positioned.fill(child: ColoredBox(color: c.bg)),
+        Positioned.fill(child: ColoredBox(color: c.layer)),
         // `.editorial-poster` + `.editorial-hero-bg`：模糊铺底，transform: scale(1.12)
         Positioned.fill(
           child: IgnorePointer(
             child: Opacity(
               opacity: dark ? _blurOpacityDark : _blurOpacityLight,
-              child: Transform.scale(
+              child: ClipRect(
+                child: Transform.scale(
                 scale: 1.12,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -249,6 +250,7 @@ class PlaylistHero extends StatelessWidget {
                       colors: art,
                     ),
                   ),
+                ),
                 ),
               ),
             ),
@@ -267,7 +269,7 @@ class PlaylistHero extends StatelessWidget {
                     const Color(0x14000000),
                     fadeMid,
                     fadeLow,
-                    c.bg,
+                    c.layer,
                   ],
                 ),
               ),

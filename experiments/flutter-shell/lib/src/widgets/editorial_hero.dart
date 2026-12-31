@@ -201,7 +201,7 @@ class ZtEditorialHero extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.hardEdge,
       children: <Widget>[
-        Positioned.fill(child: ColoredBox(color: c.bg)),
+        Positioned.fill(child: ColoredBox(color: c.layer)),
         // `.editorial-poster`：有封面时是模糊铺底（--hero-blur-opacity），
         // 没封面时是 `.collection-hero__fallback--{tone}` 的实色渐变。
         Positioned.fill(
@@ -210,7 +210,8 @@ class ZtEditorialHero extends StatelessWidget {
               opacity: hasArt
                   ? (dark ? _blurOpacityDark : _blurOpacityLight)
                   : 1.0,
-              child: Transform.scale(
+              child: ClipRect(
+                child: Transform.scale(
                 scale: 1.12,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -221,6 +222,7 @@ class ZtEditorialHero extends StatelessWidget {
                       stops: hasArt ? null : _toneStops(tone),
                     ),
                   ),
+                ),
                 ),
               ),
             ),
@@ -254,7 +256,7 @@ class ZtEditorialHero extends StatelessWidget {
                     const Color(0x14000000),
                     fadeMid,
                     fadeLow,
-                    c.bg,
+                    c.layer,
                   ],
                 ),
               ),
