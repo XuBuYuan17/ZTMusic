@@ -130,7 +130,8 @@ void main() {
 
     expect(fake.requestedIds, isEmpty);
     expect(find.text('我喜欢的音乐'), findsOneWidget);
-    expect(find.text('夜航'), findsOneWidget);
+    // 曲目《夜航》的专辑名也是「夜航」，标题与专辑列各出现一次。
+    expect(find.text('夜航'), findsWidgets);
     expect(find.textContaining('歌单详情加载失败'), findsNothing);
     expect(find.text('正在加载歌单详情'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
