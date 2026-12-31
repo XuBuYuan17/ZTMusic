@@ -31,9 +31,12 @@ pub mod nagi_bridge;
 // pb_date / pb_escape / list_url 与合并策略这些纯逻辑要能被 rlib 使用者与测试直接调，
 // 对外的契约是 `zt_core_sync_set_session` / `zt_core_sync_status` / `zt_core_sync_flush`。
 pub mod sync;
-// B 站模块的纯逻辑（WBI 签名、BV 号 / 链接解析、接口地址与表单构造、响应映射）。
-// 目前只搬不联网的部分，会话与请求仍在 Dart 侧；对外的契约是 `zt_core_bili_*`。
+// B 站模块的纯逻辑（WBI 签名、BV 号 / 链接解析、接口地址与表单构造、响应映射），
+// 对外的契约是 `zt_core_bili_*`。
 pub mod bilibili;
+// B 站网络命令层（对照原 `bili_*` Tauri 命令）：接进 `zt_core_bili_invoke` 的同一张方法表，
+// 持有进程级登录会话（可选经设备偏好落盘）。模块 pub 是为了让会话与请求构造能被测试直接调。
+pub mod bilibili_net;
 
 const ABI_VERSION: u32 = 1;
 const CORE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-flutter-experiment");

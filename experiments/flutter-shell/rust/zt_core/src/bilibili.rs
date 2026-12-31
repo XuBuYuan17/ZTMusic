@@ -1,9 +1,10 @@
-//! B 站模块的纯逻辑：WBI 签名、BV 号 / 视频链接解析、接口地址与表单构造、响应映射。
+//! B 站模块的纯逻辑：WBI 签名、BV 号 / 视频链接解析、接口地址与表单构造、响应映射；
+//! 以及经 [`crate::bilibili_net`] 接进同一张方法表的网络命令（`bili_*`）。
 //!
-//! 从 `src-tauri/src/bilibili.rs` 搬迁，但**只搬不需要网络的部分**。原命令的
-//! 「校验入参 → 拼地址 → 发请求 → 映射响应」四段里，第一、二、四段都在这里，
-//! 第三段（发请求与登录态生命周期）留在 Dart 侧经 [`crate::api::zt_core_api_request`]
-//! 或后续网络命令完成，本模块不接任何线，也不持有会话。
+//! 从 `src-tauri/src/bilibili.rs` 搬迁。原命令的「校验入参 → 拼地址 → 发请求 → 映射响应」
+//! 四段里，第一、二、四段都在这里，本模块不接任何线，也不持有会话；第三段（发请求、cookie
+//! 与登录态生命周期）在 [`crate::bilibili_net`]，通过 `zt_core_bili_invoke` 的 `bili_*`
+//! 方法调用（见下方方法表末尾的「网络命令」分节）。
 //!
 //! 签名口径的权威来源是原仓库前端 `src/lib/player/bilibili-search.ts`
 //! （WBI 排列表与测试向量取自 Jmiao11/bili-music，MIT），本模块逐语义复刻：
@@ -69,6 +70,34 @@
 //!
 //! 表单类方法把字段返回成 JSON 对象（`{"title":"…","csrf":"…"}`），POST 时按
 //! `application/x-www-form-urlencoded` 提交即可，字段顺序不影响结果。
+//!
+//! # 网络命令（[`crate::bilibili_net`]）
+//!
+//! 以下方法名与原 Tauri 的 `bili_*` 命令一一对应，走真实网络（同步阻塞在共享 tokio
+//! runtime 上，与 [`crate::api`] 同一条线程模型），参数校验失败归 `bad_request`，
+//! 网络 / 会话 / 上游响应失败归 `bili_data`。返回 `()` 的命令回 `true`。
+//!
+//! | method | args | result |
+//! | --- | --- | --- |
+//! | `bili_qr_start` | — | `{ "url", "generation" }` |
+//! | `bili_qr_poll` | `generation`* | `{ "status", "name" }` |
+//! | `bili_qr_cancel` | `generation`* | `true` |
+//! | `bili_session` | — | `{ "status", "name" }` |
+//! | `bili_profile` | — | `{ "status", "mid", "name", "avatar", "sign", "level", "following", "follower" }` |
+//! | `bili_logout` | — | `true` |
+//! | `bili_wbi_keys` | — | `{ "image", "sub" }` |
+//! | `bili_search` | `query`* | 搜索结果数组（最多 20 条） |
+//! | `bili_favorites` | — | 收藏夹数组（最多 100 个） |
+//! | `bili_favorite_items` | `folder`*, `page`* | `{ "items", "hasMore", "count", "title", "intro" }` |
+//! | `bili_fav_create` | `title`*, `privacy` | `{ "id", "title" }` |
+//! | `bili_fav_delete` | `folder`* | `true` |
+//! | `bili_fav_deal` | `bvid`*, `add`, `del` | `true` |
+//! | `bili_fav_membership` | `bvid`* | 收藏夹归属数组 |
+//! | `bili_fav_info` | `folder`* | `{ "id", "title", "intro", "privacy", "cover" }` |
+//! | `bili_fav_edit` | `folder`*, `title`*, `intro`*, `privacy`* | `true` |
+//! | `bili_resolve` | `bvid`* | `{ "bvid", "cid", "renditions": [ … ] }` |
+//! | `bili_view_detail` | `bvid`* | `{ "cid", "title", "part", "desc", "duration", "pages", "bgm" }` |
+//! | `bili_subtitles` | `query`*, `fetchBody` | 字幕轨道数组（抓正文时每条带 `lines`） |
 
 use std::collections::BTreeMap;
 use std::ffi::c_char;
@@ -506,7 +535,7 @@ pub fn check_subtitle_query(query: &str) -> Result<String, String> {
 pub type Param = (String, String);
 
 /// 表单/query 字段：数字与布尔按 `Display` 转字面量，省掉调用方手写 `to_string`。
-fn param(key: &str, value: impl std::fmt::Display) -> Param {
+pub(crate) fn param(key: &str, value: impl std::fmt::Display) -> Param {
     (key.to_owned(), value.to_string())
 }
 
@@ -520,16 +549,33 @@ fn valid_endpoint(endpoint: &str) -> bool {
         && endpoint.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
-/// 用固定主机拼一条 B 站接口地址。`params` 用 reqwest `.query()` 的同款转义。
-pub fn api_url(endpoint: &str, params: &[Param]) -> Result<String, String> {
+/// 在以 `base` 为主机的地址上拼接口路径与 query。生产路径的 `base` 固定为
+/// `https://api.bilibili.com`（见 [`api_url`]）；拆出来是让网络层能用 loopback 基址跑
+/// 测试，同时共享同一套路径校验与 `form_pairs` 转义。
+pub(crate) fn api_url_with_base(
+    base: &str,
+    endpoint: &str,
+    params: &[Param],
+) -> Result<String, String> {
     if !valid_endpoint(endpoint) {
         return Err("接口路径无效".into());
     }
-    let mut url = reqwest::Url::parse(&format!("https://{BILI_API_HOST}{endpoint}"))
+    let mut url = reqwest::Url::parse(&format!("{base}{endpoint}"))
         .map_err(|_| "接口地址无效".to_string())?;
     if !params.is_empty() {
         url.set_query(Some(&form_pairs(params)));
     }
+    Ok(url.to_string())
+}
+
+/// 用固定主机拼一条 B 站接口地址。`params` 用 reqwest `.query()` 的同款转义。
+pub fn api_url(endpoint: &str, params: &[Param]) -> Result<String, String> {
+    let url = reqwest::Url::parse(&api_url_with_base(
+        &format!("https://{BILI_API_HOST}"),
+        endpoint,
+        params,
+    )?)
+    .map_err(|_| "接口地址无效".to_string())?;
     // 兜底再确认一次主机：常量拼接本该永远成立，写出问题就是实现 bug，不能让脏地址出门。
     if url.host_str() != Some(BILI_API_HOST) || url.port().is_some() {
         return Err("接口地址无效".into());
@@ -695,7 +741,7 @@ fn valid_qr_url(url: &str) -> bool {
 }
 
 /// 二维码标识：非空、≤256、纯字母数字。原实现用它拼轮询地址，所以卡得死。
-fn valid_qr_key(key: &str) -> bool {
+pub(crate) fn valid_qr_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= 256 && key.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
@@ -1099,7 +1145,7 @@ pub fn pick_audio_renditions(data: &Value) -> Result<Vec<Value>, String> {
 // ---------------------------------------------------------------------------
 
 /// 收藏夹名称：去掉首尾空格后 1~20 个字，且不含控制字符。
-fn check_folder_title(title: &str) -> Result<String, String> {
+pub(crate) fn check_folder_title(title: &str) -> Result<String, String> {
     let title = title.trim().to_owned();
     if title.is_empty() || title.chars().count() > 20 || title.chars().any(char::is_control) {
         return Err("收藏夹名称需为 1~20 个字".into());
@@ -1206,21 +1252,22 @@ pub fn fav_deal_form(
 const FALLBACK_JSON: &str =
     r#"{"ok":false,"result":null,"error":"zt_core internal error","code":"internal"}"#;
 
-struct InvokeError {
-    error: String,
-    code: &'static str,
+#[derive(Debug)]
+pub(crate) struct InvokeError {
+    pub(crate) error: String,
+    pub(crate) code: &'static str,
 }
 
 impl InvokeError {
     /// 入参不合法：调用方改参数就能解决。
-    fn bad(error: impl Into<String>) -> Self {
+    pub(crate) fn bad(error: impl Into<String>) -> Self {
         Self {
             error: error.into(),
             code: "bad_request",
         }
     }
     /// 上游响应不符合预期：调用方改参数没用，得重试或换接口。
-    fn data(error: impl Into<String>) -> Self {
+    pub(crate) fn data(error: impl Into<String>) -> Self {
         Self {
             error: error.into(),
             code: "bili_data",
@@ -1278,7 +1325,7 @@ fn present<'a>(value: Option<&'a Value>) -> Option<&'a Value> {
     value.filter(|value| !value.is_null())
 }
 
-fn req_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, InvokeError> {
+pub(crate) fn req_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, InvokeError> {
     present(lookup(args, key))
         .and_then(Value::as_str)
         .ok_or_else(|| InvokeError::bad(format!("\"{key}\" must be a string")))
@@ -1288,7 +1335,7 @@ fn opt_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     present(lookup(args, key)).and_then(Value::as_str)
 }
 
-fn req_u64(args: &Value, key: &str) -> Result<u64, InvokeError> {
+pub(crate) fn req_u64(args: &Value, key: &str) -> Result<u64, InvokeError> {
     present(lookup(args, key))
         .and_then(Value::as_u64)
         .ok_or_else(|| InvokeError::bad(format!("\"{key}\" must be a non-negative integer")))
@@ -1307,7 +1354,7 @@ fn wts_arg(args: &Value) -> i64 {
         .unwrap_or_else(epoch_seconds)
 }
 
-fn opt_bool(args: &Value, key: &str, default: bool) -> bool {
+pub(crate) fn opt_bool(args: &Value, key: &str, default: bool) -> bool {
     present(lookup(args, key))
         .and_then(Value::as_bool)
         .unwrap_or(default)
@@ -1318,7 +1365,7 @@ fn req_json<'a>(args: &'a Value, key: &str) -> Result<&'a Value, InvokeError> {
         .ok_or_else(|| InvokeError::bad(format!("\"{key}\" must be a JSON value")))
 }
 
-fn req_ids(args: &Value, key: &str) -> Result<Vec<u64>, InvokeError> {
+pub(crate) fn req_ids(args: &Value, key: &str) -> Result<Vec<u64>, InvokeError> {
     match present(lookup(args, key)) {
         None => Ok(Vec::new()),
         Some(Value::Array(items)) => items
@@ -1577,7 +1624,8 @@ fn dispatch(method: &str, args: &Value) -> Result<Value, InvokeError> {
             .map_err(InvokeError::bad)?;
             Ok(form_json(fields))
         }
-        other => Err(InvokeError::bad(format!("unknown method \"{other}\""))),
+        other => crate::bilibili_net::dispatch(other, args)
+            .unwrap_or_else(|| Err(InvokeError::bad(format!("unknown method \"{other}\"")))),
     }
 }
 
