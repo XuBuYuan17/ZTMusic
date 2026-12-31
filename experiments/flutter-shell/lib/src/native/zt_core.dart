@@ -78,6 +78,8 @@ class ZtCore {
   late final _DbNoArgDart? _syncClearSession = _lookupJsonNoArg('zt_core_sync_clear_session');
   late final _I64ArgDart? _syncStatus = _lookupSyncStatus();
   late final _DbOneArgDart? _syncFlush = _lookupJsonOneArg('zt_core_sync_flush');
+  late final _DbOneArgDart? _syncLogin = _lookupJsonOneArg('zt_core_sync_login');
+  late final _DbOneArgDart? _syncRegister = _lookupJsonOneArg('zt_core_sync_register');
   late final _DbOneArgDart? _biliInvoke = _lookupJsonOneArg('zt_core_bili_invoke');
   late final _DbOneArgDart? _biliWbiSign = _lookupJsonOneArg('zt_core_bili_wbi_sign');
   late final _DbOneArgDart? _biliParseBvid = _lookupJsonOneArg('zt_core_bili_parse_bvid');
@@ -506,6 +508,20 @@ class ZtCore {
   /// 入参 `{userId, limit, pull, nowMs}`；返回 `{ok, result, error?, code?}`。
   Map<String, dynamic> syncFlush(Map<String, dynamic> request) =>
       _callJsonOneArg(_syncFlush, 'zt_core_sync_flush', request);
+
+  /// 登录 ZT 同步账号（PocketBase `auth-with-password`，同步阻塞，单请求上限 15s，
+  /// 请放到 worker isolate）。入参 `{base?, email, password}`；
+  /// 成功 `{ok: true, token, record: {id, email, name?}}`，失败 `{ok: false, error, code}`。
+  /// 不写同步会话，成功后由 Dart 侧调 [syncSetSession]。
+  Map<String, dynamic> syncLogin(Map<String, dynamic> request) =>
+      _callJsonOneArg(_syncLogin, 'zt_core_sync_login', request);
+
+  /// 用一次性邀请码注册 ZT 同步账号（PocketBase `users/records`，同步阻塞）。
+  /// 入参 `{base?, email, password, inviteCode, name?}`；
+  /// 成功 `{ok: true, record: {id, email, name?}}`，失败 `{ok: false, error, code}`。
+  /// 不写同步会话。
+  Map<String, dynamic> syncRegister(Map<String, dynamic> request) =>
+      _callJsonOneArg(_syncRegister, 'zt_core_sync_register', request);
 
   /// B 站模块能力探测。
   bool get supportsBili => _biliInvoke != null && _biliParseBvid != null;

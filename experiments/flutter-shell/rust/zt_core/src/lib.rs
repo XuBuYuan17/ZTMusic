@@ -32,6 +32,9 @@ pub mod nagi_bridge;
 // pb_date / pb_escape / list_url 与合并策略这些纯逻辑要能被 rlib 使用者与测试直接调，
 // 对外的契约是 `zt_core_sync_set_session` / `zt_core_sync_status` / `zt_core_sync_flush`。
 pub mod sync;
+// ZT 同步账户（PocketBase users）的登录/注册 C ABI：`zt_core_sync_login` /
+// `zt_core_sync_register`。只做请求，会话交给 `zt_core_sync_set_session`。
+pub mod sync_auth;
 // B 站模块的纯逻辑（WBI 签名、BV 号 / 链接解析、接口地址与表单构造、响应映射），
 // 对外的契约是 `zt_core_bili_*`。
 pub mod bilibili;

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../state/sync_account_providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/page_title.dart';
@@ -10,19 +12,20 @@ import 'settings_kit.dart';
 
 /// 数据与账号：对照原仓库 `ZtAccountSettings` / `ZtAccountForm`
 /// （登录与邀请码注册、跨设备同步开关与状态）加上 `Settings.svelte` 中 `data` 分类的
-/// 清除播放历史、会员状态、登录状态等操作行。表单校验按原文语义保留，
-/// 但不发起任何网络请求，账号与同步状态均为演示数据。
-class DataSettingsPage extends StatefulWidget {
+/// 清除播放历史、会员状态、登录状态等操作行。表单校验按原文语义保留；
+/// Rust 核支持同步时，ZT 账号表单真实调用 PocketBase 登录/邀请码注册并写入同步会话，
+/// 不可用时保持原来的本地演示行为。
+class DataSettingsPage extends ConsumerStatefulWidget {
   const DataSettingsPage({super.key, this.isMobile = false, this.onBack});
 
   final bool isMobile;
   final VoidCallback? onBack;
 
   @override
-  State<DataSettingsPage> createState() => _DataSettingsPageState();
+  ConsumerState<DataSettingsPage> createState() => _DataSettingsPageState();
 }
 
-class _DataSettingsPageState extends State<DataSettingsPage> {
+class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
   bool _loggedIn = true;
@@ -47,6 +50,14 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
   final TextEditingController _emailCtrl = TextEditingController();
   final TextEditingController _passwordCtrl = TextEditingController();
   final TextEditingController _inviteCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(syncAccountAvailableProvider)) {
+      _serverCtrl.text = defaultSyncBase;
+    }
+  }
 
   @override
   void dispose() {
@@ -74,7 +85,9 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     return '待同步';
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    final bool realAuth = ref.read(syncAccountAvailableProvider);
+    if (realAuth && ref.read(syncAccountProvider).busy) return;
     final mail = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
     final code = _inviteCtrl.text.trim();
@@ -89,18 +102,60 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
       error = '请输入邀请码';
     }
     if (error.isNotEmpty) {
+      if (realAuth) ref.read(syncAccountProvider.notifier).clearError();
       setState(() => _error = error);
+      return;
+    }
+    if (!realAuth) {
+      setState(() {
+        _error = '';
+        _account = mail;
+        _loggedIn = true;
+        _syncDone = false;
+        _passwordCtrl.clear();
+        _inviteCtrl.clear();
+      });
+      _snack(_tab == 1 ? '已注册并登录 ZT 账户（演示）' : '已登录 ZT 账户（演示）');
+      return;
+    }
+    final SyncAccountController controller = ref.read(syncAccountProvider.notifier);
+    final String rawBase = _serverCtrl.text.trim();
+    final String base = rawBase.isEmpty ? defaultSyncBase : rawBase;
+    setState(() => _error = '');
+    final bool ok;
+    if (_tab == 1) {
+      ok = await controller.register(
+        email: mail,
+        password: password,
+        inviteCode: code,
+        base: base,
+      );
+    } else {
+      ok = await controller.login(
+        email: mail,
+        password: password,
+        base: base,
+      );
+    }
+    if (!mounted) return;
+    final SyncAccountState account = ref.read(syncAccountProvider);
+    if (!ok) {
+      final String message = account.error.isEmpty ? '操作失败，请稍后再试' : account.error;
+      setState(() => _error = message);
       return;
     }
     setState(() {
       _error = '';
-      _account = mail;
-      _loggedIn = true;
-      _syncDone = false;
       _passwordCtrl.clear();
       _inviteCtrl.clear();
+      _syncDone = false;
     });
-    _snack(_tab == 1 ? '已注册并登录 ZT 账户（演示）' : '已登录 ZT 账户（演示）');
+    if (_tab == 1 && !account.loggedIn) {
+      setState(() => _tab = 0);
+      _snack('注册成功，请登录');
+      return;
+    }
+    _snack('已登录 ${account.email}');
   }
 
   void _startSync() {
@@ -137,6 +192,19 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     if (!mounted) return;
     _syncTimer?.cancel();
     _cookieTimer?.cancel();
+    if (ref.read(syncAccountAvailableProvider)) {
+      await ref.read(syncAccountProvider.notifier).logout();
+      if (!mounted) return;
+      setState(() {
+        _error = '';
+        _syncing = false;
+        _syncDone = false;
+        _pairingOpen = false;
+        _tab = 0;
+      });
+      _snack('已退出 ZT 账户');
+      return;
+    }
     setState(() {
       _loggedIn = false;
       _error = '';
@@ -174,6 +242,12 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final pad = widget.isMobile ? 16.0 : 8.0;
+    final bool realAuth = ref.watch(syncAccountAvailableProvider);
+    final SyncAccountState account = ref.watch(syncAccountProvider);
+    final bool loggedIn = realAuth ? account.loggedIn : _loggedIn;
+    final String accountEmail = realAuth ? account.email : _account;
+    final bool busy = realAuth && account.busy;
+    final String formError = realAuth && account.error.isNotEmpty ? account.error : _error;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
@@ -185,7 +259,11 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         ),
         const SizedBox(height: 18),
         const SettingsSectionTitle('ZT 账户'),
-        SettingsCard(child: _loggedIn ? _accountBlock(c) : _formBlock(c)),
+        SettingsCard(
+          child: loggedIn
+              ? _accountBlock(c, realAuth: realAuth, email: accountEmail)
+              : _formBlock(c, realAuth: realAuth, busy: busy, errorText: formError),
+        ),
         const SizedBox(height: 20),
         const SettingsSectionTitle('数据操作'),
         SettingsCard(
@@ -235,7 +313,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                 onTap: () => setState(() => _pairingOpen = !_pairingOpen),
               ),
               if (_pairingOpen) _pairingPlaceholder(c),
-              if (_loggedIn) ...[
+              if (loggedIn) ...[
                 Divider(height: 1, color: c.divider),
                 _actionRow(
                   c,
@@ -259,10 +337,12 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         ),
         const SizedBox(height: 12),
         Text(
-          '账号、同步与数据操作均为演示占位：表单只在本机校验，不会连接同步服务或网易云账号。',
+          realAuth
+              ? 'ZT 账户登录与注册已接入同步服务；同步开关与数据操作仍为演示占位。'
+              : '账号、同步与数据操作均为演示占位：表单只在本机校验，不会连接同步服务或网易云账号。',
           style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
         ),
-        if (_loggedIn) ...[
+        if (loggedIn) ...[
           const SizedBox(height: 20),
           ZtPressable(
             onTap: _signOut,
@@ -298,7 +378,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     );
   }
 
-  Widget _accountBlock(ZtColors c) {
+  Widget _accountBlock(ZtColors c, {required bool realAuth, required String email}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -322,7 +402,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                 ),
               ),
               child: Text(
-                _account.isEmpty ? 'Z' : String.fromCharCode(_account.runes.first).toUpperCase(),
+                email.isEmpty ? 'Z' : String.fromCharCode(email.runes.first).toUpperCase(),
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
@@ -336,7 +416,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _account,
+                    email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -347,7 +427,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '演示账号 · 已登录',
+                    realAuth ? 'ZT 账户 · 已登录' : '演示账号 · 已登录',
                     style: TextStyle(fontSize: 12, color: c.textSecondary),
                   ),
                 ],
@@ -416,7 +496,13 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     );
   }
 
-  Widget _formBlock(ZtColors c) {
+  Widget _formBlock(
+    ZtColors c, {
+    required bool realAuth,
+    required bool busy,
+    required String errorText,
+  }) {
+    final bool locked = realAuth && busy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -427,9 +513,9 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         const SizedBox(height: 14),
         Row(
           children: [
-            _formTab(c, 0, '登录'),
+            _formTab(c, 0, '登录', locked: locked),
             const SizedBox(width: 8),
-            _formTab(c, 1, '邀请码注册'),
+            _formTab(c, 1, '邀请码注册', locked: locked),
           ],
         ),
         const SizedBox(height: 16),
@@ -438,20 +524,23 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
           controller: _serverCtrl,
           hint: 'https://sync.example.com',
           keyboardType: TextInputType.url,
+          enabled: !locked,
         ),
         _field(
           label: '邮箱',
           controller: _emailCtrl,
           hint: 'name@example.com',
           keyboardType: TextInputType.emailAddress,
+          enabled: !locked,
         ),
         _field(
           label: '密码',
           controller: _passwordCtrl,
           hint: _tab == 1 ? '至少 8 位' : '请输入密码',
           obscure: _obscure,
+          enabled: !locked,
           suffix: IconButton(
-            onPressed: () => setState(() => _obscure = !_obscure),
+            onPressed: locked ? null : () => setState(() => _obscure = !_obscure),
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
@@ -468,6 +557,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
             label: '邀请码',
             controller: _inviteCtrl,
             hint: '请输入邀请码',
+            enabled: !locked,
           ),
           Text(
             '邀请码由管理员发放，每个邀请码只能注册一个账号。',
@@ -475,9 +565,9 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
           ),
           const SizedBox(height: 12),
         ],
-        if (_error.isNotEmpty) ...[
+        if (errorText.isNotEmpty) ...[
           Text(
-            _error,
+            errorText,
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 12,
@@ -488,22 +578,30 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
           const SizedBox(height: 10),
         ],
         SettingsPrimaryButton(
-          label: _tab == 1 ? '注册并登录' : '登录 ZT 账户',
-          icon: Icons.login,
-          onPressed: _submit,
+          label: locked ? '请稍候…' : (_tab == 1 ? '注册并登录' : '登录 ZT 账户'),
+          icon: locked ? null : Icons.login,
+          loading: locked,
+          onPressed: locked ? null : _submit,
         ),
       ],
     );
   }
 
-  Widget _formTab(ZtColors c, int index, String label) {
+  Widget _formTab(ZtColors c, int index, String label, {required bool locked}) {
     final selected = _tab == index;
     return Expanded(
       child: ZtPressable(
-        onTap: () => setState(() {
-          _tab = index;
-          _error = '';
-        }),
+        onTap: locked
+            ? null
+            : () {
+                if (ref.read(syncAccountAvailableProvider)) {
+                  ref.read(syncAccountProvider.notifier).clearError();
+                }
+                setState(() {
+                  _tab = index;
+                  _error = '';
+                });
+              },
         borderRadius: BorderRadius.circular(999),
         semanticLabel: label,
         child: AnimatedContainer(
@@ -535,6 +633,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     required String hint,
     TextInputType? keyboardType,
     bool obscure = false,
+    bool enabled = true,
     Widget? suffix,
   }) {
     final c = ZtColors.of(context);
@@ -556,6 +655,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
             controller: controller,
             obscureText: obscure,
             keyboardType: keyboardType,
+            enabled: enabled,
             style: TextStyle(fontSize: 14, color: c.text),
             decoration: InputDecoration(
               hintText: hint,
@@ -566,6 +666,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
               suffixIcon: suffix,
               enabledBorder: border(c.divider),
+              disabledBorder: border(c.divider),
               focusedBorder: border(c.accent, 1.5),
               border: border(c.divider),
             ),
