@@ -47,6 +47,104 @@ int _asCount(Object? value) {
   return 0;
 }
 
+// ── 专辑 / 歌手模型 ──────────────────────────────────────────────
+
+/// 专辑详情（`/album` 响应或 `/artist/album` 的 hotAlbums 条目映射而来）。
+///
+/// `models.dart` 属于不可改动的共享模型文件，[ZtAlbum] / [ZtArtistDetail]
+/// 定义在映射层，供 MusicService 与详情页共用。
+class ZtAlbum {
+  const ZtAlbum({
+    required this.id,
+    required this.name,
+    required this.artist,
+    required this.coverColors,
+    required this.coverLabel,
+    this.releaseDate,
+    this.trackCount = 0,
+    this.description,
+    this.company,
+    this.tracks = const <ZtTrack>[],
+  });
+
+  final String id;
+  final String name;
+  final String artist;
+  final List<Color> coverColors;
+  final String coverLabel;
+
+  /// 发行日期 `yyyy-MM-dd`；接口缺 publishTime 时为 null。
+  final String? releaseDate;
+  final int trackCount;
+  final String? description;
+
+  /// 发行公司（`/album` 的 `album.company`）；缺省为 null。
+  final String? company;
+  final List<ZtTrack> tracks;
+
+  @override
+  String toString() =>
+      'ZtAlbum(id: $id, name: $name, tracks: ${tracks.length})';
+}
+
+/// 歌手详情（`/artist/detail` 主信息 + `/artist/songs` 热门歌曲 +
+/// `/artist/album` 专辑列表合并）。
+class ZtArtistDetail {
+  const ZtArtistDetail({
+    required this.id,
+    required this.name,
+    required this.alias,
+    required this.description,
+    required this.coverColors,
+    required this.coverLabel,
+    this.fans,
+    this.songCount = 0,
+    this.albumCount = 0,
+    this.hotSongs = const <ZtTrack>[],
+    this.albums = const <ZtAlbum>[],
+  });
+
+  final String id;
+  final String name;
+  final String alias;
+  final String description;
+  final List<Color> coverColors;
+  final String coverLabel;
+  final int? fans;
+  final int songCount;
+  final int albumCount;
+  final List<ZtTrack> hotSongs;
+  final List<ZtAlbum> albums;
+
+  ZtArtistDetail copyWith({
+    String? alias,
+    String? description,
+    int? fans,
+    int? songCount,
+    int? albumCount,
+    List<ZtTrack>? hotSongs,
+    List<ZtAlbum>? albums,
+  }) {
+    return ZtArtistDetail(
+      id: id,
+      name: name,
+      alias: alias ?? this.alias,
+      description: description ?? this.description,
+      coverColors: coverColors,
+      coverLabel: coverLabel,
+      fans: fans ?? this.fans,
+      songCount: songCount ?? this.songCount,
+      albumCount: albumCount ?? this.albumCount,
+      hotSongs: hotSongs ?? this.hotSongs,
+      albums: albums ?? this.albums,
+    );
+  }
+
+  @override
+  String toString() => 'ZtArtistDetail(id: $id, name: $name, '
+      'hotSongs: ${hotSongs.length}, albums: ${albums.length})';
+}
+
 // ── 派生字段 ─────────────────────────────────────────────────────
 
 /// 毫秒时长 → `m:ss`。负数按 0 处理；超过 1 小时按总分钟数输出（如 `61:01`）。
@@ -204,6 +302,196 @@ List<ZtPlaylist> mapNeteasePlaylists(Object? input) {
     if (playlist != null) playlists.add(playlist);
   }
   return playlists;
+}
+
+// ── 专辑 / 歌手映射 ──────────────────────────────────────────────
+
+/// 专辑对象的歌手文案：`ar` / `artists` 数组优先，其次 `artist` 对象，
+/// 最后回退到扁平的 `artist` 字符串。
+String _albumArtistName(Map<String, dynamic> json) {
+  final List<String> names = <String>[];
+  final Object? rawArtists = json['ar'] ?? json['artists'];
+  for (final Object? item in _asList(rawArtists)) {
+    final Map<String, dynamic>? artist = _asMap(item);
+    if (artist == null) continue;
+    final String name = _asString(artist['name']);
+    if (name.isNotEmpty) names.add(name);
+  }
+  if (names.isEmpty) {
+    final Map<String, dynamic>? single = _asMap(json['artist']);
+    if (single != null) {
+      final String name = _asString(single['name']);
+      if (name.isNotEmpty) names.add(name);
+    }
+  }
+  if (names.isNotEmpty) return names.join(' / ');
+  final String flat = _asString(json['artist']);
+  return flat.isEmpty ? '未知歌手' : flat;
+}
+
+/// 别名：接口里通常是字符串数组，也兼容单个字符串。
+String _aliasText(Object? value) {
+  if (value is String) return value.trim();
+  final List<String> aliases = <String>[];
+  for (final Object? item in _asList(value)) {
+    final String alias = _asString(item);
+    if (alias.isNotEmpty) aliases.add(alias);
+  }
+  return aliases.join(' / ');
+}
+
+/// `publishTime` 毫秒时间戳（按东八区取日期）或 `yyyy-MM-dd...` 字符串 → `yyyy-MM-dd`。
+String? _releaseDate(Object? value) {
+  if (value is num && value.isFinite && value > 0) {
+    final DateTime date = DateTime.fromMillisecondsSinceEpoch(
+      value.toInt(),
+      isUtc: true,
+    ).add(const Duration(hours: 8));
+    final String month = date.month.toString().padLeft(2, '0');
+    final String day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+  if (value is String) {
+    final String text = value.trim();
+    if (text.length >= 10) return text.substring(0, 10);
+    if (text.isNotEmpty) return text;
+  }
+  return null;
+}
+
+/// 单个专辑映射。接受三种形状：
+/// * `/album` 完整响应 `{album: {...}, songs: [...]}`；
+/// * 裸专辑对象 `{id, name, picUrl, publishTime, songs?, ...}`；
+/// * `/artist/album` 的 hotAlbums 条目（无 songs）。
+///
+/// `id` 或 `name` 缺失返回 null；缺字段用默认值/跳过。
+ZtAlbum? mapNeteaseAlbum(Object? input) {
+  final Map<String, dynamic>? root = _asMap(input);
+  if (root == null) return null;
+  final Map<String, dynamic>? wrapped = _asMap(root['album']);
+  final Map<String, dynamic> json = wrapped ?? root;
+  final String? id = _idString(json['id']);
+  final String name = _asString(json['name']);
+  if (id == null || name.isEmpty) return null;
+
+  final Object? rawSongs =
+      wrapped != null ? (root['songs'] ?? json['songs']) : json['songs'];
+  final List<ZtTrack> tracks = mapNeteaseTracks(rawSongs);
+
+  int trackCount = _asCount(json['size']);
+  if (trackCount == 0) trackCount = _asCount(json['trackCount']);
+  if (trackCount == 0) trackCount = tracks.length;
+
+  final String coverUrl = neteaseCoverUrl(input);
+  final String seed = coverUrl.isNotEmpty ? coverUrl : 'album|$id|$name';
+  String description = _asString(json['description']);
+  if (description.isEmpty) description = _asString(json['briefDesc']);
+  final String company = _asString(json['company']);
+  final String? releaseDate =
+      _releaseDate(json['publishTime'] ?? json['releaseDate']);
+
+  return ZtAlbum(
+    id: id,
+    name: name,
+    artist: _albumArtistName(json),
+    coverColors: _paletteFor(seed),
+    coverLabel: _coverLabel(name),
+    releaseDate: releaseDate,
+    trackCount: trackCount,
+    description: description.isEmpty ? null : description,
+    company: company.isEmpty ? null : company,
+    tracks: tracks,
+  );
+}
+
+/// 专辑数组映射；非数组输入返回空列表，无效条目跳过。
+List<ZtAlbum> mapNeteaseAlbums(Object? input) {
+  final List<ZtAlbum> albums = <ZtAlbum>[];
+  for (final Object? item in _asList(input)) {
+    final ZtAlbum? album = mapNeteaseAlbum(item);
+    if (album != null) albums.add(album);
+  }
+  return albums;
+}
+
+/// `/artist/album` 响应：顶层 `hotAlbums`（兼容 `albums` / `data.hotAlbums`）。
+List<ZtAlbum> mapNeteaseArtistAlbums(Object? response) {
+  if (response is List<Object?>) return mapNeteaseAlbums(response);
+  final Map<String, dynamic>? root = _asMap(response);
+  if (root == null) return <ZtAlbum>[];
+  final Map<String, dynamic>? data = _asMap(root['data']);
+  final Object? list =
+      root['hotAlbums'] ?? root['albums'] ?? data?['hotAlbums'];
+  return mapNeteaseAlbums(list);
+}
+
+/// 歌手详情映射。接受 `/artist/detail` 完整响应（`data.artist` / `artist`）
+/// 或裸 artist 对象；`id` 或 `name` 缺失返回 null。
+///
+/// [hotSongs] / [albums] 由调用方传入已映射好的数组（可省略）。
+ZtArtistDetail? mapNeteaseArtist(
+  Object? input, {
+  List<ZtTrack>? hotSongs,
+  List<ZtAlbum>? albums,
+}) {
+  final Map<String, dynamic>? root = _asMap(input);
+  if (root == null) return null;
+  final Map<String, dynamic>? data = _asMap(root['data']);
+  final Map<String, dynamic>? wrapped =
+      _asMap(root['artist']) ?? _asMap(data?['artist']);
+  final Map<String, dynamic> json = wrapped ?? root;
+  final String? id = _idString(json['id']);
+  final String name = _asString(json['name']);
+  if (id == null || name.isEmpty) return null;
+
+  final String coverUrl = _firstNonEmptyString(<Object?>[
+    json['picUrl'],
+    json['cover'],
+    json['img1v1Url'],
+  ]);
+  final String seed = coverUrl.isNotEmpty ? coverUrl : 'artist|$id|$name';
+  String description = _asString(json['briefDesc']);
+  if (description.isEmpty) description = _asString(json['description']);
+
+  final Object? rawFans = json['fansCount'] ?? json['followed'];
+  final int? fans = rawFans is num && rawFans.isFinite && rawFans > 0
+      ? rawFans.toInt()
+      : null;
+  int songCount = _asCount(json['musicSize']);
+  if (songCount == 0) songCount = _asCount(json['songSize']);
+  final int albumCount = _asCount(json['albumSize']);
+
+  return ZtArtistDetail(
+    id: id,
+    name: name,
+    alias: _aliasText(json['alias']),
+    description: description,
+    coverColors: _paletteFor(seed),
+    coverLabel: _coverLabel(name),
+    fans: fans,
+    songCount: songCount,
+    albumCount: albumCount,
+    hotSongs: hotSongs ?? const <ZtTrack>[],
+    albums: albums ?? const <ZtAlbum>[],
+  );
+}
+
+String _firstNonEmptyString(List<Object?> candidates) {
+  for (final Object? candidate in candidates) {
+    if (candidate is String) {
+      final String trimmed = candidate.trim();
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+  }
+  return '';
+}
+
+/// `/artist/songs` 响应：顶层 `songs`（兼容 `data.songs`）→ 曲目列表。
+List<ZtTrack> mapNeteaseArtistSongs(Object? response) {
+  final Map<String, dynamic>? root = _asMap(response);
+  if (root == null) return <ZtTrack>[];
+  final Object? songs = root['songs'] ?? _asMap(root['data'])?['songs'];
+  return mapNeteaseTracks(songs);
 }
 
 // ── 响应级助手 ───────────────────────────────────────────────────

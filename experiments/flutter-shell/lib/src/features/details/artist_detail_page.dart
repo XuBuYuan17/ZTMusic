@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/netease_mapper.dart';
 import '../../models/models.dart';
+import '../../state/detail_providers.dart';
 import '../../state/providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
@@ -9,15 +11,21 @@ import '../../widgets/cover_art.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/track_tile.dart';
+import '../playlist/playlist_status.dart';
 
 // ---------------------------------------------------------------------------
 // 演示数据（UI 先行；对应原仓库 `services/details.ts` 的 loadArtistDetail：
 // artist + songs + albums，接入真实数据时由调用方替换）
+// 核可用时由详情 controller 拉取真实歌手替换，失败回退本演示数据。
 // ---------------------------------------------------------------------------
+
+/// 未传 `artistId` 时用于尝试加载的演示 id（不是真实网易云 id，接口会失败并回退演示）。
+const String kDemoArtistId = 'demo-artist';
 
 const _artistName = '林间信';
 const _artistAlias = 'Lin Jianxin / 信哥';
 const _identityLabel = '歌手 · 词曲作者';
+const _demoSubtitle = '$_artistAlias · $_identityLabel';
 
 const _stats = <ZtProfileStat>[
   ZtProfileStat('12.6万', '粉丝'),
@@ -137,14 +145,103 @@ const _bio =
     '现场演出偏好小规模场地，一把吉他加一台合成器。他说他想做的下一步，是让「把一张专辑按'
     '顺序听完」像走完一段夜路，所以《夜航》的曲目顺序花了比录音更长的时间去排。';
 
+/// 页面渲染用的统一视图数据：演示数据与真实歌手详情归一成同一形状。
+class _ArtistViewData {
+  const _ArtistViewData({
+    required this.name,
+    required this.subtitle,
+    required this.colors,
+    required this.label,
+    required this.stats,
+    required this.songs,
+    required this.albums,
+    required this.bio,
+    required this.isReal,
+  });
+
+  final String name;
+  final String subtitle;
+  final List<Color> colors;
+  final String label;
+  final List<ZtProfileStat> stats;
+  final List<ZtTrack> songs;
+  final List<_DemoAlbum> albums;
+  final String bio;
+  final bool isReal;
+}
+
+const _demoCoverColors = <Color>[Color(0xFF8E7CFF), Color(0xFF2E3A8C)];
+
+const _demoArtistView = _ArtistViewData(
+  name: _artistName,
+  subtitle: _demoSubtitle,
+  colors: _demoCoverColors,
+  label: '林',
+  stats: _stats,
+  songs: _songs,
+  albums: _albums,
+  bio: _bio,
+  isReal: false,
+);
+
+String _formatFans(int? fans) {
+  if (fans == null) return '—';
+  if (fans >= 100000000) {
+    return '${(fans / 100000000).toStringAsFixed(1)}亿';
+  }
+  if (fans >= 10000) {
+    return '${(fans / 10000).toStringAsFixed(1)}万';
+  }
+  return '$fans';
+}
+
+_ArtistViewData _viewFromReal(ZtArtistDetail artist) {
+  return _ArtistViewData(
+    name: artist.name,
+    subtitle: artist.alias.isEmpty ? '歌手' : '${artist.alias} · 歌手',
+    colors: artist.coverColors,
+    label: artist.coverLabel,
+    stats: <ZtProfileStat>[
+      ZtProfileStat(_formatFans(artist.fans), '粉丝'),
+      ZtProfileStat('${artist.songCount}', '单曲'),
+      ZtProfileStat('${artist.albumCount}', '专辑'),
+    ],
+    songs: artist.hotSongs,
+    albums: <_DemoAlbum>[
+      for (final ZtAlbum album in artist.albums)
+        _DemoAlbum(
+          name: album.name,
+          year: album.releaseDate ?? '未知',
+          trackCount: album.trackCount,
+          colors: album.coverColors,
+          label: album.coverLabel,
+        ),
+    ],
+    bio: artist.description.isEmpty ? '暂无简介' : artist.description,
+    isReal: true,
+  );
+}
+
 /// 歌手详情页，对照原仓库 `src/lib/pages/ArtistPage.svelte`：
 /// 编辑式头图（圆形封面 + 身份标签 + 歌手名 + 别名 + 粉丝/单曲/专辑统计）、
 /// 播放热门歌曲 / 关注、以及「单曲 / 专辑 / 简介」分段标签。
+///
+/// 真实核可用（[detailsServiceAvailableProvider]）时按 [artistId]（缺省
+/// [kDemoArtistId]）调用 [ArtistDetailController.load]；成功替换头图/热门歌曲/
+/// 专辑网格/简介，失败回退演示数据并在正文顶部提示。
 class ArtistDetailPage extends ConsumerStatefulWidget {
-  const ArtistDetailPage({super.key, this.isMobile = false, this.onBack});
+  const ArtistDetailPage({
+    super.key,
+    this.isMobile = false,
+    this.onBack,
+    this.artistId,
+  });
 
   final bool isMobile;
   final VoidCallback? onBack;
+
+  /// 真实网易云歌手 id；null 时用固定演示 id [kDemoArtistId] 尝试加载。
+  final String? artistId;
 
   @override
   ConsumerState<ArtistDetailPage> createState() => _ArtistDetailPageState();
@@ -160,18 +257,46 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
   bool _showAllSongs = false;
   bool _bioExpanded = false;
 
+  String get _targetId {
+    final String? explicit = widget.artistId?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return kDemoArtistId;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleLoad();
+  }
+
+  @override
+  void didUpdateWidget(covariant ArtistDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artistId != widget.artistId) _scheduleLoad();
+  }
+
+  /// 真实核可用时按当前 id 拉取歌手详情；不可用时不触碰 provider。
+  void _scheduleLoad() {
+    final String id = _targetId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!ref.read(detailsServiceAvailableProvider)) return;
+      ref.read(artistDetailProvider.notifier).load(id);
+    });
+  }
+
   void _selectTab(int index) {
     if (_tab == index) return;
     setState(() => _tab = index);
   }
 
-  void _toggleFollow() {
+  void _toggleFollow(String name) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
     setState(() => _followed = !_followed);
     messenger?.showSnackBar(
       SnackBar(
-        content: Text(_followed ? '已关注 $_artistName（演示）' : '已取消关注（演示）'),
+        content: Text(_followed ? '已关注 $name（演示）' : '已取消关注（演示）'),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -193,35 +318,71 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
     final c = ZtColors.of(context);
     final mobile = widget.isMobile;
     final pad = mobile ? 16.0 : 8.0;
+    final String id = _targetId;
+
+    final bool available = ref.watch(detailsServiceAvailableProvider);
+    final ArtistDetailState detailState = ref.watch(artistDetailProvider);
+    ref.listen<bool>(detailsServiceAvailableProvider, (prev, next) {
+      if (next && prev != true) _scheduleLoad();
+    });
+
+    final bool matches = available && detailState.id == id;
+    final bool loadingDetail =
+        matches && detailState.loading && detailState.artist == null;
+    final bool detailFailed = matches &&
+        detailState.loaded &&
+        !detailState.loading &&
+        detailState.error != null &&
+        detailState.artist == null;
+    final ZtArtistDetail? real = matches ? detailState.artist : null;
+    final _ArtistViewData view =
+        real != null ? _viewFromReal(real) : _demoArtistView;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(pad, mobile ? 10 : 8, pad, 28),
       children: [
-        _hero(c, mobile),
+        _hero(c, mobile, view),
         const SizedBox(height: 16),
-        _tabSwitcher(c),
-        const SizedBox(height: 14),
-        AnimatedSwitcher(
-          duration: ZtMotion.effective(context, ZtMotion.medium),
-          child: KeyedSubtree(key: ValueKey<int>(_tab), child: _tabBody(c, mobile)),
-        ),
+        if (loadingDetail)
+          const PlaylistStatus(
+            kind: PlaylistStatusKind.loading,
+            message: '正在加载歌手详情',
+            detail: '正在从网易云获取热门歌曲与专辑',
+          )
+        else ...[
+          if (detailFailed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '歌手详情加载失败，显示演示数据（${detailState.error}）',
+                style: TextStyle(fontSize: 11, color: c.textTertiary),
+              ),
+            ),
+          _tabSwitcher(c),
+          const SizedBox(height: 14),
+          AnimatedSwitcher(
+            duration: ZtMotion.effective(context, ZtMotion.medium),
+            child: KeyedSubtree(
+                key: ValueKey<int>(_tab), child: _tabBody(c, mobile, view)),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _tabBody(ZtColors c, bool mobile) {
+  Widget _tabBody(ZtColors c, bool mobile, _ArtistViewData view) {
     switch (_tab) {
       case 0:
-        return _songsTab(c);
+        return _songsTab(c, view);
       case 1:
-        return _albumsTab();
+        return _albumsTab(view);
       default:
-        return _bioTab(c, mobile);
+        return _bioTab(c, mobile, view);
     }
   }
 
   /// 编辑式头图：整块走深色渐变，文字压在渐变上（同 `liked_page.dart` 的处理）。
-  Widget _hero(ZtColors c, bool mobile) {
+  Widget _hero(ZtColors c, bool mobile, _ArtistViewData view) {
     final avatarSize = mobile ? 92.0 : 128.0;
     return Container(
       padding: EdgeInsets.all(mobile ? 16 : 22),
@@ -254,8 +415,8 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               CoverArt(
-                colors: const [Color(0xFF8E7CFF), Color(0xFF2E3A8C)],
-                label: '林',
+                colors: view.colors,
+                label: view.label,
                 size: avatarSize,
                 radius: avatarSize / 2,
               ),
@@ -276,7 +437,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _artistName,
+                      view.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -287,7 +448,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$_artistAlias · $_identityLabel',
+                      view.subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
@@ -297,7 +458,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: [for (final s in _stats) _statChip(s)],
+                      children: [for (final s in view.stats) _statChip(s)],
                     ),
                   ],
                 ),
@@ -312,7 +473,11 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                 label: mobile ? '播放' : '播放热门歌曲',
                 background: c.accent,
                 foreground: Colors.white,
-                onTap: () => ref.read(playerProvider.notifier).playTrack(_songs.first),
+                onTap: view.songs.isEmpty
+                    ? null
+                    : () => ref
+                        .read(playerProvider.notifier)
+                        .playTrack(view.songs.first),
               ),
               const SizedBox(width: 10),
               _pill(
@@ -321,13 +486,13 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                 background:
                     _followed ? Colors.white : Colors.white.withValues(alpha: 0.14),
                 foreground: _followed ? const Color(0xFF141414) : Colors.white,
-                onTap: _toggleFollow,
+                onTap: () => _toggleFollow(view.name),
               ),
               if (!mobile) ...[
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    '${_albums.length} 张作品已收录',
+                    '${view.albums.length} 张作品已收录',
                     textAlign: TextAlign.end,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -374,7 +539,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
   Widget _pill({
     required IconData icon,
     required String label,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     required Color background,
     required Color foreground,
   }) {
@@ -447,66 +612,89 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
     );
   }
 
-  Widget _songsTab(ZtColors c) {
-    final visible =
-        _showAllSongs ? _songs : _songs.take(_hotCount).toList();
-    final canToggle = _songs.length > _hotCount;
+  Widget _songsTab(ZtColors c, _ArtistViewData view) {
+    final List<ZtTrack> all = view.songs;
+    final List<ZtTrack> visible =
+        _showAllSongs ? all : all.take(_hotCount).toList();
+    final bool canToggle = all.length > _hotCount;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
           title: '热门歌曲 ${visible.length} 首',
           action: canToggle
-              ? (_showAllSongs ? '收起' : '查看全部 ${_songs.length} 首')
+              ? (_showAllSongs ? '收起' : '查看全部 ${all.length} 首')
               : null,
           onAction: canToggle
               ? () => setState(() => _showAllSongs = !_showAllSongs)
               : null,
         ),
         const SizedBox(height: 6),
-        for (var i = 0; i < visible.length; i++)
-          TrackTile(track: visible[i], index: i),
+        if (all.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              '暂无热门歌曲',
+              style: TextStyle(fontSize: 13, color: c.textSecondary),
+            ),
+          )
+        else
+          for (var i = 0; i < visible.length; i++)
+            TrackTile(track: visible[i], index: i),
         const SizedBox(height: 10),
         Text(
-          '点击曲目即播放（演示数据，未接入真实音源）',
+          view.isReal
+              ? '数据来自网易云，点击曲目即播放（演示音源）'
+              : '点击曲目即播放（演示数据，未接入真实音源）',
           style: TextStyle(fontSize: 11, color: c.textTertiary),
         ),
       ],
     );
   }
 
-  Widget _albumsTab() {
+  Widget _albumsTab(_ArtistViewData view) {
+    final List<_DemoAlbum> albums = view.albums;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(title: '专辑作品 ${_albums.length} 张'),
+        SectionHeader(title: '专辑作品 ${albums.length} 张'),
         const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const spacing = 14.0;
-            final cols = constraints.maxWidth > 720
-                ? 4
-                : (constraints.maxWidth > 460 ? 3 : 2);
-            final tile = (constraints.maxWidth - spacing * (cols - 1)) / cols;
-            // 按字号缩放预留标题行高度，避免放大字体时卡片内容溢出。
-            final scaler = MediaQuery.textScalerOf(context);
-            final labelHeight =
-                scaler.scale(13) * 1.5 + scaler.scale(11) * 1.5 + 14;
-            return GridView.builder(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _albums.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: cols,
-                mainAxisSpacing: spacing,
-                crossAxisSpacing: spacing,
-                mainAxisExtent: tile + labelHeight,
-              ),
-              itemBuilder: (context, index) => _albumCard(_albums[index]),
-            );
-          },
-        ),
+        if (albums.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              '暂无专辑',
+              style: TextStyle(
+                  fontSize: 13, color: ZtColors.of(context).textSecondary),
+            ),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const spacing = 14.0;
+              final cols = constraints.maxWidth > 720
+                  ? 4
+                  : (constraints.maxWidth > 460 ? 3 : 2);
+              final tile = (constraints.maxWidth - spacing * (cols - 1)) / cols;
+              // 按字号缩放预留标题行高度，避免放大字体时卡片内容溢出。
+              final scaler = MediaQuery.textScalerOf(context);
+              final labelHeight =
+                  scaler.scale(13) * 1.5 + scaler.scale(11) * 1.5 + 14;
+              return GridView.builder(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: albums.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  mainAxisSpacing: spacing,
+                  crossAxisSpacing: spacing,
+                  mainAxisExtent: tile + labelHeight,
+                ),
+                itemBuilder: (context, index) => _albumCard(albums[index]),
+              );
+            },
+          ),
       ],
     );
   }
@@ -563,14 +751,14 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
     );
   }
 
-  Widget _bioTab(ZtColors c, bool mobile) {
+  Widget _bioTab(ZtColors c, bool mobile, _ArtistViewData view) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionHeader(title: '歌手简介'),
         const SizedBox(height: 10),
         Text(
-          _bio,
+          view.bio,
           maxLines: _bioExpanded ? null : (mobile ? 6 : 4),
           overflow: _bioExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
           style: TextStyle(

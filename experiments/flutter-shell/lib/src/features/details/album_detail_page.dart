@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/netease_mapper.dart';
 import '../../models/models.dart';
+import '../../state/detail_providers.dart';
 import '../../state/providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
@@ -9,11 +11,16 @@ import '../../widgets/cover_art.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/track_tile.dart';
+import '../playlist/playlist_status.dart';
 
 // ---------------------------------------------------------------------------
 // 演示数据（UI 先行；对应原仓库 `services/details.ts` 的 loadAlbumDetail：
 // detail.name / coverImgUrl / artist / publishTime / trackCount / description / tracks）
+// 核可用时由详情 controller 拉取真实专辑替换，失败回退本演示数据。
 // ---------------------------------------------------------------------------
+
+/// 未传 `albumId` 时用于尝试加载的演示 id（不是真实网易云 id，接口会失败并回退演示）。
+const String kDemoAlbumId = 'demo-album';
 
 const _albumName = '夜航';
 const _albumArtist = '林间信';
@@ -107,11 +114,56 @@ const _tracks = <ZtTrack>[
 /// 专辑详情页，对照原仓库 `src/lib/pages/PlaylistPage.svelte` 的专辑复用壳
 /// （`detailType="专辑"`）：编辑式头图（封面 + 专辑标记 + 标题 + 歌手 / 发行日期 / 曲目数）、
 /// 播放全部 / 收藏、曲目列表与简介。
-class AlbumDetailPage extends ConsumerWidget {
-  const AlbumDetailPage({super.key, this.isMobile = false, this.onBack});
+///
+/// 真实核可用（[detailsServiceAvailableProvider]）时按 [albumId]（缺省
+/// [kDemoAlbumId]）调用 [AlbumDetailController.load]；成功替换头图/曲目/简介，
+/// 失败回退演示数据并在正文顶部提示。
+class AlbumDetailPage extends ConsumerStatefulWidget {
+  const AlbumDetailPage({
+    super.key,
+    this.isMobile = false,
+    this.onBack,
+    this.albumId,
+  });
 
   final bool isMobile;
   final VoidCallback? onBack;
+
+  /// 真实网易云专辑 id；null 时用固定演示 id [kDemoAlbumId] 尝试加载。
+  final String? albumId;
+
+  @override
+  ConsumerState<AlbumDetailPage> createState() => _AlbumDetailPageState();
+}
+
+class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
+  String get _targetId {
+    final String? explicit = widget.albumId?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return kDemoAlbumId;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleLoad();
+  }
+
+  @override
+  void didUpdateWidget(covariant AlbumDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.albumId != widget.albumId) _scheduleLoad();
+  }
+
+  /// 真实核可用时按当前 id 拉取专辑详情；不可用时不触碰 provider。
+  void _scheduleLoad() {
+    final String id = _targetId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!ref.read(detailsServiceAvailableProvider)) return;
+      ref.read(albumDetailProvider.notifier).load(id);
+    });
+  }
 
   /// 曲目总时长：演示数据用 mm:ss 字符串，汇总成「N 分钟」。
   String _totalMinutes(List<ZtTrack> tracks) {
@@ -126,36 +178,109 @@ class AlbumDetailPage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final mobile = isMobile;
+    final mobile = widget.isMobile;
     final pad = mobile ? 16.0 : 8.0;
+    final String id = _targetId;
+
+    final bool available = ref.watch(detailsServiceAvailableProvider);
+    final AlbumDetailState detailState = ref.watch(albumDetailProvider);
+    ref.listen<bool>(detailsServiceAvailableProvider, (prev, next) {
+      if (next && prev != true) _scheduleLoad();
+    });
+
+    final bool matches = available && detailState.id == id;
+    final bool loadingDetail =
+        matches && detailState.loading && detailState.album == null;
+    final bool detailFailed = matches &&
+        detailState.loaded &&
+        !detailState.loading &&
+        detailState.error != null &&
+        detailState.album == null;
+    final ZtAlbum? real = matches ? detailState.album : null;
+
+    final List<ZtTrack> tracks = real != null ? real.tracks : _tracks;
+    final String albumName = real?.name ?? _albumName;
+    final String albumArtist = real?.artist ?? _albumArtist;
+    final List<Color> coverColors = real?.coverColors ?? _albumColors;
+    final String coverLabel = real?.coverLabel ?? '夜';
+    final String? releaseDate = real != null ? real.releaseDate : _releaseDate;
+    final String intro = real != null ? (real.description ?? '') : _intro;
+    final String publisher = real != null ? (real.company ?? '') : _publisher;
+    final int trackCount =
+        tracks.isNotEmpty ? tracks.length : (real?.trackCount ?? _tracks.length);
 
     return ListView(
       padding: EdgeInsets.fromLTRB(pad, mobile ? 10 : 8, pad, 28),
       children: [
-        if (onBack != null)
+        if (widget.onBack != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: ZtPressable(
               pressedScale: 0.88,
               semanticLabel: '返回',
-              onTap: onBack,
+              onTap: widget.onBack,
               child: Padding(
                 padding: const EdgeInsets.all(2),
                 child: Icon(Icons.arrow_back, size: 22, color: c.text),
               ),
             ),
           ),
-        _hero(c, mobile, ref),
+        _hero(
+          c,
+          mobile,
+          name: albumName,
+          artist: albumArtist,
+          coverColors: coverColors,
+          coverLabel: coverLabel,
+          releaseDate: releaseDate,
+          tracks: tracks,
+          trackCount: trackCount,
+        ),
         const SizedBox(height: 16),
-        _AlbumTabsView(tracks: _tracks, intro: _intro, mobile: mobile),
+        if (loadingDetail)
+          const PlaylistStatus(
+            kind: PlaylistStatusKind.loading,
+            message: '正在加载专辑详情',
+            detail: '正在从网易云获取曲目与简介',
+          )
+        else ...[
+          if (detailFailed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '专辑详情加载失败，显示演示数据（${detailState.error}）',
+                style: TextStyle(fontSize: 11, color: c.textTertiary),
+              ),
+            ),
+          _AlbumTabsView(
+            tracks: tracks,
+            intro: intro,
+            mobile: mobile,
+            artist: albumArtist,
+            releaseDate: releaseDate ?? '未知',
+            publisher: publisher.isEmpty ? '未知' : publisher,
+            isReal: real != null,
+          ),
+        ],
       ],
     );
   }
 
-  Widget _hero(ZtColors c, bool mobile, WidgetRef ref) {
+  Widget _hero(
+    ZtColors c,
+    bool mobile, {
+    required String name,
+    required String artist,
+    required List<Color> coverColors,
+    required String coverLabel,
+    required String? releaseDate,
+    required List<ZtTrack> tracks,
+    required int trackCount,
+  }) {
     final coverSize = mobile ? 108.0 : 148.0;
+    final bool hasReleaseDate = releaseDate != null && releaseDate.isNotEmpty;
     return Container(
       padding: EdgeInsets.all(mobile ? 16 : 22),
       decoration: BoxDecoration(
@@ -184,8 +309,8 @@ class AlbumDetailPage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               CoverArt(
-                colors: _albumColors,
-                label: '夜',
+                colors: coverColors,
+                label: coverLabel,
                 size: coverSize,
                 radius: ZtRadii.poster,
               ),
@@ -196,7 +321,7 @@ class AlbumDetailPage extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _albumName,
+                      name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -207,7 +332,7 @@ class AlbumDetailPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _albumArtist,
+                      artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -220,9 +345,9 @@ class AlbumDetailPage extends ConsumerWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        _metaChip('发行 $_releaseDate'),
-                        _metaChip('${_tracks.length} 首曲目'),
-                        _metaChip(_totalMinutes(_tracks)),
+                        _metaChip(hasReleaseDate ? '发行 $releaseDate' : '发行日期未知'),
+                        _metaChip('$trackCount 首曲目'),
+                        _metaChip(_totalMinutes(tracks)),
                       ],
                     ),
                   ],
@@ -238,10 +363,13 @@ class AlbumDetailPage extends ConsumerWidget {
                 label: '播放全部',
                 background: c.accent,
                 foreground: Colors.white,
-                onTap: () => ref.read(playerProvider.notifier).playTrack(_tracks.first),
+                onTap: tracks.isEmpty
+                    ? null
+                    : () =>
+                        ref.read(playerProvider.notifier).playTrack(tracks.first),
               ),
               const SizedBox(width: 10),
-              _FavoritePill(albumName: _albumName),
+              _FavoritePill(albumName: name),
             ],
           ),
         ],
@@ -277,7 +405,7 @@ class _Pill extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Color background;
   final Color foreground;
 
@@ -354,11 +482,19 @@ class _AlbumTabsView extends StatefulWidget {
     required this.tracks,
     required this.intro,
     required this.mobile,
+    required this.artist,
+    required this.releaseDate,
+    required this.publisher,
+    required this.isReal,
   });
 
   final List<ZtTrack> tracks;
   final String intro;
   final bool mobile;
+  final String artist;
+  final String releaseDate;
+  final String publisher;
+  final bool isReal;
 
   @override
   State<_AlbumTabsView> createState() => _AlbumTabsViewState();
@@ -449,10 +585,21 @@ class _AlbumTabsViewState extends State<_AlbumTabsView> {
       children: [
         SectionHeader(title: '曲目列表 ${tracks.length} 首'),
         const SizedBox(height: 6),
-        for (var i = 0; i < tracks.length; i++) TrackTile(track: tracks[i], index: i),
+        if (tracks.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              '暂无曲目',
+              style: TextStyle(fontSize: 13, color: c.textSecondary),
+            ),
+          )
+        else
+          for (var i = 0; i < tracks.length; i++) TrackTile(track: tracks[i], index: i),
         const SizedBox(height: 10),
         Text(
-          '点击曲目即播放（演示数据，未接入真实音源）',
+          widget.isReal
+              ? '数据来自网易云，点击曲目即播放（演示音源）'
+              : '点击曲目即播放（演示数据，未接入真实音源）',
           style: TextStyle(fontSize: 11, color: c.textTertiary),
         ),
       ],
@@ -466,7 +613,7 @@ class _AlbumTabsViewState extends State<_AlbumTabsView> {
         const SectionHeader(title: '专辑简介'),
         const SizedBox(height: 10),
         Text(
-          widget.intro,
+          widget.intro.isEmpty ? '暂无简介' : widget.intro,
           maxLines: _introExpanded ? null : (widget.mobile ? 6 : 4),
           overflow: _introExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
           style: TextStyle(fontSize: 13, height: 1.75, color: c.textSecondary),
@@ -497,9 +644,9 @@ class _AlbumTabsViewState extends State<_AlbumTabsView> {
           ),
         ),
         const SizedBox(height: 18),
-        _InfoRow(label: '歌手', value: _albumArtist),
-        _InfoRow(label: '发行时间', value: _releaseDate),
-        _InfoRow(label: '发行公司', value: _publisher),
+        _InfoRow(label: '歌手', value: widget.artist),
+        _InfoRow(label: '发行时间', value: widget.releaseDate),
+        _InfoRow(label: '发行公司', value: widget.publisher),
         _InfoRow(label: '曲目数', value: '${widget.tracks.length} 首'),
       ],
     );
