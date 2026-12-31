@@ -82,7 +82,8 @@ class _LocalMusicContentState extends ConsumerState<LocalMusicContent> {
           .toLowerCase();
       final String right = (_sort == 1 ? picked[b].title : picked[b].artist)
           .toLowerCase();
-      return left.compareTo(right) || a.compareTo(b);
+      final int cmp = left.compareTo(right);
+      return cmp != 0 ? cmp : a.compareTo(b);
     });
     return <ZtTrack>[for (final int i in order) picked[i]];
   }
