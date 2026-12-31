@@ -203,12 +203,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     return (lines: lyric.lines, source: lyric.source, loading: lyric.loading && lyric.lines.isEmpty);
   }
 
-  /// 底部「歌词来源：…」小字；对照原版 `PlayerLyrics.svelte` 的 `sourceLabel`。
-  /// 无歌词时不显示来源。
+  /// 底部「歌词来源：…」小字；对照原版 `PlayerLyrics.svelte` 的
+  /// `sourceLabel && (source !== 'netease' || manual)`：网易云真实歌词不显示来源行
+  /// （原版没有手动匹配面板，这里等价于直接隐藏），无歌词时同样不显示。
   String? _lyricSourceLabel(LyricSource source) {
     switch (source) {
       case LyricSource.netease:
-        return '网易云';
+        return null;
       case LyricSource.demo:
         return '演示数据';
       case LyricSource.none:

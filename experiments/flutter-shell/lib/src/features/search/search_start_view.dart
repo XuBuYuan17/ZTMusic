@@ -117,7 +117,8 @@ class SearchStartView extends StatelessWidget {
   /// 点演示热榜行：原版是整榜进队列，这里交给页面决定（未提供则退化为按歌名搜索）。
   final ValueChanged<ZtTrack>? onPlayHot;
 
-  /// 「从链接导入音乐」：原版是把焦点交回输入框。
+  /// 「从链接导入音乐」：页面决定行为——核可用时弹链接导入对话框
+  /// （见 `link_import.dart`），不可用时保持原版把焦点交回输入框。
   final VoidCallback? onImportTap;
   final List<String> history;
 

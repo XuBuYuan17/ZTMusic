@@ -165,7 +165,7 @@ void main() {
     expect(find.text('歌词来源：演示数据'), findsOneWidget);
   });
 
-  testWidgets('真核可用时播放页拉取网易云歌词并标注来源', (tester) async {
+  testWidgets('真核可用时播放页拉取网易云歌词且不显示来源行', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -186,7 +186,8 @@ void main() {
     expect(find.text('真实的第一句'), findsOneWidget);
     expect(find.text('真实的第二句'), findsOneWidget);
     expect(find.text('the real second line'), findsOneWidget);
-    expect(find.text('歌词来源：网易云'), findsOneWidget);
+    // 原版只在来源不是 netease 时显示来源行，网易云真实歌词不标注来源。
+    expect(find.textContaining('歌词来源'), findsNothing);
     expect(find.text('歌词来源：演示数据'), findsNothing);
     // 演示歌词不再出现在页面上。
     expect(find.text('风从海面吹过来'), findsNothing);

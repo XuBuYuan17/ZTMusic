@@ -365,8 +365,9 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                 foreground: Colors.white,
                 onTap: tracks.isEmpty
                     ? null
-                    : () =>
-                        ref.read(playerProvider.notifier).playTrack(tracks.first),
+                    : () => ref
+                        .read(playerProvider.notifier)
+                        .playQueue(tracks),
               ),
               const SizedBox(width: 10),
               _FavoritePill(albumName: name),

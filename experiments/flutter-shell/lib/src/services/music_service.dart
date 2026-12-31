@@ -623,6 +623,128 @@ class MusicService {
       },
     );
   }
+
+  /// 我的歌单（`/user/playlist`，需登录）→ 可以写入的**歌单摘要**列表。
+  ///
+  /// 响应形状：`{"code":200,"playlist":[{id,name,coverImgUrl,trackCount,
+  /// creator:{userId,nickname},specialType,subscribed,...}]}`。字段映射复用
+  /// [mapNeteasePlaylist]（封面色 / 首字标签与推荐歌单一致），但 [ZtPlaylist.tracks]
+  /// 恒为空——本接口只给曲目数量，不给你歌单内容；`subtitle` 放创建者昵称，
+  /// 因为面板自己会拼「N 首」，再塞一份数量会变成「23 首 · 23 首 · 小明」。
+  ///
+  /// 过滤条件对照原仓库 `src/lib/components/SongPlaylistPanel.svelte` 的
+  /// `isEditablePlaylist`：只保留自己创建（`creator.userId == uid`，接口偶发不带
+  /// 该字段时按可写处理、交给服务端校验）且 `specialType != 5` 的歌单——
+  /// 「我喜欢的音乐」是虚拟歌单，加歌要走 `/like`，列在这里点了也不会生效。
+  /// 顺序保持接口返回顺序，缺 `playlist` 数组按响应形状不符失败。
+  Future<ServiceResult<List<ZtPlaylist>>> myPlaylists(String uid) async {
+    final String owner = uid.trim();
+    if (owner.isEmpty) {
+      return const ServiceResult<List<ZtPlaylist>>.fail('缺少用户 uid');
+    }
+    return _run(
+      () => _client.userPlaylist(owner, limit: 100),
+      (Map<String, dynamic> data) {
+        final Object? rawList = data['playlist'];
+        if (rawList is! List<Object?>) {
+          throw const _MappingError('我的歌单响应缺少 playlist');
+        }
+        final List<ZtPlaylist> playlists = <ZtPlaylist>[];
+        for (final Object? entry in rawList) {
+          final ZtPlaylist? playlist = _myPlaylistSummary(entry, uid: owner);
+          if (playlist != null) playlists.add(playlist);
+        }
+        return playlists;
+      },
+    );
+  }
+
+  /// 新建歌单（`/playlist/create`）→ 新歌单 id（字符串）。
+  ///
+  /// 响应形状：`{"code":200,"id":<数字 id>,"playlist":{"id":…,…}}`；顶层 `id`
+  /// 优先，缺失时回退 `playlist.id`（部分代理只回后者）。两处都拿不到 id 视为
+  /// 失败——没有 id 后续 `/playlist/tracks` 无从拼参数。空 [name] 不发请求。
+  Future<ServiceResult<String>> createPlaylist(
+    String name, {
+    bool privacy = false,
+  }) async {
+    final String title = name.trim();
+    if (title.isEmpty) {
+      return const ServiceResult<String>.fail('歌单名称不能为空');
+    }
+    return _run(
+      () => _client.playlistCreate(title, privacy: privacy),
+      (Map<String, dynamic> data) {
+        final String? id = _idString(data['id']) ??
+            _idString(_mapOf(data['playlist'])?['id']);
+        if (id == null) {
+          throw const _MappingError('新建歌单响应缺少 id');
+        }
+        return id;
+      },
+    );
+  }
+
+  /// 往歌单里加歌（`/playlist/tracks` `op=add`）：成功返回 `ok=true`。
+  ///
+  /// 与 [like] 同形，不走 [_run]：成败写在响应体 `code` 里（已由 [NcmClient]
+  /// 收拢进 [NcmResult.ok]），成功时响应往往只有 `{"code":200}`，套 [_run] 会被
+  /// 误判成「响应数据为空」。空 [trackIds] / 空 [playlistId] 直接失败，不发请求。
+  Future<ServiceResult<bool>> addTracksToPlaylist(
+    String playlistId,
+    List<String> trackIds,
+  ) async {
+    final String pid = playlistId.trim();
+    if (pid.isEmpty) {
+      return const ServiceResult<bool>.fail('缺少歌单 id');
+    }
+    final List<String> ids =
+        trackIds.where((String id) => id.trim().isNotEmpty).toList();
+    if (ids.isEmpty) {
+      return const ServiceResult<bool>.fail('缺少歌曲 id');
+    }
+    try {
+      final NcmResult result = await _client.playlistAddTrack(pid, ids);
+      if (!result.ok) {
+        final String error = result.error ??
+            (result.status > 0 ? 'API error: ${result.status}' : '请求失败');
+        return ServiceResult<bool>.fail(error, status: result.status);
+      }
+      return ServiceResult<bool>.ok(true, status: result.status);
+    } catch (error) {
+      return ServiceResult<bool>.fail('请求失败: $error');
+    }
+  }
+}
+
+/// `/user/playlist` 的单条 → 面板用的歌单摘要；不可写或关键字段缺失返回 null。
+///
+/// 交给 [mapNeteasePlaylist] 做 id / 名称 / 曲目数 / 封面色的解析（缺 id 或名称
+/// 它会返回 null），这里只补它没暴露的 `creator.userId` / `specialType` 判定。
+ZtPlaylist? _myPlaylistSummary(Object? entry, {required String uid}) {
+  final Map<String, dynamic>? json = _mapOf(entry);
+  if (json == null) return null;
+  final Map<String, dynamic>? creator = _mapOf(json['creator']);
+  final String? ownerId =
+      _idString(creator?['userId']) ?? _idString(json['creatorUserId']);
+  if (ownerId != null && ownerId != uid) return null;
+  final Object? special = json['specialType'];
+  if (special is num && special.isFinite && special.toInt() == 5) return null;
+
+  final ZtPlaylist? base =
+      mapNeteasePlaylist(entry, tracks: const <ZtTrack>[]);
+  if (base == null) return null;
+  final String creatorName =
+      _firstNonEmpty(<Object?>[creator?['nickname'], json['creatorName']]) ?? '';
+  return ZtPlaylist(
+    id: base.id,
+    name: base.name,
+    subtitle: creatorName.isEmpty ? '我的歌单' : creatorName,
+    trackCount: base.trackCount,
+    coverColors: base.coverColors,
+    coverLabel: base.coverLabel,
+    tracks: const <ZtTrack>[],
+  );
 }
 
 /// `/search/hot` 返回的热榜条目上限（原版展示 1~10）。

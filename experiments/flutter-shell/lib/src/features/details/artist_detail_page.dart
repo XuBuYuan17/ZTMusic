@@ -477,7 +477,7 @@ class _ArtistDetailPageState extends ConsumerState<ArtistDetailPage> {
                     ? null
                     : () => ref
                         .read(playerProvider.notifier)
-                        .playTrack(view.songs.first),
+                        .playQueue(view.songs),
               ),
               const SizedBox(width: 10),
               _pill(

@@ -239,7 +239,7 @@ class _LocalMusicContentState extends ConsumerState<LocalMusicContent> {
                     ? null
                     : () => ref
                         .read(playerProvider.notifier)
-                        .playTrack(visible.first),
+                        .playQueue(visible),
               ),
               _PillButton(
                 buttonKey: _importKey,

@@ -239,7 +239,7 @@ class SocialPreviewSection extends ConsumerWidget {
                           context, '打开 ${item.name} 的主页（演示）'),
                       onPlay: () => ref
                           .read(playerProvider.notifier)
-                          .playTrack(item.tracks.first),
+                          .playQueue(item.tracks),
                     ),
                   );
                 },

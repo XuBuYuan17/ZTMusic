@@ -1,10 +1,11 @@
-import 'dart:async' show Timer;
+import 'dart:async' show Timer, unawaited;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
 import '../features/playlist/playlist_status.dart';
+import '../features/search/link_import.dart';
 import '../features/search/search_extras.dart';
 import '../features/search/search_start_view.dart';
 import '../models/models.dart';
@@ -51,6 +52,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   List<ZtTrack> _remoteResults = const <ZtTrack>[];
   bool _loading = false;
   String? _error;
+  bool _importBusy = false;
 
   @override
   void initState() {
@@ -144,6 +146,84 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         _error = result.error ?? '搜索失败';
       }
     });
+  }
+
+  /// 「从链接导入音乐」行：核不可用时保持原演示行为（把焦点交回输入框）；
+  /// 可用时弹输入框走真实导入。请求在途时忽略重复点击。
+  void _handleImportTap() {
+    if (!ref.read(linkImportAvailableProvider)) {
+      _searchFocus.requestFocus();
+      return;
+    }
+    if (_importBusy) return;
+    unawaited(_runImportFlow());
+  }
+
+  Future<void> _runImportFlow() async {
+    final String? text = await showDialog<String>(
+      context: context,
+      builder: (_) => const _LinkImportDialog(),
+    );
+    if (!mounted) return;
+    final String value = text?.trim() ?? '';
+    if (value.isEmpty) return;
+    await _importLink(value);
+  }
+
+  /// 歌曲链接 → songDetail 取真实曲目后整队列单曲播放；
+  /// 歌单链接 → playlistDetail 写入 openedPlaylistProvider 并切到资料库，
+  /// 由 AppShell 的 `_pageFor` 渲染 PlaylistPage 详情。
+  Future<void> _importLink(String value) async {
+    final LinkImportTarget target = parseMusicLink(value);
+    final String? hint = linkImportHintMessage(target);
+    if (hint != null) {
+      _showImportMessage(hint);
+      return;
+    }
+    _importBusy = true;
+    try {
+      final MusicService service = ref.read(musicServiceProvider);
+      final String id = target.id!;
+      if (target.kind == LinkImportKind.song) {
+        final ServiceResult<List<ZtTrack>> result =
+            await service.songDetail(<String>[id]);
+        if (!mounted) return;
+        final List<ZtTrack> tracks = result.value ?? const <ZtTrack>[];
+        if (result.ok && tracks.isNotEmpty) {
+          ref.read(playerProvider.notifier).playQueue(<ZtTrack>[tracks.first]);
+          _showImportMessage('已开始播放：${tracks.first.title}');
+        } else {
+          _showImportMessage(result.error ?? '导入失败');
+        }
+      } else {
+        final ServiceResult<ZtPlaylist> result =
+            await service.playlistDetail(id);
+        if (!mounted) return;
+        final ZtPlaylist? playlist = result.value;
+        if (result.ok && playlist != null) {
+          ref.read(activeViewProvider.notifier).state = ZtView.library;
+          ref.read(openedPlaylistProvider.notifier).state = playlist;
+          _showImportMessage('已导入歌单：${playlist.name}');
+        } else {
+          _showImportMessage(result.error ?? '导入失败');
+        }
+      }
+    } catch (error) {
+      if (mounted) _showImportMessage('导入失败: $error');
+    } finally {
+      _importBusy = false;
+    }
+  }
+
+  void _showImportMessage(String message) {
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   List<Widget> _buildRemoteBody(ZtColors c) {
@@ -393,7 +473,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           onQuery: _search,
           onPlayHot: (track) =>
               ref.read(playerProvider.notifier).playTrack(track),
-          onImportTap: () => _searchFocus.requestFocus(),
+          onImportTap: _handleImportTap,
           history: history,
           onRemoveHistory: (term) =>
               ref.read(searchHistoryProvider.notifier).remove(term),
@@ -447,6 +527,179 @@ class _EmptyNotice extends StatelessWidget {
         child: Text(
           text,
           style: TextStyle(fontSize: 13, color: c.textSecondary),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「从链接导入音乐」输入框：样式对照 `playlist_dialogs.dart` 的
+/// 新建歌单对话框（Dialog + ZtColors 深色表面 + 圆角输入框 + 右下按钮组）。
+/// 确认返回去掉首尾空白的链接文本，取消返回 null；解析与请求由页面执行。
+class _LinkImportDialog extends StatefulWidget {
+  const _LinkImportDialog();
+
+  @override
+  State<_LinkImportDialog> createState() => _LinkImportDialogState();
+}
+
+class _LinkImportDialogState extends State<_LinkImportDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final String value = _controller.text.trim();
+    if (value.isEmpty) return;
+    Navigator.of(context).pop(value);
+  }
+
+  OutlineInputBorder _border(BorderSide side) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(ZtRadii.md),
+        borderSide: side,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final ZtColors c = ZtColors.of(context);
+    final bool canSubmit = _controller.text.trim().isNotEmpty;
+    return Dialog(
+      backgroundColor: c.surface,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(ZtRadii.xl),
+        side: BorderSide(color: c.divider),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: c.accentSoft,
+                    ),
+                    child: Icon(Icons.link, size: 18, color: c.accent),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '从链接导入音乐',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: c.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '粘贴网易云音乐歌曲或歌单链接',
+                style: TextStyle(fontSize: 13, height: 1.5, color: c.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                minLines: 1,
+                maxLines: 3,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _submit(),
+                style: TextStyle(fontSize: 14, color: c.text),
+                cursorColor: c.accent,
+                decoration: InputDecoration(
+                  hintText: 'https://music.163.com/song?id=…',
+                  hintStyle: TextStyle(fontSize: 13, color: c.textTertiary),
+                  filled: true,
+                  fillColor: c.elevated,
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  border: _border(BorderSide(color: c.divider)),
+                  enabledBorder: _border(BorderSide(color: c.divider)),
+                  focusedBorder: _border(BorderSide(color: c.accent, width: 1.2)),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _ImportDialogButton(
+                    label: '取消',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  const SizedBox(width: 8),
+                  _ImportDialogButton(
+                    label: '确定',
+                    filled: true,
+                    onPressed: canSubmit ? _submit : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 对话框按钮，样式对照 playlist_dialogs.dart 的 `_PressButton`。
+class _ImportDialogButton extends StatelessWidget {
+  const _ImportDialogButton({
+    required this.label,
+    required this.onPressed,
+    this.filled = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZtColors c = ZtColors.of(context);
+    final bool enabled = onPressed != null;
+    return AnimatedOpacity(
+      opacity: enabled ? 1.0 : 0.4,
+      duration: ZtMotion.effective(context, ZtMotion.fast),
+      child: ZtPressable(
+        onTap: onPressed,
+        pressedScale: 0.96,
+        borderRadius: BorderRadius.circular(ZtRadii.md),
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          decoration: BoxDecoration(
+            color: filled ? c.accent : c.elevated,
+            borderRadius: BorderRadius.circular(ZtRadii.md),
+            border: filled ? null : Border.all(color: c.divider),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: filled ? Colors.white : c.text,
+            ),
+          ),
         ),
       ),
     );
