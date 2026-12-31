@@ -81,6 +81,13 @@ class ZtCore {
   late final _DbOneArgDart? _biliInvoke = _lookupJsonOneArg('zt_core_bili_invoke');
   late final _DbOneArgDart? _biliWbiSign = _lookupJsonOneArg('zt_core_bili_wbi_sign');
   late final _DbOneArgDart? _biliParseBvid = _lookupJsonOneArg('zt_core_bili_parse_bvid');
+  late final _DbOneArgDart? _biliAudioRegister =
+      _lookupJsonOneArg('zt_core_bili_audio_register');
+  late final _DbOneArgDart? _biliAudioUnregister =
+      _lookupJsonOneArg('zt_core_bili_audio_unregister');
+  late final _DbOneArgDart? _biliAudioStart = _lookupJsonOneArg('zt_core_bili_audio_start');
+  late final _DbOneArgDart? _biliAudioStop = _lookupJsonOneArg('zt_core_bili_audio_stop');
+  late final _DbOneArgDart? _biliAudioStatus = _lookupJsonOneArg('zt_core_bili_audio_status');
 
   _ApiRequestDart? _lookupApiRequest() {
     try {
@@ -535,6 +542,26 @@ class ZtCore {
       calloc.free(ptr);
     }
   }
+
+  /// B 站本地音频代理能力探测。
+  bool get supportsBiliAudio => _biliAudioRegister != null && _biliAudioStatus != null;
+
+  /// 注册音轨镜像组并返回本机代理 URL；入参 `{urls, rendition?, bvid?, cid?, group?, token?, index?}`。
+  Map<String, dynamic> biliAudioRegister(Map<String, dynamic> request) =>
+      _callJsonOneArg(_biliAudioRegister, 'zt_core_bili_audio_register', request);
+
+  /// 注销音轨：`{token}` / `{tokens: [...]}` / `{group}`。
+  Map<String, dynamic> biliAudioUnregister(Map<String, dynamic> request) =>
+      _callJsonOneArg(_biliAudioUnregister, 'zt_core_bili_audio_unregister', request);
+
+  Map<String, dynamic> biliAudioStart({int port = 0}) =>
+      _callJsonOneArg(_biliAudioStart, 'zt_core_bili_audio_start', {'port': port});
+
+  Map<String, dynamic> biliAudioStop() =>
+      _callJsonOneArg(_biliAudioStop, 'zt_core_bili_audio_stop', const <String, dynamic>{});
+
+  Map<String, dynamic> biliAudioStatus() =>
+      _callJsonOneArg(_biliAudioStatus, 'zt_core_bili_audio_status', const <String, dynamic>{});
 
   bool hostAllowed(String host) {
     final ptr = host.toNativeUtf8();
