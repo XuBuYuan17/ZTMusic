@@ -361,6 +361,14 @@ void main() {
 
   group('DataSettingsPage', () {
     testWidgets('账号能力不可用时保持演示行为：演示账号与演示退出', (tester) async {
+      final Size originalSize = tester.view.physicalSize;
+      final double originalRatio = tester.view.devicePixelRatio;
+      addTearDown(() {
+        tester.view.physicalSize = originalSize;
+        tester.view.devicePixelRatio = originalRatio;
+      });
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(1000, 2400);
       final _FakeAuthClient client = _FakeAuthClient();
       await tester.pumpWidget(_wrapPage(available: false, client: client));
       await tester.pump();
