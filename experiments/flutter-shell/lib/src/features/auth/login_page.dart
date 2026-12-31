@@ -3,11 +3,20 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/ncm_client.dart';
+import '../../native/zt_core.dart';
+import '../../state/account_providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import '../settings/settings_kit.dart';
+
+/// 登录真实账号是否可用：Rust 核已加载且暴露 `zt_core_api_request`。
+/// 测试里可用 `overrideWithValue` 切换；不可用时登录页保持本地演示行为。
+final loginAuthAvailableProvider = Provider<bool>(
+  (ref) => ZtCore.maybe?.supportsApiRequest == true,
+);
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key, this.isMobile = false, this.onBack});
@@ -30,14 +39,28 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   int _countdown = 0;
   Timer? _countdownTimer;
 
+  bool _busy = false;
+  String? _error;
+
+  Timer? _qrTimer;
+  String? _qrKey;
+  String? _qrUrl;
+  String? _qrStatus;
+  bool _qrLoading = false;
+  bool _qrChecking = false;
+  int _qrAttempt = 0;
+
   final _phoneController = TextEditingController();
   final _codeController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
+  bool _realAuthAvailable() => ref.read(loginAuthAvailableProvider);
+
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _qrTimer?.cancel();
     _phoneController.dispose();
     _codeController.dispose();
     _emailController.dispose();
@@ -47,10 +70,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   void _selectTab(int index) {
     if (_tab == index) return;
+    _qrAttempt++;
+    _stopQrPolling();
     setState(() {
       _tab = index;
       _submitted = false;
+      _error = null;
+      _qrKey = null;
+      _qrUrl = null;
+      _qrStatus = null;
+      _qrLoading = false;
     });
+  }
+
+  void _stopQrPolling() {
+    _qrTimer?.cancel();
+    _qrTimer = null;
+    _qrChecking = false;
+  }
+
+  void _showMessage(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   void _startCountdown() {
@@ -72,23 +119,190 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
   }
 
-  void _submit() {
-    if (!_agreed) return;
-    setState(() => _submitted = true);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      SnackBar(
-        content: const Text('登录请求已提交（演示），未接入真实账号服务'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+  Future<void> _submit() async {
+    if (!_agreed || _busy) return;
+    if (!_realAuthAvailable()) {
+      setState(() => _submitted = true);
+      _showMessage('登录请求已提交（演示），未接入真实账号服务');
+      return;
+    }
+    if (_tab == 2) {
+      await _startQrLogin();
+      return;
+    }
+    await _loginWithPassword();
+  }
+
+  Future<void> _loginWithPassword() async {
+    final bool phoneTab = _tab == 0;
+    final String account =
+        (phoneTab ? _phoneController.text : _emailController.text).trim();
+    final String password = _passwordController.text;
+    if (account.isEmpty) {
+      setState(() => _error = phoneTab ? '请输入手机号' : '请输入邮箱');
+      return;
+    }
+    if (password.isEmpty) {
+      setState(() => _error = '请输入密码');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final NcmClient client = ref.read(musicServiceProvider).client;
+    final NcmResult result = phoneTab
+        ? await client.loginCellphone(account, password)
+        : await client.loginEmail(account, password);
+    if (!mounted) return;
+    if (!result.ok) {
+      final String message = result.error ?? '登录失败，请检查账号与密码';
+      setState(() {
+        _busy = false;
+        _error = message;
+      });
+      _showMessage(message);
+      return;
+    }
+    await _finishLogin();
+  }
+
+  Future<void> _finishLogin() async {
+    final notifier = ref.read(accountProvider.notifier);
+    try {
+      await notifier.persistSessionCookie();
+    } catch (error) {
+      debugPrint('[login] persistSessionCookie failed: $error');
+    }
+    try {
+      await notifier.refresh();
+    } catch (error) {
+      debugPrint('[login] refresh failed: $error');
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _submitted = true;
+      _error = null;
+    });
+    _showMessage('登录成功');
+  }
+
+  Future<void> _startQrLogin() async {
+    if (_qrLoading) return;
+    final int attempt = ++_qrAttempt;
+    _stopQrPolling();
+    setState(() {
+      _qrLoading = true;
+      _error = null;
+      _qrKey = null;
+      _qrUrl = null;
+      _qrStatus = '正在获取二维码…';
+    });
+    final NcmClient client = ref.read(musicServiceProvider).client;
+    final NcmResult keyResult = await client.loginQrKey();
+    if (!mounted || _tab != 2 || attempt != _qrAttempt) return;
+    final Object? rawKey = keyResult.data?['unikey'];
+    final String key = rawKey is String ? rawKey.trim() : '';
+    if (!keyResult.ok || key.isEmpty) {
+      setState(() {
+        _qrLoading = false;
+        _qrStatus = null;
+        _error = keyResult.error ?? '获取二维码失败';
+      });
+      return;
+    }
+    final NcmResult createResult =
+        await client.loginQrCreate(key, qrimg: false);
+    if (!mounted || _tab != 2 || attempt != _qrAttempt) return;
+    final Object? rawUrl = createResult.data?['qrurl'];
+    final String qrUrl = rawUrl is String ? rawUrl.trim() : '';
+    if (!createResult.ok || qrUrl.isEmpty) {
+      setState(() {
+        _qrLoading = false;
+        _qrStatus = null;
+        _error = createResult.error ?? '获取二维码失败';
+      });
+      return;
+    }
+    setState(() {
+      _qrLoading = false;
+      _qrKey = key;
+      _qrUrl = qrUrl;
+      _qrStatus = '等待扫码…';
+    });
+    _qrTimer = Timer.periodic(const Duration(seconds: 2), (_) => _pollQr());
+  }
+
+  Future<void> _pollQr() async {
+    final String? key = _qrKey;
+    if (key == null || _qrChecking) return;
+    _qrChecking = true;
+    try {
+      final NcmResult result =
+          await ref.read(musicServiceProvider).client.loginQrCheck(key);
+      if (!mounted || _qrKey != key) return;
+      final Object? rawCode = result.data?['code'];
+      final int? code = rawCode is num
+          ? rawCode.toInt()
+          : (rawCode is String ? int.tryParse(rawCode.trim()) : null);
+      if (code == null) {
+        _stopQrPolling();
+        setState(() {
+          _qrStatus = result.error ?? '二维码状态查询失败';
+        });
+        return;
+      }
+      switch (code) {
+        case 800:
+          _stopQrPolling();
+          setState(() => _qrStatus = '二维码已过期，请刷新');
+          _showMessage('二维码已过期，请刷新');
+          break;
+        case 801:
+          setState(() => _qrStatus = '等待扫码…');
+          break;
+        case 802:
+          setState(() => _qrStatus = '已扫码，请在手机上确认');
+          break;
+        case 803:
+          _stopQrPolling();
+          setState(() => _qrStatus = '登录成功');
+          await _finishLogin();
+          break;
+        default:
+          _stopQrPolling();
+          setState(() {
+            _qrStatus = null;
+            _error = result.error ?? '二维码登录失败（$code）';
+          });
+          break;
+      }
+    } finally {
+      _qrChecking = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final pad = widget.isMobile ? 16.0 : 8.0;
+    final bool real = ref.watch(loginAuthAvailableProvider);
+
+    final String buttonLabel;
+    final bool buttonLoading;
+    if (!real) {
+      buttonLabel = _submitted ? '已提交（演示）' : '登录';
+      buttonLoading = false;
+    } else if (_tab == 2) {
+      buttonLabel = _qrLoading
+          ? '获取中…'
+          : (_qrUrl != null ? '刷新二维码' : '获取二维码');
+      buttonLoading = _qrLoading;
+    } else {
+      buttonLabel = _busy ? '登录中…' : '登录';
+      buttonLoading = _busy;
+    }
 
     return ListView(
       padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
@@ -106,17 +320,32 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 const SizedBox(height: 24),
                 _tabSwitcher(c),
                 const SizedBox(height: 16),
-                _tabBody(c),
+                _tabBody(c, real),
                 const SizedBox(height: 18),
                 _agreement(c),
+                if (_error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFFE5484D),
+                      height: 1.4,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 SettingsPrimaryButton(
-                  label: _submitted ? '已提交（演示）' : '登录',
-                  onPressed: _agreed ? _submit : null,
+                  label: buttonLabel,
+                  loading: buttonLoading,
+                  onPressed: _agreed && !_busy ? _submit : null,
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '未勾选协议时无法登录；当前为界面演示，不会发送真实请求。',
+                  real
+                      ? '未勾选协议时无法登录。'
+                      : '未勾选协议时无法登录；当前为界面演示，不会发送真实请求。',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11, color: c.textTertiary, height: 1.45),
                 ),
@@ -213,50 +442,93 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
-  Widget _tabBody(ZtColors c) {
+  Widget _tabBody(ZtColors c, bool real) {
     switch (_tab) {
       case 0:
-        return _phoneForm(c);
+        return _phoneForm(c, real);
       case 1:
-        return _emailForm(c);
+        return _emailForm(c, real);
       default:
-        return _qrPanel(c);
+        return _qrPanel(c, real);
     }
   }
 
-  Widget _phoneForm(ZtColors c) {
+  Widget _phoneField(ZtColors c) {
+    return _fieldShell(
+      c,
+      Row(
+        children: [
+          Text(
+            '+86',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: c.text,
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 20,
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            color: c.divider,
+          ),
+          Expanded(
+            child: TextField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              style: TextStyle(fontSize: 15, color: c.text),
+              decoration: _inputDecoration(c, '请输入手机号'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _passwordField(ZtColors c) {
+    return _fieldShell(
+      c,
+      TextField(
+        controller: _passwordController,
+        obscureText: _obscurePassword,
+        style: TextStyle(fontSize: 15, color: c.text),
+        decoration: _inputDecoration(c, '请输入密码').copyWith(
+          suffixIcon: IconButton(
+            onPressed: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            icon: Icon(
+              _obscurePassword
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 18,
+              color: c.textTertiary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _phoneForm(ZtColors c, bool real) {
+    if (real) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _phoneField(c),
+          const SizedBox(height: 10),
+          _passwordField(c),
+          const SizedBox(height: 8),
+          Text(
+            '使用网易云音乐手机号与密码登录。',
+            style: TextStyle(fontSize: 11, color: c.textTertiary, height: 1.45),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _fieldShell(
-          c,
-          Row(
-            children: [
-              Text(
-                '+86',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: c.text,
-                ),
-              ),
-              Container(
-                width: 1,
-                height: 20,
-                margin: const EdgeInsets.symmetric(horizontal: 12),
-                color: c.divider,
-              ),
-              Expanded(
-                child: TextField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  style: TextStyle(fontSize: 15, color: c.text),
-                  decoration: _inputDecoration(c, '请输入手机号'),
-                ),
-              ),
-            ],
-          ),
-        ),
+        _phoneField(c),
         const SizedBox(height: 10),
         _fieldShell(
           c,
@@ -298,7 +570,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
-  Widget _emailForm(ZtColors c) {
+  Widget _emailForm(ZtColors c, bool real) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -312,37 +584,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           ),
         ),
         const SizedBox(height: 10),
-        _fieldShell(
-          c,
-          TextField(
-            controller: _passwordController,
-            obscureText: _obscurePassword,
-            style: TextStyle(fontSize: 15, color: c.text),
-            decoration: _inputDecoration(c, '请输入密码').copyWith(
-              suffixIcon: IconButton(
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 18,
-                  color: c.textTertiary,
-                ),
-              ),
-            ),
-          ),
-        ),
+        _passwordField(c),
         const SizedBox(height: 8),
         Text(
-          '邮箱登录与密码校验为演示占位，不会发送真实请求。',
+          real ? '使用网易云音乐邮箱与密码登录。' : '邮箱登录与密码校验为演示占位，不会发送真实请求。',
           style: TextStyle(fontSize: 11, color: c.textTertiary, height: 1.45),
         ),
       ],
     );
   }
 
-  Widget _qrPanel(ZtColors c) {
+  Widget _qrPanel(ZtColors c, bool real) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
       decoration: BoxDecoration(
@@ -350,34 +602,79 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         borderRadius: BorderRadius.circular(ZtRadii.xl),
         border: Border.all(color: c.divider),
       ),
-      child: Column(
-        children: [
-          Container(
-            width: 188,
-            height: 188,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(ZtRadii.lg),
-            ),
-            child: const Icon(Icons.qr_code_2, size: 156, color: Color(0xFF111111)),
+      child: real ? _qrRealPanel(c) : _qrDemoPanel(c),
+    );
+  }
+
+  Widget _qrDemoPanel(ZtColors c) {
+    return Column(
+      children: [
+        _qrPlaceholder(),
+        const SizedBox(height: 14),
+        Text(
+          '请用网易云音乐 App 扫码',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: c.text,
           ),
-          const SizedBox(height: 14),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '二维码为界面占位，暂未接入扫码登录',
+          style: TextStyle(fontSize: 12, color: c.textTertiary),
+        ),
+      ],
+    );
+  }
+
+  Widget _qrRealPanel(ZtColors c) {
+    final String? url = _qrUrl;
+    return Column(
+      children: [
+        _qrPlaceholder(),
+        const SizedBox(height: 14),
+        Text(
+          url != null ? '请用网易云音乐 App 扫码' : '扫码登录网易云账号',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: c.text,
+          ),
+        ),
+        const SizedBox(height: 4),
+        if (url != null) ...[
           Text(
-            '请用网易云音乐 App 扫码',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: c.text,
-            ),
+            _qrStatus ?? '等待扫码…',
+            style: TextStyle(fontSize: 12, color: c.textTertiary),
           ),
           const SizedBox(height: 4),
           Text(
-            '二维码为界面占位，暂未接入扫码登录',
+            url,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: c.textTertiary),
+          ),
+        ] else
+          Text(
+            _qrStatus ?? '点击下方按钮获取二维码',
             style: TextStyle(fontSize: 12, color: c.textTertiary),
           ),
-        ],
+      ],
+    );
+  }
+
+  Widget _qrPlaceholder() {
+    return Container(
+      width: 188,
+      height: 188,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(ZtRadii.lg),
       ),
+      child: const Icon(Icons.qr_code_2, size: 156, color: Color(0xFF111111)),
     );
   }
 

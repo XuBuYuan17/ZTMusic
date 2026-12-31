@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../state/account_providers.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/section_header.dart';
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key, this.isMobile = false, this.onBack});
 
   final bool isMobile;
@@ -17,7 +19,8 @@ class ProfilePage extends StatelessWidget {
     ('我的歌单', '10'),
   ];
 
-  static const _tags = ['音乐收藏家', '深夜伴听', '网易云已绑定'];
+  static const _tags = ['音乐收藏家', '深夜伴听'];
+  static const _boundTag = '网易云已绑定';
 
   static const _entries = [
     _Entry('我喜欢的音乐', Icons.favorite_outline),
@@ -29,16 +32,17 @@ class ProfilePage extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = ZtColors.of(context);
     final pad = isMobile ? 16.0 : 8.0;
+    final AccountState account = ref.watch(accountProvider);
 
     return ListView(
       padding: EdgeInsets.fromLTRB(pad, isMobile ? 10 : 8, pad, 28),
       children: [
         ZtPageTitle(title: '个人主页', showBrand: isMobile, onBack: onBack),
         const SizedBox(height: 16),
-        _headerCard(c),
+        _headerCard(c, account),
         const SizedBox(height: 12),
         _statsCard(c),
         const SizedBox(height: 22),
@@ -49,7 +53,59 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
-  Widget _headerCard(ZtColors c) {
+  Widget _headerCard(ZtColors c, AccountState account) {
+    final bool loggedIn = account.loggedIn;
+    final String trimmedNickname = account.nickname.trim();
+    final String nickname = loggedIn
+        ? (trimmedNickname.isEmpty ? '网易云用户' : trimmedNickname)
+        : '哲听用户';
+    final String initial = nickname.isEmpty ? '哲' : nickname.substring(0, 1);
+    final String? avatarUrl = loggedIn ? account.avatarUrl : null;
+    final String? uid = loggedIn ? account.uid : null;
+    final List<String> tags = <String>[
+      ..._tags,
+      if (loggedIn) _boundTag,
+    ];
+
+    final Widget fallbackAvatar = Container(
+      width: 68,
+      height: 68,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c.accent, c.accent.withValues(alpha: 0.6)],
+        ),
+      ),
+      child: Text(
+        initial,
+        style: const TextStyle(
+          fontSize: 26,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+        ),
+      ),
+    );
+
+    final Widget avatar = avatarUrl != null && avatarUrl.trim().isNotEmpty
+        ? ClipOval(
+            child: Image.network(
+              avatarUrl.trim(),
+              width: 68,
+              height: 68,
+              fit: BoxFit.cover,
+              errorBuilder: (
+                BuildContext context,
+                Object error,
+                StackTrace? stackTrace,
+              ) =>
+                  fallbackAvatar,
+            ),
+          )
+        : fallbackAvatar;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -63,27 +119,7 @@ class ProfilePage extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 68,
-            height: 68,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [c.accent, c.accent.withValues(alpha: 0.6)],
-              ),
-            ),
-            child: const Text(
-              '哲',
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-          ),
+          avatar,
           const SizedBox(width: 16),
           Expanded(
             child: Column(
@@ -93,7 +129,7 @@ class ProfilePage extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        '哲听用户',
+                        nickname,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -126,17 +162,28 @@ class ProfilePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '把喜欢的声音都收藏在这里',
+                  loggedIn
+                      ? '把喜欢的声音都收藏在这里'
+                      : '未登录 · 登录后同步网易云账号',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: c.textSecondary),
                 ),
+                if (uid != null && uid.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'UID ${uid.trim()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: c.textTertiary),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    for (final tag in _tags)
+                    for (final tag in tags)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
