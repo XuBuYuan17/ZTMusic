@@ -541,7 +541,7 @@ void main() {
 
       await controller.refresh();
       expect(container.read(accountProvider).loggedIn, isTrue);
-      expect(jar.isLoggedIn, isTrue);
+      expect(jar.isLoggedIn(), isTrue);
 
       await controller.logout();
 
@@ -551,7 +551,7 @@ void main() {
       expect(state.nickname, isEmpty);
       expect(state.avatarUrl, isNull);
       expect(state.cookieLoaded, isFalse);
-      expect(jar.isLoggedIn, isFalse);
+      expect(jar.isLoggedIn(), isFalse);
       expect(jar.raw(), isEmpty);
     });
   });
