@@ -10,9 +10,21 @@ Widget _app(TargetPlatform platform) => ProviderScope(
       child: const ZtExperimentApp(),
     );
 
+void _useTallViewport(WidgetTester tester) {
+  final Size originalSize = tester.view.physicalSize;
+  final double originalRatio = tester.view.devicePixelRatio;
+  addTearDown(() {
+    tester.view.physicalSize = originalSize;
+    tester.view.devicePixelRatio = originalRatio;
+  });
+  tester.view.devicePixelRatio = 1.0;
+  tester.view.physicalSize = const Size(1400, 2400);
+}
+
 void main() {
   group('桌面外壳', () {
     testWidgets('桌面外壳渲染侧栏与资料库页', (tester) async {
+      _useTallViewport(tester);
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -26,6 +38,7 @@ void main() {
     });
 
     testWidgets('资料库扇形封面可打开歌单详情', (tester) async {
+      _useTallViewport(tester);
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -47,6 +60,7 @@ void main() {
     });
 
     testWidgets('设置页显示内核检测状态并可切换主题', (tester) async {
+      _useTallViewport(tester);
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -60,8 +74,8 @@ void main() {
       expect(find.text('Rust 内核（FFI）'), findsOneWidget);
       // 测试环境没有 zt_core 动态库，应降级为未加载而不是崩溃
       expect(find.text('未加载（仅界面预览）'), findsOneWidget);
-      // 主题切换按钮在左侧图标 rail 上（默认深色主题显示月亮图标）
-      expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
+      // 主题切换按钮在左侧图标 rail 上（默认深色主题显示月亮图标；设置页内也有同款图标）
+      expect(find.byIcon(Icons.dark_mode_outlined), findsWidgets);
     });
   });
 
