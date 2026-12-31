@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../state/local_music_providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
@@ -9,18 +11,20 @@ import '../settings/settings_kit.dart';
 
 /// WebDAV 连接面板（对照 `components/local-music/WebDavPanel.svelte`）。
 ///
-/// 当前只做界面层：本地校验 + 1.2 秒假等待 + 结果提示，凭据仅存在 State 里，
-/// 不落盘、不发请求。真实实现需在原生侧补 PROPFIND 后替换 [_connect] / [_browse]。
-class WebDavPanel extends StatefulWidget {
+/// Rust 核支持 WebDAV（[localMusicServiceAvailableProvider]）时走真实
+/// `webdavListAudio`（经 [webDavListProvider]，默认在 worker isolate 执行），
+/// 成功后把曲目写入 [localMusicProvider]；否则保持演示行为：本地校验 +
+/// 1.2 秒假等待 + 结果提示，不发请求。凭据仅存在 State 里，不落盘。
+class WebDavPanel extends ConsumerStatefulWidget {
   const WebDavPanel({super.key});
 
   @override
-  State<WebDavPanel> createState() => _WebDavPanelState();
+  ConsumerState<WebDavPanel> createState() => _WebDavPanelState();
 }
 
 enum _Phase { idle, connecting, connected, failed }
 
-class _WebDavPanelState extends State<WebDavPanel> {
+class _WebDavPanelState extends ConsumerState<WebDavPanel> {
   static const Color _success = Color(0xFF34C759);
 
   final TextEditingController _url = TextEditingController();
@@ -35,9 +39,12 @@ class _WebDavPanelState extends State<WebDavPanel> {
 
   _Phase _phase = _Phase.idle;
   String _message = '';
+  Timer? _demoTimer;
+  int _attempt = 0;
 
   @override
   void dispose() {
+    _demoTimer?.cancel();
     _url.dispose();
     _username.dispose();
     _password.dispose();
@@ -59,22 +66,43 @@ class _WebDavPanelState extends State<WebDavPanel> {
     return host.isEmpty ? url : host;
   }
 
+  bool get _reachableAddress {
+    final url = _url.text.trim().toLowerCase();
+    return url.startsWith('http://') || url.startsWith('https://');
+  }
+
   void _connect() {
     if (!_formReady || _connecting) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    final bool real = ref.read(localMusicServiceAvailableProvider);
+    if (real) {
+      ++_attempt;
+      if (!_reachableAddress) {
+        setState(() {
+          _phase = _Phase.failed;
+          _message = '连接失败：地址需以 http:// 或 https:// 开头';
+        });
+        return;
+      }
+      setState(() {
+        _phase = _Phase.connecting;
+        _message = '';
+      });
+      unawaited(_connectReal());
+      return;
+    }
     setState(() {
       _phase = _Phase.connecting;
       _message = '';
     });
-    unawaited(_simulate());
+    _demoTimer?.cancel();
+    _demoTimer = Timer(const Duration(milliseconds: 1200), _finishDemo);
   }
 
-  Future<void> _simulate() async {
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
+  void _finishDemo() {
+    _demoTimer = null;
     if (!mounted) return;
-    final url = _url.text.trim().toLowerCase();
-    final bool reachable =
-        url.startsWith('http://') || url.startsWith('https://');
+    final bool reachable = _reachableAddress;
     setState(() {
       if (reachable) {
         _phase = _Phase.connected;
@@ -86,11 +114,39 @@ class _WebDavPanelState extends State<WebDavPanel> {
     });
   }
 
+  Future<void> _connectReal() async {
+    final int attempt = _attempt;
+    final String url = joinWebDavUrl(_url.text, _remotePath.text);
+    final String username = _username.text.trim();
+    final String password = _password.text;
+    final LocalMusicController controller = ref.read(localMusicProvider.notifier);
+    final bool ok = await controller.loadWebDav(
+      url: url,
+      username: username,
+      password: password,
+    );
+    if (!mounted || attempt != _attempt) return;
+    final LocalMusicState result = ref.read(localMusicProvider);
+    setState(() {
+      if (ok) {
+        _phase = _Phase.connected;
+        _message = '已连接（${result.remoteTracks.length} 首音频）';
+      } else {
+        _phase = _Phase.failed;
+        _message = '连接失败：${result.error ?? 'WebDAV 列表加载失败'}';
+      }
+    });
+  }
+
   void _browse() {
     setState(() => _message = '目录浏览需在原生侧实现 WebDAV PROPFIND');
   }
 
   void _disconnect() {
+    _demoTimer?.cancel();
+    _demoTimer = null;
+    ++_attempt;
+    ref.read(localMusicProvider.notifier).clear();
     setState(() {
       _phase = _Phase.idle;
       _message = '';
@@ -100,6 +156,7 @@ class _WebDavPanelState extends State<WebDavPanel> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
+    final bool real = ref.watch(localMusicServiceAvailableProvider);
     final urlError =
         _touchedUrl && _url.text.trim().isEmpty ? '请输入服务器地址' : null;
     final usernameError =
@@ -131,7 +188,9 @@ class _WebDavPanelState extends State<WebDavPanel> {
           ),
           const SizedBox(height: 6),
           Text(
-            '凭据仅保存在本次界面状态中，不会写入磁盘，也不会发送请求。',
+            real
+                ? '凭据仅保存在本次界面状态中，不会写入磁盘；连接时向服务器发起 WebDAV 目录扫描。'
+                : '凭据仅保存在本次界面状态中，不会写入磁盘，也不会发送请求。',
             style: TextStyle(
               fontSize: 11.5,
               height: 1.45,

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/mock_data.dart';
+import '../../models/models.dart';
+import '../../state/local_music_providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/section_header.dart';
+import '../playlist/playlist_status.dart';
 import 'local_track_row.dart';
 import 'webdav_panel.dart';
 
@@ -154,20 +158,32 @@ class _ImportSectionState extends State<_ImportSection> {
   }
 }
 
-/// 本地曲目演示列表（含批量操作占位说明）。
-class _DemoTrackSection extends StatefulWidget {
+/// 本地曲目区：WebDAV 可用且有远程曲目时显示远程列表，否则回退演示数据。
+class _DemoTrackSection extends ConsumerStatefulWidget {
   const _DemoTrackSection();
 
   @override
-  State<_DemoTrackSection> createState() => _DemoTrackSectionState();
+  ConsumerState<_DemoTrackSection> createState() => _DemoTrackSectionState();
 }
 
-class _DemoTrackSectionState extends State<_DemoTrackSection> {
+class _DemoTrackSectionState extends ConsumerState<_DemoTrackSection> {
   bool _batchNote = false;
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
+    final bool available = ref.watch(localMusicServiceAvailableProvider);
+    final LocalMusicState music = ref.watch(localMusicProvider);
+    final List<ZtTrack> remote = music.remoteTracks;
+    final bool showRemote = available && remote.isNotEmpty;
+    final bool showLoading = available && music.loading;
+    final Iterable<ZtTrack> rows =
+        showRemote ? remote : ztRecentTracks.take(4);
+    final String subtitle = showLoading
+        ? '正在读取 WebDAV 曲库…'
+        : showRemote
+            ? 'WebDAV 曲库 · 共 ${remote.length} 首音频'
+            : '演示数据 · 接入后显示本机与 WebDAV 曲目总数';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -178,7 +194,7 @@ class _DemoTrackSectionState extends State<_DemoTrackSection> {
         ),
         const SizedBox(height: 4),
         Text(
-          '演示数据 · 接入后显示本机与 WebDAV 曲目总数',
+          subtitle,
           style: TextStyle(fontSize: 11.5, color: c.textTertiary),
         ),
         if (_batchNote) ...[
@@ -200,8 +216,16 @@ class _DemoTrackSectionState extends State<_DemoTrackSection> {
           ),
         ],
         const SizedBox(height: 4),
-        for (final track in ztRecentTracks.take(4))
-          LocalTrackRow(track: track),
+        if (showLoading)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: PlaylistStatus(
+              kind: PlaylistStatusKind.loading,
+              message: '正在读取 WebDAV 曲库',
+              detail: '列出远端音频文件',
+            ),
+          ),
+        for (final track in rows) LocalTrackRow(track: track),
       ],
     );
   }
