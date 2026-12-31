@@ -205,13 +205,17 @@ void main() {
     expect(find.text('立即同步'), findsNothing);
     expect(backend.flushRequests, hasLength(1));
 
-    final SettingsPrimaryButton button = tester.widget<SettingsPrimaryButton>(
-      find.byType(SettingsPrimaryButton),
+    // 页面里还有设备配对卡的主按钮，这里按「同步中…」文案定位同步按钮。
+    final Finder syncButton = find.ancestor(
+      of: find.text('同步中…'),
+      matching: find.byType(SettingsPrimaryButton),
     );
+    final SettingsPrimaryButton button =
+        tester.widget<SettingsPrimaryButton>(syncButton);
     expect(button.loading, isTrue);
     expect(button.onPressed, isNull);
 
-    await tester.tap(find.byType(SettingsPrimaryButton));
+    await tester.tap(syncButton);
     await tester.pump();
     expect(backend.flushRequests, hasLength(1), reason: '同步中不应重复触发 flush');
 
