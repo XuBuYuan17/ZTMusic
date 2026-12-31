@@ -121,22 +121,28 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel> {
   }
 
   Widget _kicker(String text) {
-    return Container(
-      height: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: const Color(0x80101016),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.44,
-          color: Colors.white,
+    // 原版 `.feature-kicker` 是随文字收缩的小胶囊，不能撑满整列。
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: const Color(0x80101016),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        ),
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.44,
+              color: Colors.white,
+            ),
+          ),
         ),
       ),
     );
