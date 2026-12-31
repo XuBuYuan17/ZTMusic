@@ -99,11 +99,10 @@ typedef _PlaylistHandler = Future<ServiceResult<ZtPlaylist>> Function(String id)
 /// 假 MusicService：覆写 searchSongs 记录关键词；searchHot / playlistDetail
 /// 可选注入结果（热榜区现在由 playlistDetail('3778678') 驱动）。
 class _FakeMusicService extends MusicService {
-  _FakeMusicService(this.onSearch, {this.onHotSearch, this.onPlaylistDetail})
+  _FakeMusicService(this.onSearch, {this.onPlaylistDetail})
       : super(coreRequest: _unusedCoreRequest);
 
   final _SearchHandler onSearch;
-  final Future<ServiceResult<List<ZtHotSearch>>> Function()? onHotSearch;
   final _PlaylistHandler? onPlaylistDetail;
   final List<String> queries = <String>[];
   final List<String> playlistIds = <String>[];
@@ -122,11 +121,7 @@ class _FakeMusicService extends MusicService {
   @override
   Future<ServiceResult<List<ZtHotSearch>>> searchHot() {
     hotCalls++;
-    final handler = onHotSearch;
-    if (handler == null) {
-      return super.searchHot();
-    }
-    return handler();
+    return super.searchHot();
   }
 
   @override
