@@ -4,7 +4,8 @@
 //! 网络代理（`zt_core_api_request`）在 [`api`] 模块，本地数据库（`zt_core_db_*`）在
 //! [`db`] 模块，WebDAV 扫描与音频缓存（`zt_core_webdav_*`）在 [`webdav`] 模块，
 //! PocketBase 同步（`zt_core_sync_*`）在 [`sync`] 模块，B 站纯逻辑（`zt_core_bili_*`）在
-//! [`bilibili`] 模块，B 站音频本机代理（`zt_core_bili_audio_*`）在 [`bili_audio`] 模块。
+//! [`bilibili`] 模块，B 站音频本机代理（`zt_core_bili_audio_*`）在 [`bili_audio`] 模块，
+//! 多音源抽象层（Provider 契约 / 注册表 / 归一化 / 网易云 WEAPI）在 [`sources`] 模块。
 //!
 //! 所有返回 `*mut c_char` 的导出共用 [`zt_core_string_free`] 释放，出错一律是
 //! `{"ok":false,...}` 的 JSON，不会把 panic 或裸指针漏给宿主。
@@ -41,6 +42,9 @@ pub mod bilibili_net;
 // Range 转发与镜像切换。`bili_resolve` 注册音轨后返回这里的代理地址，对外的契约是
 // `zt_core_bili_audio_*`。
 pub mod bili_audio;
+// 多音源抽象层（原 `src-tauri/src/sources/`）：统一模型、Provider 契约、注册表调度与
+// 网易云 WEAPI Provider。纯逻辑与同步 FFI 分发 `zt_core_sources_invoke` 都在这里。
+pub mod sources;
 
 const ABI_VERSION: u32 = 1;
 const CORE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-flutter-experiment");

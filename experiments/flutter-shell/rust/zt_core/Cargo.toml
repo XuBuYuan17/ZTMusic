@@ -29,6 +29,15 @@ getrandom = "0.2"
 # Rust 侧要自己算。md-5 是纯 Rust（digest 0.10 那一套，block-buffer / crypto-common / typenum
 # 已在锁文件里），没有 C 依赖，MSVC / windows-gnu / Android NDK 都无障碍；不开 openssl。
 md-5 = "0.10"
+# 网易云 WEAPI 加密链（原 src-tauri/Cargo.toml 同版本）：AES-128-CBC 手写链接、BigUint 裸 RSA、
+# base64 与 HEX 编码。全部是纯 Rust，无 C 依赖，MSVC / windows-gnu / Android NDK 都可编。
+aes = "0.8"
+num-bigint = "0.4"
+base64 = "0.22"
+hex = "0.4"
+# 多音源注册表的并发聚合（`join_all`）：已在 reqwest 的传递依赖树里，只开 std，
+# 不引 futures-macro。
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 # 与 src-tauri 的 dev-channel 对齐：dev 构建换一套 AppUserModelID，Nagi 桥写出去的
 # `media_<id>.json` 跟着换名，正式版与 dev 版才不会互相覆盖同一个文件。默认不开（正式包口径）。
