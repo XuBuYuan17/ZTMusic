@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zt_flutter_exp/src/app.dart';
+import 'package:zt_flutter_exp/src/features/library/library_desktop.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 
-/// 资料库 PC 版是外层纵向长列表；横向滚动区（如分段 pill）会排在前面，需精确取纵向那个。
+/// 资料库 PC 版外层是 ListView；侧栏自身也有滚动区且排在前面，需限定在资料库桌面页子树内。
 Finder get _verticalScrollable => find
-    .byWidgetPredicate(
-      (Widget w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    .descendant(
+      of: find.byType(LibraryDesktop),
+      matching: find.byWidgetPredicate(
+        (Widget w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
     )
     .first;
 
