@@ -695,7 +695,8 @@ void main() {
             playlistActionsAvailableProvider.overrideWithValue(false),
             musicServiceProvider.overrideWithValue(service),
           ],
-          const PlaylistPage(playlist: _passedReal),
+          // 演示歌单要自带曲目，页面才会渲染工具栏（「编辑」按钮）。
+          const PlaylistPage(playlist: _passedFakeId),
         ),
       );
       await tester.pumpAndSettle();
