@@ -4,6 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zt_flutter_exp/src/app.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 
+/// 资料库 PC 版是外层纵向长列表；横向滚动区（如分段 pill）会排在前面，需精确取纵向那个。
+Finder get _verticalScrollable => find
+    .byWidgetPredicate(
+      (Widget w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    )
+    .first;
+
 /// flutter test 默认把目标平台报成 android，这里通过 platformProvider 指定平台。
 Widget _app(TargetPlatform platform) => ProviderScope(
       overrides: [platformProvider.overrideWithValue(platform)],
@@ -20,9 +27,9 @@ void main() {
       // 折叠图标侧栏：无文字 logo，用首页图标确认 rail 存在
       expect(find.byIcon(Icons.home_outlined), findsOneWidget);
       // 资料库 PC 版内容是长列表：先滚到歌单柜标题与最近播放区
-      await tester.scrollUntilVisible(find.text('私人歌单'), 220, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('私人歌单'), 220, scrollable: _verticalScrollable);
       expect(find.text('私人歌单'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('最近播放'), 220, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('最近播放'), 220, scrollable: _verticalScrollable);
       expect(find.text('最近播放'), findsWidgets);
       // 底部播放条存在
       expect(find.byIcon(Icons.skip_previous_rounded), findsOneWidget);
@@ -34,12 +41,12 @@ void main() {
 
       // PC 歌单柜默认网格视图，先滚到模式键切到手牌（browse）视图再点扇形封面
       final browse = find.byKey(const ValueKey('library-mode-browse'));
-      await tester.scrollUntilVisible(browse, 220, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(browse, 220, scrollable: _verticalScrollable);
       await tester.pumpAndSettle();
       await tester.tap(browse);
       await tester.pumpAndSettle();
       final cover = find.byKey(const ValueKey('fan-cover-radar'));
-      await tester.scrollUntilVisible(cover, 220, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(cover, 220, scrollable: _verticalScrollable);
       await tester.pumpAndSettle();
       await tester.tap(cover);
       // 等页面切换的 AnimatedSwitcher 完成，旧页面才会移出树
