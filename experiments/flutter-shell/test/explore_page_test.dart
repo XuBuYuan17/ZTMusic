@@ -123,15 +123,25 @@ void main() {
     expect(fake.personalizedCalls, 0);
     expect(fake.recommendCalls, 0);
 
-    // 专属歌单：演示四个
+    // 顶部 banner 轮播（演示内容）
+    expect(find.text('立即聆听'), findsOneWidget);
+    expect(find.text('今日精选'), findsOneWidget);
+    expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+
+    // 专属歌单：演示四个卡位，kicker 按原版固定
     expect(find.text('每日推荐'), findsOneWidget);
     expect(find.text('心动模式'), findsOneWidget);
     expect(find.text('漫游模式'), findsOneWidget);
     expect(find.text('私人雷达'), findsOneWidget);
+    expect(find.text('DAILY MIX'), findsOneWidget);
+    expect(find.text('PERSONAL RADAR'), findsOneWidget);
     expect(find.text('云端专属歌单'), findsNothing);
 
-    // 新歌速递：演示前 5 首
-    expect(find.byType(TrackTile), findsNWidgets(5));
+    // 多元旋律之旅：演示前 6 首
+    expect(find.text('多元旋律之旅'), findsOneWidget);
+    expect(find.text('播放全部'), findsOneWidget);
+    expect(find.text('换一批'), findsOneWidget);
+    expect(find.byType(TrackTile), findsNWidgets(6));
     expect(_trackTileText('夜航'), findsOneWidget);
     expect(_trackTileText('风的形状'), findsOneWidget);
     expect(_trackTileText('雾中来信'), findsOneWidget);
@@ -158,10 +168,14 @@ void main() {
     expect(fake.personalizedCalls, 1);
     expect(fake.recommendCalls, 1);
 
+    // 真实个性化歌单只顶掉「每日推荐」卡位，其余三个卡位仍是演示卡片
     expect(find.text('云端专属歌单'), findsOneWidget);
     expect(find.text('每日推荐'), findsNothing);
-    expect(find.text('心动模式'), findsNothing);
+    expect(find.text('心动模式'), findsOneWidget);
+    expect(find.text('漫游模式'), findsOneWidget);
+    expect(find.text('私人雷达'), findsOneWidget);
 
+    // 多元旋律之旅填入真实推荐歌曲
     expect(find.byType(TrackTile), findsNWidgets(2));
     expect(_trackTileText('真实推荐一'), findsOneWidget);
     expect(_trackTileText('真实推荐二'), findsOneWidget);

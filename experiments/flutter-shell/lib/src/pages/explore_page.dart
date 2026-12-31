@@ -3,17 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
 import '../features/explore/discover_modules.dart';
+import '../features/explore/editorial_cards.dart';
+import '../features/explore/explore_hero.dart';
+import '../features/explore/song_radio.dart';
 import '../features/playlist/playlist_status.dart';
 import '../features/social/social_preview.dart';
 import '../models/models.dart';
 import '../state/feed_providers.dart';
 import '../state/providers.dart';
+import '../theme/motion.dart';
 import '../theme/tokens.dart';
-import '../widgets/page_title.dart';
 import '../widgets/pressable.dart';
-import '../widgets/section_header.dart';
-import '../widgets/track_tile.dart';
 
+/// PC 版发现页，对照原仓库 `src/lib/pages/pc/Explore.svelte` 的分区顺序：
+/// 报头 → 全宽 banner 轮播 → 专属歌单 → 多元旋律之旅 → 雷达/推荐歌单 → 新碟 → 榜单。
+/// 真实数据仍走 `feedProvider`：`personalized` 填「专属歌单」的每日推荐卡位与推荐歌单区，
+/// `recommendSongs` 填「多元旋律之旅」；失败回退演示数据并给出小字提示。
 class ExplorePage extends ConsumerStatefulWidget {
   const ExplorePage({super.key, this.isMobile = false});
 
@@ -24,7 +29,11 @@ class ExplorePage extends ConsumerStatefulWidget {
 }
 
 class _ExplorePageState extends ConsumerState<ExplorePage> {
-  static final _special = [ztDailyPlaylist, ztHeartPlaylist, ztRoamPlaylist, ztRadarPlaylist];
+  /// 对应原 `.music-discovery` 的 `max-width: 1056px`。
+  static const double _maxContentWidth = 1056;
+  static const double _sectionGap = 26;
+
+  int _playlistTab = 1;
 
   @override
   void initState() {
@@ -34,6 +43,167 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
       if (!ref.read(feedServiceAvailableProvider)) return;
       ref.read(feedProvider.notifier).load();
     });
+  }
+
+  /// 报头：原版是 `clamp(32px, 4.6vw, 48px)` 的大标题 + 基线对齐的「聆听手记」+ 下边框。
+  Widget _masthead(ZtColors c) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                '发现',
+                style: TextStyle(
+                  fontSize: widget.isMobile ? 30.0 : 40.0,
+                  height: 1.15,
+                  fontWeight: FontWeight.w700,
+                  color: c.text,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Text(
+                '聆听手记',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: c.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 1, child: ColoredBox(color: c.divider)),
+      ],
+    );
+  }
+
+  /// 分区标题，对照 `.music-discovery .music-section-head h2`（clamp(17px, 2.3vw, 22px)）。
+  Widget _sectionHead(ZtColors c, String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                color: c.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _specials(
+    ZtColors c,
+    List<ZtPlaylist> specials,
+    bool fallback,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHead(c, '专属歌单'),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth >= 680 ? 4 : 2;
+            const gap = 20.0;
+            final cardWidth =
+                (constraints.maxWidth - gap * (cols - 1)) / cols;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (var i = 0; i < specials.length; i++)
+                  SizedBox(
+                    width: cardWidth,
+                    height: cardWidth * 5 / 4,
+                    child: ZtEditorialCard(
+                      kicker: ztDiscoverySlots[i].kicker,
+                      icon: ztDiscoverySlots[i].icon,
+                      glow: ztDiscoverySlots[i].glow,
+                      title: specials[i].name,
+                      subtitle: _shortSubtitle(specials[i]),
+                      colors: specials[i].coverColors,
+                      onTap: () =>
+                          ref.read(openedPlaylistProvider.notifier).state =
+                              specials[i],
+                      onPlay: () {
+                        final tracks = specials[i].tracks;
+                        if (tracks.isNotEmpty) {
+                          ref.read(playerProvider.notifier).playTrack(tracks.first);
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (fallback) const _FeedFallbackNotice(text: '推荐歌单已回退演示数据'),
+      ],
+    );
+  }
+
+  /// 原版卡面副标题很短（`每天更新` / `按口味推荐`），演示数据带了额外后缀时截到第一段。
+  String _shortSubtitle(ZtPlaylist playlist) {
+    final text = playlist.subtitle;
+    final cut = text.indexOf(' · ');
+    return cut > 0 ? text.substring(0, cut) : text;
+  }
+
+  Widget _playlistTabs(ZtColors c, List<String> titles) {
+    final duration = ZtMotion.effective(context, ZtMotion.fast);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          for (var i = 0; i < titles.length; i++) ...[
+            if (i > 0) const SizedBox(width: 22),
+            ZtPressable(
+              onTap: () => setState(() => _playlistTab = i),
+              semanticLabel: titles[i],
+              pressedScale: 0.96,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    titles[i],
+                    style: TextStyle(
+                      fontSize: i == _playlistTab ? 18.0 : 16.0,
+                      fontWeight: FontWeight.w700,
+                      color: i == _playlistTab ? c.text : c.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  AnimatedContainer(
+                    duration: duration,
+                    curve: ZtMotion.standard,
+                    width: i == _playlistTab ? 26.0 : 0.0,
+                    height: 2,
+                    decoration: BoxDecoration(
+                      color: c.accent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -47,100 +217,101 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
 
     final bool showSpecialLoading =
         available && feedLoading && feed.personalized.isEmpty;
-    final List<ZtPlaylist> specials =
-        available && feed.personalized.isNotEmpty ? feed.personalized : _special;
+    // 真实个性化歌单顶掉「每日推荐」卡位，其余三个卡位保持演示（对照原版四个固定卡位）。
+    final ZtPlaylist? realDaily =
+        available && feed.personalized.isNotEmpty ? feed.personalized.first : null;
+    final List<ZtPlaylist> specials = <ZtPlaylist>[
+      realDaily ?? ztDailyPlaylist,
+      ztHeartPlaylist,
+      ztRoamPlaylist,
+      ztRadarPlaylist,
+    ];
     final bool specialFallback =
         available && !feedLoading && feedLoaded && feed.personalized.isEmpty;
 
     final bool showSongsLoading =
         available && feedLoading && feed.recommendSongs.isEmpty;
     final List<ZtTrack> songs = available && feed.recommendSongs.isNotEmpty
-        ? feed.recommendSongs.take(5).toList()
-        : ztTracks.take(5).toList();
+        ? feed.recommendSongs.take(6).toList()
+        : ztTracks.take(6).toList();
     final bool songsFallback =
         available && !feedLoading && feedLoaded && feed.recommendSongs.isEmpty;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
-      children: [
-        ZtPageTitle(
-          title: '发现',
-          showBrand: widget.isMobile,
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: c.divider),
+    final List<ZtPlaylist> extraPlaylists =
+        available && feed.personalized.length > 1
+            ? feed.personalized.sublist(1)
+            : const <ZtPlaylist>[];
+    final List<String> tabTitles = <String>[
+      available && feed.personalized.length > 1 ? '我的雷达歌单' : '雷达歌单',
+      '推荐歌单',
+    ];
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10.0 : 8.0, pad, 34),
+          children: [
+            _masthead(c),
+            const SizedBox(height: 22),
+            ZtBannerCarousel(
+              banners: ztExploreBanners,
+              height: widget.isMobile ? 220.0 : 288.0,
+              onPlay: () =>
+                  ref.read(playerProvider.notifier).playTrack(ztTracks.first),
             ),
-            child: Text('听歌手记', style: TextStyle(fontSize: 12, color: c.textSecondary)),
-          ),
+            const SizedBox(height: _sectionGap),
+            if (showSpecialLoading)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionHead(c, '专属歌单'),
+                  const PlaylistStatus(
+                    kind: PlaylistStatusKind.loading,
+                    message: '正在加载专属歌单',
+                    detail: '正在从网易云获取推荐歌单',
+                  ),
+                ],
+              )
+            else
+              _specials(c, specials, specialFallback),
+            const SizedBox(height: _sectionGap),
+            if (showSongsLoading)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionHead(c, '多元旋律之旅'),
+                  const PlaylistStatus(
+                    kind: PlaylistStatusKind.loading,
+                    message: '正在加载新歌速递',
+                    detail: '正在从网易云获取每日推荐',
+                  ),
+                ],
+              )
+            else
+              ZtSongRadioModule(
+                title: '多元旋律之旅',
+                songs: songs,
+                onPlayTrack: (track) =>
+                    ref.read(playerProvider.notifier).playTrack(track),
+                footer: songsFallback
+                    ? const _FeedFallbackNotice(text: '推荐歌曲已回退演示数据')
+                    : null,
+              ),
+            const SizedBox(height: _sectionGap),
+            _playlistTabs(c, tabTitles),
+            RecommendedPlaylistsModule(playlists: extraPlaylists),
+            const SizedBox(height: _sectionGap),
+            const WeeklyListenModule(),
+            const SizedBox(height: _sectionGap),
+            const SocialPreviewSection(),
+            const SizedBox(height: _sectionGap),
+            const NewAlbumsModule(),
+            const SizedBox(height: _sectionGap),
+            const ToplistsModule(),
+          ],
         ),
-        const SizedBox(height: 14),
-        _HeroBanner(onPlay: () {
-          ref.read(playerProvider.notifier).playTrack(ztTracks.first);
-        }),
-        const SizedBox(height: 20),
-        const SectionHeader(title: '专属歌单', action: '查看全部'),
-        const SizedBox(height: 10),
-        if (showSpecialLoading)
-          const PlaylistStatus(
-            kind: PlaylistStatusKind.loading,
-            message: '正在加载专属歌单',
-            detail: '正在从网易云获取推荐歌单',
-          )
-        else ...[
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cols = constraints.maxWidth > 680 ? 4 : 2;
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: specials.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: cols,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.45,
-                ),
-                itemBuilder: (context, i) {
-                  final p = specials[i];
-                  return _SpecialCard(
-                    playlist: p,
-                    onTap: () => ref.read(openedPlaylistProvider.notifier).state = p,
-                  );
-                },
-              );
-            },
-          ),
-          if (specialFallback)
-            const _FeedFallbackNotice(text: '推荐歌单已回退演示数据'),
-        ],
-        const SizedBox(height: 20),
-        const WeeklyListenModule(),
-        const SizedBox(height: 20),
-        const RecommendedPlaylistsModule(),
-        const SizedBox(height: 20),
-        const SocialPreviewSection(),
-        const SizedBox(height: 20),
-        const SectionHeader(title: '新歌速递'),
-        const SizedBox(height: 6),
-        if (showSongsLoading)
-          const PlaylistStatus(
-            kind: PlaylistStatusKind.loading,
-            message: '正在加载新歌速递',
-            detail: '正在从网易云获取每日推荐',
-          )
-        else ...[
-          for (var i = 0; i < songs.length; i++) TrackTile(track: songs[i], index: i),
-          if (songsFallback)
-            const _FeedFallbackNotice(text: '推荐歌曲已回退演示数据'),
-        ],
-        const SizedBox(height: 20),
-        const NewAlbumsModule(),
-        const SizedBox(height: 20),
-        const ToplistsModule(),
-      ],
+      ),
     );
   }
 }
@@ -156,119 +327,6 @@ class _FeedFallbackNotice extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Text(text, style: TextStyle(fontSize: 11, color: c.textTertiary)),
-    );
-  }
-}
-
-class _HeroBanner extends StatelessWidget {
-  const _HeroBanner({required this.onPlay});
-
-  final VoidCallback onPlay;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 172,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(ZtRadii.xl),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF6B2FB3), Color(0xFFB02A6B), Color(0xFF1B1035)],
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Text('今日私藏',
-                style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600)),
-          ),
-          const Spacer(),
-          const Text('今晚的单曲循环',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white)),
-          const SizedBox(height: 3),
-          Text('哲听编辑部 · 每日更新',
-              style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.72))),
-          const SizedBox(height: 10),
-          ZtPressable(
-            borderRadius: BorderRadius.circular(20),
-            semanticLabel: '立即聆听',
-            pressedScale: 0.95,
-            onTap: onPlay,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Text('立即聆听',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1B1035))),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SpecialCard extends StatelessWidget {
-  const _SpecialCard({required this.playlist, required this.onTap});
-
-  final ZtPlaylist playlist;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ZtPressable(
-      borderRadius: BorderRadius.circular(ZtRadii.lg),
-      semanticLabel: playlist.name,
-      pressedScale: 0.97,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(ZtRadii.lg),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: playlist.coverColors,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            const Spacer(),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    playlist.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
-                  ),
-                ),
-                const Icon(Icons.play_circle_outline, size: 18, color: Colors.white70),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              playlist.subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.78)),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

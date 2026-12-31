@@ -266,10 +266,12 @@ class RecommendedPlaylistsModule extends ConsumerWidget {
     super.key,
     this.onOpen,
     this.title = '推荐歌单',
+    this.playlists = const <ZtPlaylist>[],
   });
 
   final ValueChanged<ZtPlaylist>? onOpen;
   final String title;
+  final List<ZtPlaylist> playlists;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -281,6 +283,8 @@ class RecommendedPlaylistsModule extends ConsumerWidget {
         ref.read(openedPlaylistProvider.notifier).state = playlist;
       }
     }
+
+    final items = playlists.isEmpty ? _demoPlaylists : playlists;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -302,10 +306,10 @@ class RecommendedPlaylistsModule extends ConsumerWidget {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: EdgeInsets.zero,
-                itemCount: _demoPlaylists.length,
+                itemCount: items.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 14),
                 itemBuilder: (context, index) {
-                  final playlist = _demoPlaylists[index];
+                  final playlist = items[index];
                   return _PlaylistCard(
                     playlist: playlist,
                     width: cardWidth,

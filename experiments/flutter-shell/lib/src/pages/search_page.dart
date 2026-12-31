@@ -6,16 +6,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/mock_data.dart';
 import '../features/playlist/playlist_status.dart';
 import '../features/search/search_extras.dart';
+import '../features/search/search_start_view.dart';
 import '../models/models.dart';
 import '../services/music_service.dart';
 import '../state/account_providers.dart';
 import '../state/music_service_availability.dart';
 import '../state/providers.dart';
+import '../theme/motion.dart';
 import '../theme/tokens.dart';
-import '../widgets/page_title.dart';
+import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
 import '../widgets/track_tile.dart';
 
+/// PC 版搜索页，对照原仓库 `pages/SearchPage.svelte` +
+/// `components/search/SearchHeader.svelte` / `SearchStartView.svelte`：
+/// 标题与输入框同行、右侧音源分段；空查询走起始页四段，有查询走结果区。
+/// 真实搜索（防抖 + 竞态丢弃 + 失败重试）逻辑保持不变。
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key, this.isMobile = false});
 
@@ -28,9 +34,17 @@ class SearchPage extends ConsumerStatefulWidget {
 class _SearchPageState extends ConsumerState<SearchPage> {
   static const Duration _debounceDuration = Duration(milliseconds: 350);
 
+  /// 对应原 `.sr-page { width: min(100%, 1080px) }`。
+  static const double _maxContentWidth = 1080;
+  static const List<String> _sourceLabels = <String>['全部', '网易云', 'B站'];
+  static const double _segmentItemWidth = 56;
+
   final TextEditingController _controller = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   Timer? _debounce;
   int _requestSeq = 0;
+  int _sourceIndex = 0;
+  bool _barFocused = false;
   String _query = '';
   String _remoteQuery = '';
   List<ZtTrack> _remoteResults = const <ZtTrack>[];
@@ -38,8 +52,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _searchFocus.addListener(() {
+      if (!mounted) return;
+      setState(() => _barFocused = _searchFocus.hasFocus);
+    });
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
+    _searchFocus.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -79,6 +103,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     _debounce?.cancel();
     _debounce = null;
     _runSearch(trimmed);
+  }
+
+  /// 回车：真实模式下立刻发请求；演示模式已经在输入时本地过滤完，不需要额外动作。
+  void _submit() {
+    if (!ref.read(searchServiceAvailableProvider)) return;
+    _retrySearch();
   }
 
   Future<void> _runSearch(String keywords) async {
@@ -126,23 +156,22 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final List<ZtTrack> results = _remoteResults;
     if (results.isEmpty) {
       return <Widget>[
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 36),
-          child: Center(
-            child: Text(
-              '没有找到与「$_remoteQuery」相关的内容',
-              style: TextStyle(fontSize: 13, color: c.textSecondary),
-            ),
-          ),
-        ),
+        _EmptyNotice(c: c, text: '没有找到与「$_remoteQuery」相关的内容'),
       ];
     }
+    return _buildResults(query: _remoteQuery, results: results);
+  }
+
+  List<Widget> _buildResults({
+    required String query,
+    required List<ZtTrack> results,
+  }) {
     return <Widget>[
       SearchBestMatchCard(track: results.first),
       const SizedBox(height: 14),
       const SearchCategoryChips(),
       const SizedBox(height: 12),
-      SectionHeader(title: '搜索「$_remoteQuery」'),
+      SectionHeader(title: '搜索「$query」'),
       const SizedBox(height: 6),
       for (final ZtTrack t in results) TrackTile(track: t),
       const SizedBox(height: 16),
@@ -150,6 +179,166 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         onOpen: (p) => ref.read(openedPlaylistProvider.notifier).state = p,
       ),
     ];
+  }
+
+  Widget _searchBar(ZtColors c) {
+    final duration = ZtMotion.effective(context, ZtMotion.fast);
+    final bool hasText = _query.isNotEmpty;
+    return AnimatedContainer(
+      duration: duration,
+      curve: ZtMotion.standard,
+      height: 42,
+      decoration: BoxDecoration(
+        color: c.elevated,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: _barFocused ? c.accent : c.divider),
+        boxShadow: _barFocused
+            ? <BoxShadow>[BoxShadow(color: c.accentSoft, spreadRadius: 3)]
+            : null,
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 42,
+            child: Center(
+              child: Icon(Icons.search, size: 17, color: c.textTertiary),
+            ),
+          ),
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              focusNode: _searchFocus,
+              onChanged: _onQueryChanged,
+              onSubmitted: (_) => _submit(),
+              textInputAction: TextInputAction.search,
+              style: TextStyle(fontSize: 14, color: c.text),
+              cursorColor: c.accent,
+              decoration: InputDecoration(
+                hintText: '搜索歌曲、歌手、歌单，或直接粘贴 B 站链接…',
+                hintStyle: TextStyle(fontSize: 13, color: c.textTertiary),
+                isDense: true,
+                filled: false,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
+            ),
+          ),
+          if (hasText)
+            Padding(
+              padding: const EdgeInsets.only(right: 9),
+              child: ZtPressable(
+                onTap: () => _onQueryChanged(''),
+                semanticLabel: '清空搜索',
+                pressedScale: 0.86,
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.hover,
+                  ),
+                  child: Center(
+                    child: Icon(Icons.close_rounded, size: 13, color: c.textSecondary),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 音源分段（全部 / 网易云 / B站），对照 `.sr-segment` 与滑动的 `__thumb`。
+  /// `NcmClient.search` 只有 `type=1` 的歌曲检索、没有音源类型参数，
+  /// 因此这里保持为本地选择状态，不改变真实搜索调用。
+  Widget _sourceSegment(ZtColors c) {
+    final duration = ZtMotion.effective(context, ZtMotion.medium);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: c.elevated,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: c.divider),
+      ),
+      child: SizedBox(
+        height: 26,
+        width: _segmentItemWidth * _sourceLabels.length,
+        child: Stack(
+          children: [
+            // 三格等宽，用 AnimatedAlign 在 -1 / 0 / 1 之间滑动选中块（对照 `.sr-segment__thumb`）
+            AnimatedAlign(
+              duration: duration,
+              curve: ZtMotion.emphasized,
+              alignment: Alignment(-1.0 + _sourceIndex.toDouble(), 0.0),
+              child: Container(
+                width: _segmentItemWidth,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: c.hover,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                for (var i = 0; i < _sourceLabels.length; i++)
+                  SizedBox(
+                    width: _segmentItemWidth,
+                    child: ZtPressable(
+                      onTap: () => setState(() => _sourceIndex = i),
+                      semanticLabel: _sourceLabels[i],
+                      pressedScale: 0.96,
+                      borderRadius: BorderRadius.circular(999),
+                      child: SizedBox(
+                        height: 26,
+                        child: Center(
+                          child: AnimatedDefaultTextStyle(
+                            duration: duration,
+                            curve: ZtMotion.standard,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight:
+                                  i == _sourceIndex ? FontWeight.w700 : FontWeight.w500,
+                              color: i == _sourceIndex ? c.text : c.textSecondary,
+                            ),
+                            child: Text(_sourceLabels[i]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header(ZtColors c) {
+    return Row(
+      children: [
+        if (!widget.isMobile) ...[
+          Text(
+            '搜索',
+            style: TextStyle(
+              fontSize: 24,
+              height: 32 / 24,
+              fontWeight: FontWeight.w700,
+              color: c.text,
+            ),
+          ),
+          const SizedBox(width: 16),
+        ],
+        Expanded(child: _searchBar(c)),
+        if (!widget.isMobile) ...[
+          const SizedBox(width: 16),
+          _sourceSegment(c),
+        ],
+      ],
+    );
   }
 
   @override
@@ -164,129 +353,61 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             .where((t) => t.title.contains(trimmed) || t.artist.contains(trimmed))
             .toList();
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
-      children: [
-        ZtPageTitle(title: '搜索', showBrand: widget.isMobile),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _controller,
-          onChanged: _onQueryChanged,
-          style: TextStyle(fontSize: 14, color: c.text),
-          cursorColor: c.accent,
-          decoration: InputDecoration(
-            hintText: '搜索歌曲、歌手、专辑或粘贴 BV 链接',
-            hintStyle: TextStyle(fontSize: 13, color: c.textTertiary),
-            prefixIcon: Icon(Icons.search, size: 20, color: c.textTertiary),
-            filled: true,
-            fillColor: c.surface,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide.none,
+    final List<Widget> body = <Widget>[
+      if (trimmed.isEmpty)
+        SearchStartView(
+          onQuery: _search,
+          onPlayHot: (track) =>
+              ref.read(playerProvider.notifier).playTrack(track),
+          onImportTap: () => _searchFocus.requestFocus(),
+        )
+      else if (available)
+        ..._buildRemoteBody(c)
+      else if (results.isEmpty)
+        ...<Widget>[_EmptyNotice(c: c, text: '没有找到与「$trimmed」相关的歌曲')]
+      else
+        ..._buildResults(query: trimmed, results: results),
+    ];
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10.0 : 8.0, pad, 0),
+              child: _header(c),
             ),
-          ),
-        ),
-        const SizedBox(height: 18),
-        if (trimmed.isEmpty) ...[
-          SearchSuggestionPanel(onSelect: _search),
-          const SizedBox(height: 18),
-          const _ExploreCategories(),
-        ] else if (available) ...[
-          ..._buildRemoteBody(c),
-        ] else if (results.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 36),
-            child: Center(
-              child: Text(
-                '没有找到与「$trimmed」相关的歌曲',
-                style: TextStyle(fontSize: 13, color: c.textSecondary),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(pad, 22, pad, 28),
+                children: body,
               ),
             ),
-          )
-        else ...[
-          SearchBestMatchCard(track: results.first),
-          const SizedBox(height: 14),
-          const SearchCategoryChips(),
-          const SizedBox(height: 12),
-          SectionHeader(title: '搜索「$trimmed」'),
-          const SizedBox(height: 6),
-          for (final t in results) TrackTile(track: t),
-          const SizedBox(height: 16),
-          SearchCollectionsSection(
-            onOpen: (p) => ref.read(openedPlaylistProvider.notifier).state = p,
-          ),
-        ],
-      ],
+          ],
+        ),
+      ),
     );
   }
 }
 
-class _ExploreCategories extends StatelessWidget {
-  const _ExploreCategories();
+class _EmptyNotice extends StatelessWidget {
+  const _EmptyNotice({required this.c, required this.text});
+
+  final ZtColors c;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeader(title: '探索音乐'),
-        const SizedBox(height: 10),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final cols = constraints.maxWidth > 560 ? 3 : 2;
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: ztSearchCategories.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: cols,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 2.45,
-              ),
-              itemBuilder: (context, i) {
-                final cat = ztSearchCategories[i];
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: cat.colors,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(cat.icon, size: 18, color: Colors.white),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(cat.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
-                            Text(cat.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 10, color: Colors.white.withValues(alpha: 0.78))),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36),
+      child: Center(
+        child: Text(
+          text,
+          style: TextStyle(fontSize: 13, color: c.textSecondary),
         ),
-      ],
+      ),
     );
   }
 }

@@ -81,7 +81,25 @@ void main() {
     await tester.pumpWidget(_wrap(available: false));
     await tester.pump();
 
-    expect(find.text('搜索发现'), findsOneWidget);
+    // 空查询走起始页四段（对照 SearchStartView.svelte）
+    expect(find.text('最近搜索'), findsOneWidget);
+    expect(find.text('清空'), findsOneWidget);
+    expect(find.text('歌曲热榜'), findsOneWidget);
+    expect(find.text('播放全部'), findsOneWidget);
+    expect(find.text('探索音乐'), findsOneWidget);
+    expect(find.text('从链接导入音乐'), findsOneWidget);
+    expect(find.text('支持网易云音乐链接与 Bilibili 视频链接'), findsOneWidget);
+    // 音源分段（全部 / 网易云 / B站）
+    expect(find.text('全部'), findsOneWidget);
+    expect(find.text('网易云'), findsOneWidget);
+    expect(find.text('B站'), findsOneWidget);
+    // 热榜两列 1~10
+    expect(find.text('10'), findsOneWidget);
+
+    // 清空后整段最近搜索消失
+    await tester.tap(find.text('清空'));
+    await tester.pump();
+    expect(find.text('最近搜索'), findsNothing);
 
     await tester.enterText(find.byType(TextField), '夜航');
     await tester.pump();
@@ -90,6 +108,17 @@ void main() {
     expect(find.byType(SearchBestMatchCard), findsOneWidget);
     expect(find.byType(TrackTile), findsOneWidget);
     expect(find.text('夜航'), findsWidgets);
+  });
+
+  testWidgets('起始页分类卡点击后回填搜索词并出结果', (tester) async {
+    await tester.pumpWidget(_wrap(available: false));
+    await tester.pump();
+
+    await tester.tap(find.text('ACG'));
+    await tester.pump();
+
+    expect(find.text('没有找到与「ACG」相关的歌曲'), findsOneWidget);
+    expect(find.text('最近搜索'), findsNothing);
   });
 
   testWidgets('服务可用时防抖后请求真实接口并展示结果', (tester) async {
