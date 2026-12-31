@@ -98,7 +98,7 @@ class MediaKitDesktopAudioEngine implements DesktopAudioEngine {
         (bool value) => _emit(_completedController, value),
       ));
       _available = true;
-      unawaited(_guard(() => player.setVolume(volumeToMediaKit(_volume))));
+      unawaited(_guard(() => player.setVolume(volumeToMediaKit(_volume).toDouble())));
     } catch (e) {
       debugPrint('[desktop_audio] init failed: $e');
       _available = false;
@@ -129,7 +129,7 @@ class MediaKitDesktopAudioEngine implements DesktopAudioEngine {
     final Player? player = _player;
     if (player == null) return;
     try {
-      await player.setVolume(volumeToMediaKit(_volume));
+      await player.setVolume(volumeToMediaKit(_volume).toDouble());
       await player.open(Media(url), play: play);
     } catch (e) {
       debugPrint('[desktop_audio] open failed: $e');
@@ -164,7 +164,7 @@ class MediaKitDesktopAudioEngine implements DesktopAudioEngine {
     _volume = clamped;
     final Player? player = _player;
     if (player == null) return;
-    await _guard(() => player.setVolume(volumeToMediaKit(clamped)));
+    await _guard(() => player.setVolume(volumeToMediaKit(clamped).toDouble()));
   }
 
   @override
