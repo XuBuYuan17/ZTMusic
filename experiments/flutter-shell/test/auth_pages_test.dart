@@ -300,16 +300,16 @@ void main() {
 
     testWidgets('二维码 801/802/803 轮询登录成功并停止定时器', (tester) async {
       int polls = 0;
-      final _FakeNcmClient client = _FakeNcmClient()
-        ..onQrKey = () => _ncmOk(<String, dynamic>{'unikey': 'k-1'})
-        ..onQrCreate = (String key) =>
-            _ncmOk(<String, dynamic>{'qrurl': 'https://qr.example/xyz'})
-        ..onQrCheck = (String key) {
-          polls++;
-          if (polls == 1) return _ncmCode(801, error: '待扫码');
-          if (polls == 2) return _ncmCode(802, error: '待确认');
-          return _ncmCode(803, error: null);
-        };
+      final _FakeNcmClient client = _FakeNcmClient();
+      client.onQrKey = () => _ncmOk(<String, dynamic>{'unikey': 'k-1'});
+      client.onQrCreate = (String key) =>
+          _ncmOk(<String, dynamic>{'qrurl': 'https://qr.example/xyz'});
+      client.onQrCheck = (String key) {
+        polls++;
+        if (polls == 1) return _ncmCode(801, error: '待扫码');
+        if (polls == 2) return _ncmCode(802, error: '待确认');
+        return _ncmCode(803, error: null);
+      };
       final _FakeMusicService service = _FakeMusicService(
         client,
         account: const ZtAccountInfo(uid: '42', nickname: '扫码用户'),
@@ -362,11 +362,11 @@ void main() {
     });
 
     testWidgets('二维码 800 过期后停止轮询并提示刷新', (tester) async {
-      final _FakeNcmClient client = _FakeNcmClient()
-        ..onQrKey = () => _ncmOk(<String, dynamic>{'unikey': 'k-2'})
-        ..onQrCreate = (String key) =>
-            _ncmOk(<String, dynamic>{'qrurl': 'https://qr.example/old'})
-        ..onQrCheck = (String key) => _ncmCode(800, error: '二维码已失效');
+      final _FakeNcmClient client = _FakeNcmClient();
+      client.onQrKey = () => _ncmOk(<String, dynamic>{'unikey': 'k-2'});
+      client.onQrCreate = (String key) =>
+          _ncmOk(<String, dynamic>{'qrurl': 'https://qr.example/old'});
+      client.onQrCheck = (String key) => _ncmCode(800, error: '二维码已失效');
       final _FakeMusicService service = _FakeMusicService(client);
       final ProviderContainer container =
           _container(available: true, service: service);
