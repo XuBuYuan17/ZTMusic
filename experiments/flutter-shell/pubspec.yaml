@@ -12,6 +12,8 @@ dependencies:
     sdk: flutter
   ffi: ^2.1.3
   flutter_riverpod: ^2.6.1
+  media_kit: ^1.1.11
+  media_kit_libs_audio: ^1.0.6
   path_provider: ^2.1.5
   zt_player:
     path: packages/zt_player

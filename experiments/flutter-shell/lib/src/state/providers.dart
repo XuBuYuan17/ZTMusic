@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/mock_data.dart';
 import '../models/models.dart';
 import '../player/android_playback_bridge.dart';
+import '../player/desktop_audio_engine.dart';
 import '../player/playback_url_fetcher.dart';
 import 'account_providers.dart';
 
@@ -88,24 +89,86 @@ class PlayerState {
 }
 
 class PlayerController extends Notifier<PlayerState> {
-  PlayerController({TrackUrlFetcher? urlFetcher})
-      : _injectedUrlFetcher = urlFetcher;
+  PlayerController({TrackUrlFetcher? urlFetcher, DesktopAudioEngine? desktopEngine})
+      : _injectedUrlFetcher = urlFetcher,
+        _injectedDesktopEngine = desktopEngine;
 
   double _lastVolume = 0.8;
   final AndroidPlaybackBridge _bridge = AndroidPlaybackBridge();
   final TrackUrlFetcher? _injectedUrlFetcher;
+  final DesktopAudioEngine? _injectedDesktopEngine;
   final PrepareSequence _prepareSequence = PrepareSequence();
+  final PrepareSequence _desktopSequence = PrepareSequence();
   TrackUrlFetcher? _resolvedUrlFetcher;
   bool _urlFetcherResolved = false;
+  DesktopAudioEngine? _desktopEngine;
+  bool _desktopEngineResolved = false;
+  bool _desktopHasMedia = false;
+  bool _disposed = false;
+
+  /// 桌面真实引擎：测试注入优先；否则仅在桌面运行时（非 Android/iOS、非 FLUTTER_TEST）创建。
+  DesktopAudioEngine? get _desktop {
+    if (!_desktopEngineResolved) {
+      _desktopEngineResolved = true;
+      _desktopEngine = _injectedDesktopEngine ??
+          (isDesktopAudioRuntime ? MediaKitDesktopAudioEngine() : null);
+    }
+    return _desktopEngine;
+  }
 
   @override
   PlayerState build() {
+    _disposed = false;
+    _desktopHasMedia = false;
     if (_bridge.enabled) {
       final StreamSubscription<Map<String, dynamic>> subscription =
           _bridge.states.listen((Map<String, dynamic> event) {
         state = applyNativeState(state, event);
       });
       ref.onDispose(subscription.cancel);
+    }
+    final DesktopAudioEngine? engine = _desktop;
+    if (engine != null) {
+      final List<StreamSubscription<Object?>> subscriptions =
+          <StreamSubscription<Object?>>[
+        engine.positionStream.listen(
+          (Duration position) {
+            if (_disposed) return;
+            state = state.copyWith(positionMs: durationToMs(position));
+          },
+          onError: (Object _) {},
+        ),
+        engine.durationStream.listen(
+          (Duration duration) {
+            if (_disposed) return;
+            final int ms = durationToMs(duration);
+            if (ms <= 0) return;
+            state = state.copyWith(durationMs: ms);
+          },
+          onError: (Object _) {},
+        ),
+        engine.playingStream.listen(
+          (bool playing) {
+            if (_disposed) return;
+            state = state.copyWith(playing: playing);
+          },
+          onError: (Object _) {},
+        ),
+        engine.completedStream.listen(
+          (bool completed) {
+            if (_disposed) return;
+            if (completed) _onDesktopCompleted();
+          },
+          onError: (Object _) {},
+        ),
+      ];
+      ref.onDispose(() {
+        _disposed = true;
+        for (final StreamSubscription<Object?> subscription in subscriptions) {
+          unawaited(subscription.cancel());
+        }
+        unawaited(engine.dispose());
+      });
     }
     return PlayerState(queue: ztTracks, index: 0, playing: false);
   }
@@ -131,6 +194,77 @@ class PlayerController extends Notifier<PlayerState> {
   void _dispatch(Future<void> Function() command) {
     if (!_bridge.enabled) return;
     unawaited(command());
+  }
+
+  /// 桌面真实引擎下发命令：引擎不可用或非桌面（测试未注入）时直接跳过。
+  void _dispatchDesktop(
+    Future<void> Function(DesktopAudioEngine engine) command,
+  ) {
+    final DesktopAudioEngine? engine = _desktop;
+    if (engine == null || !engine.available) return;
+    unawaited(_runDesktopCommand(engine, command));
+  }
+
+  Future<void> _runDesktopCommand(
+    DesktopAudioEngine engine,
+    Future<void> Function(DesktopAudioEngine engine) command,
+  ) async {
+    try {
+      await command(engine);
+    } catch (_) {
+      // 引擎异常不向上冒泡，由 Dart 状态机兜底。
+    }
+  }
+
+  /// 桌面切歌：状态先同步更新，再异步取当前曲目直链并交给引擎打开。
+  /// 取不到直链（无核/未登录/失败）时不碰引擎；期间再次切歌则旧结果按序号丢弃。
+  void _startDesktopCurrent() {
+    final DesktopAudioEngine? engine = _desktop;
+    if (engine == null) return;
+    final List<ZtTrack> queue = state.queue;
+    if (queue.isEmpty) return;
+    final int index = state.index.clamp(0, queue.length - 1).toInt();
+    final int sequence = _desktopSequence.begin();
+    final ZtTrack current = queue[index];
+    unawaited(_playDesktopCurrentAsync(engine, sequence, current));
+  }
+
+  Future<void> _playDesktopCurrentAsync(
+    DesktopAudioEngine engine,
+    int sequence,
+    ZtTrack track,
+  ) async {
+    String? url;
+    try {
+      final TrackUrlFetcher? fetcher = _resolveUrlFetcher();
+      url = fetcher == null ? null : await fetcher(track);
+    } catch (_) {
+      url = null;
+    }
+    if (_disposed || !_desktopSequence.isCurrent(sequence)) return;
+    final String trimmed = url?.trim() ?? '';
+    if (trimmed.isEmpty) return;
+    if (!engine.available) return;
+    _desktopHasMedia = true;
+    await _runDesktopCommand(engine, (DesktopAudioEngine e) async {
+      await e.setVolume(state.volume);
+      await e.open(trimmed, play: state.playing);
+    });
+    if (_disposed || !_desktopSequence.isCurrent(sequence)) return;
+    state = state.copyWith(nativeConnected: true);
+  }
+
+  void _onDesktopCompleted() {
+    final List<ZtTrack> queue = state.queue;
+    if (queue.isEmpty) return;
+    if (queue.length > 1) {
+      next();
+      return;
+    }
+    state = state.copyWith(playing: false, positionMs: 0);
+    if (_desktopHasMedia) {
+      _dispatchDesktop((DesktopAudioEngine engine) => engine.pause());
+    }
   }
 
   /// Android 切歌准备：状态先同步更新（UI 不阻塞），再异步取当前曲目直链并下发队列。
@@ -170,6 +304,9 @@ class PlayerController extends Notifier<PlayerState> {
     final clamped = value.clamp(0.0, 1.0).toDouble();
     if (clamped > 0) _lastVolume = clamped;
     state = state.copyWith(volume: clamped);
+    _dispatchDesktop(
+      (DesktopAudioEngine engine) => engine.setVolume(clamped),
+    );
   }
 
   void adjustVolume(double delta) => setVolume(state.volume + delta);
@@ -181,30 +318,48 @@ class PlayerController extends Notifier<PlayerState> {
     } else {
       state = state.copyWith(volume: _lastVolume > 0 ? _lastVolume : 0.8);
     }
+    _dispatchDesktop(
+      (DesktopAudioEngine engine) => engine.setVolume(state.volume),
+    );
   }
 
   void togglePlay() {
     state = state.copyWith(playing: !state.playing);
     _dispatch(() => state.playing ? _bridge.play() : _bridge.pause());
+    _dispatchDesktop((DesktopAudioEngine engine) async {
+      if (!_desktopHasMedia) return;
+      if (state.playing) {
+        await engine.play();
+      } else {
+        await engine.pause();
+      }
+    });
   }
 
   void next() {
     final nextIndex = (state.index + 1) % state.queue.length;
-    state = state.copyWith(index: nextIndex, positionMs: 0);
+    state = state.copyWith(index: nextIndex, positionMs: 0, durationMs: 0);
     _prepareAndroidQueue();
+    _startDesktopCurrent();
   }
 
   void previous() {
     final prevIndex =
         (state.index - 1 + state.queue.length) % state.queue.length;
-    state = state.copyWith(index: prevIndex, positionMs: 0);
+    state = state.copyWith(index: prevIndex, positionMs: 0, durationMs: 0);
     _prepareAndroidQueue();
+    _startDesktopCurrent();
   }
 
   void playTrack(ZtTrack track) {
     final existing = state.queue.indexWhere((t) => t.id == track.id);
     if (existing >= 0) {
-      state = state.copyWith(index: existing, playing: true, positionMs: 0);
+      state = state.copyWith(
+        index: existing,
+        playing: true,
+        positionMs: 0,
+        durationMs: 0,
+      );
     } else {
       state = PlayerState(
         queue: [...state.queue, track],
@@ -214,13 +369,17 @@ class PlayerController extends Notifier<PlayerState> {
       );
     }
     _prepareAndroidQueue();
+    _startDesktopCurrent();
   }
 
-  /// 跳到指定进度（毫秒）；本地先更新，Android 上再下发原生 seek。
+  /// 跳到指定进度（毫秒）；本地先更新，Android 上再下发原生 seek，桌面交给引擎。
   void seek(int ms) {
     final clamped = ms < 0 ? 0 : ms;
     state = state.copyWith(positionMs: clamped);
     _dispatch(() => _bridge.seek(clamped));
+    _dispatchDesktop(
+      (DesktopAudioEngine engine) => engine.seek(msToDuration(clamped)),
+    );
   }
 }
 
