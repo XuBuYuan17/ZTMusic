@@ -12,6 +12,7 @@ import '../services/music_service.dart';
 import '../state/account_providers.dart';
 import '../state/music_service_availability.dart';
 import '../state/providers.dart';
+import '../state/search_providers.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/pressable.dart';
@@ -58,6 +59,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       if (!mounted) return;
       setState(() => _barFocused = _searchFocus.hasFocus);
     });
+    // 搜索历史从持久层读一次（内存 store 会在控制器里直接跳过）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(searchHistoryProvider.notifier).load();
+    });
+  }
+
+  /// 提交/回填搜索词时记入历史（去重前移，见 SearchHistoryController）。
+  void _rememberHistory(String term) {
+    final String trimmed = term.trim();
+    if (trimmed.isEmpty) return;
+    ref.read(searchHistoryProvider.notifier).add(trimmed);
   }
 
   @override
@@ -71,6 +83,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   void _search(String value) {
     _controller.text = value;
     _controller.selection = TextSelection.collapsed(offset: value.length);
+    _rememberHistory(value);
     _onQueryChanged(value);
   }
 
@@ -114,6 +127,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   Future<void> _runSearch(String keywords) async {
     final int seq = ++_requestSeq;
     final MusicService service = ref.read(musicServiceProvider);
+    _rememberHistory(keywords);
     setState(() {
       _remoteQuery = keywords;
       _remoteResults = const <ZtTrack>[];
@@ -353,6 +367,26 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             .where((t) => t.title.contains(trimmed) || t.artist.contains(trimmed))
             .toList();
 
+    // 热榜：核可用且还没加载过时补拉一次；不可用/已加载都不再调度。
+    final bool hotAvailable = ref.watch(searchHotServiceAvailableProvider);
+    final SearchHotState hotState = ref.watch(searchHotProvider);
+    if (trimmed.isEmpty &&
+        hotAvailable &&
+        !hotState.loading &&
+        !hotState.loaded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(searchHotProvider.notifier).load();
+      });
+    }
+    final bool hotReady =
+        hotAvailable && hotState.loaded && hotState.items.isNotEmpty;
+    final bool hotLoading = hotAvailable && hotState.loading;
+    final String? hotNotice =
+        hotAvailable && !hotLoading && !hotReady && hotState.error != null
+            ? '热榜暂不可用，展示演示数据'
+            : null;
+    final List<String> history = ref.watch(searchHistoryProvider);
+
     final List<Widget> body = <Widget>[
       if (trimmed.isEmpty)
         SearchStartView(
@@ -360,6 +394,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           onPlayHot: (track) =>
               ref.read(playerProvider.notifier).playTrack(track),
           onImportTap: () => _searchFocus.requestFocus(),
+          history: history,
+          onRemoveHistory: (term) =>
+              ref.read(searchHistoryProvider.notifier).remove(term),
+          onClearHistory: () => ref.read(searchHistoryProvider.notifier).clear(),
+          hotItems: hotReady ? hotState.items : null,
+          hotLoading: hotLoading,
+          hotNotice: hotNotice,
         )
       else if (available)
         ..._buildRemoteBody(c)

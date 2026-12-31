@@ -10,6 +10,7 @@ import '../features/player/player_secondary_sheet.dart';
 import '../features/player/player_surface.dart';
 import '../features/player/queue_panel.dart';
 import '../models/models.dart';
+import '../state/like_providers.dart';
 import '../state/lyric_providers.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
@@ -63,7 +64,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
   late final AnimationController _clock;
   late final ValueNotifier<double> _position;
   bool _showTranslation = true;
-  bool _liked = true;
   PlayerControlMode _mode = PlayerControlMode.list;
   bool _lyricsMode = false;
   bool _queueOpen = false;
@@ -83,7 +83,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     _clock.addListener(_onClockTick);
     _clock.addStatusListener(_onClockStatus);
     final PlayerState initial = ref.read(playerProvider);
-    _liked = initial.track.liked;
     _nativeTimeline = _usesNativeTimeline(initial);
     _playing = initial.playing;
     ref.listenManual<PlayerState>(playerProvider, _onPlayerChanged);
@@ -123,7 +122,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     _nativeTimeline = native;
     _playing = next.playing;
     if (previous == null || previous.track.id != next.track.id) {
-      _liked = next.track.liked;
       _lyricsMode = false;
       _coverDragX = 0;
       _clock.stop();
@@ -180,6 +178,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
   /// 各触发一次。
   void _scheduleLyricLoad(ZtTrack track) {
     if (!ref.read(lyricServiceAvailableProvider)) return;
+    // 没有 id 的曲目无从请求，也别每帧重复排回调。
+    if (track.id.trim().isEmpty) return;
     // 只认「provider 已经跟到这首歌」；状态被 clear() 掉后下一帧会再排一次。
     if (_lyricRequestedId == track.id && ref.read(lyricProvider).trackId == track.id) return;
     _lyricRequestedId = track.id;
@@ -199,7 +199,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
       // 切歌后 provider 还没跟上来：走加载态，不把上一首的词错当成这一首的。
       return (lines: const <ZtLyricLine>[], source: LyricSource.none, loading: true);
     }
-    return (lines: lyric.lines, source: lyric.source, loading: lyric.loading);
+    // 已经有行可显示时不再切到「歌词加载中…」，retry 不该让歌词闪空。
+    return (lines: lyric.lines, source: lyric.source, loading: lyric.loading && lyric.lines.isEmpty);
   }
 
   /// 底部「歌词来源：…」小字；对照原版 `PlayerLyrics.svelte` 的 `sourceLabel`。
@@ -215,8 +216,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     }
   }
 
-  void _toggleLiked() {
-    setState(() => _liked = !_liked);
+  /// 红心：状态与歌曲菜单/操作条共用 [likeProvider]，核可用时走 `/like`（失败由
+  /// [LikeController] 回滚），核不可用时只在本地切换、不提示。
+  Future<void> _toggleLike(ZtTrack track) async {
+    final LikeToggleResult result =
+        await ref.read(likeProvider.notifier).toggle(track);
+    if (!mounted || result.ok || result.error == null) return;
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(result.error!),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
   void _cycleMode() {
@@ -268,6 +284,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
   Widget build(BuildContext context) {
     final PlayerState state = ref.watch(playerProvider);
     final ZtTrack track = state.track;
+    // 覆盖表优先，没记过就回退曲目自带的 liked；watch 让红心随共享状态刷新。
+    final bool liked = ref.watch(likeProvider)[track.id] ?? track.liked;
     final bool native = _usesNativeTimeline(state);
     final double duration = native ? state.durationMs / 1000 : _demoDurationSeconds;
     final TargetPlatform platform = ref.watch(platformProvider);
@@ -302,8 +320,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
                         children: [
                           Positioned.fill(
                             child: mobile
-                                ? _buildMobile(context, state, track, duration, constraints, lyric)
-                                : _buildDesktop(context, state, track, duration, constraints, lyric),
+                                ? _buildMobile(context, state, track, duration, constraints, lyric, liked)
+                                : _buildDesktop(context, state, track, duration, constraints, lyric, liked),
                           ),
                           Positioned(
                             top: 0,
@@ -374,6 +392,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     double duration,
     BoxConstraints constraints,
     _LyricRender lyric,
+    bool liked,
   ) {
     final double width = constraints.maxWidth;
     final double height = constraints.maxHeight;
@@ -408,7 +427,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
           playing: state.playing,
         ),
         SizedBox(height: 18 * scale),
-        SizedBox(width: coverSize, child: _buildDesktopTrackInfo(context, track, scale)),
+        SizedBox(width: coverSize, child: _buildDesktopTrackInfo(context, track, scale, liked)),
         SizedBox(height: 18 * scale),
         // 原版 `.ly-left-controls` 宽度 = 封面宽（`.ly-left-cover` 的 100%）。
         SizedBox(width: coverSize, child: _buildDesktopControls(context, state, duration, scale)),
@@ -457,7 +476,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     );
   }
 
-  Widget _buildDesktopTrackInfo(BuildContext context, ZtTrack track, double scale) {
+  Widget _buildDesktopTrackInfo(BuildContext context, ZtTrack track, double scale, bool liked) {
     final ZtColors c = ZtColors.of(context);
     final double titleSize = (26 * scale).clamp(19.0, 31.0).toDouble();
     final double subSize = (15 * scale).clamp(12.0, 17.0).toDouble();
@@ -523,10 +542,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
           mainAxisSize: MainAxisSize.min,
           children: [
             PlayerActionCircle(
-              icon: _liked ? Icons.favorite : Icons.favorite_border,
-              semanticLabel: _liked ? '取消喜欢' : '喜欢',
-              onTap: _toggleLiked,
-              color: _liked ? c.accent : Colors.white.withValues(alpha: 0.92),
+              icon: liked ? Icons.favorite : Icons.favorite_border,
+              semanticLabel: liked ? '取消喜欢' : '喜欢',
+              onTap: () => _toggleLike(track),
+              color: liked ? c.accent : Colors.white.withValues(alpha: 0.92),
             ),
             const SizedBox(width: 6),
             PlayerActionCircle(
@@ -582,6 +601,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     double duration,
     BoxConstraints constraints,
     _LyricRender lyric,
+    bool liked,
   ) {
     final double width = constraints.maxWidth;
     final double height = constraints.maxHeight;
@@ -597,7 +617,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
         padding: EdgeInsets.fromLTRB(horizontalPad, 44, horizontalPad, bottomPad),
         child: Column(
           children: [
-            SizedBox(height: 48, child: _buildMobileLyricsHeader(context, track)),
+            SizedBox(height: 48, child: _buildMobileLyricsHeader(context, track, liked)),
             SizedBox(height: gap),
             Expanded(
               child: PlayerLyricsView(
@@ -637,7 +657,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
             ),
           ),
           SizedBox(height: gap),
-          _buildMobileTrackInfo(context, track),
+          _buildMobileTrackInfo(context, track, liked),
           SizedBox(height: gap),
           SizedBox(
             height: controlsHeight,
@@ -717,7 +737,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     );
   }
 
-  Widget _buildMobileTrackInfo(BuildContext context, ZtTrack track) {
+  Widget _buildMobileTrackInfo(BuildContext context, ZtTrack track, bool liked) {
     final ZtColors c = ZtColors.of(context);
     final double width = MediaQuery.sizeOf(context).width;
     final double titleSize = (width * 0.048).clamp(18.0, 20.0).toDouble();
@@ -756,10 +776,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
         ),
         const SizedBox(width: 8),
         PlayerActionCircle(
-          icon: _liked ? Icons.favorite : Icons.favorite_border,
-          semanticLabel: _liked ? '取消喜欢' : '喜欢',
-          onTap: _toggleLiked,
-          color: _liked ? c.accent : Colors.white.withValues(alpha: 0.92),
+          icon: liked ? Icons.favorite : Icons.favorite_border,
+          semanticLabel: liked ? '取消喜欢' : '喜欢',
+          onTap: () => _toggleLike(track),
+          color: liked ? c.accent : Colors.white.withValues(alpha: 0.92),
         ),
         const SizedBox(width: 8),
         PlayerActionCircle(
@@ -771,7 +791,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     );
   }
 
-  Widget _buildMobileLyricsHeader(BuildContext context, ZtTrack track) {
+  Widget _buildMobileLyricsHeader(BuildContext context, ZtTrack track, bool liked) {
     final ZtColors c = ZtColors.of(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -823,10 +843,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
           ),
           const SizedBox(width: 4),
           PlayerActionCircle(
-            icon: _liked ? Icons.favorite : Icons.favorite_border,
-            semanticLabel: _liked ? '取消喜欢' : '喜欢',
-            onTap: _toggleLiked,
-            color: _liked ? c.accent : Colors.white.withValues(alpha: 0.92),
+            icon: liked ? Icons.favorite : Icons.favorite_border,
+            semanticLabel: liked ? '取消喜欢' : '喜欢',
+            onTap: () => _toggleLike(track),
+            color: liked ? c.accent : Colors.white.withValues(alpha: 0.92),
           ),
           const SizedBox(width: 6),
           PlayerActionCircle(

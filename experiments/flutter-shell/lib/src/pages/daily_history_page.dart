@@ -165,10 +165,10 @@ class _DailyHistoryPageState extends ConsumerState<DailyHistoryPage> {
           compact: mobile,
           playEnabled: canPlay,
           shuffleEnabled: canPlay,
-          onPlay: () => ref.read(playerProvider.notifier).playTrack(tracks.first),
+          onPlay: () => ref.read(playerProvider.notifier).playQueue(tracks),
           onShuffle: () {
             final shuffled = List<ZtTrack>.of(tracks)..shuffle();
-            ref.read(playerProvider.notifier).playTrack(shuffled.first);
+            ref.read(playerProvider.notifier).playQueue(shuffled);
           },
           onBack: widget.onBack,
           trailing: _DateDock(

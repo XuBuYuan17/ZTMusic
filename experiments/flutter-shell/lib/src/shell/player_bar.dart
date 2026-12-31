@@ -7,6 +7,7 @@ import '../features/player/player_extras.dart';
 import '../features/player/queue_panel.dart';
 import '../models/models.dart';
 import '../pages/player_page.dart';
+import '../state/like_providers.dart';
 import '../state/providers.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
@@ -50,18 +51,23 @@ class _PlayerBarState extends ConsumerState<PlayerBar> {
   static const double _volumeOpenWidth = 164;
 
   bool _volumeOpen = false;
-  String? _likedId;
-  bool _likedValue = false;
 
-  bool _liked(ZtTrack track) =>
-      _likedId == track.id ? _likedValue : track.liked;
-
-  void _toggleLike(ZtTrack track) {
-    final next = !_liked(track);
-    setState(() {
-      _likedId = track.id;
-      _likedValue = next;
-    });
+  /// 红心状态与全屏播放页、歌曲菜单共用 [likeProvider]：核可用时走 `/like`
+  /// （失败由 [LikeController] 回滚并提示），核不可用时只在本地切换、不提示。
+  Future<void> _toggleLike(ZtTrack track) async {
+    final result = await ref.read(likeProvider.notifier).toggle(track);
+    if (!mounted || result.ok || result.error == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(result.error!),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
   /// `clock(seconds)`：分:秒，不显示负剩余。
@@ -102,7 +108,8 @@ class _PlayerBarState extends ConsumerState<PlayerBar> {
     final progress = totalMs > 0
         ? (state.positionMs / totalMs).clamp(0.0, 1.0).toDouble()
         : 0.0;
-    final liked = _liked(track);
+    // 覆盖表优先，没记过就回退曲目自带的 liked。
+    final liked = ref.watch(likeProvider)[track.id] ?? track.liked;
 
     // `--dock-glass-*`：tokens.dart 没有玻璃材质位，按 app.css 原值成对定义。
     final glassFill = dark

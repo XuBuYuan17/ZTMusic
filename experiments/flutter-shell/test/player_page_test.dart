@@ -9,8 +9,12 @@ import 'package:zt_flutter_exp/src/state/lyric_providers.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';
 
+/// 演示歌词分支的用例：显式钉住「真实歌词接口不可用」，不依赖 zt_core.dll 是否在磁盘上。
 Widget _wrap({TargetPlatform platform = TargetPlatform.windows}) => ProviderScope(
-      overrides: [platformProvider.overrideWithValue(platform)],
+      overrides: [
+        platformProvider.overrideWithValue(platform),
+        lyricServiceAvailableProvider.overrideWithValue(false),
+      ],
       child: MaterialApp(
         theme: buildZtTheme(Brightness.dark),
         home: const PlayerPage(),

@@ -153,7 +153,10 @@ class LyricController extends Notifier<LyricState> {
 
     final int generation = ++_generation;
     _inFlightId = id;
-    _publish(LyricState(trackId: id, loading: true));
+    // 同一首曲目 force/retry 时保留已显示的行，只翻 loading，别闪成空白。
+    _publish(state.trackId == id
+        ? state.copyWith(loading: true, loaded: false, clearError: true)
+        : LyricState(trackId: id, loading: true));
 
     final MusicService service = ref.read(musicServiceProvider);
     ServiceResult<ZtLyric> result;
@@ -166,12 +169,18 @@ class LyricController extends Notifier<LyricState> {
     if (_disposed || generation != _generation) return;
 
     final ZtLyric? payload = result.value;
-    if (result.ok && payload != null) {
+    if (result.ok && payload != null && payload.hasLyric) {
       final List<ZtLyricLine> lines =
-          parseLrc(payload.lrc ?? '', translationRaw: payload.tlyric);
+          parseLrc(payload.lrc!, translationRaw: payload.tlyric);
       final LyricSource source = lines.isEmpty ? LyricSource.none : LyricSource.netease;
       _remember(id, lines, source);
       _publish(LyricState(trackId: id, lines: lines, source: source, loaded: true));
+      return;
+    }
+    if (result.ok) {
+      // 接口正常但没有主歌词（纯音乐 / 只有译文 / 无时间轴的自由文本）。
+      _remember(id, const <ZtLyricLine>[], LyricSource.none);
+      _publish(LyricState(trackId: id, loaded: true));
       return;
     }
 

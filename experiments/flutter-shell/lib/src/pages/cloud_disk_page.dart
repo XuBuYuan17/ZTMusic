@@ -126,7 +126,7 @@ class _CloudDiskPageState extends ConsumerState<CloudDiskPage> {
                     label: '播放全部',
                     semanticLabel: '播放全部云盘歌曲',
                     onTap: () =>
-                        ref.read(playerProvider.notifier).playTrack(tracks.first),
+                        ref.read(playerProvider.notifier).playQueue(tracks),
                   ),
           ),
           if (view.fallback)
@@ -272,7 +272,7 @@ class _CloudDiskPageState extends ConsumerState<CloudDiskPage> {
                           pressedScale: 0.95,
                           onTap: () => ref
                               .read(playerProvider.notifier)
-                              .playTrack(tracks.first),
+                              .playQueue(tracks),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,

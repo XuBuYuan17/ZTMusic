@@ -141,7 +141,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                       onPlay: () {
                         final tracks = specials[i].tracks;
                         if (tracks.isNotEmpty) {
-                          ref.read(playerProvider.notifier).playTrack(tracks.first);
+                          ref.read(playerProvider.notifier).playQueue(tracks);
                         }
                       },
                     ),
@@ -258,7 +258,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
               banners: ztExploreBanners,
               height: widget.isMobile ? 220.0 : 288.0,
               onPlay: () =>
-                  ref.read(playerProvider.notifier).playTrack(ztTracks.first),
+                  ref.read(playerProvider.notifier).playQueue(ztTracks),
             ),
             const SizedBox(height: _sectionGap),
             if (showSpecialLoading)

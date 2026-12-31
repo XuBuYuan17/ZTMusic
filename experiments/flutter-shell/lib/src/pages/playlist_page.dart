@@ -263,13 +263,13 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
               return;
             }
             if (visible.isNotEmpty) {
-              ref.read(playerProvider.notifier).playTrack(visible.first);
+              ref.read(playerProvider.notifier).playQueue(visible);
             }
           },
           onShuffle: () {
             if (visible.isEmpty) return;
             final shuffled = List<ZtTrack>.of(visible)..shuffle();
-            ref.read(playerProvider.notifier).playTrack(shuffled.first);
+            ref.read(playerProvider.notifier).playQueue(shuffled);
           },
           onMore: widget.recommendation
               ? null

@@ -220,6 +220,13 @@ class MusicService {
       _mapLyricPayload,
     );
     if (legacy.ok && (legacy.value?.hasLrcField ?? false)) return legacy;
+    // status == 0 是传输层/原生核不可用，兄弟端点只会同样失败，别白等一次往返。
+    if (!legacy.ok && legacy.status == 0) {
+      return ServiceResult<ZtLyric>.fail(
+        legacy.error ?? '歌词请求失败',
+        status: 0,
+      );
+    }
 
     final ServiceResult<ZtLyric> fresh = await _run(
       () => _client.lyricNew(id),
@@ -231,7 +238,7 @@ class MusicService {
     if (fresh.ok) return fresh;
     return ServiceResult<ZtLyric>.fail(
       legacy.error ?? fresh.error ?? '歌词响应缺少 lrc',
-      status: legacy.status,
+      status: legacy.status > 0 ? legacy.status : fresh.status,
     );
   }
 
@@ -574,6 +581,62 @@ class MusicService {
       },
     );
   }
+
+  /// 搜索热榜（`/search/hot`）→ 热搜词列表（最多 [_hotSearchLimit] 条）。
+  ///
+  /// 解析对照原仓库 `src/lib/music/providers/netease.ts` 的 `getHotSearch`：
+  /// 条目数组在 `result.hots`（`/search/hot`，字段 `first` 歌名 / `second` 歌手），
+  /// 兼容 `data`（`/search/hot/detail`，字段 `searchWord` / `score`）；
+  /// 名称取 `searchWord` 优先、其次 `first`，副题取 `second`、其次 `score`。
+  /// 两种形状都拿不到、或一条有效词条都没有时按响应形状不符返回失败，
+  /// 由调用方（热榜控制器）决定回退。
+  Future<ServiceResult<List<ZtHotSearch>>> searchHot() {
+    return _run(
+      () => _client.searchHot(),
+      (Map<String, dynamic> data) {
+        final Object? rawList =
+            _mapOf(data['result'])?['hots'] ?? data['data'];
+        if (rawList is! List<Object?>) {
+          throw const _MappingError('热榜响应缺少 result.hots 或 data');
+        }
+        final List<ZtHotSearch> items = <ZtHotSearch>[];
+        for (final Object? entry in rawList) {
+          final Map<String, dynamic>? item = _mapOf(entry);
+          if (item == null) continue;
+          final String? title = _firstNonEmpty(
+              <Object?>[item['searchWord'], item['first']]);
+          if (title == null) continue;
+          final Object? rawSubtitle = item['second'] ?? item['score'];
+          String subtitle = '';
+          if (rawSubtitle is String) {
+            subtitle = rawSubtitle.trim();
+          } else if (rawSubtitle is num && rawSubtitle.isFinite) {
+            subtitle = rawSubtitle.toInt().toString();
+          }
+          items.add(ZtHotSearch(title: title, subtitle: subtitle));
+          if (items.length >= _hotSearchLimit) break;
+        }
+        if (items.isEmpty) {
+          throw const _MappingError('热榜响应缺少有效词条');
+        }
+        return items;
+      },
+    );
+  }
+}
+
+/// `/search/hot` 返回的热榜条目上限（原版展示 1~10）。
+const int _hotSearchLimit = 10;
+
+/// 搜索热榜条目：[title] 是热搜词/歌名，[subtitle] 是歌手或热度值（可能为空串）。
+class ZtHotSearch {
+  const ZtHotSearch({required this.title, this.subtitle = ''});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  String toString() => 'ZtHotSearch(title: $title, subtitle: $subtitle)';
 }
 
 /// 歌词端点的原始载荷：主歌词与译文的 LRC 原文，未提供时为 null。

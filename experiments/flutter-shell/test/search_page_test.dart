@@ -9,6 +9,7 @@ import 'package:zt_flutter_exp/src/pages/search_page.dart';
 import 'package:zt_flutter_exp/src/services/music_service.dart';
 import 'package:zt_flutter_exp/src/state/account_providers.dart';
 import 'package:zt_flutter_exp/src/state/music_service_availability.dart';
+import 'package:zt_flutter_exp/src/state/search_providers.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';
 import 'package:zt_flutter_exp/src/widgets/track_tile.dart';
 
@@ -45,12 +46,15 @@ Map<String, dynamic> _unusedCoreRequest(Map<String, dynamic> request) {
   };
 }
 
-/// 假 MusicService：只覆写 searchSongs，记录每次收到的关键词。
+/// 假 MusicService：覆写 searchSongs 记录关键词；searchHot 可选注入结果。
 class _FakeMusicService extends MusicService {
-  _FakeMusicService(this.onSearch) : super(coreRequest: _unusedCoreRequest);
+  _FakeMusicService(this.onSearch, {this.onHotSearch})
+      : super(coreRequest: _unusedCoreRequest);
 
   final _SearchHandler onSearch;
+  final Future<ServiceResult<List<ZtHotSearch>>> Function()? onHotSearch;
   final List<String> queries = <String>[];
+  int hotCalls = 0;
 
   @override
   Future<ServiceResult<List<ZtTrack>>> searchSongs(
@@ -61,12 +65,27 @@ class _FakeMusicService extends MusicService {
     queries.add(keywords);
     return onSearch(keywords);
   }
+
+  @override
+  Future<ServiceResult<List<ZtHotSearch>>> searchHot() {
+    hotCalls++;
+    final handler = onHotSearch;
+    if (handler == null) {
+      return super.searchHot();
+    }
+    return handler();
+  }
 }
 
-Widget _wrap({required bool available, MusicService? service}) {
+Widget _wrap({
+  required bool available,
+  MusicService? service,
+  bool hotAvailable = false,
+}) {
   return ProviderScope(
     overrides: <Override>[
       searchServiceAvailableProvider.overrideWithValue(available),
+      searchHotServiceAvailableProvider.overrideWithValue(hotAvailable),
       if (service != null) musicServiceProvider.overrideWithValue(service),
     ],
     child: MaterialApp(
@@ -219,5 +238,122 @@ void main() {
       find.descendant(of: find.byType(TrackTile), matching: find.text('风的形状')),
       findsNothing,
     );
+  });
+
+  testWidgets('热榜核可用时先加载再展示真实热榜，点行回填搜索词', (tester) async {
+    final hot = Completer<ServiceResult<List<ZtHotSearch>>>();
+    final fake = _FakeMusicService(
+      (String keywords) async =>
+          const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_trackSunny]),
+      onHotSearch: () => hot.future,
+    );
+    await tester.pumpWidget(
+      _wrap(available: true, service: fake, hotAvailable: true),
+    );
+    await tester.pump();
+
+    expect(fake.hotCalls, 1);
+    expect(find.text('正在加载热榜…'), findsOneWidget);
+    expect(find.text('播放全部'), findsNothing);
+    expect(find.text('潮汐信号'), findsNothing);
+
+    hot.complete(const ServiceResult<List<ZtHotSearch>>.ok(<ZtHotSearch>[
+      ZtHotSearch(title: '热榜一号', subtitle: '歌手甲'),
+      ZtHotSearch(title: '热榜二号'),
+    ]));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('正在加载热榜…'), findsNothing);
+    expect(find.text('热榜一号'), findsOneWidget);
+    expect(find.text('歌手甲'), findsOneWidget);
+    expect(find.text('热榜二号'), findsOneWidget);
+    expect(find.text('潮汐信号'), findsNothing);
+    expect(find.text('播放全部'), findsOneWidget);
+
+    // 点真实热榜行：把歌名回填搜索框并发起搜索
+    await tester.tap(find.text('热榜二号'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+
+    expect(fake.queries, <String>['热榜二号']);
+    expect(find.text('搜索「热榜二号」'), findsOneWidget);
+    expect(find.descendant(of: find.byType(TrackTile), matching: find.text('晴天')),
+        findsOneWidget);
+  });
+
+  testWidgets('热榜加载失败回退演示榜单并给出小字提示', (tester) async {
+    final fake = _FakeMusicService(
+      (String keywords) async =>
+          const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_trackSunny]),
+      onHotSearch: () async =>
+          const ServiceResult<List<ZtHotSearch>>.fail('接口 502'),
+    );
+    await tester.pumpWidget(
+      _wrap(available: true, service: fake, hotAvailable: true),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(fake.hotCalls, 1);
+    expect(find.text('正在加载热榜…'), findsNothing);
+    expect(find.text('潮汐信号'), findsOneWidget);
+    expect(find.text('热榜暂不可用，展示演示数据'), findsOneWidget);
+    expect(find.text('播放全部'), findsOneWidget);
+  });
+
+  testWidgets('核不可用时热榜保持演示数据，无加载与提示', (tester) async {
+    final fake = _FakeMusicService(
+      (String keywords) async =>
+          const ServiceResult<List<ZtTrack>>.ok(<ZtTrack>[_trackSunny]),
+      onHotSearch: () async => const ServiceResult<List<ZtHotSearch>>.ok(
+        <ZtHotSearch>[ZtHotSearch(title: '不该出现的热榜')],
+      ),
+    );
+    await tester.pumpWidget(_wrap(available: true, service: fake));
+    await tester.pump();
+    await tester.pump();
+
+    expect(fake.hotCalls, 0, reason: '热榜不可用时不应发请求');
+    expect(find.text('潮汐信号'), findsOneWidget);
+    expect(find.text('不该出现的热榜'), findsNothing);
+    expect(find.text('正在加载热榜…'), findsNothing);
+    expect(find.text('热榜暂不可用，展示演示数据'), findsNothing);
+  });
+
+  testWidgets('搜索历史改由 provider 维护：点词前移、清空后不随重建复现',
+      (tester) async {
+    await tester.pumpWidget(_wrap(available: false));
+    await tester.pump();
+
+    // 演示初始历史存在且「夜航」在前（同词也会出现在热榜行，first 是历史 chip）
+    expect(find.text('最近搜索'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('夜航').first).dx,
+        lessThan(tester.getTopLeft(find.text('Kira').first).dx));
+
+    // 点非首位的「Kira」chip：回填搜索 → 该词前移到首位
+    await tester.tap(find.text('Kira').first);
+    await tester.pump();
+    expect(find.text('最近搜索'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(find.text('最近搜索'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Kira').first).dx,
+        lessThan(tester.getTopLeft(find.text('夜航').first).dx));
+    expect(tester.getTopLeft(find.text('Kira').first).dy,
+        closeTo(tester.getTopLeft(find.text('夜航').first).dy, 1.0));
+
+    // 清空后离开起始页再回来：历史保持为空（旧版组件内状态会复活）
+    await tester.tap(find.text('清空'));
+    await tester.pump();
+    expect(find.text('最近搜索'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '晴天');
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(find.text('最近搜索'), findsNothing);
   });
 }

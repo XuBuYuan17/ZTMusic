@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/mock_data.dart';
 import '../../models/models.dart';
+import '../../services/music_service.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
@@ -63,89 +64,102 @@ const _trackStarfall = ZtTrack(
   coverLabel: '星',
 );
 
-/// 演示热榜：原版取网易云热歌榜（`HOT_CHART_ID = 3778678`），
-/// 本次不接网络，先用演示曲池凑满 10 首，保持测试可控。
+/// 演示热榜：核可用时由 `MusicService.searchHot` 的真实热榜替换；
+/// 核不可用或加载失败时回退这份演示曲池（凑满 10 首，保持测试可控）。
 final List<ZtTrack> ztSearchHotDemo = <ZtTrack>[
   ...ztTracks,
   _trackTide,
   _trackStarfall,
 ];
 
-const _defaultHistory = <String>['夜航', '风的形状', '霓虹海', 'Kira', '雨停以后'];
+/// 热榜行的统一渲染单元：演示曲目与真实热榜词条都折算成它。
+class _HotEntry {
+  const _HotEntry({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
 
-bool _sameWords(List<String> a, List<String> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
 }
 
 /// 空查询时的搜索起始页，对照 `SearchStartView.svelte` 的四段结构：
 /// 最近搜索（chip 可单条删除、可清空）→ 歌曲热榜（两列 1~10）→
 /// 探索音乐（低饱和双列卡）→ 从链接导入音乐。
-class SearchStartView extends StatefulWidget {
+///
+/// 历史与热榜都是受控数据：[history] 来自 `searchHistoryProvider`
+/// （持久层见 `state/search_providers.dart`），增删清空通过回调交回页面；
+/// [hotItems] 为真实热榜（核可用且加载成功时），null / 空则回退
+/// [ztSearchHotDemo] 演示榜单。核不可用时渲染与接核前完全一致。
+class SearchStartView extends StatelessWidget {
   const SearchStartView({
     super.key,
     required this.onQuery,
+    required this.history,
+    this.onRemoveHistory,
+    this.onClearHistory,
     this.onPlayHot,
     this.onImportTap,
-    this.history = _defaultHistory,
-    this.hotSongs = const <ZtTrack>[],
+    this.hotItems,
+    this.hotLoading = false,
+    this.hotNotice,
   });
 
-  /// 点历史词 / 分类卡时回填搜索词并发起搜索。
+  /// 点历史词 / 分类卡 / 真实热榜词时回填搜索词并发起搜索。
   final ValueChanged<String> onQuery;
 
-  /// 点热榜行：原版是整榜进队列，这里交给页面决定（未提供则退化为按歌名搜索）。
+  /// 删除单条历史 / 清空历史（页面接 provider；未提供时按钮点击为 no-op）。
+  final ValueChanged<String>? onRemoveHistory;
+  final VoidCallback? onClearHistory;
+
+  /// 点演示热榜行：原版是整榜进队列，这里交给页面决定（未提供则退化为按歌名搜索）。
   final ValueChanged<ZtTrack>? onPlayHot;
 
   /// 「从链接导入音乐」：原版是把焦点交回输入框。
   final VoidCallback? onImportTap;
   final List<String> history;
-  final List<ZtTrack> hotSongs;
 
-  @override
-  State<SearchStartView> createState() => _SearchStartViewState();
-}
+  /// 真实热榜条目（`MusicService.searchHot` 的结果）；空则回退演示榜单。
+  final List<ZtHotSearch>? hotItems;
 
-class _SearchStartViewState extends State<SearchStartView> {
-  static const int _maxHistory = 10;
-  late List<String> _history;
+  /// 核可用且热榜请求在途：热榜区显示「正在加载热榜…」。
+  final bool hotLoading;
 
-  @override
-  void initState() {
-    super.initState();
-    _history = List<String>.of(widget.history);
-  }
-
-  @override
-  void didUpdateWidget(SearchStartView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_sameWords(oldWidget.history, widget.history)) {
-      _history = List<String>.of(widget.history);
-    }
-  }
-
-  void _select(String term) {
-    setState(() {
-      _history.remove(term);
-      _history.insert(0, term);
-      if (_history.length > _maxHistory) {
-        _history.removeRange(_maxHistory, _history.length);
-      }
-    });
-    widget.onQuery(term);
-  }
+  /// 热榜加载失败时的小字提示（此时回退演示榜单）；null 不显示。
+  final String? hotNotice;
 
   void _playHot(ZtTrack track) {
-    final handler = widget.onPlayHot;
+    final handler = onPlayHot;
     if (handler != null) {
       handler(track);
     } else {
-      widget.onQuery(track.title);
+      onQuery(track.title);
     }
+  }
+
+  /// 真实热榜行按原逻辑把歌名回填搜索框；演示行仍可整榜进队列。
+  List<_HotEntry> _hotEntries() {
+    final List<ZtHotSearch>? items = hotItems;
+    if (items != null && items.isNotEmpty) {
+      return <_HotEntry>[
+        for (final ZtHotSearch item in items.take(10))
+          _HotEntry(
+            title: item.title,
+            subtitle: item.subtitle,
+            onTap: () => onQuery(item.title),
+          ),
+      ];
+    }
+    return <_HotEntry>[
+      for (final ZtTrack track in ztSearchHotDemo)
+        _HotEntry(
+          title: track.title,
+          subtitle: track.artist,
+          onTap: () => _playHot(track),
+        ),
+    ];
   }
 
   Widget _blockHead(
@@ -196,7 +210,7 @@ class _SearchStartViewState extends State<SearchStartView> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ZtPressable(
-            onTap: () => _select(term),
+            onTap: () => onQuery(term),
             semanticLabel: term,
             pressedScale: 0.96,
             child: SizedBox(
@@ -223,7 +237,7 @@ class _SearchStartViewState extends State<SearchStartView> {
             ),
           ),
           ZtPressable(
-            onTap: () => setState(() => _history.remove(term)),
+            onTap: () => onRemoveHistory?.call(term),
             semanticLabel: '删除搜索记录 $term',
             pressedScale: 0.86,
             child: SizedBox(
@@ -251,10 +265,13 @@ class _SearchStartViewState extends State<SearchStartView> {
     );
   }
 
-  Widget _heatRow(ZtColors c, ZtTrack track, int rank) {
+  Widget _heatRow(ZtColors c, _HotEntry entry, int rank) {
+    final String semantic = entry.subtitle.isEmpty
+        ? entry.title
+        : '${entry.title}，${entry.subtitle}';
     return ZtPressable(
-      onTap: () => _playHot(track),
-      semanticLabel: '${track.title}，${track.artist}',
+      onTap: entry.onTap,
+      semanticLabel: semantic,
       pressedScale: 0.99,
       hoverColor: c.hover,
       borderRadius: BorderRadius.circular(ZtRadii.sm),
@@ -281,7 +298,7 @@ class _SearchStartViewState extends State<SearchStartView> {
             const SizedBox(width: 8),
             Flexible(
               child: Text(
-                track.title,
+                entry.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -294,7 +311,7 @@ class _SearchStartViewState extends State<SearchStartView> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                track.artist,
+                entry.subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.right,
@@ -308,7 +325,7 @@ class _SearchStartViewState extends State<SearchStartView> {
   }
 
   /// 原版 `grid-auto-flow: column` 排两列：1~5 在左列、6~10 在右列。
-  Widget _heatGrid(ZtColors c, List<ZtTrack> items, double width) {
+  Widget _heatGrid(ZtColors c, List<_HotEntry> items, double width) {
     final cols = width >= 520 ? 2 : 1;
     final rows = (items.length / cols).ceil();
     final children = <Widget>[];
@@ -341,9 +358,7 @@ class _SearchStartViewState extends State<SearchStartView> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final hot = widget.hotSongs.isEmpty ? ztSearchHotDemo : widget.hotSongs;
-    final top = hot.take(10).toList();
-    final history = _history;
+    final entries = _hotEntries();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,7 +368,7 @@ class _SearchStartViewState extends State<SearchStartView> {
             c,
             '最近搜索',
             actionLabel: '清空',
-            onAction: () => setState(() => _history.clear()),
+            onAction: onClearHistory == null ? null : () => onClearHistory!(),
           ),
           Wrap(
             spacing: 8,
@@ -364,16 +379,35 @@ class _SearchStartViewState extends State<SearchStartView> {
           ),
           const SizedBox(height: 20),
         ],
-        _blockHead(
-          c,
-          '歌曲热榜',
-          actionLabel: '播放全部',
-          onAction: top.isEmpty ? null : () => _playHot(top.first),
-        ),
-        LayoutBuilder(
-          builder: (context, constraints) =>
-              _heatGrid(c, top, constraints.maxWidth),
-        ),
+        if (hotLoading) ...[
+          _blockHead(c, '歌曲热榜'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Text(
+              '正在加载热榜…',
+              style: TextStyle(fontSize: 12, color: c.textSecondary),
+            ),
+          ),
+        ] else ...[
+          _blockHead(
+            c,
+            '歌曲热榜',
+            actionLabel: '播放全部',
+            onAction: entries.isEmpty ? null : () => entries.first.onTap(),
+          ),
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                _heatGrid(c, entries, constraints.maxWidth),
+          ),
+          if (hotNotice != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, top: 6),
+              child: Text(
+                hotNotice!,
+                style: TextStyle(fontSize: 11, color: c.textTertiary),
+              ),
+            ),
+        ],
         const SizedBox(height: 22),
         _blockHead(c, '探索音乐'),
         LayoutBuilder(
@@ -391,7 +425,7 @@ class _SearchStartViewState extends State<SearchStartView> {
                     height: 72,
                     child: _ExploreTileButton(
                       item: item,
-                      onTap: () => widget.onQuery(item.query),
+                      onTap: () => onQuery(item.query),
                     ),
                   ),
               ],
@@ -401,7 +435,7 @@ class _SearchStartViewState extends State<SearchStartView> {
         const SizedBox(height: 4),
         SizedBox(height: 1, child: ColoredBox(color: c.divider)),
         ZtPressable(
-          onTap: widget.onImportTap,
+          onTap: onImportTap,
           semanticLabel: '从链接导入音乐',
           pressedScale: 0.995,
           hoverColor: c.hover,

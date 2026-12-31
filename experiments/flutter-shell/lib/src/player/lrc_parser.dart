@@ -62,10 +62,12 @@ List<_LrcEntry> _collect(String raw, {required double shift}) {
     if (rest.isEmpty) continue;
     final List<double> times = <double>[];
     while (true) {
-      final Match? tag = _timeTagPattern.firstMatch(rest);
+      // 允许标签之间留空格：`[00:05] [00:06]词` 仍然是两个时间点。
+      final String pending = rest.trimLeft();
+      final Match? tag = _timeTagPattern.firstMatch(pending);
       if (tag == null) break;
       times.add(_tagSeconds(tag));
-      rest = rest.substring(tag.end);
+      rest = pending.substring(tag.end);
     }
     if (times.isEmpty) continue;
     final String text = rest.trim();
@@ -89,6 +91,8 @@ List<_LrcEntry> _stableSortByTime(List<_LrcEntry> entries) {
 }
 
 /// 在已排序的译文时间桶里找与 [key] 最接近且未用尽的键（容差 [_translationToleranceMs]）。
+///
+/// 按主歌词顺序贪心消费：每条译文最多用一次，先来的主歌词先挑，不做全局最优分配。
 int? _nearestKey(List<int> keys, Map<int, List<String>> buckets, int key) {
   if (buckets[key]?.isNotEmpty ?? false) return key;
   int? best;

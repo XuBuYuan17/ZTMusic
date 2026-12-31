@@ -31,6 +31,11 @@ void main() {
 
       expect(_times(lines), <double>[5, 7.5, 9]);
       expect(_texts(lines), <String>['同一句', '同一句', '同一句']);
+
+      // 标签之间留空格也要认。
+      final List<ZtLyricLine> spaced = parseLrc('[00:05.00] [00:06.00]同一句');
+      expect(_times(spaced), <double>[5, 6]);
+      expect(_texts(spaced), <String>['同一句', '同一句']);
     });
 
     test('跳过元数据行与无时间标签的行', () {

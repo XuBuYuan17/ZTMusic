@@ -445,6 +445,26 @@ class PlayerController extends Notifier<PlayerState> {
     _reportMediaMetadata();
   }
 
+  /// 整张列表入列并从 [startIndex] 起播，对应原版「播放全部 / 随机播放 / 喜欢大卡播放」。
+  /// 与 [playTrack] 的分工：playTrack 是单曲语义（命中现队列则跳位、否则追加到队尾），
+  /// playQueue 用 [tracks] 整体替换队列。空列表直接返回——不动状态也不碰引擎，
+  /// 免得把队列清空后 `track` getter 越界。
+  /// 副作用顺序与 playTrack 一致：先同步换 state（UI 不阻塞），再下发 Android 队列、
+  /// 桌面引擎取当前曲目直链、上报媒体元数据；进度/时长/原生连接态随新队列归零重建。
+  void playQueue(List<ZtTrack> tracks, {int startIndex = 0}) {
+    if (tracks.isEmpty) return;
+    final int start = startIndex.clamp(0, tracks.length - 1).toInt();
+    state = PlayerState(
+      queue: List<ZtTrack>.of(tracks),
+      index: start,
+      playing: true,
+      volume: state.volume,
+    );
+    _prepareAndroidQueue();
+    _startDesktopCurrent();
+    _reportMediaMetadata();
+  }
+
   void playTrack(ZtTrack track) {
     final existing = state.queue.indexWhere((t) => t.id == track.id);
     if (existing >= 0) {

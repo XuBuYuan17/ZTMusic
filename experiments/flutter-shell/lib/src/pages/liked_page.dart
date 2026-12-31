@@ -123,7 +123,7 @@ class _LikedPageState extends ConsumerState<LikedPage> {
                     label: '播放',
                     semanticLabel: '播放我喜欢的音乐',
                     onTap: () =>
-                        ref.read(playerProvider.notifier).playTrack(tracks.first),
+                        ref.read(playerProvider.notifier).playQueue(tracks),
                   ),
           ),
           if (view.fallback)
@@ -258,7 +258,7 @@ class _LikedPageState extends ConsumerState<LikedPage> {
                           pressedScale: 0.95,
                           onTap: () => ref
                               .read(playerProvider.notifier)
-                              .playTrack(tracks.first),
+                              .playQueue(tracks),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,

@@ -221,6 +221,38 @@ void main() {
       expect(harness.service.requestedIds, <String>['111', '111']);
     });
 
+    test('force 重载期间保留已显示的歌词行', () async {
+      final harness = _harness();
+      final Completer<ServiceResult<ZtLyric>> second = Completer<ServiceResult<ZtLyric>>();
+      int calls = 0;
+      harness.service.handler = (String id) {
+        calls++;
+        return calls == 1
+            ? Future<ServiceResult<ZtLyric>>.value(_ok('[00:05.00]旧句子'))
+            : second.future;
+      };
+      final LyricController controller = _notifier(harness.container);
+
+      await controller.loadById('111');
+      expect(_texts(_stateOf(harness.container).lines), <String>['旧句子']);
+
+      final Future<void> reloading = controller.retry();
+      await Future<void>.delayed(Duration.zero);
+
+      final LyricState pending = _stateOf(harness.container);
+      expect(pending.loading, isTrue);
+      expect(pending.loaded, isFalse);
+      expect(_texts(pending.lines), <String>['旧句子']);
+
+      second.complete(_ok('[00:06.00]新句子'));
+      await reloading;
+
+      final LyricState done = _stateOf(harness.container);
+      expect(_texts(done.lines), <String>['新句子']);
+      expect(done.loading, isFalse);
+      expect(done.loaded, isTrue);
+    });
+
     test('retry 忽略 loaded 与缓存重新请求', () async {
       final harness = _harness();
       harness.service.handler = (String id) async => _ok('[00:05.00]$id');

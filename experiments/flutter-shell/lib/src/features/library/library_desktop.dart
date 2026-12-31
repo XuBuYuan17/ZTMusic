@@ -82,7 +82,7 @@ class _LibraryDesktopState extends ConsumerState<LibraryDesktop> {
         LibraryBento(
           onOpenLiked: () => openLiked(ref),
           onPlayLiked: () =>
-              ref.read(playerProvider.notifier).playTrack(ztLikedPlaylist.tracks.first),
+              ref.read(playerProvider.notifier).playQueue(ztLikedPlaylist.tracks),
           onNavigate: _go,
         ),
         const SizedBox(height: 22),

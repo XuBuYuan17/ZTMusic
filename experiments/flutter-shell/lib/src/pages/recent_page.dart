@@ -126,7 +126,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                     label: '播放全部',
                     semanticLabel: '播放全部最近播放',
                     onTap: () =>
-                        ref.read(playerProvider.notifier).playTrack(tracks.first),
+                        ref.read(playerProvider.notifier).playQueue(tracks),
                   ),
           ),
           if (view.fallback)
@@ -263,7 +263,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                           pressedScale: 0.95,
                           onTap: () => ref
                               .read(playerProvider.notifier)
-                              .playTrack(tracks.first),
+                              .playQueue(tracks),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
