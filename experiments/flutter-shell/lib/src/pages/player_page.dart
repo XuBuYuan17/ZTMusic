@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/player/lyric_match_panel.dart';
@@ -40,7 +41,8 @@ void openPlayerPage(BuildContext context) {
 /// 全屏播放页：对照原版 `PCPlayer`/`PlayerCore`/`AppleMusicPlayer`/`PlayerLyrics`/`PlayerBackground`。
 ///
 /// - 桌面（宽 > 高 且非 Android）：左栏大封面 + 标题/歌手—专辑 + 喜欢/更多 + 进度条 + 播放控制；
-///   右栏独立滚动歌词；顶部居中收起把手、左上「正在播放」、右上音量胶囊与三个入口、右下歌词工具。
+///   右栏独立滚动歌词；收起走顶部居中把手（原版 `.pm-close`，无左上角按钮）或 ESC，
+///   右上音量胶囊与三个入口、右下歌词工具。
 /// - 窄屏 / 手持端：封面在上、曲目信息与操作、进度与三角控制、页脚（词/模式/队列）；
 ///   点封面或「词」进入歌词模式（左上 48px 缩略封面 + 标题 + 歌词区）。
 /// - 没有真实音频时进度按 4 分钟演示时长循环推进；原生已连接且有时长时跟随 `positionMs/durationMs`。
@@ -227,37 +229,50 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
       data: buildZtTheme(Brightness.dark),
       child: Scaffold(
         backgroundColor: const Color(0xFF171719),
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            PlayerBackground(coverColors: track.coverColors, paused: !state.playing),
-            SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // Android 始终走手持端布局；桌面端宽 > 高或宽 ≥ 900 时用两栏桌面布局。
-                  final bool mobile = platform == TargetPlatform.android ||
-                      !(constraints.maxWidth > constraints.maxHeight || constraints.maxWidth >= 900);
-                  return Stack(
-                    children: [
-                      Positioned.fill(
-                        child: mobile
-                            ? _buildMobile(context, state, track, duration, constraints)
-                            : _buildDesktop(context, state, track, duration, constraints),
-                      ),
-                      Positioned(
-                        top: 12,
-                        left: 0,
-                        right: 0,
-                        child: Center(child: PlayerCloseHandle(onClose: _close)),
-                      ),
-                      Positioned(top: 12, left: 16, child: PlayerTopLeftLabel(onClose: _close)),
-                      if (!mobile) _buildDesktopTopRight(context, state.volume),
-                    ],
-                  );
-                },
-              ),
+        // 原版桌面：ESC 关闭舞台（dialogFocus），顶部居中把手点击/下拉关闭。
+        body: CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            // 有弹层（队列/更多菜单/设置面板）盖在上面时不抢 ESC，先由弹层处理。
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (ModalRoute.of(context)?.isCurrent ?? false) _close();
+            },
+          },
+          child: Focus(
+            autofocus: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PlayerBackground(coverColors: track.coverColors, paused: !state.playing),
+                SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      // Android 始终走手持端布局；桌面端宽 > 高或宽 ≥ 900 时用两栏桌面布局。
+                      final bool mobile = platform == TargetPlatform.android ||
+                          !(constraints.maxWidth > constraints.maxHeight || constraints.maxWidth >= 900);
+                      return Stack(
+                        children: [
+                          Positioned.fill(
+                            child: mobile
+                                ? _buildMobile(context, state, track, duration, constraints)
+                                : _buildDesktop(context, state, track, duration, constraints),
+                          ),
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: Center(child: PlayerCloseHandle(onClose: _close)),
+                          ),
+                          // 「正在播放」小标只属于手持端；原版桌面（PCPlayer）没有左上角控件。
+                          if (mobile) Positioned(top: 12, left: 16, child: PlayerTopLeftLabel(onClose: _close)),
+                          if (!mobile) _buildDesktopTopRight(context, state.volume),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -345,7 +360,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
         SizedBox(height: 18 * scale),
         SizedBox(width: coverSize, child: _buildDesktopTrackInfo(context, track, scale)),
         SizedBox(height: 18 * scale),
-        _buildDesktopControls(context, state, duration, scale),
+        // 原版 `.ly-left-controls` 宽度 = 封面宽（`.ly-left-cover` 的 100%）。
+        SizedBox(width: coverSize, child: _buildDesktopControls(context, state, duration, scale)),
       ],
     );
 
@@ -465,6 +481,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
               icon: Icons.more_horiz,
               semanticLabel: '更多',
               iconSize: 20,
+              // 原版 `.zt-more-glyph` 把三点横排旋转 90° 成竖排。
+              iconQuarterTurns: 1,
               onTap: () => showPlayerMoreMenu(context),
             ),
           ],
@@ -484,6 +502,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
             duration: duration,
             scale: scale,
             mobile: false,
+            // 演示数据按默认音质档位显示（原版 `playbackQualityLabel('standard')` → 标准）。
+            qualityLabel: '标准',
             onSeek: _seek,
           ),
           SizedBox(height: (12 * scale).clamp(8.0, 16.0).toDouble()),

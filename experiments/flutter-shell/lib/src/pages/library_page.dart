@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
+import '../features/library/library_desktop.dart';
+import '../features/library/playlist_cabinet.dart';
 import '../features/playlist/playlist_dialogs.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme/tokens.dart';
-import '../widgets/cover_art.dart';
 import '../widgets/page_title.dart';
 import '../widgets/pressable.dart';
 import '../widgets/section_header.dart';
@@ -33,38 +34,29 @@ class LibraryPage extends ConsumerWidget {
       );
     }
 
-    final pad = isMobile ? 16.0 : 8.0;
+    // PC 走原版 bento 版式，手持端保持原有纵向布局。
+    if (!isMobile) return const LibraryDesktop();
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(pad, isMobile ? 10 : 8, pad, 28),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       children: [
-        ZtPageTitle(title: '资料库', showBrand: isMobile),
+        const ZtPageTitle(title: '资料库', showBrand: true),
         const SizedBox(height: 14),
         const _ProfileCard(),
         const SizedBox(height: 12),
-        // 宽屏并排两张入口卡，窄屏（手持端）上下堆叠，避免文字挤压。
-        if (isMobile)
-          const Column(
-            children: [
-              CloudEntryCard(),
-              SizedBox(height: 10),
-              DailyEntryCard(),
-            ],
-          )
-        else
-          const Row(
-            children: [
-              Expanded(child: CloudEntryCard()),
-              SizedBox(width: 10),
-              Expanded(child: DailyEntryCard()),
-            ],
-          ),
+        const Column(
+          children: [
+            CloudEntryCard(),
+            SizedBox(height: 10),
+            DailyEntryCard(),
+          ],
+        ),
         const SizedBox(height: 10),
         const ListeningReportEntryCard(),
         const SizedBox(height: 22),
         const SectionHeader(title: '私人歌单'),
         const SizedBox(height: 6),
-        _FanCovers(onOpen: (p) => _openPlaylist(ref, p)),
+        LibraryFanDeck(playlists: ztFanCovers, onOpen: (p) => _openPlaylist(ref, p)),
         const SizedBox(height: 18),
         SectionHeader(
           title: '最近播放',
@@ -198,58 +190,6 @@ class _ProfileCard extends StatelessWidget {
                 ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FanCovers extends StatelessWidget {
-  const _FanCovers({required this.onOpen});
-
-  final ValueChanged<ZtPlaylist> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    // 左右依次散开，中间那张画在最上层。
-    const order = [0, 1, 3, 4, 2];
-    return SizedBox(
-      height: 156,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          for (final i in order)
-            Transform.translate(
-              offset: Offset((i - 2) * 46.0, (i - 2).abs() * 3.0),
-              child: Transform.rotate(
-                angle: (i - 2) * 0.10,
-                child: ZtPressable(
-                  key: ValueKey('fan-cover-${ztFanCovers[i].id}'),
-                  borderRadius: BorderRadius.circular(ZtRadii.lg),
-                  semanticLabel: ztFanCovers[i].name,
-                  onTap: () => onOpen(ztFanCovers[i]),
-                  pressedScale: 0.96,
-                  child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(ZtRadii.lg),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.28),
-                            blurRadius: 14,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                    child: CoverArt(
-                      colors: ztFanCovers[i].coverColors,
-                      label: ztFanCovers[i].coverLabel,
-                      size: 112,
-                      radius: ZtRadii.lg,
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );

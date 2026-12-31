@@ -17,7 +17,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(NavigationBar), findsNothing);
-      expect(find.text('哲听'), findsOneWidget);
+      // 折叠图标侧栏：无文字 logo，用首页图标确认 rail 存在
+      expect(find.byIcon(Icons.home_outlined), findsOneWidget);
       expect(find.text('私人歌单'), findsOneWidget);
       expect(find.text('最近播放'), findsWidgets);
       // 底部播放条存在
@@ -28,7 +29,12 @@ void main() {
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // 资料库顶部新增了云盘/日推/听歌统计入口卡，先滚到扇形封面再点
+      // PC 歌单柜默认网格视图，先切到手牌（browse）视图再点扇形封面
+      final browse = find.byKey(const ValueKey('library-mode-browse'));
+      await tester.ensureVisible(browse);
+      await tester.pumpAndSettle();
+      await tester.tap(browse);
+      await tester.pumpAndSettle();
       final cover = find.byKey(const ValueKey('fan-cover-radar'));
       await tester.ensureVisible(cover);
       await tester.pumpAndSettle();
@@ -44,7 +50,7 @@ void main() {
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
-      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.tap(find.byIcon(Icons.tune));
       await tester.pumpAndSettle();
 
       expect(find.text('外观与主题'), findsOneWidget);
@@ -54,7 +60,8 @@ void main() {
       expect(find.text('Rust 内核（FFI）'), findsOneWidget);
       // 测试环境没有 zt_core 动态库，应降级为未加载而不是崩溃
       expect(find.text('未加载（仅界面预览）'), findsOneWidget);
-      expect(find.text('切换主题'), findsOneWidget);
+      // 主题切换按钮在左侧图标 rail 上（默认深色主题显示月亮图标）
+      expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
     });
   });
 

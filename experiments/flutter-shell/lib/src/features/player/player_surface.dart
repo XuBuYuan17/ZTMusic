@@ -1,3 +1,4 @@
+import 'dart:async' show Timer;
 import 'dart:ui' show FontFeature, ImageFilter;
 
 import 'package:flutter/foundation.dart';
@@ -165,6 +166,7 @@ class PlayerActionCircle extends StatelessWidget {
     required this.onTap,
     this.iconSize = 22,
     this.color,
+    this.iconQuarterTurns = 0,
   });
 
   final IconData icon;
@@ -173,8 +175,15 @@ class PlayerActionCircle extends StatelessWidget {
   final double iconSize;
   final Color? color;
 
+  /// 原版 `.zt-more-glyph { transform: rotate(90deg) }`：三点图标旋转为竖向。
+  final int iconQuarterTurns;
+
   @override
   Widget build(BuildContext context) {
+    Widget glyph = Icon(icon, size: iconSize, color: color ?? Colors.white.withValues(alpha: 0.92));
+    if (iconQuarterTurns != 0) {
+      glyph = RotatedBox(quarterTurns: iconQuarterTurns, child: glyph);
+    }
     return PlayerPressableCircle(
       size: 44,
       onTap: onTap,
@@ -182,7 +191,7 @@ class PlayerActionCircle extends StatelessWidget {
       color: Colors.white.withValues(alpha: 0.14),
       hoverColor: Colors.white.withValues(alpha: 0.20),
       pressedScale: 0.92,
-      child: Icon(icon, size: iconSize, color: color ?? Colors.white.withValues(alpha: 0.92)),
+      child: glyph,
     );
   }
 }
@@ -281,7 +290,10 @@ class PlayerTopLeftLabel extends StatelessWidget {
   }
 }
 
-/// 顶部居中收起把手（`.pm-close` / `.m-player-dismiss`）：指针靠近才浮现，点击或下拉收起。
+/// 顶部居中收起把手（对照原版 `PlayerMorph.svelte` 的 `.pm-close`）：
+/// 64x6 圆角条（浮现时 `rgba(255,255,255,.68)`）；唤醒区取原版 `inHandleZone` 的
+/// 上限（顶部居中约 ±120px、y≤56），最后一次唤醒 1.8s 后淡出；
+/// 点击或向下拖动收起，aria-label「收起歌词页」。
 class PlayerCloseHandle extends StatefulWidget {
   const PlayerCloseHandle({super.key, required this.onClose});
 
@@ -292,51 +304,70 @@ class PlayerCloseHandle extends StatefulWidget {
 }
 
 class _PlayerCloseHandleState extends State<PlayerCloseHandle> {
-  bool _hovered = false;
+  bool _visible = false;
+  Timer? _hideTimer;
   double _dragDy = 0;
+
+  void _wake() {
+    if (!_visible) setState(() => _visible = true);
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(milliseconds: 1800), () {
+      _hideTimer = null;
+      if (mounted && _visible) setState(() => _visible = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final reduced = ZtMotion.reduced(context);
     final duration = ZtMotion.effective(context, const Duration(milliseconds: 200));
-    return MouseRegion(
-      cursor: SystemMouseCursors.grab,
-      onEnter: (_) {
-        if (!_hovered) setState(() => _hovered = true);
-      },
-      onExit: (_) {
-        if (_hovered && mounted) setState(() => _hovered = false);
-      },
-      child: IgnorePointer(
-        ignoring: !_hovered,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onClose,
-          onVerticalDragStart: (_) => _dragDy = 0,
-          onVerticalDragUpdate: (details) => _dragDy += details.delta.dy,
-          onVerticalDragEnd: (details) {
-            final dy = _dragDy;
-            _dragDy = 0;
-            final velocity = details.primaryVelocity ?? 0.0;
-            if (dy > 56 || velocity > 320) widget.onClose();
-          },
-          child: SizedBox(
-            width: 112,
-            height: 36,
-            child: Center(
-              child: AnimatedOpacity(
-                opacity: _hovered ? 1 : 0,
-                duration: duration,
-                child: AnimatedScale(
-                  scale: reduced ? 1 : (_hovered ? 1 : 0.72),
-                  duration: reduced ? Duration.zero : const Duration(milliseconds: 240),
-                  curve: ZtMotion.standard,
-                  child: Container(
-                    width: 64,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.68),
-                      borderRadius: BorderRadius.circular(999),
+    return Tooltip(
+      message: '点击或向下拖动收起',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        onEnter: (_) => _wake(),
+        onHover: (_) => _wake(),
+        child: SizedBox(
+          width: 240,
+          height: 56,
+          child: Semantics(
+            button: true,
+            label: '收起歌词页',
+            child: IgnorePointer(
+              ignoring: !_visible,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onClose,
+                onVerticalDragStart: (_) => _dragDy = 0,
+                onVerticalDragUpdate: (details) => _dragDy += details.delta.dy,
+                onVerticalDragEnd: (details) {
+                  final dy = _dragDy;
+                  _dragDy = 0;
+                  final velocity = details.primaryVelocity ?? 0.0;
+                  if (dy > 56 || velocity > 320) widget.onClose();
+                },
+                child: Center(
+                  child: AnimatedOpacity(
+                    opacity: _visible ? 1 : 0,
+                    duration: duration,
+                    child: AnimatedScale(
+                      scale: reduced ? 1 : (_visible ? 1 : 0.72),
+                      duration: reduced ? Duration.zero : const Duration(milliseconds: 240),
+                      curve: ZtMotion.standard,
+                      child: Container(
+                        width: 64,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.68),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -443,7 +474,12 @@ class _PlayerVolumePillState extends State<PlayerVolumePill> {
                   onTap: _toggleOpen,
                   semanticLabel: _open ? (volume > 0 ? '静音' : '取消静音') : '展开音量调节',
                   pressedScale: 0.9,
-                  child: Icon(Icons.volume_up, size: 22, color: iconColor),
+                  // 原版 `volume-full` / `volume-off` 按音量切换图标。
+                  child: Icon(
+                    volume > 0 ? Icons.volume_up : Icons.volume_off,
+                    size: 22,
+                    color: iconColor,
+                  ),
                 ),
               ],
             ),
@@ -455,7 +491,8 @@ class _PlayerVolumePillState extends State<PlayerVolumePill> {
 }
 
 /// 进度条（对照 `ProgressBar.svelte` 的 desktop / mobile 两种形态）。
-/// 桌面：6px 细轨 hover/拖动时 8px，白色 94% 填充 + 14px 拇指；时间行两侧（当前 / 剩余，可切换为总时长）。
+/// 桌面：6px 细轨 hover/拖动时 8px，白色 94% 填充 + 14px 拇指；时间行三段
+/// （当前 / 居中音质微标 `.pb-quality` / 右侧剩余-总时长切换按钮）。
 /// 移动：8px 轨道、18px 拇指、13px 白色 72% 时间行。
 class PlayerProgressBar extends StatefulWidget {
   const PlayerProgressBar({
@@ -466,6 +503,7 @@ class PlayerProgressBar extends StatefulWidget {
     required this.mobile,
     required this.onSeek,
     this.enabled = true,
+    this.qualityLabel = '',
   });
 
   final ValueListenable<double> position;
@@ -474,6 +512,9 @@ class PlayerProgressBar extends StatefulWidget {
   final bool mobile;
   final ValueChanged<double> onSeek;
   final bool enabled;
+
+  /// 音质微标文案（原版 `playbackQualityLabel`，桌面端才有；空则占位不显示）。
+  final String qualityLabel;
 
   @override
   State<PlayerProgressBar> createState() => _PlayerProgressBarState();
@@ -637,42 +678,65 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
           },
         );
 
-        final times = Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              formatPlayerClock(display),
-              style: TextStyle(
-                fontSize: timeSize,
-                fontWeight: mobile ? FontWeight.w500 : FontWeight.w400,
-                height: mobile ? 1.0 : 1.1,
-                color: timeColor,
-                fontFeatures: const [FontFeature('tnum')],
-              ),
-            ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _showRemaining = !_showRemaining),
-              child: Text(
-                _showRemaining ? '-${formatPlayerClock(remaining)}' : formatPlayerClock(duration),
-                style: TextStyle(
-                  fontSize: timeSize,
-                  fontWeight: mobile ? FontWeight.w500 : FontWeight.w400,
-                  height: mobile ? 1.0 : 1.1,
-                  color: timeColor,
-                  fontFeatures: const [FontFeature('tnum')],
-                ),
-              ),
-            ),
-          ],
+        final timeStyle = TextStyle(
+          fontSize: timeSize,
+          fontWeight: mobile ? FontWeight.w500 : FontWeight.w400,
+          height: mobile ? 1.0 : 1.1,
+          color: timeColor,
+          fontFeatures: const [FontFeature('tnum')],
         );
+        final currentTime = Text(formatPlayerClock(display), style: timeStyle);
+        final toggleTime = GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _showRemaining = !_showRemaining),
+          child: Text(
+            _showRemaining ? '-${formatPlayerClock(remaining)}' : formatPlayerClock(duration),
+            style: timeStyle,
+          ),
+        );
+        // 原版 `.pb-quality`：小音频条图标 + 音质文案，`rgba(255,255,255,.42)`。
+        final qualityLabel = widget.qualityLabel;
+        final quality = (!mobile && qualityLabel.isNotEmpty)
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.graphic_eq,
+                    size: 12,
+                    color: Colors.white.withValues(alpha: 0.42),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    qualityLabel,
+                    style: TextStyle(
+                      fontSize: (11 * scale).clamp(9.0, 12.0).toDouble(),
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withValues(alpha: 0.42),
+                    ),
+                  ),
+                ],
+              )
+            : const SizedBox.shrink();
+
+        final times = mobile
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [currentTime, toggleTime],
+              )
+            : Row(
+                children: [
+                  currentTime,
+                  Expanded(child: Center(child: quality)),
+                  toggleTime,
+                ],
+              );
 
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             track,
-            SizedBox(height: mobile ? 6 : 4),
+            SizedBox(height: mobile ? 6 : 6.4),
             times,
           ],
         );
@@ -752,7 +816,7 @@ class PlayerDesktopPlayRow extends StatelessWidget {
             semanticLabel: playing ? '暂停' : '播放',
             pressedScale: 0.88,
             child: Icon(
-              playing ? Icons.pause : Icons.play_arrow_rounded,
+              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
               size: playing ? playIcon : playIcon * 1.06,
               color: Colors.white,
             ),
@@ -771,7 +835,8 @@ class PlayerDesktopPlayRow extends StatelessWidget {
             semanticLabel: '播放列表',
             hoverColor: Colors.white.withValues(alpha: 0.08),
             pressedScale: 0.88,
-            child: Icon(Icons.queue_music, size: iconSize, color: queueActive ? c.accent : ctrlColor),
+            // 原版队列键用 `Icon name="list"`（左对齐横线组），非 queue_music。
+            child: Icon(Icons.notes, size: iconSize, color: queueActive ? c.accent : ctrlColor),
           ),
         ],
       );

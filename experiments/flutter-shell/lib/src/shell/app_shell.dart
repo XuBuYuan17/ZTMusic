@@ -100,28 +100,85 @@ void _showShortcutHelp(BuildContext context) {
 class _DesktopShell extends ConsumerWidget {
   const _DesktopShell();
 
+  /// 悬浮播放条占掉的底部区域：条高 60 + 距底 24（`.player-bar-wrap`）+ 20 呼吸位。
+  /// 页面自身的滚动区不在这层，所以按「预留」处理，保证最后一行不会被播放条盖住。
+  static const double _bottomInset = PlayerBar.height + 24 + 20;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final c = ZtColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final active = ref.watch(activeViewProvider);
     final opened = ref.watch(openedPlaylistProvider);
+    // `.main-area`：深色是平铺 rgba(20,20,20,.86)，浅色是 surface → layer 的竖向渐变。
+    const mainRadius = BorderRadius.horizontal(
+      left: Radius.circular(ZtRadii.lg),
+    );
+
     return Scaffold(
+      backgroundColor: c.bg,
       body: Row(
-        children: [
+        children: <Widget>[
           const DesktopSidebar(),
+          // `.app-shell { gap: 8px }`
+          const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
-                    child: _PageTransition(
-                      transitionKey: '${active.name}-${opened?.id ?? ''}',
-                      child: _pageFor(context, ref, active, mobile: false),
+            child: Container(
+              decoration: BoxDecoration(
+                color: dark ? c.layer : null,
+                gradient: dark
+                    ? null
+                    : LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[c.surface, c.layer],
+                      ),
+                borderRadius: mainRadius,
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: dark ? 0.2 : 0.04,
+                    ),
+                    blurRadius: 20,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        24,
+                        14,
+                        24,
+                        _bottomInset,
+                      ),
+                      child: _PageTransition(
+                        transitionKey: '${active.name}-${opened?.id ?? ''}',
+                        child: _pageFor(context, ref, active, mobile: false),
+                      ),
                     ),
                   ),
-                ),
-                const PlayerBar(),
-              ],
+                  // `.player-bar-wrap`：left 12+侧栏+10 相对窗口，换算到主区内部即 left 14 / right 12。
+                  // heightFactor 1.0 让对齐盒只占条高，否则它会吃满剩余高度把条子顶到中间。
+                  Positioned(
+                    left: 14,
+                    right: 12,
+                    bottom: 24,
+                    child: Align(
+                      heightFactor: 1.0,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: PlayerBar.maxWidth,
+                        ),
+                        child: const PlayerBar(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

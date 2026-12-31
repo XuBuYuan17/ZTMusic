@@ -68,10 +68,22 @@ double _linear(double v) {
 
 double _luminance(_Rgb c) => 0.2126 * _linear(c.r) + 0.7152 * _linear(c.g) + 0.0722 * _linear(c.b);
 
+/// 近似原版 `representativeColors` 的效果：真实封面在 48x48 缩放 + 分箱平均后，
+/// 取出的代表色比渐变端点更灰（混入了暗部与环境色）。实验壳的 `coverColors`
+/// 是纯渐变端点，这里先向自身亮度灰做少量混合，避免背景比原版更艳。
+_Rgb _desaturate(_Rgb c, [double amount = 0.15]) {
+  final gray = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+  return _Rgb(
+    c.r + (gray - c.r) * amount,
+    c.g + (gray - c.g) * amount,
+    c.b + (gray - c.b) * amount,
+  );
+}
+
 List<_Rgb> _paletteFromCover(List<Color> cover) {
   if (cover.isEmpty) return _defaultPalette;
-  final a = _Rgb.fromColor(cover.first);
-  final b = _Rgb.fromColor(cover.length > 1 ? cover[1] : cover.first);
+  final a = _desaturate(_Rgb.fromColor(cover.first));
+  final b = _desaturate(_Rgb.fromColor(cover.length > 1 ? cover[1] : cover.first));
   const shade = _Rgb(22, 22, 30);
   return [
     a,
