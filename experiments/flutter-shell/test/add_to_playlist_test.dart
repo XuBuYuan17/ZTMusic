@@ -729,6 +729,8 @@ void main() {
       await tester.tap(find.text('新建歌单'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, '通勤循环');
+      // 输入后需重建，「创建」按钮才会从禁用电亮
+      await tester.pump();
       await tester.tap(find.text('创建'));
       await tester.pumpAndSettle();
 
