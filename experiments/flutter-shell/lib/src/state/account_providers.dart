@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_transport.dart' show normalizeCookieForRequest;
@@ -96,6 +97,25 @@ class AccountController extends Notifier<AccountState> {
     }
     _service.cookies.set(cookie);
     state = const AccountState(loggedIn: true, cookieLoaded: true);
+  }
+
+  /// 把请求层当前会话 cookie 写入 Rust 核偏好库，供下次启动 [loadSession] 恢复。
+  ///
+  /// [ZtCore.maybe] 为 null 或 `supportsDb` 为 false 时静默 no-op；写入失败忽略。
+  Future<void> persistSessionCookie() async {
+    try {
+      final ZtCore? core = ZtCore.maybe;
+      if (core == null || !core.supportsDb) return;
+      final String cookie = _service.cookies.raw().trim();
+      if (cookie.isEmpty) return;
+      final Map<String, dynamic> result =
+          core.dbPrefsSet(neteaseCookiePrefsKey, cookie);
+      if (result['ok'] != true) {
+        debugPrint('[account] persistSessionCookie failed: $result');
+      }
+    } catch (e) {
+      debugPrint('[account] persistSessionCookie failed: $e');
+    }
   }
 
   /// 用注入的 [MusicService] 调 `/user/account` 刷新登录态与账号资料。
