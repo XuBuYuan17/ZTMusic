@@ -485,7 +485,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> with SingleTickerPr
 
   void _scheduleReturn() {
     _cancelReturnTimer();
-    _returnTimer = Timer(const Duration(milliseconds: _returnDelayMs.toInt()), () {
+    _returnTimer = Timer(Duration(milliseconds: _returnDelayMs.toInt()), () {
       _returnTimer = null;
       if (!mounted || _touching) return;
       if (_manualOffset.abs() > 0.5 || _manualVelocity.abs() > 0.5) {
