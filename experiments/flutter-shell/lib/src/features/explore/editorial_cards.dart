@@ -76,13 +76,28 @@ class ZtEditorialCard extends StatefulWidget {
 }
 
 class _ZtEditorialCardState extends State<ZtEditorialCard> {
+  /// 对照 `components/DiscoveryPlaylists.svelte`：
+  /// `.editorial-card`（136 行）`transition: transform .32s cubic-bezier(.22,1,.36,1),
+  /// box-shadow .32s ease`，基础阴影 `0 14px 32px rgba(0,0,0,.28)`；
+  /// `:hover`（277 行）`transform: translateY(-6px)` + `0 24px 48px rgba(0,0,0,.42)`
+  /// 与 `0 10px 28px var(--card-glow)` 双阴影。
+  static const Duration _liftDuration = Duration(milliseconds: 320);
+  static const Curve _liftCurve = Cubic(0.22, 1, 0.36, 1);
+  static const double _liftY = 6.0;
+
+  /// `.editorial-play`（252 行）：`opacity 0 / translateY(6px) scale(.92)`，
+  /// hover 时 `opacity 1 / translateY(0) scale(1)`，
+  /// `transition: opacity .22s ease, transform .26s cubic-bezier(.22,1,.36,1)`。
+  static const Duration _playOpacityDuration = Duration(milliseconds: 220);
+  static const Duration _playTransformDuration = Duration(milliseconds: 260);
+
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final reduced = ZtMotion.reduced(context);
     final hovered = _hovered && !reduced;
-    final duration = reduced ? Duration.zero : ZtMotion.effective(context, ZtMotion.medium);
+    final duration = reduced ? Duration.zero : _liftDuration;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -92,32 +107,61 @@ class _ZtEditorialCardState extends State<ZtEditorialCard> {
         semanticLabel: '打开${widget.title}',
         pressedScale: 0.985,
         borderRadius: BorderRadius.circular(ZtRadii.md),
-        child: AnimatedContainer(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0.0, end: hovered ? 1.0 : 0.0),
           duration: duration,
-          curve: ZtMotion.standard,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(ZtRadii.md),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: hovered ? 0.2 : 0.12),
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: hovered ? widget.glow : const Color(0x47000000),
-                blurRadius: hovered ? 44.0 : 32.0,
-                offset: Offset(0, hovered ? 24.0 : 14.0),
+          curve: _liftCurve,
+          builder: (context, t, child) => Transform.translate(
+            offset: Offset(0, -_liftY * t),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(ZtRadii.md),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.12 + 0.08 * t),
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow.lerp(
+                    const BoxShadow(
+                      color: Color(0x47000000),
+                      blurRadius: 32,
+                      offset: Offset(0, 14),
+                    ),
+                    const BoxShadow(
+                      color: Color(0x6B000000),
+                      blurRadius: 48,
+                      offset: Offset(0, 24),
+                    ),
+                    t,
+                  )!,
+                  // `--card-glow` 只在 hover 时叠上，null → 目标按 t 缩放出现。
+                  BoxShadow.lerp(
+                    null,
+                    BoxShadow(
+                      color: widget.glow,
+                      blurRadius: 28,
+                      offset: const Offset(0, 10),
+                    ),
+                    t,
+                  )!,
+                ],
               ),
-            ],
+              child: child,
+            ),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(ZtRadii.md),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // 满幅封面位：无网络图，用双色渐变 + 高光模拟
+                // 满幅封面位：无网络图，用双色渐变 + 高光模拟。
+                // `.card-art-main`（同文件 169 行）`transition: transform 0.55s
+                // cubic-bezier(0.22, 1, 0.36, 1)`，hover `scale(1.055)`。
                 AnimatedScale(
                   scale: hovered ? 1.055 : 1.0,
-                  duration: reduced ? Duration.zero : ZtMotion.effective(context, ZtMotion.slow),
-                  curve: ZtMotion.emphasized,
+                  duration: reduced
+                      ? Duration.zero
+                      : const Duration(milliseconds: 550),
+                  curve: _liftCurve,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -219,26 +263,51 @@ class _ZtEditorialCardState extends State<ZtEditorialCard> {
                   child: IgnorePointer(
                     ignoring: !hovered,
                     child: AnimatedOpacity(
-                      duration: duration,
+                      duration: reduced ? Duration.zero : _playOpacityDuration,
+                      curve: Curves.ease,
                       opacity: hovered ? 1.0 : 0.0,
-                      child: ZtPressable(
-                        onTap: widget.onPlay ?? widget.onTap,
-                        semanticLabel: '播放${widget.title}',
-                        pressedScale: 0.92,
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0x8F18181E),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.24),
-                            ),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(
+                          begin: 0.0,
+                          end: hovered ? 1.0 : 0.0,
+                        ),
+                        duration: reduced
+                            ? Duration.zero
+                            : _playTransformDuration,
+                        curve: _liftCurve,
+                        builder: (context, t, child) => Transform.scale(
+                          scale: 0.92 + 0.08 * t,
+                          child: Transform.translate(
+                            offset: Offset(0, 6.0 * (1 - t)),
+                            child: child,
                           ),
-                          child: const Icon(
-                            Icons.play_arrow_rounded,
-                            size: 20,
-                            color: Colors.white,
+                        ),
+                        child: ZtPressable(
+                          onTap: widget.onPlay ?? widget.onTap,
+                          semanticLabel: '播放${widget.title}',
+                          pressedScale: 0.92,
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0x8F18181E),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.24),
+                              ),
+                              boxShadow: const <BoxShadow>[
+                                BoxShadow(
+                                  color: Color(0x59000000),
+                                  blurRadius: 20,
+                                  offset: Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 20,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),

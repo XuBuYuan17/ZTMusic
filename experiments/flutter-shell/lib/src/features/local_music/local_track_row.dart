@@ -41,6 +41,7 @@ class LocalTrackRow extends ConsumerStatefulWidget {
 
 class _LocalTrackRowState extends ConsumerState<LocalTrackRow> {
   bool _hovered = false;
+  bool _deleteHovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -56,17 +57,24 @@ class _LocalTrackRowState extends ConsumerState<LocalTrackRow> {
     return ZtPressable(
       onTap: () => ref.read(playerProvider.notifier).playTrack(track),
       borderRadius: BorderRadius.circular(ZtRadii.md),
-      hoverColor: c.hover,
       pressedScale: 0.99,
       semanticLabel: '播放 ${track.title}，${track.artist}',
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: Container(
+        // `.local-track`（styles/local-music.css:85）
+        // `transition: background-color 120ms var(--ease-out)`。
+        child: AnimatedContainer(
+          duration: ZtMotion.effective(context, const Duration(milliseconds: 120)),
+          curve: Curves.easeOut,
           constraints: BoxConstraints(minHeight: widget.mobile ? 58 : 56),
           padding: widget.mobile
               ? const EdgeInsets.fromLTRB(4, 8, 0, 8)
               : const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          decoration: BoxDecoration(
+            color: _hovered ? c.hover : Colors.transparent,
+            borderRadius: BorderRadius.circular(ZtRadii.md),
+          ),
           child: Row(
             children: [
               if (!widget.mobile) ...[
@@ -156,24 +164,31 @@ class _LocalTrackRowState extends ConsumerState<LocalTrackRow> {
                 ),
               ],
               if (widget.onDelete != null && !widget.mobile)
+                // `.local-track-delete`（styles/local-music.css:102-104）：
+                // 平时 `opacity: 0`，行 hover 时显形；只有指针落在按钮上才转成
+                // danger 前景 + `--danger-bg` 底色，所以取色跟按钮自己的 hover 走。
                 AnimatedOpacity(
-                  duration: ZtMotion.effective(context, ZtMotion.fast),
-                  curve: ZtMotion.standard,
+                  duration: ZtMotion.effective(context, const Duration(milliseconds: 120)),
+                  curve: Curves.easeOut,
                   opacity: _hovered ? 1 : 0,
-                  child: ZtPressable(
-                    onTap: widget.onDelete,
-                    borderRadius: BorderRadius.circular(ZtRadii.sm),
-                    hoverColor: c.accentSoft,
-                    pressedScale: 0.9,
-                    semanticLabel: '从曲库移除 ${track.title}',
-                    child: SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: Center(
-                        child: Icon(
-                          Icons.delete_outline,
-                          size: 17,
-                          color: _hovered ? c.accent : c.textTertiary,
+                  child: MouseRegion(
+                    onEnter: (_) => setState(() => _deleteHovered = true),
+                    onExit: (_) => setState(() => _deleteHovered = false),
+                    child: ZtPressable(
+                      onTap: widget.onDelete,
+                      borderRadius: BorderRadius.circular(ZtRadii.sm),
+                      hoverColor: c.accentSoft,
+                      pressedScale: 0.9,
+                      semanticLabel: '从曲库移除 ${track.title}',
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Center(
+                          child: Icon(
+                            Icons.delete_outline,
+                            size: 17,
+                            color: _deleteHovered ? c.accent : c.textTertiary,
+                          ),
                         ),
                       ),
                     ),

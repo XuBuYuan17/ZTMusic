@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/sync_account_providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import 'settings_kit.dart';
 
@@ -241,7 +240,6 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final pad = widget.isMobile ? 16.0 : 8.0;
     final bool realAuth = ref.watch(syncAccountAvailableProvider);
     final SyncAccountState account = ref.watch(syncAccountProvider);
     final bool loggedIn = realAuth ? account.loggedIn : _loggedIn;
@@ -249,27 +247,24 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
     final bool busy = realAuth && account.busy;
     final String formError = realAuth && account.error.isNotEmpty ? account.error : _error;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
-      children: [
-        ZtPageTitle(
-          title: '数据与账号',
-          showBrand: widget.isMobile,
-          onBack: widget.onBack,
-        ),
-        const SizedBox(height: 18),
+    return SettingsSubpage(
+      title: '数据与账号',
+      isMobile: widget.isMobile,
+      onBack: widget.onBack,
+      children: <Widget>[
         const SettingsSectionTitle('ZT 账户'),
         SettingsCard(
+          padding: EdgeInsets.zero,
           child: loggedIn
               ? _accountBlock(c, realAuth: realAuth, email: accountEmail)
               : _formBlock(c, realAuth: realAuth, busy: busy, errorText: formError),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('数据操作'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: EdgeInsets.zero,
           child: Column(
-            children: [
+            children: <Widget>[
               _actionRow(
                 c,
                 title: '清除播放历史',
@@ -286,7 +281,7 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
                   setState(() => _historyMsg = '已清除');
                 },
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '清除接口缓存',
@@ -295,7 +290,7 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
                 danger: _cacheMsg.isEmpty,
                 onTap: () => setState(() => _cacheMsg = '已清除'),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '导出歌单与收藏',
@@ -303,7 +298,7 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
                 action: '导出',
                 onTap: () => _snack('导出需要选择保存位置，实验壳暂未接入（演示）'),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '授权另一台哲听',
@@ -313,8 +308,8 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
                 onTap: () => setState(() => _pairingOpen = !_pairingOpen),
               ),
               if (_pairingOpen) _pairingPlaceholder(c),
-              if (loggedIn) ...[
-                Divider(height: 1, color: c.divider),
+              if (loggedIn) ...<Widget>[
+                const SettingsDivider(),
                 _actionRow(
                   c,
                   title: '会员状态',
@@ -322,7 +317,7 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
                   action: 'VIP · 演示',
                   onTap: () => _snack('会员状态来自账号接口，实验壳未接入'),
                 ),
-                Divider(height: 1, color: c.divider),
+                const SettingsDivider(),
                 _actionRow(
                   c,
                   title: '登录状态',
@@ -335,41 +330,44 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          realAuth
-              ? 'ZT 账户登录与注册已接入同步服务；同步开关与数据操作仍为演示占位。'
-              : '账号、同步与数据操作均为演示占位：表单只在本机校验，不会连接同步服务或网易云账号。',
-          style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            realAuth
+                ? 'ZT 账户登录与注册已接入同步服务；同步开关与数据操作仍为演示占位。'
+                : '账号、同步与数据操作均为演示占位：表单只在本机校验，不会连接同步服务或网易云账号。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+          ),
         ),
-        if (loggedIn) ...[
-          const SizedBox(height: 20),
-          ZtPressable(
-            onTap: _signOut,
-            borderRadius: BorderRadius.circular(ZtRadii.md),
-            semanticLabel: '退出登录',
-            child: Container(
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(ZtRadii.md),
-                border: Border.all(color: c.divider),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.logout, size: 18, color: const Color(0xFFFF7675)),
-                  const SizedBox(width: 8),
-                  Text(
-                    '退出登录',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFFF7675),
+        if (loggedIn) ...<Widget>[
+          const SizedBox(height: 24),
+          SettingsCard(
+            padding: EdgeInsets.zero,
+            child: ZtPressable(
+              onTap: _signOut,
+              hoverColor: c.hover,
+              pressedScale: 0.995,
+              semanticLabel: '退出登录',
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                alignment: Alignment.center,
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(Icons.logout, size: 18, color: Color(0xFFFF7675)),
+                    SizedBox(width: 8),
+                    Text(
+                      '退出登录',
+                      style: TextStyle(
+                        fontSize: 17,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
+                        color: Color(0xFFFF7675),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -380,117 +378,155 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
 
   Widget _accountBlock(ZtColors c, {required bool realAuth, required String email}) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '登录后可在多台哲听设备间同步偏好；新账号需使用邀请码注册。',
-          style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [c.accent, c.accent.withValues(alpha: 0.65)],
-                ),
-              ),
-              child: Text(
-                email.isEmpty ? 'Z' : String.fromCharCode(email.runes.first).toUpperCase(),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    email,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: c.text,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    realAuth ? 'ZT 账户 · 已登录' : '演示账号 · 已登录',
-                    style: TextStyle(fontSize: 12, color: c.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(Icons.check_circle_outline, size: 20, color: const Color(0xFF34C759)),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Divider(height: 1, color: c.divider),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '跨设备同步',
-                    style: TextStyle(fontSize: 14, color: c.text),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _syncStatusText,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: _syncing ? c.accent : c.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Switch(
-              value: _syncEnabled,
-              onChanged: (v) => setState(() {
-                _syncEnabled = v;
-                if (!v) _syncDone = false;
-              }),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '同步主题、强调色与移动底栏布局，以及本地曲库的收藏、歌单、歌单曲目和歌词'
-          '绑定到同一 ZT 账户的其他设备。',
-          style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.55),
-        ),
-        if (_syncEnabled) ...[
-          const SizedBox(height: 12),
-          _metaRow(c, '同步服务器', _serverCtrl.text),
-          _metaRow(c, '最近同步', _syncDone ? '今天 刚刚' : '今天 21:04'),
-          _metaRow(c, '本地曲库待同步', '3 条'),
-          const SizedBox(height: 14),
-          SettingsPrimaryButton(
-            label: _syncing ? '正在同步…' : '立即同步',
-            icon: _syncing ? null : Icons.sync,
-            loading: _syncing,
-            onPressed: _syncing ? null : _startSync,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Text(
+            '登录后可在多台哲听设备间同步偏好；新账号需使用邀请码注册。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
           ),
-        ] else ...[
-          const SizedBox(height: 10),
-          _metaRow(c, '同步服务器', _serverCtrl.text),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [c.accent, c.accent.withValues(alpha: 0.65)],
+                  ),
+                ),
+                child: Text(
+                  email.isEmpty ? 'Z' : String.fromCharCode(email.runes.first).toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 17,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
+                        color: c.text,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      realAuth ? 'ZT 账户 · 已登录' : '演示账号 · 已登录',
+                      style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.check_circle_outline, size: 20, color: Color(0xFF34C759)),
+            ],
+          ),
+        ),
+        const SettingsDivider(),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 54),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        '跨设备同步',
+                        style: TextStyle(
+                          fontSize: 17,
+                          height: 1.4,
+                          fontWeight: FontWeight.w400,
+                          color: c.text,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _syncStatusText,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: _syncing ? c.accent : c.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Switch(
+                  value: _syncEnabled,
+                  onChanged: (v) => setState(() {
+                    _syncEnabled = v;
+                    if (!v) _syncDone = false;
+                  }),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+          child: Text(
+            '同步主题、强调色与移动底栏布局，以及本地曲库的收藏、歌单、歌单曲目和歌词'
+            '绑定到同一 ZT 账户的其他设备。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+          ),
+        ),
+        if (_syncEnabled) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: <Widget>[
+                _metaRow(c, '同步服务器', _serverCtrl.text),
+                _metaRow(c, '最近同步', _syncDone ? '今天 刚刚' : '今天 21:04'),
+                _metaRow(c, '本地曲库待同步', '3 条'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SettingsPrimaryButton(
+              label: _syncing ? '正在同步…' : '立即同步',
+              icon: _syncing ? null : Icons.sync,
+              loading: _syncing,
+              onPressed: _syncing ? null : _startSync,
+            ),
+          ),
+          const SizedBox(height: 16),
+        ] else ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: <Widget>[
+                _metaRow(c, '同步服务器', _serverCtrl.text),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
         ],
       ],
     );
@@ -503,87 +539,90 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
     required String errorText,
   }) {
     final bool locked = realAuth && busy;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '登录后可在多台哲听设备间同步偏好；新账号需使用邀请码注册。',
-          style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            _formTab(c, 0, '登录', locked: locked),
-            const SizedBox(width: 8),
-            _formTab(c, 1, '邀请码注册', locked: locked),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _field(
-          label: '同步服务器',
-          controller: _serverCtrl,
-          hint: 'https://sync.example.com',
-          keyboardType: TextInputType.url,
-          enabled: !locked,
-        ),
-        _field(
-          label: '邮箱',
-          controller: _emailCtrl,
-          hint: 'name@example.com',
-          keyboardType: TextInputType.emailAddress,
-          enabled: !locked,
-        ),
-        _field(
-          label: '密码',
-          controller: _passwordCtrl,
-          hint: _tab == 1 ? '至少 8 位' : '请输入密码',
-          obscure: _obscure,
-          enabled: !locked,
-          suffix: IconButton(
-            onPressed: locked ? null : () => setState(() => _obscure = !_obscure),
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            icon: Icon(
-              _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              size: 18,
-              color: c.textTertiary,
-            ),
-            tooltip: _obscure ? '显示密码' : '隐藏密码',
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            '登录后可在多台哲听设备间同步偏好；新账号需使用邀请码注册。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
           ),
-        ),
-        if (_tab == 1) ...[
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              _formTab(c, 0, '登录', locked: locked),
+              const SizedBox(width: 8),
+              _formTab(c, 1, '邀请码注册', locked: locked),
+            ],
+          ),
+          const SizedBox(height: 16),
           _field(
-            label: '邀请码',
-            controller: _inviteCtrl,
-            hint: '请输入邀请码',
+            label: '同步服务器',
+            controller: _serverCtrl,
+            hint: 'https://sync.example.com',
+            keyboardType: TextInputType.url,
             enabled: !locked,
           ),
-          Text(
-            '邀请码由管理员发放，每个邀请码只能注册一个账号。',
-            style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+          _field(
+            label: '邮箱',
+            controller: _emailCtrl,
+            hint: 'name@example.com',
+            keyboardType: TextInputType.emailAddress,
+            enabled: !locked,
           ),
-          const SizedBox(height: 12),
-        ],
-        if (errorText.isNotEmpty) ...[
-          Text(
-            errorText,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12,
-              height: 1.5,
-              color: Color(0xFFFF7675),
+          _field(
+            label: '密码',
+            controller: _passwordCtrl,
+            hint: _tab == 1 ? '至少 8 位' : '请输入密码',
+            obscure: _obscure,
+            enabled: !locked,
+            suffix: IconButton(
+              onPressed: locked ? null : () => setState(() => _obscure = !_obscure),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              icon: Icon(
+                _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                size: 18,
+                color: c.textTertiary,
+              ),
+              tooltip: _obscure ? '显示密码' : '隐藏密码',
             ),
           ),
-          const SizedBox(height: 10),
+          if (_tab == 1) ...<Widget>[
+            _field(
+              label: '邀请码',
+              controller: _inviteCtrl,
+              hint: '请输入邀请码',
+              enabled: !locked,
+            ),
+            Text(
+              '邀请码由管理员发放，每个邀请码只能注册一个账号。',
+              style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (errorText.isNotEmpty) ...<Widget>[
+            Text(
+              errorText,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color: Color(0xFFFF7675),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          SettingsPrimaryButton(
+            label: locked ? '请稍候…' : (_tab == 1 ? '注册并登录' : '登录 ZT 账户'),
+            icon: locked ? null : Icons.login,
+            loading: locked,
+            onPressed: locked ? null : _submit,
+          ),
         ],
-        SettingsPrimaryButton(
-          label: locked ? '请稍候…' : (_tab == 1 ? '注册并登录' : '登录 ZT 账户'),
-          icon: locked ? null : Icons.login,
-          loading: locked,
-          onPressed: locked ? null : _submit,
-        ),
-      ],
+      ),
     );
   }
 
@@ -603,14 +642,16 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
                 });
               },
         borderRadius: BorderRadius.circular(999),
+        hoverColor: locked ? null : c.hover,
+        pressedScale: 0.97,
         semanticLabel: label,
         child: AnimatedContainer(
           duration: ZtMotion.effective(context, ZtMotion.fast),
           curve: ZtMotion.standard,
-          height: 36,
+          height: 40,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? c.surface : Colors.transparent,
+            color: selected ? c.accentSoft : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: selected ? c.accent : c.divider),
           ),
@@ -657,11 +698,12 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
             keyboardType: keyboardType,
             enabled: enabled,
             style: TextStyle(fontSize: 14, color: c.text),
+            cursorColor: c.accent,
             decoration: InputDecoration(
               hintText: hint,
               hintStyle: TextStyle(fontSize: 14, color: c.textTertiary),
               filled: true,
-              fillColor: c.elevated,
+              fillColor: c.layer,
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
               suffixIcon: suffix,
@@ -680,11 +722,11 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        children: [
+        children: <Widget>[
           Expanded(
-            child: Text(label, style: TextStyle(fontSize: 12, color: c.textSecondary)),
+            child: Text(label, style: TextStyle(fontSize: 13, color: c.textSecondary)),
           ),
-          Text(value, style: TextStyle(fontSize: 12, color: c.textTertiary)),
+          Text(value, style: TextStyle(fontSize: 13, color: c.textTertiary)),
         ],
       ),
     );
@@ -692,23 +734,22 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
 
   Widget _pairingPlaceholder(ZtColors c) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: c.layer,
           borderRadius: BorderRadius.circular(ZtRadii.md),
-          border: Border.all(color: c.divider),
         ),
         child: Row(
-          children: [
+          children: <Widget>[
             Icon(Icons.qr_code_2, size: 28, color: c.textTertiary),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 '二维码与已授权设备列表需要接入真实同步服务后显示；'
                 '实验壳保留该入口，不生成配对码。',
-                style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+                style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
               ),
             ),
           ],
@@ -730,46 +771,32 @@ class _DataSettingsPageState extends ConsumerState<DataSettingsPage> {
     Color actionColor = c.textSecondary;
     if (danger) actionColor = const Color(0xFFFF7675);
     if (actionIsAccent) actionColor = c.accent;
-    return ZtPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(ZtRadii.sm),
+    return SettingsRow(
+      title: title,
+      subtitle: subtitle,
       semanticLabel: title,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 13),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: TextStyle(fontSize: 14, color: c.text)),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.4),
-                  ),
-                ],
-              ),
+      onTap: onTap,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            action,
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.4,
+              fontWeight: FontWeight.w400,
+              color: actionColor,
             ),
-            const SizedBox(width: 8),
-            Text(
-              action,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: actionColor,
-              ),
+          ),
+          if (expandable) ...<Widget>[
+            const SizedBox(width: 2),
+            Icon(
+              _pairingOpen ? Icons.expand_less : Icons.expand_more,
+              size: 18,
+              color: c.textTertiary,
             ),
-            if (expandable) ...[
-              const SizedBox(width: 2),
-              Icon(
-                _pairingOpen ? Icons.expand_less : Icons.expand_more,
-                size: 18,
-                color: c.textTertiary,
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }

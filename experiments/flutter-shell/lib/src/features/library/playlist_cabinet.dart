@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/models.dart';
+import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/cover_art.dart';
 import '../../widgets/pressable.dart';
@@ -301,94 +302,136 @@ class _CabinetGrid extends StatelessWidget {
   }
 }
 
-class _CabinetCard extends StatelessWidget {
+class _CabinetCard extends StatefulWidget {
   const _CabinetCard({required this.playlist, required this.onTap});
 
   final ZtPlaylist playlist;
   final VoidCallback onTap;
 
   @override
+  State<_CabinetCard> createState() => _CabinetCardState();
+}
+
+class _CabinetCardState extends State<_CabinetCard> {
+  /// 对照 `components/library/PlaylistCabinet.svelte:275-276`：
+  /// `.cab-open` 阴影 `0 0 0 1px rgb(0 0 0/.16), 0 4px 12px rgb(0 0 0/.16)`，
+  /// `.cab-sleeve:hover .cab-open` 提到 `0 0 0 1px rgb(0 0 0/.18),
+  /// 0 14px 28px rgb(0 0 0/.22)`，`transition: box-shadow .32s cubic-bezier(.22,1,.36,1)`。
+  static const Duration _hoverDuration = Duration(milliseconds: 320);
+  static const Curve _hoverCurve = Cubic(0.22, 1, 0.36, 1);
+
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    return ZtPressable(
-      key: ValueKey('cabinet-card-${playlist.id}'),
-      borderRadius: BorderRadius.circular(ZtRadii.md),
-      pressedScale: 0.98,
-      semanticLabel: '打开歌单 ${playlist.name}',
-      onTap: onTap,
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(ZtRadii.md),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: playlist.coverColors,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    playlist.coverLabel,
-                    style: const TextStyle(
-                      fontSize: 40,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white70,
-                    ),
-                  ),
-                ),
+    final ZtPlaylist playlist = widget.playlist;
+    final bool reduced = ZtMotion.reduced(context);
+    final bool hovered = _hovered && !reduced;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: ZtPressable(
+        key: ValueKey('cabinet-card-${playlist.id}'),
+        borderRadius: BorderRadius.circular(ZtRadii.md),
+        pressedScale: 0.98,
+        semanticLabel: '打开歌单 ${playlist.name}',
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: reduced ? Duration.zero : _hoverDuration,
+          curve: _hoverCurve,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(ZtRadii.md),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Color(hovered ? 0x2E000000 : 0x29000000),
+                spreadRadius: 1,
               ),
-            ),
-            // .cab-meta：封面下沿压暗渐变上叠歌单名与曲目数
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(ZtRadii.md)),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(12, 30, 46, 11),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0.0, 0.46, 1.0],
-                      colors: [
-                        Colors.black.withValues(alpha: 0.0),
-                        Colors.black.withValues(alpha: 0.52),
-                        Colors.black.withValues(alpha: 0.86),
-                      ],
+              BoxShadow(
+                color: Color(hovered ? 0x38000000 : 0x29000000),
+                blurRadius: hovered ? 28 : 12,
+                offset: Offset(0, hovered ? 14 : 4),
+              ),
+            ],
+          ),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(ZtRadii.md),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: playlist.coverColors,
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        playlist.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    child: Center(
+                      child: Text(
+                        playlist.coverLabel,
                         style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          height: 1.35,
-                          color: Colors.white,
+                          fontSize: 40,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white70,
                         ),
                       ),
-                      Text(
-                        '${playlist.trackCount} 首',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white.withValues(alpha: 0.82),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                // .cab-meta：封面下沿压暗渐变上叠歌单名与曲目数
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(ZtRadii.md),
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(12, 30, 46, 11),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0.0, 0.46, 1.0],
+                          colors: [
+                            Colors.black.withValues(alpha: 0.0),
+                            Colors.black.withValues(alpha: 0.52),
+                            Colors.black.withValues(alpha: 0.86),
+                          ],
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            playlist.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                              color: Colors.white,
+                            ),
+                          ),
+                          Text(
+                            '${playlist.trackCount} 首',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white.withValues(alpha: 0.82),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

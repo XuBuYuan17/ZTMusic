@@ -1,4 +1,4 @@
-import 'dart:async' show Timer;
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 
@@ -71,53 +71,79 @@ class ZtBannerCarousel extends StatefulWidget {
   State<ZtBannerCarousel> createState() => _ZtBannerCarouselState();
 }
 
-class _ZtBannerCarouselState extends State<ZtBannerCarousel> {
+class _ZtBannerCarouselState extends State<ZtBannerCarousel>
+    with SingleTickerProviderStateMixin {
+  /// `.pc-dot` 的宽度/底色过渡：width 0.3s cubic-bezier(0.22, 1, 0.36, 1)、
+  /// background-color 0.22s ease（`components/FeaturedDesktop.svelte:179`）。
+  static const Duration _dotDuration = Duration(milliseconds: 300);
+  static const Curve _dotCurve = Cubic(0.22, 1, 0.36, 1);
+
+  /// 轮播进度是常驻循环动画（跑满 10s 立刻接下一条），测试环境里会让
+  /// `pumpAndSettle` 永不收敛，所以 FLUTTER_TEST 下不启动，只出静态帧。
+  static final bool _autoplayEnabled =
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// 进度与换页共用一个 controller：`.pc-dot-fill` 是 `animation: feature-progress
+  /// 10s linear forwards`（同文件 181-182 行），跑满即轮到下一条，两条时间线必须同源。
+  /// 在 initState 里建好，避免测试环境（不启动）时 dispose 才触发惰性初始化。
+  late final AnimationController _progress;
+
   int _index = 0;
   bool _paused = false;
-  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    _schedule();
+    _progress = AnimationController(vsync: this, duration: widget.interval)
+      ..addStatusListener(_onProgress);
+    _resume();
   }
 
   @override
   void didUpdateWidget(ZtBannerCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.banners.length != oldWidget.banners.length) {
-      if (_index >= widget.banners.length) _index = 0;
-      _schedule();
-    }
+    if (_progress.duration != widget.interval) _progress.duration = widget.interval;
+    if (widget.banners.length == oldWidget.banners.length) return;
+    if (_index >= widget.banners.length) _index = 0;
+    if (_autoplayEnabled) _progress.value = 0;
+    _resume();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _progress.dispose();
     super.dispose();
   }
 
-  /// 用一次性计时器逐条推进，避免 `Timer.periodic` 在测试里留下常驻帧调度。
-  void _schedule() {
-    _timer?.cancel();
-    _timer = null;
-    if (_paused || widget.banners.length < 2) return;
-    _timer = Timer(widget.interval, () {
-      if (!mounted) return;
-      setState(() => _index = (_index + 1) % widget.banners.length);
-      _schedule();
-    });
+  void _onProgress(AnimationStatus status) {
+    if (status != AnimationStatus.completed || widget.banners.length < 2) return;
+    setState(() => _index = (_index + 1) % widget.banners.length);
+    _progress.forward(from: 0);
+  }
+
+  void _resume() {
+    if (!_autoplayEnabled || _paused || widget.banners.length < 2) return;
+    if (_progress.isAnimating) return;
+    if (_progress.value >= 1) _progress.value = 0;
+    _progress.forward();
   }
 
   void _select(int index) {
     if (index == _index) return;
     setState(() => _index = index);
-    _schedule();
+    if (_autoplayEnabled) _progress.value = 0;
+    _resume();
   }
 
   void _togglePause() {
     setState(() => _paused = !_paused);
-    _schedule();
+    if (!_autoplayEnabled) return;
+    if (_paused) {
+      // `.pc-dot-fill` 用 `animation-play-state: paused` 冻结在当前进度。
+      _progress.pause();
+    } else {
+      _resume();
+    }
   }
 
   Widget _kicker(String text) {
@@ -232,7 +258,8 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel> {
     );
   }
 
-  Widget _controls(List<ZtBanner> banners, int index, Duration duration) {
+  Widget _controls(List<ZtBanner> banners, int index, Animation<double>? fill) {
+    final bool reduced = ZtMotion.reduced(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
       decoration: BoxDecoration(
@@ -249,17 +276,25 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel> {
               semanticLabel: '第 ${i + 1} 项：${banners[i].title}',
               pressedScale: 0.9,
               child: AnimatedContainer(
-                duration: duration,
-                curve: ZtMotion.standard,
+                duration: reduced ? Duration.zero : _dotDuration,
+                curve: _dotCurve,
                 width: i == index ? 28.0 : 6.0,
                 height: 6,
                 margin: const EdgeInsets.symmetric(horizontal: 4),
+                // `.pc-dot` 底色 rgba(255,255,255,.3)，`.pc-dot.active` 底色 .24，
+                // 进度由 `.pc-dot-fill` 的白色左向填充承担。
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(999),
-                  color: i == index
-                      ? Colors.white
-                      : Colors.white.withValues(alpha: 0.3),
+                  color: Colors.white.withValues(
+                    alpha: i == index ? 0.24 : 0.3,
+                  ),
                 ),
+                child: i == index
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: _DotFill(progress: fill),
+                      )
+                    : null,
               ),
             ),
           const SizedBox(width: 6),
@@ -267,6 +302,9 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel> {
             onTap: _togglePause,
             semanticLabel: _paused ? '继续轮播' : '暂停轮播',
             pressedScale: 0.9,
+            borderRadius: BorderRadius.circular(999),
+            // `.pc-autoplay:hover`：底色提到 rgba(255,255,255,.22)。
+            hoverColor: Colors.white.withValues(alpha: 0.22),
             child: Container(
               width: 22,
               height: 22,
@@ -295,6 +333,13 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel> {
     final duration = reduced ? Duration.zero : ZtMotion.effective(context, ZtMotion.medium);
     final index = _index < banners.length ? _index : 0;
     final banner = banners[index];
+    // active 点内的进度填充取 controller 当前值；reduced-motion（原版
+    // `.pc-dot-fill { animation: none; transform: scaleX(1) }`，同文件 200 行）
+    // 与测试环境给 null，`_DotFill` 直接出满帧静态。
+    final Animation<double>? dotFill =
+        reduced || !_autoplayEnabled || banners.length < 2
+            ? null
+            : _progress;
 
     return Container(
       height: widget.height,
@@ -434,11 +479,45 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel> {
                   Positioned(
                     right: 22,
                     bottom: 20,
-                    child: _controls(banners, index, duration),
+                    child: _controls(banners, index, dotFill),
                   ),
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// active 轮播点内的进度填充，对照 `.pc-dot-fill`
+/// （`components/FeaturedDesktop.svelte:181`）：`animation: feature-progress
+/// 10s linear forwards`，`scaleX(0) → scaleX(1)`，原点在左。
+/// [progress] 为 null 时出静态满帧（reduced-motion / 测试环境）。
+class _DotFill extends StatelessWidget {
+  const _DotFill({this.progress});
+
+  final Animation<double>? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final Animation<double>? animation = progress;
+    if (animation == null) {
+      return const FractionallySizedBox(
+        widthFactor: 1.0,
+        heightFactor: 1.0,
+        child: ColoredBox(color: Colors.white),
+      );
+    }
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: animation.value,
+          // ColoredBox 无子节点会收缩成 0 高，这里显式占满圆点高度。
+          heightFactor: 1.0,
+          child: const ColoredBox(color: Colors.white),
         ),
       ),
     );

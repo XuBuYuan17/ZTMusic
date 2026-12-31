@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 import '../../data/mock_data.dart';
@@ -37,9 +40,22 @@ class LibraryAccountCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // 原版 .account-card__aura：两团缓慢漂移的色雾，这里取静态相位。
-          Positioned(top: -92, left: -60, child: _Aura(color: accent.withValues(alpha: 0.20))),
-          Positioned(right: 40, bottom: -98, child: _Aura(color: accent.withValues(alpha: 0.13))),
+          // 原版 `.account-card__aura`：两团缓慢漂移的色雾，右团相位错开半个周期。
+          Positioned(
+            top: -92,
+            left: -60,
+            child: _Aura(color: accent.withValues(alpha: 0.20), width: 320, height: 230),
+          ),
+          Positioned(
+            right: 40,
+            bottom: -98,
+            child: _Aura(
+              color: accent.withValues(alpha: 0.13),
+              width: 280,
+              height: 210,
+              phase: 0.5,
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
             child: Column(
@@ -103,21 +119,82 @@ class LibraryAccountCard extends StatelessWidget {
   }
 }
 
-class _Aura extends StatelessWidget {
-  const _Aura({required this.color});
+/// 原版 `.account-card__aura`（`components/LibraryAccountCard.svelte:304-310`）：
+/// `animation: account-aura 9s ease-in-out infinite alternate`，
+/// `from { transform: translate3d(0,0,0) scale(1); opacity: .82 }` →
+/// `to { transform: translate3d(14px,-10px,0) scale(1.08); opacity: 1 }`，
+/// 右团 `animation-delay: -4.5s`（[phase] 0.5）。
+/// reduced-motion 下原版 `animation: none`（391 行）；常驻循环动画在测试里会让
+/// `pumpAndSettle` 卡死，所以 FLUTTER_TEST 同样停在静态帧。
+class _Aura extends StatefulWidget {
+  const _Aura({
+    required this.color,
+    required this.width,
+    required this.height,
+    this.phase = 0,
+  });
 
   final Color color;
+  final double width;
+  final double height;
+  final double phase;
+
+  @override
+  State<_Aura> createState() => _AuraState();
+}
+
+class _AuraState extends State<_Aura> with SingleTickerProviderStateMixin {
+  static final bool _animationsEnabled =
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 9),
+  );
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!_animationsEnabled || ZtMotion.reduced(context)) return;
+    _controller
+      ..value = widget.phase
+      ..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final Widget blob = Container(
+      width: widget.width,
+      height: widget.height,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: <BoxShadow>[BoxShadow(color: widget.color, blurRadius: 52)],
+      ),
+    );
     return IgnorePointer(
-      child: Container(
-        width: 300,
-        height: 220,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: color, blurRadius: 52)],
-        ),
+      child: AnimatedBuilder(
+        animation: _controller,
+        child: blob,
+        builder: (context, child) {
+          final double t = Curves.easeInOut.transform(_controller.value);
+          return Opacity(
+            opacity: 0.82 + 0.18 * t,
+            child: Transform.translate(
+              offset: Offset(14 * t, -10 * t),
+              child: Transform.scale(scale: 1 + 0.08 * t, child: child),
+            ),
+          );
+        },
       ),
     );
   }
@@ -226,21 +303,130 @@ class _StatRow extends StatelessWidget {
   }
 }
 
-class _StatCell extends StatelessWidget {
+class _StatCell extends StatefulWidget {
   const _StatCell(this.value, this.label);
 
   final String value;
   final String label;
 
   @override
+  State<_StatCell> createState() => _StatCellState();
+}
+
+class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixin {
+  /// 数字滚动对照 `components/LibraryAccountCard.svelte:82-104`：只在统计值变化
+  /// （切换平台）时跑，时长 560ms、缓动 `1-(1-p)^3`（即 `Curves.easeOutCubic`），
+  /// 首帧直接给终值；数字按 `statParts`（同文件 74 行）拆成「前导数字 + 后缀」，
+  /// 有小数按 `toFixed(decimals)`，否则 `Math.round`。
+  /// hover 是宽版布局的 `.account-card__stats > div:hover`（同文件 374-375）：
+  /// 底色 `--account-stat-hover` + `translateY(-2px)`，
+  /// `transition: background-color .18s ease, transform .18s var(--spring)`。
+  static const Duration _rollDuration = Duration(milliseconds: 560);
+  static const Duration _hoverDuration = Duration(milliseconds: 180);
+  static const double _liftY = 2.0;
+  static const RegExp _parts = RegExp(r'^(\d+(?:\.\d+)?)(.*)$');
+
+  late final AnimationController _roller = AnimationController(
+    vsync: this,
+    duration: _rollDuration,
+  );
+
+  bool _parsable = false;
+  double _target = 0;
+  String _suffix = '';
+  int _decimals = 0;
+  bool _hovered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 原版首帧不滚动（`statsKey !== ''` 才动画），所以初值直接置 1 = 终值。
+    _roller.value = 1;
+    _parse(widget.value);
+  }
+
+  @override
+  void didUpdateWidget(_StatCell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == widget.value) return;
+    _parse(widget.value);
+    if (ZtMotion.reduced(context)) return;
+    _roller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _roller.dispose();
+    super.dispose();
+  }
+
+  void _parse(String value) {
+    final RegExpMatch? found = _parts.firstMatch(value);
+    if (found == null) {
+      _parsable = false;
+      _target = 0;
+      _suffix = value;
+      _decimals = 0;
+      return;
+    }
+    final String number = found.group(1) ?? '';
+    final int dot = number.indexOf('.');
+    _parsable = true;
+    _target = double.tryParse(number) ?? 0;
+    _suffix = found.group(2) ?? '';
+    _decimals = dot < 0 ? 0 : number.length - dot - 1;
+  }
+
+  String _text(double eased) {
+    if (!_parsable) return widget.value;
+    final double value = _target * eased;
+    final String number =
+        _decimals > 0 ? value.toStringAsFixed(_decimals) : value.round().toString();
+    return '$number$_suffix';
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final c = ZtColors.of(context);
-    return Column(
-      children: [
-        Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: c.text)),
-        const SizedBox(height: 3),
-        Text(label, style: TextStyle(fontSize: 12, color: c.textSecondary)),
-      ],
+    final ZtColors c = ZtColors.of(context);
+    final bool reduced = ZtMotion.reduced(context);
+    final bool hovered = _hovered && !reduced;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.0, end: hovered ? 1.0 : 0.0),
+        duration: reduced ? Duration.zero : _hoverDuration,
+        curve: ZtMotion.standard,
+        builder: (context, t, child) => Transform.translate(
+          offset: Offset(0, -_liftY * t),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.text.withValues(alpha: 0.04 * t),
+              borderRadius: BorderRadius.circular(ZtRadii.sm),
+            ),
+            child: child,
+          ),
+        ),
+        child: Column(
+          children: [
+            AnimatedBuilder(
+              animation: _roller,
+              builder: (context, child) => Text(
+                _text(Curves.easeOutCubic.transform(_roller.value)),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: c.text,
+                  fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(widget.label, style: TextStyle(fontSize: 12, color: c.textSecondary)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -307,20 +493,11 @@ class _SourcePill extends StatelessWidget {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: i == 0 ? c.accent : LibraryAccountCard.biliTint,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: (i == 0 ? c.accent : LibraryAccountCard.biliTint)
-                                          .withValues(alpha: 0.55),
-                                      blurRadius: 8,
-                                    ),
-                                  ],
-                                ),
+                              _StatusDot(
+                                color: i == 0 ? c.accent : LibraryAccountCard.biliTint,
+                                // 演示数据里 B 站未连接，原版离线的点不出呼吸环
+                                // （`.account-card__status-dot.offline::after { display: none }`）。
+                                ping: i == 0,
                               ),
                               const SizedBox(width: 7),
                               Flexible(
@@ -347,6 +524,95 @@ class _SourcePill extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// `.account-card__status-dot`（`components/LibraryAccountCard.svelte:342-351`）：
+/// 7px 实心点带 `0 0 8px` 同色光晕，`::after` 是
+/// `animation: account-dot 2.4s ease-out infinite` 的呼吸环，
+/// `0% scale(1)/opacity .45 → 70%,100% scale(2.6)/opacity 0`。
+/// 原版离线态 `::after { display: none }`（347 行）→ [ping] 为 false；
+/// reduced-motion 下 `animation: none`（391 行），常驻循环动画在测试里也必须停帧。
+class _StatusDot extends StatefulWidget {
+  const _StatusDot({required this.color, required this.ping});
+
+  final Color color;
+  final bool ping;
+
+  @override
+  State<_StatusDot> createState() => _StatusDotState();
+}
+
+class _StatusDotState extends State<_StatusDot> with SingleTickerProviderStateMixin {
+  static final bool _animationsEnabled =
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!widget.ping || !_animationsEnabled || ZtMotion.reduced(context)) return;
+    _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final BoxDecoration dot = BoxDecoration(
+      shape: BoxShape.circle,
+      color: widget.color,
+      boxShadow: <BoxShadow>[
+        BoxShadow(color: widget.color.withValues(alpha: 0.55), blurRadius: 8),
+      ],
+    );
+    return SizedBox(
+      width: 7,
+      height: 7,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              if (!_controller.isAnimating) return const SizedBox.shrink();
+              // 关键帧 0% → 70% 走完整个扩张淡出，之后保持淡空。
+              final double raw = _controller.value / 0.7;
+              final double t = Curves.easeOut.transform(raw > 1 ? 1 : raw);
+              return Transform.scale(
+                scale: 1 + 1.6 * t,
+                child: Opacity(
+                  opacity: 0.45 * (1 - t),
+                  child: SizedBox(
+                    width: 7,
+                    height: 7,
+                    child: DecoratedBox(decoration: dot),
+                  ),
+                ),
+              );
+            },
+          ),
+          SizedBox(
+            width: 7,
+            height: 7,
+            child: DecoratedBox(decoration: dot),
+          ),
+        ],
       ),
     );
   }

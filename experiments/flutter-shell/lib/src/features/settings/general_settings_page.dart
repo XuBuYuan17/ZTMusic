@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/page_title.dart';
-import '../../widgets/pressable.dart';
 import 'settings_kit.dart';
 
 /// 通用设置：对应 Tauri 版设置分类 `general`
@@ -47,22 +44,17 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final pad = widget.isMobile ? 16.0 : 8.0;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
-      children: [
-        ZtPageTitle(
-          title: '通用',
-          showBrand: widget.isMobile,
-          onBack: widget.onBack,
-        ),
-        const SizedBox(height: 18),
+    return SettingsSubpage(
+      title: '通用',
+      isMobile: widget.isMobile,
+      onBack: widget.onBack,
+      children: <Widget>[
         const SettingsSectionTitle('应用'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: EdgeInsets.zero,
           child: Column(
-            children: [
+            children: <Widget>[
               _ChoiceField(
                 label: '语言',
                 description: '界面语言',
@@ -70,7 +62,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                 index: _locale,
                 onSelect: (i) => setState(() => _locale = i),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _ChoiceField(
                 label: '启动默认页面',
                 description: '启动时自动打开的页面；「主页」仅在桌面布局下可选',
@@ -79,7 +71,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                 disabled: _layout == 2 ? const <int>{0} : const <int>{},
                 onSelect: (i) => setState(() => _defaultPage = i),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _ChoiceField(
                 label: '布局模式',
                 description: _layoutDescs[_layout],
@@ -94,17 +86,20 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
           ),
         ),
         const SizedBox(height: 12),
-        Text(
-          '以上三项为界面占位，不会写入配置，重启后恢复默认；'
-          '布局模式与「外观 · 布局模式」是同一项设置。',
-          style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            '以上三项为界面占位，不会写入配置，重启后恢复默认；'
+            '布局模式与「外观 · 布局模式」是同一项设置。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+          ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('开机与后台'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: EdgeInsets.zero,
           child: Column(
-            children: [
+            children: <Widget>[
               _switchRow(
                 '开机自启动',
                 '登录系统后自动启动哲听（仅桌面应用可用）',
@@ -112,7 +107,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                 (v) => setState(() => _autostart = v),
                 Icons.rocket_launch_outlined,
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '关闭窗口后最小化到托盘',
                 '保留后台播放与桌面歌词，从系统托盘恢复窗口',
@@ -120,7 +115,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                 (v) => setState(() => _minimizeToTray = v),
                 Icons.minimize,
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '启动时恢复桌面歌词',
                 '上次开启过桌面歌词时，启动后自动重新显示',
@@ -131,12 +126,12 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('快捷入口'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: EdgeInsets.zero,
           child: Column(
-            children: [
+            children: <Widget>[
               _entryRow(
                 c,
                 '外观与主题',
@@ -144,7 +139,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                 '外观',
                 () => _snack('主题、强调色与壁纸请在「外观」分类中调整（演示）'),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _entryRow(
                 c,
                 '音源管理',
@@ -152,7 +147,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                 '音源',
                 () => _snack('音源管理在「音源设置」分类中（演示）'),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _entryRow(
                 c,
                 '底栏样式',
@@ -163,10 +158,13 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          '开机自启动依赖桌面外壳的系统登录项；托盘与桌面歌词恢复在实验壳内仅保留开关状态。',
-          style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            '开机自启动依赖桌面外壳的系统登录项；托盘与桌面歌词恢复在实验壳内仅保留开关状态。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+          ),
         ),
       ],
     );
@@ -179,15 +177,12 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
     ValueChanged<bool> onChanged,
     IconData icon,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: SettingsSwitchRow(
-        title: title,
-        subtitle: subtitle,
-        value: value,
-        onChanged: onChanged,
-        icon: icon,
-      ),
+    return SettingsSwitchRow(
+      title: title,
+      subtitle: subtitle,
+      value: value,
+      onChanged: onChanged,
+      icon: icon,
     );
   }
 
@@ -198,32 +193,14 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
     String tag,
     VoidCallback onTap,
   ) {
-    return ZtPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(ZtRadii.sm),
+    return SettingsRow(
+      title: title,
+      subtitle: subtitle,
       semanticLabel: title,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 13),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: TextStyle(fontSize: 14, color: c.text)),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 12, color: c.textTertiary),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(tag, style: TextStyle(fontSize: 11, color: c.textTertiary)),
-            Icon(Icons.chevron_right, size: 20, color: c.textTertiary),
-          ],
-        ),
+      onTap: onTap,
+      trailing: Text(
+        tag,
+        style: TextStyle(fontSize: 13, color: c.textSecondary),
       ),
     );
   }
@@ -252,18 +229,19 @@ class _ChoiceField extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Row(
-            children: [
+            children: <Widget>[
               Expanded(
                 child: Text(
                   label,
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 17,
+                    height: 1.4,
+                    fontWeight: FontWeight.w400,
                     color: c.text,
                   ),
                 ),
@@ -278,55 +256,19 @@ class _ChoiceField extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             description,
-            style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.45),
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
           ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [
+            children: <Widget>[
               for (var i = 0; i < options.length; i++)
-                ZtPressable(
-                  onTap: disabled.contains(i) ? null : () => onSelect(i),
-                  borderRadius: BorderRadius.circular(999),
+                SettingsChoiceChip(
+                  label: options[i],
+                  selected: index == i,
                   semanticLabel: '$label ${options[i]}',
-                  child: AnimatedContainer(
-                    duration: ZtMotion.effective(context, ZtMotion.fast),
-                    curve: ZtMotion.standard,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: index == i ? c.accentSoft : c.layer,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: index == i ? c.accent : c.divider,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (index == i) ...[
-                          Icon(Icons.check, size: 13, color: c.accent),
-                          const SizedBox(width: 4),
-                        ],
-                        Text(
-                          options[i],
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight:
-                                index == i ? FontWeight.w700 : FontWeight.w500,
-                            color: disabled.contains(i)
-                                ? c.textTertiary
-                                : index == i
-                                    ? c.accent
-                                    : c.text,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  onTap: disabled.contains(i) ? null : () => onSelect(i),
                 ),
             ],
           ),

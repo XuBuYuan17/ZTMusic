@@ -17,6 +17,27 @@ double ztPagePaddingX({required bool mobile}) => mobile ? 20 : 0;
 /// 手持端 0（页面自己留了 20）。报头铺底仍占满内容盒，只有文字与封面内缩。
 double ztEditorialInset({required bool mobile}) => mobile ? 0 : 20;
 
+/// 报头动作行里的次级胶囊，对应原版 `.editorial-shuffle` 那一档玻璃底按钮，
+/// 专辑页的「收藏」与歌手页的「关注」都走它。
+///
+/// [active] 对应原版 `.artist-follow-btn.active` / `.collection-hero` 的已生效态：
+/// 反色实底（`--hero-text` 铺底、`--hero-page-bg` 文字）。
+class ZtHeroAction {
+  const ZtHeroAction({
+    required this.label,
+    this.icon,
+    this.onTap,
+    this.enabled = true,
+    this.active = false,
+  });
+
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final bool enabled;
+  final bool active;
+}
+
 /// 编辑式报头，对照 `components/PlaylistHero.svelte` + `styles/daily-editorial.css`：
 /// 封面主色铺满报头并向下淡出、左侧方形封面、右侧 kicker / 大标题 / 元信息 / 简介 / 按钮组，
 /// 动作行下方可挂 [trailing]（对应原版 `.editorial-dock-wrap`，历史日推用它放日期胶片条）。
@@ -39,6 +60,10 @@ class PlaylistHero extends StatelessWidget {
     this.playEnabled = true,
     this.shuffleEnabled = true,
     this.showShuffle = true,
+    this.actions = const <ZtHeroAction>[],
+    this.circularCover = false,
+    this.titleSize,
+    this.metaSeparator = true,
     this.onPlay,
     this.onShuffle,
     this.onMore,
@@ -66,6 +91,22 @@ class PlaylistHero extends StatelessWidget {
   final bool playEnabled;
   final bool shuffleEnabled;
   final bool showShuffle;
+
+  /// 播放 / 随机之外的次级胶囊（原版 `.artist-follow-btn`、专辑页的收藏按钮），
+  /// 排在随机播放之后、更多按钮之前。
+  final List<ZtHeroAction> actions;
+
+  /// 封面改圆形，对应原版 `.artist-avatar { border-radius: 50% }`（歌手页用）。
+  final bool circularCover;
+
+  /// 覆盖标题字号；null 时用原版 `.editorial-title` 的 `clamp(24px, 3vw, 34px)`。
+  /// 只影响宽屏，手持端仍按原版固定 24。
+  final double? titleSize;
+
+  /// 元信息分段之间是否插 `·`。false 时分段只用间距分隔（原版桌面
+  /// `.artist-meta span { padding: 0; background: transparent }` + `gap: 8px 12px`）。
+  final bool metaSeparator;
+
   final VoidCallback? onPlay;
   final VoidCallback? onShuffle;
   final VoidCallback? onMore;
@@ -101,6 +142,10 @@ class PlaylistHero extends StatelessWidget {
     final pill = dark
         ? const Color(0x12FFFFFF) // --hero-surface-pill
         : const Color(0x0E000000);
+    // `--hero-surface-pill-hover`：玻璃底按钮 hover 提亮一档。
+    final hoverPill = dark
+        ? const Color(0x22FFFFFF)
+        : const Color(0x1A000000);
 
     // 断点对齐 `@media (max-width: 768px)` / `(max-width: 900px)`
     final width = MediaQuery.sizeOf(context).width;
@@ -109,9 +154,11 @@ class PlaylistHero extends StatelessWidget {
     final coverSize = narrow ? 200.0 : (mid ? 168.0 : 192.0);
     final bottom = narrow ? 22.0 : (mid ? 24.0 : 28.0);
     final top = narrow ? 56.0 : 64.0;
-    // `.editorial-title { font-size: clamp(24px, 3vw, 34px) }`
-    final double titleSize =
-        narrow ? 24.0 : (width * 0.03).clamp(24.0, 34.0).toDouble();
+    // `.editorial-title { font-size: clamp(24px, 3vw, 34px) }`，[titleSize] 可覆盖
+    // （歌手页是 `.artist-info h1 { font-size: clamp(28px, 3.6vw, 44px) }`）；
+    // 手持端固定 24（原版 `html.mobile-runtime .artist-info h1 { font-size: 24px }`）。
+    final double titleFont =
+        narrow ? 24.0 : (titleSize ?? (width * 0.03).clamp(24.0, 34.0).toDouble());
 
     final info = Column(
       mainAxisSize: MainAxisSize.min,
@@ -135,7 +182,7 @@ class PlaylistHero extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: titleSize,
+            fontSize: titleFont,
             fontWeight: FontWeight.w700,
             height: 1.18,
             color: heroText,
@@ -143,7 +190,12 @@ class PlaylistHero extends StatelessWidget {
         ),
         if (meta.isNotEmpty) ...[
           const SizedBox(height: 10),
-          _MetaRow(segments: meta, color: heroSecondary, narrow: narrow),
+          _MetaRow(
+            segments: meta,
+            color: heroSecondary,
+            narrow: narrow,
+            separator: metaSeparator,
+          ),
         ],
         if (description != null && description!.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -182,8 +234,24 @@ class PlaylistHero extends StatelessWidget {
                 filled: false,
                 surface: pill,
                 foreground: heroText,
+                hover: hoverPill,
                 enabled: shuffleEnabled,
                 onTap: onShuffle,
+              ),
+            // 次级动作（收藏 / 关注）：原版排在随机之后、更多之前。
+            for (final ZtHeroAction action in actions)
+              _HeroPill(
+                icon: action.icon,
+                label: action.label,
+                filled: false,
+                active: action.active,
+                surface: pill,
+                foreground: heroText,
+                activeSurface: heroText,
+                activeForeground: c.layer,
+                hover: hoverPill,
+                enabled: action.enabled,
+                onTap: action.onTap,
               ),
             if (onMore != null)
               ZtPressable(
@@ -214,6 +282,7 @@ class PlaylistHero extends StatelessWidget {
       size: coverSize,
       border: coverBorder,
       dark: dark,
+      circular: circularCover,
       onTap: onCover,
     );
 
@@ -314,6 +383,7 @@ class _HeroCover extends StatelessWidget {
     required this.size,
     required this.border,
     required this.dark,
+    this.circular = false,
     this.onTap,
   });
 
@@ -322,15 +392,17 @@ class _HeroCover extends StatelessWidget {
   final double size;
   final Color border;
   final bool dark;
+  final bool circular;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final radius = circular ? size / 2 : ZtRadii.md;
     final art = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(ZtRadii.md),
+        borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: border),
         boxShadow: <BoxShadow>[
           BoxShadow(
@@ -346,12 +418,12 @@ class _HeroCover extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(ZtRadii.md - 1),
+        borderRadius: BorderRadius.circular(radius - 1),
         child: CoverArt(
           colors: colors,
           label: label,
           size: size - 2,
-          radius: ZtRadii.md - 1,
+          radius: radius - 1,
         ),
       ),
     );
@@ -360,35 +432,39 @@ class _HeroCover extends StatelessWidget {
     return ZtPressable(
       pressedScale: 0.98,
       semanticLabel: '查看封面',
-      borderRadius: BorderRadius.circular(ZtRadii.md),
+      borderRadius: BorderRadius.circular(radius),
       onTap: onTap,
       child: art,
     );
   }
 }
 
-/// 元信息行：分段之间插一个 `·`，对应原版 `.editorial-meta` 的 flex + gap 8。
+/// 元信息行，对应原版 `.editorial-meta` 的 flex + gap 8：分段之间插一个 `·`。
+/// [separator] 为 false 时不插分隔符、只用间距 12（原版桌面 `.artist-meta`）。
 class _MetaRow extends StatelessWidget {
   const _MetaRow({
     required this.segments,
     required this.color,
     required this.narrow,
+    this.separator = true,
   });
 
   final List<String> segments;
   final Color color;
   final bool narrow;
+  final bool separator;
 
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: 8,
+      spacing: separator ? 8 : 12,
       runSpacing: 4,
       alignment: narrow ? WrapAlignment.center : WrapAlignment.start,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (var i = 0; i < segments.length; i++) ...[
-          if (i > 0) Text('·', style: TextStyle(fontSize: 13.5, color: color)),
+          if (separator && i > 0)
+            Text('·', style: TextStyle(fontSize: 13.5, color: color)),
           Text(segments[i], style: TextStyle(fontSize: 13.5, color: color)),
         ],
       ],
@@ -396,31 +472,45 @@ class _MetaRow extends StatelessWidget {
   }
 }
 
-/// 报头胶囊按钮：`.editorial-play`（实心 accent）/ `.editorial-shuffle`（半透明药丸）。
+/// 报头胶囊按钮：`.editorial-play`（实心 accent）/ `.editorial-shuffle`、
+/// `.artist-follow-btn`（半透明药丸）、`.artist-follow-btn.active`（反色实底）。
+/// [icon] 为空时只渲染文字（原版关注按钮没有图标）。
 class _HeroPill extends StatelessWidget {
   const _HeroPill({
-    required this.icon,
     required this.label,
     required this.filled,
     required this.enabled,
+    this.icon,
+    this.active = false,
     this.surface,
     this.foreground,
+    this.activeSurface,
+    this.activeForeground,
+    this.hover,
     this.onTap,
   });
 
-  final IconData icon;
+  final IconData? icon;
   final String label;
   final bool filled;
   final bool enabled;
   final Color? surface;
   final Color? foreground;
+  final Color? activeSurface;
+  final Color? activeForeground;
+  final Color? hover;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final fg = filled ? Colors.white : (foreground ?? c.text);
-    final bg = filled ? c.accent : (surface ?? c.elevated);
+    final fg = active
+        ? (activeForeground ?? c.text)
+        : (filled ? Colors.white : (foreground ?? c.text));
+    final bg = active
+        ? (activeSurface ?? c.elevated)
+        : (filled ? c.accent : (surface ?? c.elevated));
+    final IconData? glyph = icon;
     return AnimatedOpacity(
       opacity: enabled ? 1 : 0.45,
       duration: const Duration(milliseconds: 150),
@@ -428,6 +518,8 @@ class _HeroPill extends StatelessWidget {
         pressedScale: 0.96,
         semanticLabel: label,
         borderRadius: BorderRadius.circular(999),
+        // 反色实底已经是最终态，hover 只给玻璃底按钮提亮。
+        hoverColor: (!filled && !active) ? hover : null,
         onTap: enabled ? onTap : null,
         child: Container(
           height: 38,
@@ -439,8 +531,10 @@ class _HeroPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: fg),
-              const SizedBox(width: 7),
+              if (glyph != null) ...[
+                Icon(glyph, size: 16, color: fg),
+                const SizedBox(width: 7),
+              ],
               Text(
                 label,
                 style: TextStyle(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -318,11 +319,8 @@ class _WebDavPanelState extends ConsumerState<WebDavPanel> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
+          // 原版只有「已连接」胶囊带呼吸绿点（WebDavPanel.svelte:33）。
+          ZtWebDavDot(color: color, size: 6, breathe: _connected),
           const SizedBox(width: 5),
           Text(
             label,
@@ -485,6 +483,87 @@ class _WebDavPanelState extends ConsumerState<WebDavPanel> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// `.local-webdav-dot`（`styles/local-music.css:59-60,63`）：已连接时的 7px 绿点，
+/// 带 `animation: local-breathe 2.4s ease-in-out infinite` 的外扩光晕，
+/// `0%,100% { box-shadow: 0 0 0 0 rgba(48,199,89,.42) }` →
+/// `50% { box-shadow: 0 0 0 4px transparent; opacity: .72 }`。
+/// 用 1.2s 往复（`alternate`）等价还原 2.4s 的一个来回；reduced-motion 与
+/// FLUTTER_TEST（常驻循环会让 `pumpAndSettle` 卡死）下停在静态帧。
+class ZtWebDavDot extends StatefulWidget {
+  const ZtWebDavDot({
+    super.key,
+    required this.color,
+    this.breathe = true,
+    this.size = 7,
+  });
+
+  final Color color;
+  final bool breathe;
+
+  /// 原版 `.local-webdav-dot` 是 7px；状态胶囊里的小点沿用调用方的尺寸。
+  final double size;
+
+  @override
+  State<ZtWebDavDot> createState() => _ZtWebDavDotState();
+}
+
+class _ZtWebDavDotState extends State<ZtWebDavDot>
+    with SingleTickerProviderStateMixin {
+  static final bool _animationsEnabled =
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!widget.breathe || !_animationsEnabled || ZtMotion.reduced(context)) return;
+    _controller.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_controller.isAnimating) {
+      return Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+      );
+    }
+    final double t = Curves.easeInOut.transform(_controller.value);
+    return Opacity(
+      opacity: 1 - 0.28 * t,
+      child: Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          color: widget.color,
+          shape: BoxShape.circle,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: widget.color.withValues(alpha: 0.42 * (1 - t)),
+              spreadRadius: 4 * t,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

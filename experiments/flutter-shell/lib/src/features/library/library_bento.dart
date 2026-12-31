@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/mock_data.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
+import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
 import 'library_track_row.dart';
@@ -122,7 +123,12 @@ class LibraryBento extends StatelessWidget {
 }
 
 /// `.library-entry` 外壳：14px 内边距、16px 圆角、顶部略亮的竖向渐变。
-class _EntryShell extends StatelessWidget {
+///
+/// hover 对照 `src/lib/components/library/LibraryBento.svelte:150-151`：
+/// `transition: border-color 150ms ease, background 150ms ease`，边框由 `--border`
+/// 提到 `color-mix(text 20%, border)`，渐变顶色由 `color-mix(text 3%, surface)`
+/// 提到 6%。原版没有位移，只有描边 + 底色高亮。
+class _EntryShell extends StatefulWidget {
   const _EntryShell({required this.child, this.onTap, this.semanticLabel});
 
   final Widget child;
@@ -130,27 +136,52 @@ class _EntryShell extends StatelessWidget {
   final String? semanticLabel;
 
   @override
+  State<_EntryShell> createState() => _EntryShellState();
+}
+
+class _EntryShellState extends State<_EntryShell> {
+  static const Duration _hoverDuration = Duration(milliseconds: 150);
+
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    final c = ZtColors.of(context);
-    final top = Color.alphaBlend(c.text.withValues(alpha: 0.03), c.surface);
-    return ZtPressable(
-      borderRadius: BorderRadius.circular(ZtRadii.lg),
-      hoverColor: c.hover,
-      pressedScale: 0.99,
-      semanticLabel: semanticLabel,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(ZtRadii.lg),
-          border: Border.all(color: c.divider),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [top, c.surface],
+    final ZtColors c = ZtColors.of(context);
+    final bool reduced = ZtMotion.reduced(context);
+    final bool hovered = _hovered && !reduced;
+    final Color top = Color.alphaBlend(
+      c.text.withValues(alpha: hovered ? 0.06 : 0.03),
+      c.surface,
+    );
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: ZtPressable(
+        borderRadius: BorderRadius.circular(ZtRadii.lg),
+        pressedScale: 0.99,
+        semanticLabel: widget.semanticLabel,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: reduced ? Duration.zero : _hoverDuration,
+          curve: ZtMotion.standard,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(ZtRadii.lg),
+            border: Border.all(
+              color: Color.alphaBlend(
+                c.text.withValues(alpha: hovered ? 0.20 : 0.0),
+                c.divider,
+              ),
+            ),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[top, c.surface],
+            ),
           ),
+          child: widget.child,
         ),
-        child: child,
       ),
     );
   }
@@ -256,110 +287,154 @@ class _EntryMeta extends StatelessWidget {
 }
 
 /// `.library-favorite`：封面瀑布流 + 底部压暗渐变 + 左下标题 + 右下红色播放键。
-class _LikedCard extends StatelessWidget {
+class _LikedCard extends StatefulWidget {
   const _LikedCard({required this.onOpen, required this.onPlay});
 
   final VoidCallback onOpen;
   final VoidCallback onPlay;
 
   @override
+  State<_LikedCard> createState() => _LikedCardState();
+}
+
+class _LikedCardState extends State<_LikedCard> {
+  /// `.library-favorite`（`LibraryBento.svelte:126-127`）hover 只提描边：
+  /// `transition: border-color 150ms ease` → `color-mix(text 26%, border)`；
+  /// `.library-favorite__play`（同文件 144-145）`transition: scale 150ms ease,
+  /// background-color 150ms ease`，hover `scale 1.06`。
+  static const Duration _hoverDuration = Duration(milliseconds: 150);
+
+  bool _hovered = false;
+  bool _playHovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    final c = ZtColors.of(context);
-    final covers = ztLikedPlaylist.tracks;
-    return ZtPressable(
-      key: const ValueKey('library-liked-card'),
-      borderRadius: BorderRadius.circular(ZtRadii.lg),
-      pressedScale: 0.995,
-      semanticLabel: '打开我喜欢的音乐，${ztLikedPlaylist.trackCount} 首歌曲',
-      onTap: onOpen,
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.layer,
-          borderRadius: BorderRadius.circular(ZtRadii.lg),
-          border: Border.all(color: c.divider),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            Positioned.fill(child: _LikedMosaic(tracks: covers)),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      stops: const [0.0, 0.11, 0.19, 0.27, 1.0],
-                      colors: [
-                        Colors.black.withValues(alpha: 0.94),
-                        Colors.black.withValues(alpha: 0.52),
-                        Colors.black.withValues(alpha: 0.12),
-                        Colors.black.withValues(alpha: 0.0),
-                        Colors.black.withValues(alpha: 0.0),
-                      ],
-                    ),
-                  ),
-                ),
+    final ZtColors c = ZtColors.of(context);
+    final bool reduced = ZtMotion.reduced(context);
+    final bool hovered = _hovered && !reduced;
+    final bool playHovered = _playHovered && !reduced;
+    final Duration duration = reduced ? Duration.zero : _hoverDuration;
+    final List<ZtTrack> covers = ztLikedPlaylist.tracks;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: ZtPressable(
+        key: const ValueKey('library-liked-card'),
+        borderRadius: BorderRadius.circular(ZtRadii.lg),
+        pressedScale: 0.995,
+        semanticLabel: '打开我喜欢的音乐，${ztLikedPlaylist.trackCount} 首歌曲',
+        onTap: widget.onOpen,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: ZtMotion.standard,
+          decoration: BoxDecoration(
+            color: c.layer,
+            borderRadius: BorderRadius.circular(ZtRadii.lg),
+            border: Border.all(
+              color: Color.alphaBlend(
+                c.text.withValues(alpha: hovered ? 0.26 : 0.0),
+                c.divider,
               ),
             ),
-            Positioned(
-              left: 16,
-              right: 74,
-              bottom: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '我喜欢的音乐',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                      color: Colors.white,
-                      shadows: [
-                        Shadow(color: Color(0x73000000), blurRadius: 3, offset: Offset(0, 1)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${ztLikedPlaylist.trackCount} 首歌曲',
-                    style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.86)),
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              right: 14,
-              bottom: 14,
-              child: ZtPressable(
-                key: const ValueKey('library-liked-play'),
-                pressedScale: 0.92,
-                semanticLabel: '播放我喜欢的音乐',
-                onTap: onPlay,
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: c.accent,
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: c.accent.withValues(alpha: 0.45),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Positioned.fill(child: _LikedMosaic(tracks: covers)),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        stops: const [0.0, 0.11, 0.19, 0.27, 1.0],
+                        colors: [
+                          Colors.black.withValues(alpha: 0.94),
+                          Colors.black.withValues(alpha: 0.52),
+                          Colors.black.withValues(alpha: 0.12),
+                          Colors.black.withValues(alpha: 0.0),
+                          Colors.black.withValues(alpha: 0.0),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                  child: const Icon(Icons.play_arrow_rounded, size: 18, color: Colors.white),
                 ),
               ),
-            ),
-          ],
+              Positioned(
+                left: 16,
+                right: 74,
+                bottom: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '我喜欢的音乐',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                        color: Colors.white,
+                        shadows: [
+                          Shadow(color: Color(0x73000000), blurRadius: 3, offset: Offset(0, 1)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${ztLikedPlaylist.trackCount} 首歌曲',
+                      style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.86)),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                right: 14,
+                bottom: 14,
+                child: MouseRegion(
+                  onEnter: (_) => setState(() => _playHovered = true),
+                  onExit: (_) => setState(() => _playHovered = false),
+                  child: AnimatedScale(
+                    scale: playHovered ? 1.06 : 1.0,
+                    duration: duration,
+                    curve: Curves.easeOut,
+                    child: ZtPressable(
+                      key: const ValueKey('library-liked-play'),
+                      pressedScale: 0.92,
+                      semanticLabel: '播放我喜欢的音乐',
+                      onTap: widget.onPlay,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: c.accent,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.25),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: c.accent.withValues(alpha: 0.45),
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          size: 18,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -566,6 +641,7 @@ class _DailyEntryState extends State<_DailyEntry> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
+    final bool reduced = ZtMotion.reduced(context);
     final dates = _slots.where((slot) => slot.has).length;
     final slot = _selected >= 0 && _selected < _slots.length ? _slots[_selected] : null;
     final count = slot == null || !slot.has ? null : 4 + (_selected % 3);
@@ -615,7 +691,13 @@ class _DailyEntryState extends State<_DailyEntry> {
                       semanticLabel:
                           '${_slots[i].label}${_slots[i].has ? '，可回看' : '，无记录'}',
                       onTap: _pick(i),
-                      child: Container(
+                      // `.library-day`（LibraryBento.svelte:173-175）
+                      // `transition: background-color 150ms ease, box-shadow 150ms ease`。
+                      child: AnimatedContainer(
+                        duration: reduced
+                            ? Duration.zero
+                            : const Duration(milliseconds: 150),
+                        curve: ZtMotion.standard,
                         height: 8,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(999),
@@ -661,6 +743,7 @@ class _StatsEntryState extends State<_StatsEntry> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
+    final bool reduced = ZtMotion.reduced(context);
     final weekMax = _weekMinutes.reduce((a, b) => a > b ? a : b);
     final denom = weekMax <= 0 ? 1 : weekMax;
     final totalMinutes = _weekMinutes.fold<int>(0, (sum, v) => sum + v);
@@ -717,7 +800,13 @@ class _StatsEntryState extends State<_StatsEntry> {
                       onTap: () => setState(() => _selected = i),
                       child: Align(
                         alignment: Alignment.bottomCenter,
-                        child: Container(
+                        // `.library-entry__bar`（LibraryBento.svelte:180）
+                        // `transition: background-color 140ms ease, height 200ms var(--ease-out)`。
+                        child: AnimatedContainer(
+                          duration: reduced
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                          curve: ZtMotion.standard,
                           height: (36.0 * _weekMinutes[i] / denom).clamp(4.0, 36.0),
                           decoration: BoxDecoration(
                             borderRadius:

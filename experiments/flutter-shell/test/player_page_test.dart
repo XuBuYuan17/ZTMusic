@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zt_flutter_exp/src/features/player/player_surface.dart';
 import 'package:zt_flutter_exp/src/models/models.dart';
 import 'package:zt_flutter_exp/src/pages/player_page.dart';
 import 'package:zt_flutter_exp/src/services/music_service.dart';
@@ -133,11 +134,12 @@ void main() {
     await tester.pump(const Duration(seconds: 5, milliseconds: 100));
     expect(find.text('0:05'), findsOneWidget);
 
-    await tester.tap(find.text('把耳机音量调大一点'));
+    await tester.tap(find.text('路口的灯还亮着'));
     await tester.pump(const Duration(milliseconds: 50));
-    // 进度条当前时间与第 5 行歌词右侧的时间标记同为 1:24。
-    expect(find.text('1:24'), findsWidgets);
-    expect(find.textContaining('-2:3'), findsOneWidget);
+    // 进度条当前时间与第 3 行歌词右侧的时间标记同为 0:48（间奏节点占位后行序更靠上，
+    // 这里选可点范围内的一行，验证「点行 → seek 到该行时间」的行为不变）。
+    expect(find.text('0:48'), findsWidgets);
+    expect(find.textContaining('-3:1'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.pause_rounded));
     await tester.pump(const Duration(milliseconds: 50));
@@ -163,6 +165,39 @@ void main() {
 
     expect(find.text('风从海面吹过来'), findsOneWidget);
     expect(find.text('歌词来源：演示数据'), findsOneWidget);
+  });
+
+  testWidgets('移动端封面↔歌词模式走飞行过渡，结束后只剩一层', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.devicePixelRatio);
+
+    await tester.pumpWidget(_wrap(platform: TargetPlatform.android));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(PlayerCover), findsOneWidget);
+
+    await tester.tap(find.text('词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // 过渡中：源封面占位 + 头部目标占位 + 飞行层，三份同时在树里。
+    expect(find.byType(PlayerCover), findsNWidgets(3));
+    expect(find.text('风从海面吹过来'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(); // 等动画收尾的 setState 生效
+    expect(find.byType(PlayerCover), findsOneWidget);
+    expect(find.text('词'), findsNothing);
+
+    // 点头部返回普通模式：同样有过渡，最终回到单层。
+    await tester.tap(find.text('夜航'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(PlayerCover), findsNWidgets(3));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(find.byType(PlayerCover), findsOneWidget);
+    expect(find.text('词'), findsOneWidget);
   });
 
   testWidgets('真核可用时播放页拉取网易云歌词且不显示来源行', (tester) async {

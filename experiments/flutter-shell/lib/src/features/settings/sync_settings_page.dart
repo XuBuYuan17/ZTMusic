@@ -7,7 +7,6 @@ import '../../services/sync_scheduler.dart';
 import '../../state/account_providers.dart';
 import '../../state/sync_providers.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/page_title.dart';
 import '../sync/device_pairing.dart';
 import 'settings_kit.dart';
 
@@ -81,46 +80,45 @@ class _SyncSettingsPageState extends ConsumerState<SyncSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final pad = widget.isMobile ? 16.0 : 8.0;
     final bool syncEnabled = ref.watch(syncEnabledProvider);
     final AccountState account = ref.watch(accountProvider);
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
-      children: [
-        ZtPageTitle(title: '同步设置', showBrand: widget.isMobile, onBack: widget.onBack),
-        const SizedBox(height: 18),
+    return SettingsSubpage(
+      title: '同步设置',
+      isMobile: widget.isMobile,
+      onBack: widget.onBack,
+      children: <Widget>[
         if (syncEnabled)
           _realSyncCard(c, account)
         else
           _demoSyncCard(c, account),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('同步内容'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: EdgeInsets.zero,
           child: Column(
-            children: [
+            children: <Widget>[
               _switchRow(
                 '歌单',
                 '我创建与收藏的歌单',
                 _syncPlaylists,
                 (v) => setState(() => _syncPlaylists = v),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '收藏',
                 '喜欢的歌曲与专辑',
                 _syncFavorites,
                 (v) => setState(() => _syncFavorites = v),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '歌词偏好',
                 '歌词字号、对齐方式与显示选项',
                 _syncLyricPrefs,
                 (v) => setState(() => _syncLyricPrefs = v),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '本地曲库',
                 '仅同步本机音乐文件的元数据，不传输音频文件',
@@ -130,14 +128,14 @@ class _SyncSettingsPageState extends ConsumerState<SyncSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('冲突策略'),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            children: <Widget>[
               Row(
-                children: [
+                children: <Widget>[
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -160,7 +158,7 @@ class _SyncSettingsPageState extends ConsumerState<SyncSettingsPage> {
                   Expanded(
                     child: Text(
                       '同一项在两台设备都被修改时',
-                      style: TextStyle(fontSize: 12, color: c.textSecondary),
+                      style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
                     ),
                   ),
                 ],
@@ -169,19 +167,22 @@ class _SyncSettingsPageState extends ConsumerState<SyncSettingsPage> {
               Text(
                 '以修改时间较新的一方为准；歌单与收藏按条目合并，一端删除不会覆盖另一端的全部内容。'
                 '自动合并失败时保留本地副本，并在下次同步时重试。',
-                style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.6),
+                style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.6),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
         const DevicePairingCard(),
-        const SizedBox(height: 12),
-        Text(
-          syncEnabled
-              ? '同步过程由 Rust 内核调度；同步项开关、冲突策略与设备配对仍为本地设置，未配置同步会话时会如实显示错误。'
-              : '同步账号与同步过程均为演示数据，未连接真实同步服务。',
-          style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            syncEnabled
+                ? '同步过程由 Rust 内核调度；同步项开关、冲突策略与设备配对仍为本地设置，未配置同步会话时会如实显示错误。'
+                : '同步账号与同步过程均为演示数据，未连接真实同步服务。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+          ),
         ),
       ],
     );
@@ -313,8 +314,9 @@ class _SyncSettingsPageState extends ConsumerState<SyncSettingsPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
                         color: c.text,
                       ),
                     ),
@@ -340,12 +342,12 @@ class _SyncSettingsPageState extends ConsumerState<SyncSettingsPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               Text(
                 handle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: c.textSecondary),
+                style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
               ),
               if (uid.isNotEmpty) ...[
                 const SizedBox(height: 2),
@@ -353,13 +355,13 @@ class _SyncSettingsPageState extends ConsumerState<SyncSettingsPage> {
                   'UID $uid',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: c.textTertiary),
+                  style: TextStyle(fontSize: 12, color: c.textTertiary),
                 ),
               ],
               const SizedBox(height: 2),
               Text(
                 statusText,
-                style: TextStyle(fontSize: 11, color: c.textTertiary),
+                style: TextStyle(fontSize: 13, color: c.textTertiary, height: 1.4),
               ),
             ],
           ),
@@ -415,14 +417,11 @@ class _SyncSettingsPageState extends ConsumerState<SyncSettingsPage> {
     bool value,
     ValueChanged<bool> onChanged,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: SettingsSwitchRow(
-        title: title,
-        subtitle: subtitle,
-        value: value,
-        onChanged: onChanged,
-      ),
+    return SettingsSwitchRow(
+      title: title,
+      subtitle: subtitle,
+      value: value,
+      onChanged: onChanged,
     );
   }
 }

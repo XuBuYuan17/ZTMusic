@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -317,10 +319,15 @@ class _LocalMusicContentState extends ConsumerState<LocalMusicContent> {
               color: c.elevated,
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              Icons.refresh,
-              size: 17,
-              color: loading ? c.accent : c.textSecondary,
+            // `.local-icon-btn .spinning`（styles/local-music.css:51,61）
+            // `animation: local-spin 900ms linear infinite`。
+            child: _Spinning(
+              spinning: loading,
+              child: Icon(
+                Icons.refresh,
+                size: 17,
+                color: loading ? c.accent : c.textSecondary,
+              ),
             ),
           ),
         ),
@@ -349,14 +356,8 @@ class _LocalMusicContentState extends ConsumerState<LocalMusicContent> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             if (_webdavConnected)
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF30C759),
-                  shape: BoxShape.circle,
-                ),
-              )
+              // 原版 `.local-webdav-dot` 的 2.4s 呼吸（styles/local-music.css:59）。
+              const ZtWebDavDot(color: Color(0xFF30C759))
             else
               Icon(Icons.link, size: 14, color: c.textTertiary),
             const SizedBox(width: 7),
@@ -966,4 +967,63 @@ Widget _reveal(
     ),
     child: child,
   );
+}
+
+/// busy 图标自转，对照 `.local-icon-btn .spinning`
+/// （`styles/local-music.css:51,61`）：`animation: local-spin 900ms linear infinite`。
+/// 常驻循环动画在 FLUTTER_TEST（`pumpAndSettle` 会卡死）与 reduced-motion
+/// （原版 `animation: none`，同文件 167 行）下都不启动，只留静态图标。
+class _Spinning extends StatefulWidget {
+  const _Spinning({required this.spinning, required this.child});
+
+  final bool spinning;
+  final Widget child;
+
+  @override
+  State<_Spinning> createState() => _SpinningState();
+}
+
+class _SpinningState extends State<_Spinning> with SingleTickerProviderStateMixin {
+  static final bool _animationsEnabled =
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Spinning oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.spinning != widget.spinning) _sync();
+  }
+
+  void _sync() {
+    final bool shouldSpin = widget.spinning &&
+        _animationsEnabled &&
+        !ZtMotion.reduced(context);
+    if (shouldSpin) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else if (_controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_controller.isAnimating) return widget.child;
+    return RotationTransition(turns: _controller, child: widget.child);
+  }
 }

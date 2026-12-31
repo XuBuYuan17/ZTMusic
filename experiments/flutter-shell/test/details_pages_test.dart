@@ -8,6 +8,7 @@ import 'package:zt_flutter_exp/src/api/ncm_client.dart';
 import 'package:zt_flutter_exp/src/api/netease_mapper.dart';
 import 'package:zt_flutter_exp/src/features/details/album_detail_page.dart';
 import 'package:zt_flutter_exp/src/features/details/artist_detail_page.dart';
+import 'package:zt_flutter_exp/src/features/playlist/playlist_hero.dart';
 import 'package:zt_flutter_exp/src/models/models.dart';
 import 'package:zt_flutter_exp/src/services/music_service.dart';
 import 'package:zt_flutter_exp/src/state/account_providers.dart';
@@ -177,6 +178,13 @@ Widget _wrap(List<Override> overrides, Widget page) {
   );
 }
 
+/// SnackBar 自带 2s 计时器，收尾要把它跑完，否则测试会留下挂起计时器。
+Future<void> _drainSnackBar(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pumpAndSettle();
+  expect(find.byType(SnackBar), findsNothing);
+}
+
 void _useTallViewport(WidgetTester tester) {
   final Size originalSize = tester.view.physicalSize;
   final double originalRatio = tester.view.devicePixelRatio;
@@ -199,7 +207,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.albumIds, isEmpty);
-    expect(find.text('ALBUM · 专辑'), findsOneWidget);
+    expect(find.text('专辑'), findsOneWidget);
     expect(find.text('夜航'), findsWidgets);
     expect(find.text('灯下白'), findsOneWidget);
     expect(find.text('曲目列表 8 首'), findsOneWidget);
@@ -207,6 +215,26 @@ void main() {
     expect(find.text('8 首曲目'), findsOneWidget);
     expect(find.textContaining('专辑详情加载失败'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // 报头走歌单同款 PlaylistHero：标题在 hero 上，次级按钮是随机播放 + 收藏。
+    final PlaylistHero demoAlbumHero =
+        tester.widget<PlaylistHero>(find.byType(PlaylistHero));
+    expect(demoAlbumHero.title, '夜航');
+    expect(demoAlbumHero.detailType, '专辑');
+    expect(demoAlbumHero.description, isNull);
+    expect(find.text('播放全部'), findsOneWidget);
+    expect(find.text('随机播放'), findsOneWidget);
+    expect(find.text('收藏'), findsOneWidget);
+    await tester.tap(find.text('收藏'));
+    await tester.pumpAndSettle();
+    expect(find.text('已收藏'), findsOneWidget);
+    expect(find.textContaining('已收藏《夜航》（演示）'), findsOneWidget);
+    await _drainSnackBar(tester);
+    await tester.tap(find.text('已收藏'));
+    await tester.pumpAndSettle();
+    expect(find.text('收藏'), findsOneWidget);
+    expect(find.textContaining('已取消收藏（演示）'), findsOneWidget);
+    await _drainSnackBar(tester);
 
     final ProviderContainer albumContainer = ProviderScope.containerOf(
         tester.element(find.byType(AlbumDetailPage)));
@@ -217,13 +245,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.artistIds, isEmpty);
-    expect(find.text('ARTIST · 艺人档案'), findsOneWidget);
+    expect(find.text('艺人档案'), findsOneWidget);
     expect(find.text('林间信'), findsWidgets);
-    expect(find.text('12.6万'), findsOneWidget);
+    expect(find.text('12.6万 粉丝'), findsOneWidget);
+    expect(find.text('28 单曲'), findsOneWidget);
+    expect(find.text('4 专辑'), findsOneWidget);
     expect(find.text('热门歌曲 5 首'), findsOneWidget);
     expect(find.text('灯下白'), findsOneWidget);
     expect(find.textContaining('歌手详情加载失败'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // 歌手报头是原版 ArtistPage 的形态：圆形头像、加大标题、无随机播放、只有关注。
+    final PlaylistHero demoArtistHero =
+        tester.widget<PlaylistHero>(find.byType(PlaylistHero));
+    expect(demoArtistHero.title, '林间信');
+    expect(demoArtistHero.detailType, '艺人档案');
+    expect(demoArtistHero.circularCover, isTrue);
+    expect(demoArtistHero.metaSeparator, isFalse);
+    expect(demoArtistHero.showShuffle, isFalse);
+    expect(demoArtistHero.titleSize, isNotNull);
+    expect(find.text('播放热门歌曲'), findsOneWidget);
+    expect(find.text('关注'), findsOneWidget);
+    await tester.tap(find.text('关注'));
+    await tester.pumpAndSettle();
+    expect(find.text('已关注'), findsOneWidget);
+    expect(find.textContaining('已关注 林间信（演示）'), findsOneWidget);
+    await _drainSnackBar(tester);
 
     final ProviderContainer artistContainer = ProviderScope.containerOf(
         tester.element(find.byType(ArtistDetailPage)));
@@ -245,7 +292,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.albumIds, <String>['real-album-1']);
-    expect(find.text('真实专辑'), findsOneWidget);
+    // 专辑名同时出现在报头标题与曲目行的专辑列，所以按整段文本命中多处。
+    expect(find.text('真实专辑'), findsWidgets);
+    expect(
+      tester.widget<PlaylistHero>(find.byType(PlaylistHero)).title,
+      '真实专辑',
+    );
     expect(find.text('夜航'), findsNothing);
     expect(find.text('灯下白'), findsNothing);
     expect(find.text('真实曲目一'), findsOneWidget);
@@ -287,10 +339,14 @@ void main() {
 
     expect(fake.artistIds, <String>['real-artist-1']);
     expect(find.text('真实歌手'), findsWidgets);
+    expect(
+      tester.widget<PlaylistHero>(find.byType(PlaylistHero)).title,
+      '真实歌手',
+    );
     expect(find.text('林间信'), findsNothing);
-    expect(find.text('12.6万'), findsOneWidget);
-    expect(find.text('27'), findsOneWidget);
-    expect(find.text('3'), findsOneWidget);
+    expect(find.text('12.6万 粉丝'), findsOneWidget);
+    expect(find.text('27 单曲'), findsOneWidget);
+    expect(find.text('3 专辑'), findsOneWidget);
     expect(find.text('热门歌曲 2 首'), findsOneWidget);
     expect(find.text('热门曲目一'), findsOneWidget);
     expect(find.text('热门曲目二'), findsOneWidget);
@@ -345,7 +401,11 @@ void main() {
 
     expect(find.text('正在加载专辑详情'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('真实专辑'), findsOneWidget);
+    expect(find.text('真实专辑'), findsWidgets);
+    expect(
+      tester.widget<PlaylistHero>(find.byType(PlaylistHero)).title,
+      '真实专辑',
+    );
     expect(find.text('真实曲目一'), findsOneWidget);
     expect(find.text('夜航'), findsNothing);
   });
@@ -393,7 +453,7 @@ void main() {
 
     expect(fake.artistIds, <String>[kDemoArtistId]);
     expect(find.text('林间信'), findsWidgets);
-    expect(find.text('12.6万'), findsOneWidget);
+    expect(find.text('12.6万 粉丝'), findsOneWidget);
     expect(find.text('热门歌曲 5 首'), findsOneWidget);
     expect(find.textContaining('歌手详情加载失败，显示演示数据'), findsOneWidget);
     expect(find.textContaining('连接失败'), findsOneWidget);

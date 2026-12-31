@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import '../diagnostics/frame_diagnostics_page.dart';
 import '../diagnostics/playback_diagnostics_page.dart';
@@ -78,95 +76,114 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final pad = widget.isMobile ? 16.0 : 8.0;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
-      children: [
-        ZtPageTitle(
-          title: '高级',
-          showBrand: widget.isMobile,
-          onBack: widget.onBack,
-        ),
-        const SizedBox(height: 18),
+    return SettingsSubpage(
+      title: '高级',
+      isMobile: widget.isMobile,
+      onBack: widget.onBack,
+      children: <Widget>[
         const SettingsSectionTitle('连接与存储'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: EdgeInsets.zero,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'API 后端地址',
-                style: TextStyle(fontSize: 14, color: c.text),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '修改后自动保存并生效',
-                style: TextStyle(fontSize: 12, color: c.textTertiary),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _apiCtrl,
-                keyboardType: TextInputType.url,
-                style: TextStyle(fontSize: 14, color: c.text),
-                decoration: InputDecoration(
-                  hintText: 'https://your-api-server.com',
-                  hintStyle: TextStyle(fontSize: 14, color: c.textTertiary),
-                  filled: true,
-                  fillColor: c.layer,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ZtRadii.sm),
-                    borderSide: BorderSide(color: c.divider),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ZtRadii.sm),
-                    borderSide: BorderSide(color: c.accent),
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ZtRadii.sm),
-                    borderSide: BorderSide(color: c.divider),
-                  ),
-                ),
-                onChanged: (_) => setState(() => _apiStatus = '已保存（演示）'),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _apiStatus.isEmpty ? _defaultApiBase : '$_defaultApiBase · $_apiStatus',
-                style: TextStyle(fontSize: 12, color: c.textSecondary),
-              ),
-              const SizedBox(height: 16),
-              Divider(height: 1, color: c.divider),
-              const SizedBox(height: 14),
-              Text(
-                '持久数据缓存容量',
-                style: TextStyle(fontSize: 14, color: c.text),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '接口响应与播放地址的目标容量；分批淘汰较旧数据，'
-                '不包含下载歌曲或图片缓存。',
-                style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.45),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (var i = 0; i < _cacheLimits.length; i++)
-                    _chip(
-                      _cacheLimits[i],
-                      _cacheLimit == i,
-                      () => setState(() => _cacheLimit = i),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'API 后端地址',
+                      style: TextStyle(
+                        fontSize: 17,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
+                        color: c.text,
+                      ),
                     ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      '修改后自动保存并生效',
+                      style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _apiCtrl,
+                      keyboardType: TextInputType.url,
+                      style: TextStyle(fontSize: 14, color: c.text),
+                      cursorColor: c.accent,
+                      decoration: InputDecoration(
+                        hintText: 'https://your-api-server.com',
+                        hintStyle: TextStyle(fontSize: 14, color: c.textTertiary),
+                        filled: true,
+                        fillColor: c.layer,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(ZtRadii.sm),
+                          borderSide: BorderSide(color: c.divider),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(ZtRadii.sm),
+                          borderSide: BorderSide(color: c.accent),
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(ZtRadii.sm),
+                          borderSide: BorderSide(color: c.divider),
+                        ),
+                      ),
+                      onChanged: (_) => setState(() => _apiStatus = '已保存（演示）'),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _apiStatus.isEmpty ? _defaultApiBase : '$_defaultApiBase · $_apiStatus',
+                      style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '持久数据缓存容量',
+                      style: TextStyle(
+                        fontSize: 17,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
+                        color: c.text,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '接口响应与播放地址的目标容量；分批淘汰较旧数据，'
+                      '不包含下载歌曲或图片缓存。',
+                      style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        for (var i = 0; i < _cacheLimits.length; i++)
+                          SettingsChoiceChip(
+                            label: _cacheLimits[i],
+                            selected: _cacheLimit == i,
+                            onTap: () => setState(() => _cacheLimit = i),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '接口缓存',
@@ -175,7 +192,7 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
                 danger: true,
                 onTap: () => setState(() => _cacheMsg = '已清除'),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '持久缓存',
@@ -187,34 +204,28 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('诊断与日志'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: EdgeInsets.zero,
           child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: SettingsSwitchRow(
-                  title: '调试日志',
-                  subtitle: '在控制台输出播放链与解析过程的调试信息',
-                  value: _debugLog,
-                  onChanged: (v) => setState(() => _debugLog = v),
-                  icon: Icons.bug_report_outlined,
-                ),
+            children: <Widget>[
+              SettingsSwitchRow(
+                title: '调试日志',
+                subtitle: '在控制台输出播放链与解析过程的调试信息',
+                value: _debugLog,
+                onChanged: (v) => setState(() => _debugLog = v),
+                icon: Icons.bug_report_outlined,
               ),
-              Divider(height: 1, color: c.divider),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: SettingsSwitchRow(
-                  title: '网络请求日志',
-                  subtitle: '记录接口耗时与回退次数，不含 Cookie 与账号信息',
-                  value: _networkLog,
-                  onChanged: (v) => setState(() => _networkLog = v),
-                  icon: Icons.network_check,
-                ),
+              const SettingsDivider(),
+              SettingsSwitchRow(
+                title: '网络请求日志',
+                subtitle: '记录接口耗时与回退次数，不含 Cookie 与账号信息',
+                value: _networkLog,
+                onChanged: (v) => setState(() => _networkLog = v),
+                icon: Icons.network_check,
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '播放诊断',
@@ -230,7 +241,7 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
                       : '已停止，24 次点播记录可复制';
                 }),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '界面性能采样',
@@ -246,7 +257,7 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
                       : '采样完成 · 平均回调频率 58.6 Hz';
                 }),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '打开播放诊断',
@@ -257,7 +268,7 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
                   (back) => PlaybackDiagnosticsPage(isMobile: widget.isMobile, onBack: back),
                 ),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _actionRow(
                 c,
                 title: '打开界面性能页',
@@ -271,30 +282,30 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('移动端与分组'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            children: <Widget>[
               Row(
-                children: [
-                  Icon(Icons.smartphone, size: 18, color: c.textSecondary),
-                  const SizedBox(width: 8),
+                children: <Widget>[
+                  Icon(Icons.smartphone, size: 21, color: c.accent),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       '移动端底栏',
                       style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 17,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
                         color: c.text,
                       ),
                     ),
                   ),
                   Text(
                     '已选 ${_dockTabs.length} / 4',
-                    style: TextStyle(fontSize: 12, color: c.textTertiary),
+                    style: TextStyle(fontSize: 13, color: c.textSecondary),
                   ),
                 ],
               ),
@@ -302,20 +313,21 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
               Text(
                 '底栏样式（经典 / 悬浮）、图标文字与导航图标顺序由手持端的 '
                 '`MobileDockSettings` 接管，本页只保留入口说明。',
-                style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.55),
+                style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
               ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [
-                  for (final tab in _dockTabs) _chip(tab, false, null),
+                children: <Widget>[
+                  for (final tab in _dockTabs)
+                    SettingsChoiceChip(label: tab, selected: false, onTap: null),
                 ],
               ),
               const SizedBox(height: 10),
               Text(
                 '未显示的页面可从设置页右上角的导航菜单进入。',
-                style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+                style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
               ),
               const SizedBox(height: 12),
               Align(
@@ -327,13 +339,16 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         const PlaylistGroupsManager(),
-        const SizedBox(height: 12),
-        Text(
-          'API 地址、缓存与诊断在本实验壳内只做界面演示：不会修改真实配置，'
-          '也不生成可复制的报告内容。',
-          style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            'API 地址、缓存与诊断在本实验壳内只做界面演示：不会修改真实配置，'
+            '也不生成可复制的报告内容。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+          ),
         ),
       ],
     );
@@ -354,71 +369,19 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
         : actionIsAccent
             ? c.accent
             : c.textSecondary;
-    return ZtPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(ZtRadii.sm),
+    return SettingsRow(
+      title: title,
+      subtitle: subtitle,
+      note: trailingText.isEmpty ? null : trailingText,
       semanticLabel: title,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 13),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(title, style: TextStyle(fontSize: 14, color: c.text)),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  action,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: actionColor,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.45),
-            ),
-            if (trailingText.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                trailingText,
-                style: TextStyle(fontSize: 12, color: c.textSecondary),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _chip(String label, bool selected, VoidCallback? onTap) {
-    final c = ZtColors.of(context);
-    return ZtPressable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      semanticLabel: label,
-      child: AnimatedContainer(
-        duration: ZtMotion.effective(context, ZtMotion.fast),
-        curve: ZtMotion.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? c.accentSoft : c.layer,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? c.accent : c.divider),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? c.accent : c.textSecondary,
-          ),
+      trailing: Text(
+        action,
+        style: TextStyle(
+          fontSize: 15,
+          height: 1.4,
+          fontWeight: FontWeight.w400,
+          color: actionColor,
         ),
       ),
     );
@@ -428,9 +391,13 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
     return ZtPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
+      hoverColor: c.hover,
+      pressedScale: 0.97,
       semanticLabel: label,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        constraints: const BoxConstraints(minHeight: 36),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: c.accentSoft,
           borderRadius: BorderRadius.circular(999),
@@ -438,8 +405,8 @@ class _AdvancedSettingsPageState extends State<AdvancedSettingsPage> {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
             color: c.accent,
           ),
         ),

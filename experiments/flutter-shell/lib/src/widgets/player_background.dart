@@ -8,17 +8,24 @@ import '../theme/motion.dart';
 
 /// 播放页环境背景：对照原版 `PlayerBackground.svelte` + `palette.ts`。
 ///
-/// 由封面主色派生 5 个色场（三组径向渐变），在底层缓慢漂移；暂停或减少动态时静止，
+/// 由封面主色派生 5 个色场（三组径向渐变），在底层缓慢漂移；减少动态时静止，
 /// 切换曲目时新旧配色 1100ms 交叉淡入。不依赖图片取色，颜色来自 `track.coverColors`。
+///
+/// 原版的 `paused` 表示「播放面没打开/正在做模式过渡」，与是否暂停播放无关；
+/// Android（`html.mobile-runtime`）下渐变场直接 `animation: none`，所以手持端用 [drift] = false。
 class PlayerBackground extends StatefulWidget {
   const PlayerBackground({
     super.key,
     required this.coverColors,
     this.paused = false,
+    this.drift = true,
   });
 
   final List<Color> coverColors;
   final bool paused;
+
+  /// 是否允许色场缓慢漂移（手持端关掉，对应原版的 `animation: none`）。
+  final bool drift;
 
   @override
   State<PlayerBackground> createState() => _PlayerBackgroundState();
@@ -188,7 +195,8 @@ class _PlayerBackgroundState extends State<PlayerBackground> with SingleTickerPr
 
   void _syncRun() {
     final fadeRunning = _data.fade < 1;
-    final animate = (!widget.paused && !_reduced) || fadeRunning;
+    final drifting = widget.drift && !widget.paused && !_reduced;
+    final animate = drifting || fadeRunning;
     if (animate && !_ticker.isActive) {
       _ticker.start();
     } else if (!animate && _ticker.isActive) {
@@ -199,7 +207,7 @@ class _PlayerBackgroundState extends State<PlayerBackground> with SingleTickerPr
 
   void _onTick(Duration elapsed) {
     final wallMs = _wall.elapsedMilliseconds.toDouble();
-    final moving = !widget.paused && !_reduced;
+    final moving = widget.drift && !widget.paused && !_reduced;
     if (moving) {
       _data.time = _tStart + elapsed.inMicroseconds / 1e6;
     } else {

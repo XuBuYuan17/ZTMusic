@@ -7,11 +7,10 @@ import '../../state/detail_providers.dart';
 import '../../state/providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/cover_art.dart';
 import '../../widgets/pressable.dart';
-import '../../widgets/section_header.dart';
-import '../../widgets/track_tile.dart';
+import '../playlist/playlist_hero.dart';
 import '../playlist/playlist_status.dart';
+import '../playlist/playlist_track_table.dart';
 
 // ---------------------------------------------------------------------------
 // 演示数据（UI 先行；对应原仓库 `services/details.ts` 的 loadAlbumDetail：
@@ -111,9 +110,13 @@ const _tracks = <ZtTrack>[
   ),
 ];
 
-/// 专辑详情页，对照原仓库 `src/lib/pages/PlaylistPage.svelte` 的专辑复用壳
-/// （`detailType="专辑"`）：编辑式头图（封面 + 专辑标记 + 标题 + 歌手 / 发行日期 / 曲目数）、
-/// 播放全部 / 收藏、曲目列表与简介。
+/// 专辑详情页。原版专辑与歌单共用同一页面（`DesktopPageHost.svelte` 把
+/// `view === 'album'` 交给 `PlaylistPage`，`detailType="专辑"`），所以 PC 头部就是
+/// 歌单那套 `PlaylistHero` + `.editorial-hero`：封面主色铺底、kicker「专辑」、
+/// 大标题、元信息分段、播放全部 / 随机播放 / 收藏胶囊，左上角返回圆钮。
+///
+/// 简介不进报头（原版 `.playlist-desc` 位放的是歌单描述，专辑正文另有「简介」区），
+/// 这里只在「简介」标签里展示，发行信息一并放在那张 `.artist-bio-section` 卡里。
 ///
 /// 真实核可用（[detailsServiceAvailableProvider]）时按 [albumId]（缺省
 /// [kDemoAlbumId]）调用 [AlbumDetailController.load]；成功替换头图/曲目/简介，
@@ -137,6 +140,10 @@ class AlbumDetailPage extends ConsumerStatefulWidget {
 }
 
 class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
+  /// 收藏态（原页面对接 `subscribeAlbum`，此处仅演示交互），从按钮组件上移到页面，
+  /// 好让报头的 `ZtHeroAction` 能在 active 时切反色实底。
+  bool _saved = false;
+
   String get _targetId {
     final String? explicit = widget.albumId?.trim();
     if (explicit != null && explicit.isNotEmpty) return explicit;
@@ -165,7 +172,19 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
     });
   }
 
-  /// 曲目总时长：演示数据用 mm:ss 字符串，汇总成「N 分钟」。
+  void _toggleFavorite(String name) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    setState(() => _saved = !_saved);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(_saved ? '已收藏《$name》（演示）' : '已取消收藏（演示）'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  /// 曲目总时长：演示数据用 mm:ss 字符串，汇总成「约 N 分钟」。
   String _totalMinutes(List<ZtTrack> tracks) {
     var seconds = 0;
     for (final track in tracks) {
@@ -181,7 +200,6 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final mobile = widget.isMobile;
-    final pad = mobile ? 16.0 : 8.0;
     final String id = _targetId;
 
     final bool available = ref.watch(detailsServiceAvailableProvider);
@@ -211,268 +229,82 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
     final int trackCount =
         tracks.isNotEmpty ? tracks.length : (real?.trackCount ?? _tracks.length);
 
+    // 元信息分段走原版 `.editorial-meta` 的「歌手 · 发行日期 · 曲目数 · 时长」。
+    final bool hasReleaseDate = releaseDate != null && releaseDate.isNotEmpty;
+    final List<String> meta = <String>[
+      albumArtist,
+      hasReleaseDate ? '发行 $releaseDate' : '发行日期未知',
+      '$trackCount 首曲目',
+      _totalMinutes(tracks),
+    ];
+
     return ListView(
-      padding: EdgeInsets.fromLTRB(pad, mobile ? 10 : 8, pad, 28),
+      padding: EdgeInsets.fromLTRB(ztPagePaddingX(mobile: mobile), 0,
+          ztPagePaddingX(mobile: mobile), 28),
       children: [
-        if (widget.onBack != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: ZtPressable(
-              pressedScale: 0.88,
-              semanticLabel: '返回',
-              onTap: widget.onBack,
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Icon(Icons.arrow_back, size: 22, color: c.text),
-              ),
-            ),
-          ),
-        _hero(
-          c,
-          mobile,
-          name: albumName,
-          artist: albumArtist,
+        PlaylistHero(
+          title: albumName,
           coverColors: coverColors,
           coverLabel: coverLabel,
-          releaseDate: releaseDate,
-          tracks: tracks,
-          trackCount: trackCount,
-        ),
-        const SizedBox(height: 16),
-        if (loadingDetail)
-          const PlaylistStatus(
-            kind: PlaylistStatusKind.loading,
-            message: '正在加载专辑详情',
-            detail: '正在从网易云获取曲目与简介',
-          )
-        else ...[
-          if (detailFailed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                '专辑详情加载失败，显示演示数据（${detailState.error}）',
-                style: TextStyle(fontSize: 11, color: c.textTertiary),
-              ),
+          detailType: '专辑',
+          meta: meta,
+          compact: mobile,
+          playLabel: '播放全部',
+          playEnabled: tracks.isNotEmpty,
+          shuffleEnabled: tracks.isNotEmpty,
+          onPlay: tracks.isEmpty
+              ? null
+              : () => ref.read(playerProvider.notifier).playQueue(tracks),
+          onShuffle: () {
+            if (tracks.isEmpty) return;
+            final shuffled = List<ZtTrack>.of(tracks)..shuffle();
+            ref.read(playerProvider.notifier).playQueue(shuffled);
+          },
+          actions: <ZtHeroAction>[
+            ZtHeroAction(
+              label: _saved ? '已收藏' : '收藏',
+              icon: _saved
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              active: _saved,
+              onTap: () => _toggleFavorite(albumName),
             ),
-          _AlbumTabsView(
-            tracks: tracks,
-            intro: intro,
-            mobile: mobile,
-            artist: albumArtist,
-            releaseDate: releaseDate ?? '未知',
-            publisher: publisher.isEmpty ? '未知' : publisher,
-            isReal: real != null,
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _hero(
-    ZtColors c,
-    bool mobile, {
-    required String name,
-    required String artist,
-    required List<Color> coverColors,
-    required String coverLabel,
-    required String? releaseDate,
-    required List<ZtTrack> tracks,
-    required int trackCount,
-  }) {
-    final coverSize = mobile ? 108.0 : 148.0;
-    final bool hasReleaseDate = releaseDate != null && releaseDate.isNotEmpty;
-    return Container(
-      padding: EdgeInsets.all(mobile ? 16 : 22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(ZtRadii.xl),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1D1A3A), Color(0xFF241C48), Color(0xFF141414)],
+          ],
+          onBack: widget.onBack,
         ),
-        border: Border.all(color: c.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'ALBUM · 专辑',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.5,
-              color: Colors.white.withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              CoverArt(
-                colors: coverColors,
-                label: coverLabel,
-                size: coverSize,
-                radius: ZtRadii.poster,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
+        const SizedBox(height: 18),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: ztEditorialInset(mobile: mobile)),
+          child: loadingDetail
+              ? const PlaylistStatus(
+                  kind: PlaylistStatusKind.loading,
+                  message: '正在加载专辑详情',
+                  detail: '正在从网易云获取曲目与简介',
+                )
+              : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: mobile ? 24 : 30,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                    if (detailFailed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          '专辑详情加载失败，显示演示数据（${detailState.error}）',
+                          style: TextStyle(fontSize: 11, color: c.textTertiary),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white.withValues(alpha: 0.82)),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _metaChip(hasReleaseDate ? '发行 $releaseDate' : '发行日期未知'),
-                        _metaChip('$trackCount 首曲目'),
-                        _metaChip(_totalMinutes(tracks)),
-                      ],
+                    _AlbumTabsView(
+                      tracks: tracks,
+                      intro: intro,
+                      mobile: mobile,
+                      artist: albumArtist,
+                      releaseDate: releaseDate ?? '未知',
+                      publisher: publisher.isEmpty ? '未知' : publisher,
+                      isReal: real != null,
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              _Pill(
-                icon: Icons.play_arrow_rounded,
-                label: '播放全部',
-                background: c.accent,
-                foreground: Colors.white,
-                onTap: tracks.isEmpty
-                    ? null
-                    : () => ref
-                        .read(playerProvider.notifier)
-                        .playQueue(tracks),
-              ),
-              const SizedBox(width: 10),
-              _FavoritePill(albumName: name),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _metaChip(String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
-      ),
-    );
-  }
-}
-
-/// 深色头图上的胶囊按钮：实底（主操作）或玻璃底（次操作 / 已生效态）。
-class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    required this.background,
-    required this.foreground,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final Color background;
-  final Color foreground;
-
-  @override
-  Widget build(BuildContext context) {
-    return ZtPressable(
-      onTap: onTap,
-      semanticLabel: label,
-      pressedScale: 0.95,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(20),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: foreground),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w700, color: foreground),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 收藏按钮：本地切换收藏态（原页面对接 `subscribeAlbum`，此处仅演示交互）。
-class _FavoritePill extends StatefulWidget {
-  const _FavoritePill({required this.albumName});
-
-  final String albumName;
-
-  @override
-  State<_FavoritePill> createState() => _FavoritePillState();
-}
-
-class _FavoritePillState extends State<_FavoritePill> {
-  bool _saved = false;
-
-  void _toggle() {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    setState(() => _saved = !_saved);
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(_saved ? '已收藏《${widget.albumName}》（演示）' : '已取消收藏（演示）'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _Pill(
-      icon: _saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-      label: _saved ? '已收藏' : '收藏',
-      background: _saved ? Colors.white : Colors.white.withValues(alpha: 0.14),
-      foreground: _saved ? const Color(0xFF141414) : Colors.white,
-      onTap: _toggle,
+      ],
     );
   }
 }
@@ -518,7 +350,11 @@ class _AlbumTabsViewState extends State<_AlbumTabsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _tabSwitcher(c),
+        _SegmentedTabs(
+          labels: _tabs,
+          index: _tab,
+          onSelect: _selectTab,
+        ),
         const SizedBox(height: 14),
         AnimatedSwitcher(
           duration: ZtMotion.effective(context, ZtMotion.medium),
@@ -537,55 +373,13 @@ class _AlbumTabsViewState extends State<_AlbumTabsView> {
     }
   }
 
-  Widget _tabSwitcher(ZtColors c) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: c.layer,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.divider),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < _tabs.length; i++)
-            Expanded(
-              child: ZtPressable(
-                onTap: () => _selectTab(i),
-                semanticLabel: _tabs[i],
-                borderRadius: BorderRadius.circular(10),
-                pressedScale: 0.98,
-                child: AnimatedContainer(
-                  duration: ZtMotion.effective(context, ZtMotion.fast),
-                  curve: ZtMotion.standard,
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _tab == i ? c.surface : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    _tab == i ? '${_tabs[i]} ${widget.tracks.length}' : _tabs[i],
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500,
-                      color: _tab == i ? c.text : c.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _tracksTab(ZtColors c) {
     final tracks = widget.tracks;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(title: '曲目列表 ${tracks.length} 首'),
-        const SizedBox(height: 6),
+        _SectionHeader(title: '曲目列表 ${tracks.length} 首', mobile: widget.mobile),
+        const SizedBox(height: 10),
         if (tracks.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -595,7 +389,7 @@ class _AlbumTabsViewState extends State<_AlbumTabsView> {
             ),
           )
         else
-          for (var i = 0; i < tracks.length; i++) TrackTile(track: tracks[i], index: i),
+          PlaylistTrackTable(tracks: tracks, mobile: widget.mobile),
         const SizedBox(height: 10),
         Text(
           widget.isReal
@@ -608,48 +402,238 @@ class _AlbumTabsViewState extends State<_AlbumTabsView> {
   }
 
   Widget _introTab(ZtColors c) {
+    final bool expanded = _introExpanded;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: '专辑简介'),
-        const SizedBox(height: 10),
-        Text(
-          widget.intro.isEmpty ? '暂无简介' : widget.intro,
-          maxLines: _introExpanded ? null : (widget.mobile ? 6 : 4),
-          overflow: _introExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 13, height: 1.75, color: c.textSecondary),
+        _BioCard(
+          mobile: widget.mobile,
+          title: '专辑简介',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.intro.isEmpty ? '暂无简介' : widget.intro,
+                maxLines: expanded ? null : (widget.mobile ? 6 : 4),
+                overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, height: 1.75, color: c.textSecondary),
+              ),
+              const SizedBox(height: 8),
+              _ExpandToggle(
+                expanded: expanded,
+                onTap: () => setState(() => _introExpanded = !_introExpanded),
+              ),
+              const SizedBox(height: 14),
+              _InfoRow(label: '歌手', value: widget.artist),
+              _InfoRow(label: '发行时间', value: widget.releaseDate),
+              _InfoRow(label: '发行公司', value: widget.publisher),
+              _InfoRow(label: '曲目数', value: '${widget.tracks.length} 首'),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        ZtPressable(
-          onTap: () => setState(() => _introExpanded = !_introExpanded),
-          semanticLabel: _introExpanded ? '收起简介' : '展开简介',
-          borderRadius: BorderRadius.circular(8),
-          pressedScale: 0.96,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _introExpanded ? '收起' : '展开',
-                  style: TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w700, color: c.accent),
-                ),
-                Icon(
-                  _introExpanded ? Icons.expand_less : Icons.expand_more,
-                  size: 18,
-                  color: c.accent,
-                ),
-              ],
+      ],
+    );
+  }
+}
+
+/// 节标题，对照原版 `.artist-section-header h2`：桌面 21px / w700、手持端 18px，
+/// 右侧可挂一个 `.artist-section-action` 胶囊（透明底、hover 铺 `--bg-hover`）。
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.title,
+    required this.mobile,
+    this.action,
+    this.onAction,
+  });
+
+  final String title;
+  final bool mobile;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    final String? label = action;
+    final VoidCallback? onTap = onAction;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: mobile ? 18 : 21,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
+              color: c.text,
             ),
           ),
         ),
-        const SizedBox(height: 18),
-        _InfoRow(label: '歌手', value: widget.artist),
-        _InfoRow(label: '发行时间', value: widget.releaseDate),
-        _InfoRow(label: '发行公司', value: widget.publisher),
-        _InfoRow(label: '曲目数', value: '${widget.tracks.length} 首'),
+        if (label != null && onTap != null)
+          ZtPressable(
+            onTap: onTap,
+            semanticLabel: label,
+            pressedScale: 0.96,
+            hoverColor: c.hover,
+            borderRadius: BorderRadius.circular(999),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: c.textSecondary,
+                ),
+              ),
+            ),
+          ),
       ],
+    );
+  }
+}
+
+/// 原版 `.tabs` 分段控件（`desktop-system.css`）：容器 `padding 4 / gap 4 / radius 12`
+/// 铺 `--bg-hover`，按钮 `min-height 36 / radius 8`，选中态 `--accent-bg` + accent 文字
+/// + `inset 0 0 0 1px --accent-bg-hover` 描边。不是下划线式标签。
+class _SegmentedTabs extends StatelessWidget {
+  const _SegmentedTabs({
+    required this.labels,
+    required this.index,
+    required this.onSelect,
+  });
+
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: c.hover,
+        borderRadius: BorderRadius.circular(ZtRadii.md),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(
+              child: ZtPressable(
+                onTap: () => onSelect(i),
+                semanticLabel: labels[i],
+                borderRadius: BorderRadius.circular(ZtRadii.sm),
+                pressedScale: 0.98,
+                hoverColor: i == index ? null : c.active,
+                child: AnimatedContainer(
+                  duration: ZtMotion.effective(context, ZtMotion.fast),
+                  curve: ZtMotion.standard,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: i == index ? c.accentSoft : Colors.transparent,
+                    borderRadius: BorderRadius.circular(ZtRadii.sm),
+                    border: i == index
+                        ? Border.all(color: c.accent.withValues(alpha: 0.2))
+                        : null,
+                  ),
+                  child: Text(
+                    labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: i == index ? FontWeight.w700 : FontWeight.w500,
+                      color: i == index ? c.accent : c.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 简介卡片，对照原版 `.artist-bio-section`：`radius lg` + `--bg-surface → --bg-layer`
+/// 渐变底 + `--border` 描边 + `padding 22`。
+class _BioCard extends StatelessWidget {
+  const _BioCard({
+    required this.mobile,
+    required this.title,
+    required this.child,
+  });
+
+  final bool mobile;
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    return Container(
+      padding: EdgeInsets.all(mobile ? 16 : 22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(ZtRadii.lg),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[c.surface, c.layer],
+        ),
+        border: Border.all(color: c.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionHeader(title: title, mobile: mobile),
+          const SizedBox(height: 6),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// 展开 / 收起，对应原版 `.artist-bio-toggle`（accent 文字 + 无底色）。
+class _ExpandToggle extends StatelessWidget {
+  const _ExpandToggle({required this.expanded, required this.onTap});
+
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    return ZtPressable(
+      onTap: onTap,
+      semanticLabel: expanded ? '收起简介' : '展开简介',
+      borderRadius: BorderRadius.circular(8),
+      pressedScale: 0.96,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              expanded ? '收起' : '展开',
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w700, color: c.accent),
+            ),
+            Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              size: 18,
+              color: c.accent,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

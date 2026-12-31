@@ -226,35 +226,111 @@ class _MobileShell extends ConsumerWidget {
   }
 }
 
-/// 页面切换：淡入 + 极轻的上移（apple-design：克制、无明显过冲），尊重「减少动态效果」。
-class _PageTransition extends StatelessWidget {
+/// 页面切换：只做「入场」，旧页直接换掉（原版把离开的页面留在 DOM 里 `display:none`，
+/// 没有出场动画），对照原版桌面外壳的 `pageMotion`
+/// （`src/lib/app/desktop-motion.ts:75`）：
+/// `[{opacity:.3, translate(±16px,0)} → {opacity:1, transform:none}]`，
+/// 时长 `motion.page` 300ms（`src/lib/app/motion-tokens.ts:2`），
+/// 曲线 `cubic-bezier(.2,.8,.2,1)`；`prefers-reduced-motion` 下位移归零、时长压到 100ms。
+///
+/// 方向由 `transitionKey`（`视图名-二级页 id`）推断，对应原版 `router.routeTransition`：
+/// 前缀不变、id 出现 = 进入二级页（forward，从右侧 +16px 进）；前缀不变、id 清空 =
+/// 返回（back，从左侧 -16px 进）；前缀变化 = 侧边栏同级切页，原版 `direction === 'soft'`
+/// 时整段动画取消，这里同样瞬切。
+class _PageTransition extends StatefulWidget {
   const _PageTransition({required this.transitionKey, required this.child});
 
   final String transitionKey;
   final Widget child;
 
   @override
+  State<_PageTransition> createState() => _PageTransitionState();
+}
+
+class _PageTransitionState extends State<_PageTransition>
+    with SingleTickerProviderStateMixin {
+  static const Duration _duration = Duration(milliseconds: 300);
+  static const Duration _reducedDuration = Duration(milliseconds: 100);
+  static const Curve _curve = Cubic(0.2, 0.8, 0.2, 1);
+  static const double _slideX = 16.0;
+  static const double _fromOpacity = 0.3;
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _duration,
+  );
+  late final Animation<double> _t = CurvedAnimation(
+    parent: _controller,
+    curve: _curve,
+  );
+
+  bool _started = false;
+
+  static String _viewOf(String key) {
+    final int dash = key.indexOf('-');
+    return dash < 0 ? key : key.substring(0, dash);
+  }
+
+  static bool _hasSecondary(String key) {
+    final int dash = key.indexOf('-');
+    return dash >= 0 && dash < key.length - 1;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _applyDuration();
+    if (_started) return;
+    _started = true;
+    _controller.forward();
+  }
+
+  void _applyDuration() {
+    final Duration duration =
+        ZtMotion.reduced(context) ? _reducedDuration : _duration;
+    if (_controller.duration != duration) _controller.duration = duration;
+  }
+
+  @override
+  void didUpdateWidget(_PageTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.transitionKey == widget.transitionKey) return;
+    _applyDuration();
+    if (_viewOf(oldWidget.transitionKey) != _viewOf(widget.transitionKey)) {
+      // 同级切页：原版 soft 方向直接取消动画。
+      _controller
+        ..stop()
+        ..value = 1;
+      return;
+    }
+    // forward 从右进、back 从左进。
+    _offset = _hasSecondary(widget.transitionKey) ? _slideX : -_slideX;
+    _controller.forward(from: 0);
+  }
+
+  double _offset = _slideX;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final duration = ZtMotion.effective(context, ZtMotion.medium);
-    return AnimatedSwitcher(
-      duration: duration,
-      switchInCurve: ZtMotion.standard,
-      switchOutCurve: Curves.easeIn,
-      layoutBuilder: (current, previous) => Stack(
-        fit: StackFit.expand,
-        children: [...previous, if (current != null) current],
+    final bool reduced = ZtMotion.reduced(context);
+    return FadeTransition(
+      opacity: Tween<double>(begin: _fromOpacity, end: 1.0).animate(_t),
+      child: AnimatedBuilder(
+        animation: _t,
+        child: KeyedSubtree(key: ValueKey(widget.transitionKey), child: widget.child),
+        builder: (context, child) => reduced
+            ? child!
+            : Transform.translate(
+                offset: Offset(_offset * (1 - _t.value), 0),
+                child: child,
+              ),
       ),
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.012),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
-      ),
-      child: KeyedSubtree(key: ValueKey(transitionKey), child: child),
     );
   }
 }

@@ -58,10 +58,24 @@ class PlayerPage extends ConsumerStatefulWidget {
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProviderStateMixin {
+class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStateMixin {
   static const double _demoDurationSeconds = 240;
 
+  // 移动端封面 ↔ 歌词模式过渡：原版 `src/lib/app/motion-tokens.ts` 的 mobilePlayerTiming。
+  static const Duration _morphEnterDuration = Duration(milliseconds: 520);
+  static const Duration _morphExitDuration = Duration(milliseconds: 540);
+  static const Duration _morphChrome = Duration(milliseconds: 300);
+  static const Duration _morphContent = Duration(milliseconds: 420);
+  static const Duration _morphContentDelay = Duration(milliseconds: 45);
+  static const Curve _morphCurve = Cubic(0.22, 0.82, 0.28, 1.04);
+  static const Curve _morphContentCurve = Cubic(0.22, 0.82, 0.28, 1);
+  /// 歌词模式头部：原版 `grid-template-rows: 56px minmax(0,1fr)`，封面缩到 48px、
+  /// 圆角 `--radius-artwork: 8%`。
+  static const double _lyricsHeaderHeight = 56;
+  static const double _lyricsHeaderCover = 48;
+
   late final AnimationController _clock;
+  late final AnimationController _morph;
   late final ValueNotifier<double> _position;
   bool _showTranslation = true;
   PlayerControlMode _mode = PlayerControlMode.list;
@@ -72,6 +86,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
   bool _playing = false;
   String? _lyricRequestedId;
 
+  // 过渡中的封面 FLIP 几何（舞台坐标系）。
+  bool _morphing = false;
+  bool _morphEntering = true;
+  Rect? _coverFrom;
+  Rect? _coverTo;
+  double _lyricReveal = 96;
+  final GlobalKey _stageKey = GlobalKey();
+  final GlobalKey _coverSlotKey = GlobalKey();
+  final GlobalKey _headerCoverKey = GlobalKey();
+  final GlobalKey _lyricAreaKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +104,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
       vsync: this,
       duration: const Duration(seconds: 240),
     );
+    _morph = AnimationController(vsync: this, duration: _morphEnterDuration);
     _position = ValueNotifier<double>(0);
     _clock.addListener(_onClockTick);
     _clock.addStatusListener(_onClockStatus);
@@ -97,6 +123,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     _clock.removeListener(_onClockTick);
     _clock.removeStatusListener(_onClockStatus);
     _clock.dispose();
+    _morph.dispose();
     _position.dispose();
     super.dispose();
   }
@@ -123,6 +150,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     _playing = next.playing;
     if (previous == null || previous.track.id != next.track.id) {
       _lyricsMode = false;
+      _resetMorph();
       _coverDragX = 0;
       _clock.stop();
       _clock.value = 0;
@@ -148,6 +176,74 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
 
   void _togglePlay() {
     ref.read(playerProvider.notifier).togglePlay();
+  }
+
+  /// 量一个节点在「移动端舞台」坐标系里的矩形（含 FittedBox 缩放）；量不到返回 null。
+  Rect? _rectInStage(GlobalKey key) {
+    final RenderObject? target = key.currentContext?.findRenderObject();
+    final RenderObject? stageBox = _stageKey.currentContext?.findRenderObject();
+    if (target is! RenderBox || stageBox is! RenderBox || !target.hasSize) return null;
+    final Offset origin = target.localToGlobal(Offset.zero, ancestor: stageBox);
+    final Offset far = target.localToGlobal(target.size.bottomRight(Alignment.bottomRight), ancestor: stageBox);
+    return Rect.fromPoints(origin, far);
+  }
+
+  void _resetMorph() {
+    if (_morph.isAnimating) _morph.stop();
+    _morph.value = 0;
+    _morphing = false;
+    _coverFrom = null;
+    _coverTo = null;
+  }
+
+  /// 移动端封面 ↔ 歌词模式：原版 `createMobilePlayerMotion().change()` 的 FLIP——
+  /// 封面从大缩小飞到头部 48px 位（520/540ms，`cubic-bezier(.22,.82,.28,1.04)`），
+  /// 离场层 300ms 淡出下移，入场歌词 45ms 后 420ms 淡入上移（距离取封面底到歌词顶）。
+  void _setLyricsMode(bool next) {
+    if (next == _lyricsMode) return;
+    if (_morphing) _resetMorph();
+    final bool entering = next;
+    if (ZtMotion.reduced(context)) {
+      setState(() => _lyricsMode = next);
+      return;
+    }
+    final Rect? from = _rectInStage(entering ? _coverSlotKey : _headerCoverKey);
+    if (from == null) {
+      // 起点量不到（首帧还没布局）就直接切换，不硬造动画。
+      setState(() => _lyricsMode = next);
+      return;
+    }
+    setState(() {
+      _lyricsMode = next;
+      _morphEntering = entering;
+      _morphing = true;
+      _coverFrom = from;
+      _coverTo = null;
+    });
+    _morph.duration = entering ? _morphEnterDuration : _morphExitDuration;
+    _morph.value = 0;
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (!mounted || !_morphing) return;
+      final Rect? to = _rectInStage(entering ? _headerCoverKey : _coverSlotKey);
+      if (to == null) {
+        _resetMorph();
+        setState(() {});
+        return;
+      }
+      final Rect? area = entering ? _rectInStage(_lyricAreaKey) : null;
+      if (area != null) {
+        // 原版 `lyricRevealDistance`：封面底边到歌词区顶边的距离，夹在 28~160。
+        _lyricReveal = (from.bottom - area.top).clamp(28.0, 160.0).toDouble();
+      } else {
+        _lyricReveal = 96;
+      }
+      setState(() => _coverTo = to);
+      _morph.forward().whenCompleteOrCancel(() {
+        if (!mounted) return;
+        _resetMorph();
+        setState(() {});
+      });
+    });
   }
 
   void _seek(double seconds) {
@@ -310,7 +406,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
             child: Stack(
               fit: StackFit.expand,
               children: [
-                PlayerBackground(coverColors: track.coverColors, paused: !state.playing),
+                // 原版的 `paused` 跟着「播放面是否打开 / 是否在做模式过渡」，不跟播放暂停；
+                // Android（`html.mobile-runtime`）下渐变场 animation:none，所以不漂移。
+                PlayerBackground(
+                  coverColors: track.coverColors,
+                  paused: _morphing,
+                  drift: platform != TargetPlatform.android,
+                ),
                 SafeArea(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
@@ -546,7 +648,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
               icon: liked ? Icons.favorite : Icons.favorite_border,
               semanticLabel: liked ? '取消喜欢' : '喜欢',
               onTap: () => _toggleLike(track),
-              color: liked ? c.accent : Colors.white.withValues(alpha: 0.92),
+              // 原版 `.ly-star-btn`：未喜欢是 `#fff`、hover 仍 `#fff`；喜欢态保持主色。
+              color: liked ? c.accent : Colors.white,
+              hoverColor: liked ? c.accent : Colors.white,
             ),
             const SizedBox(width: 6),
             PlayerActionCircle(
@@ -595,6 +699,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     );
   }
 
+  /// 移动端舞台：普通模式（封面 + 信息 + 控制 + 页脚）与歌词模式（头部 + 歌词区）之间的
+  /// 过渡在这里合成——两层都挂在同一个 Stack 里，坐标才量得准、飞得对。
   Widget _buildMobile(
     BuildContext context,
     PlayerState state,
@@ -612,30 +718,122 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     final double controlsHeight = (height * 0.21).clamp(160.0, 176.0).toDouble();
     final double horizontalPad = math.max(24.0, (width - 480) / 2);
 
-    if (_lyricsMode) {
-      return Padding(
-        // 顶部让出左上角收起按钮（12 + 32）的位置。
-        padding: EdgeInsets.fromLTRB(horizontalPad, 44, horizontalPad, bottomPad),
-        child: Column(
-          children: [
-            SizedBox(height: 48, child: _buildMobileLyricsHeader(context, track, liked)),
-            SizedBox(height: gap),
-            Expanded(
-              child: PlayerLyricsView(
-                lines: lyric.lines,
-                position: _position,
-                layout: LyricLayout.mobile,
-                showTranslation: _showTranslation,
-                onSeek: _seek,
-                loading: lyric.loading,
-                sourceLabel: _lyricSourceLabel(lyric.source),
-              ),
-            ),
-          ],
-        ),
+    if (!_morphing) {
+      return Stack(
+        key: _stageKey,
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: _lyricsMode
+                ? _buildMobileLyricsLayer(track, lyric, liked, gap, horizontalPad, bottomPad)
+                : _buildMobileCoverLayer(
+                    track, state, duration, liked, gap, horizontalPad, topPad, bottomPad,
+                    height, controlsHeight, width,
+                  ),
+          ),
+        ],
       );
     }
 
+    final Widget outgoing = _morphEntering
+        ? _buildMobileCoverLayer(track, state, duration, liked, gap, horizontalPad, topPad, bottomPad,
+            height, controlsHeight, width)
+        : _buildMobileLyricsLayer(track, lyric, liked, gap, horizontalPad, bottomPad);
+    final Widget incoming = _morphEntering
+        ? _buildMobileLyricsLayer(track, lyric, liked, gap, horizontalPad, bottomPad)
+        : _buildMobileCoverLayer(track, state, duration, liked, gap, horizontalPad, topPad, bottomPad,
+            height, controlsHeight, width);
+
+    return Stack(
+      key: _stageKey,
+      fit: StackFit.expand,
+      children: [
+        AnimatedBuilder(
+          animation: _morph,
+          builder: (context, _) {
+            final double p = _morph.value;
+            final double elapsed = _morph.duration.inMilliseconds.toDouble() * p;
+            // 出场层：chromeDuration 300ms 淡出 + 下移；入场层：45ms 后 contentDuration 420ms 淡入上移。
+            final double outT = _morphSegment(elapsed, 0.0, _morphChrome.inMilliseconds.toDouble());
+            final double inT = _morphSegment(
+              elapsed,
+              _morphEntering ? _morphContentDelay.inMilliseconds.toDouble() : 0.0,
+              _morphContent.inMilliseconds.toDouble(),
+            );
+            final double outEased = _morphContentCurve.transform(outT);
+            final double inEased = _morphContentCurve.transform(inT);
+            final double outDy = (_morphEntering ? 24.0 : 42.0) * outEased;
+            final double inDy = (_morphEntering ? _lyricReveal : 22.0) * (1 - inEased);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: (1 - outEased).clamp(0.0, 1.0).toDouble(),
+                      child: Transform.translate(offset: Offset(0, outDy), child: outgoing),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: inEased.clamp(0.0, 1.0).toDouble(),
+                    child: Transform.translate(offset: Offset(0, inDy), child: incoming),
+                  ),
+                ),
+                Positioned.fromRect(
+                  rect: _flyingCoverRect(),
+                  child: IgnorePointer(child: _buildFlyingCover(track, state.playing)),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  static double _morphSegment(double elapsedMs, double startMs, double durationMs) {
+    if (durationMs <= 0) return 1.0;
+    return ((elapsedMs - startMs) / durationMs).clamp(0.0, 1.0).toDouble();
+  }
+
+  /// 飞行中的封面矩形：原版对 `.am-flying-cover` 做 from→to 的 translate+scale，这里等价插值。
+  Rect _flyingCoverRect() {
+    final Rect? from = _coverFrom;
+    final Rect? to = _coverTo;
+    if (from == null) return Rect.zero;
+    if (to == null) return from;
+    return Rect.lerp(from, to, _morphCurve.transform(_morph.value))!;
+  }
+
+  Widget _buildFlyingCover(ZtTrack track, bool playing) {
+    final Rect rect = _flyingCoverRect();
+    final double size = math.max(1.0, rect.width);
+    // 圆角两端都用 8%（原版 `--radius-artwork`），落地与真实头部封面一致。
+    return PlayerCover(
+      colors: track.coverColors,
+      label: track.coverLabel,
+      size: size,
+      radius: size * 0.08,
+      playing: playing,
+      shadow: false,
+    );
+  }
+
+  Widget _buildMobileCoverLayer(
+    ZtTrack track,
+    PlayerState state,
+    double duration,
+    bool liked,
+    double gap,
+    double horizontalPad,
+    double topPad,
+    double bottomPad,
+    double height,
+    double controlsHeight,
+    double width,
+  ) {
     final double innerHeight = height - topPad - bottomPad;
     final double coverHeight = math.max(0.0, innerHeight - 3 * gap - controlsHeight - 132);
     final double availableCover = innerHeight - 3 * gap - controlsHeight - 48 - 64;
@@ -653,7 +851,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
               alignment: Alignment.bottomCenter,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: _buildMobileCover(track, state.playing, coverSize),
+                child: _buildMobileCover(track, state.playing, coverSize, visible: !_morphing),
               ),
             ),
           ),
@@ -692,7 +890,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
             height: 48,
             child: PlayerMobileFooter(
               mode: _mode,
-              onLyrics: () => setState(() => _lyricsMode = true),
+              onLyrics: () => _setLyricsMode(true),
               onLyricsLongPress: () => _openLyricMatch(context),
               onCycleMode: _cycleMode,
               onQueue: () => _openQueue(context),
@@ -703,10 +901,45 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     );
   }
 
-  Widget _buildMobileCover(ZtTrack track, bool playing, double size) {
+  Widget _buildMobileLyricsLayer(
+    ZtTrack track,
+    _LyricRender lyric,
+    bool liked,
+    double gap,
+    double horizontalPad,
+    double bottomPad,
+  ) {
+    return Padding(
+      // 顶部让出左上角收起按钮（12 + 32）的位置。
+      padding: EdgeInsets.fromLTRB(horizontalPad, 44, horizontalPad, bottomPad),
+      child: Column(
+        children: [
+          SizedBox(
+            height: _lyricsHeaderHeight,
+            child: _buildMobileLyricsHeader(context, track, liked, coverVisible: !_morphing),
+          ),
+          SizedBox(height: gap),
+          Expanded(
+            child: PlayerLyricsView(
+              key: _lyricAreaKey,
+              lines: lyric.lines,
+              position: _position,
+              layout: LyricLayout.mobile,
+              showTranslation: _showTranslation,
+              onSeek: _seek,
+              loading: lyric.loading,
+              sourceLabel: _lyricSourceLabel(lyric.source),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileCover(ZtTrack track, bool playing, double size, {bool visible = true}) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _lyricsMode = true),
+      onTap: () => _setLyricsMode(true),
       onHorizontalDragUpdate: (details) {
         setState(() {
           _coverDragX = (_coverDragX + details.delta.dx * 0.4).clamp(-48.0, 48.0).toDouble();
@@ -726,13 +959,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
       },
       child: Transform.translate(
         offset: Offset(_coverDragX, 0),
-        child: PlayerCover(
-          colors: track.coverColors,
-          label: track.coverLabel,
-          size: size,
-          radius: size * 0.08,
-          playing: playing,
-          shadow: false,
+        // 过渡期间真实封面留位但不画，由飞行层接手（原版 `.am-flying-cover` 的 FLIP）。
+        child: Opacity(
+          opacity: visible ? 1 : 0,
+          child: PlayerCover(
+            key: _coverSlotKey,
+            colors: track.coverColors,
+            label: track.coverLabel,
+            size: size,
+            radius: size * 0.08,
+            playing: playing,
+            shadow: false,
+          ),
         ),
       ),
     );
@@ -780,7 +1018,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
           icon: liked ? Icons.favorite : Icons.favorite_border,
           semanticLabel: liked ? '取消喜欢' : '喜欢',
           onTap: () => _toggleLike(track),
-          color: liked ? c.accent : Colors.white.withValues(alpha: 0.92),
+          color: liked ? c.accent : Colors.white,
+          hoverColor: liked ? c.accent : Colors.white,
         ),
         const SizedBox(width: 8),
         PlayerActionCircle(
@@ -792,19 +1031,29 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
     );
   }
 
-  Widget _buildMobileLyricsHeader(BuildContext context, ZtTrack track, bool liked) {
+  Widget _buildMobileLyricsHeader(
+    BuildContext context,
+    ZtTrack track,
+    bool liked, {
+    bool coverVisible = true,
+  }) {
     final ZtColors c = ZtColors.of(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _lyricsMode = false),
+      onTap: () => _setLyricsMode(false),
       child: Row(
         children: [
-          PlayerCover(
-            colors: track.coverColors,
-            label: track.coverLabel,
-            size: 48,
-            radius: 8,
-            shadow: false,
+          // 过渡期间由飞行层接管绘制，这里保留占位让布局与终点位置始终对得上。
+          Opacity(
+            opacity: coverVisible ? 1 : 0,
+            child: PlayerCover(
+              key: _headerCoverKey,
+              colors: track.coverColors,
+              label: track.coverLabel,
+              size: _lyricsHeaderCover,
+              radius: _lyricsHeaderCover * 0.08,
+              shadow: false,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -847,7 +1096,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with SingleTickerProvid
             icon: liked ? Icons.favorite : Icons.favorite_border,
             semanticLabel: liked ? '取消喜欢' : '喜欢',
             onTap: () => _toggleLike(track),
-            color: liked ? c.accent : Colors.white.withValues(alpha: 0.92),
+            color: liked ? c.accent : Colors.white,
+            hoverColor: liked ? c.accent : Colors.white,
           ),
           const SizedBox(width: 6),
           PlayerActionCircle(

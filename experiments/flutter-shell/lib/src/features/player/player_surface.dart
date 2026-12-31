@@ -92,7 +92,10 @@ class PlayerCover extends StatelessWidget {
 }
 
 /// 圆形按压按钮：对应 `.ly-ctrl-btn` / `.ly-star-btn` / `.zt-more-button` 等圆形图标按钮。
-/// 自己跟踪 hover（ZtPressable 只支持透明底色上的 hover 覆盖），按压缩放走 ZtPressable。
+///
+/// hover 与按压都在这里自己走：原版桌面控制键是
+/// `transition: color .18s, background-color .18s, scale .26s cubic-bezier(.22,.82,.28,1.04)`
+/// 且 `:active { scale: .88 }`；移动端 `:active` 用 `--motion-press`（100ms）+ `scale(.94)`。
 class PlayerPressableCircle extends StatefulWidget {
   const PlayerPressableCircle({
     super.key,
@@ -102,7 +105,12 @@ class PlayerPressableCircle extends StatefulWidget {
     this.size,
     this.color,
     this.hoverColor,
+    this.pressedColor,
+    this.foreground,
+    this.hoverForeground,
     this.pressedScale = 0.88,
+    this.pressDuration,
+    this.pressCurve = Curves.easeOut,
     this.enabled = true,
   });
 
@@ -112,7 +120,18 @@ class PlayerPressableCircle extends StatefulWidget {
   final double? size;
   final Color? color;
   final Color? hoverColor;
+
+  /// 按下时的底色（移动端 `.am-ctrl-btn:active { background: rgba(255,255,255,.12) }`）。
+  final Color? pressedColor;
+
+  /// 图标/文字基色。只在没有硬编码颜色的子节点上生效（Icon 显式 color 会优先）。
+  final Color? foreground;
+
+  /// hover 提亮色：原版 `.ly-ctrl-btn:hover { color: #fff }`。
+  final Color? hoverForeground;
   final double pressedScale;
+  final Duration? pressDuration;
+  final Curve pressCurve;
   final bool enabled;
 
   @override
@@ -121,35 +140,81 @@ class PlayerPressableCircle extends StatefulWidget {
 
 class _PlayerPressableCircleState extends State<PlayerPressableCircle> {
   bool _hovered = false;
+  bool _pressed = false;
+
+  bool get _interactive => widget.enabled && widget.onTap != null;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final hovered = _hovered && widget.enabled && widget.onTap != null;
+    final hovered = _hovered && _interactive;
     final duration = ZtMotion.effective(context, ZtMotion.fast);
+    final reduced = ZtMotion.reduced(context);
+    Color? foreground = widget.foreground;
+    if (hovered && widget.hoverForeground != null) foreground = widget.hoverForeground;
+
+    Widget content = widget.child;
+    if (foreground != null) {
+      content = DefaultTextStyle.merge(
+        style: TextStyle(color: foreground),
+        child: IconTheme(data: IconThemeData(color: foreground), child: content),
+      );
+    }
+
+    Color? background = hovered && widget.hoverColor != null ? widget.hoverColor : widget.color;
+    if (_pressed && widget.pressedColor != null) background = widget.pressedColor;
+
+    Widget body = AnimatedContainer(
+      duration: duration,
+      curve: ZtMotion.standard,
+      width: widget.size,
+      height: widget.size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: background,
+      ),
+      child: content,
+    );
+
+    body = AnimatedScale(
+      scale: _pressed && !reduced ? widget.pressedScale : 1.0,
+      duration: reduced ? Duration.zero : (widget.pressDuration ?? const Duration(milliseconds: 110)),
+      curve: widget.pressCurve,
+      child: body,
+    );
+
     return MouseRegion(
       onEnter: (_) {
         if (!_hovered) setState(() => _hovered = true);
       },
       onExit: (_) {
-        if (_hovered && mounted) setState(() => _hovered = false);
+        if (_hovered || _pressed) {
+          setState(() {
+            _hovered = false;
+            _pressed = false;
+          });
+        }
       },
-      child: ZtPressable(
-        onTap: widget.enabled ? widget.onTap : null,
-        onLongPress: null,
-        semanticLabel: widget.semanticLabel,
-        pressedScale: widget.pressedScale,
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: duration,
-          curve: ZtMotion.standard,
-          width: widget.size,
-          height: widget.size,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: hovered && widget.hoverColor != null ? widget.hoverColor : widget.color,
-          ),
-          child: widget.child,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) {
+          if (_interactive) _setPressed(true);
+        },
+        onPointerUp: (_) => _setPressed(false),
+        onPointerCancel: (_) => _setPressed(false),
+        child: ZtPressable(
+          onTap: widget.enabled ? widget.onTap : null,
+          onLongPress: null,
+          semanticLabel: widget.semanticLabel,
+          // 按压缩放交给上面的 AnimatedScale（时长/曲线按原版），这里只管点击与语义。
+          pressedScale: 1.0,
+          borderRadius: BorderRadius.circular(999),
+          child: body,
         ),
       ),
     );
@@ -158,6 +223,7 @@ class _PlayerPressableCircleState extends State<PlayerPressableCircle> {
 
 /// 44px 半透明圆形操作按钮（喜欢 / 更多），对应 `.ly-track-actions :is(.ly-star-btn, .zt-more-button)`
 /// 与移动端 `.am-mobile-like` / `.am-more-btn`。
+/// 原版：底色 `.14 → hover .20`，图标基色 `.92`（喜欢键为 `#fff`/主色）→ hover `#fff`。
 class PlayerActionCircle extends StatelessWidget {
   const PlayerActionCircle({
     super.key,
@@ -166,6 +232,7 @@ class PlayerActionCircle extends StatelessWidget {
     required this.onTap,
     this.iconSize = 22,
     this.color,
+    this.hoverColor,
     this.iconQuarterTurns = 0,
   });
 
@@ -175,12 +242,15 @@ class PlayerActionCircle extends StatelessWidget {
   final double iconSize;
   final Color? color;
 
+  /// hover 时图标的提亮色（默认 `#fff`；喜欢态红心传主色，保持 hover 不变色）。
+  final Color? hoverColor;
+
   /// 原版 `.zt-more-glyph { transform: rotate(90deg) }`：三点图标旋转为竖向。
   final int iconQuarterTurns;
 
   @override
   Widget build(BuildContext context) {
-    Widget glyph = Icon(icon, size: iconSize, color: color ?? Colors.white.withValues(alpha: 0.92));
+    Widget glyph = Icon(icon, size: iconSize);
     if (iconQuarterTurns != 0) {
       glyph = RotatedBox(quarterTurns: iconQuarterTurns, child: glyph);
     }
@@ -191,6 +261,10 @@ class PlayerActionCircle extends StatelessWidget {
       color: Colors.white.withValues(alpha: 0.14),
       hoverColor: Colors.white.withValues(alpha: 0.20),
       pressedScale: 0.92,
+      pressDuration: const Duration(milliseconds: 260),
+      pressCurve: _thumbSpringCurve,
+      foreground: color ?? Colors.white.withValues(alpha: 0.92),
+      hoverForeground: hoverColor ?? Colors.white,
       child: glyph,
     );
   }
@@ -251,7 +325,12 @@ class PlayerGlassIconButton extends StatelessWidget {
       semanticLabel: semanticLabel,
       hoverColor: Colors.white.withValues(alpha: 0.09),
       pressedScale: 0.9,
-      child: Icon(icon, size: 20, color: Colors.white.withValues(alpha: 0.72)),
+      pressDuration: const Duration(milliseconds: 260),
+      pressCurve: _thumbSpringCurve,
+      // 原版 `.ly-ctrl-btn:hover { color: #fff }`，基色 `.72`。
+      foreground: Colors.white.withValues(alpha: 0.72),
+      hoverForeground: Colors.white,
+      child: Icon(icon, size: 20),
     );
   }
 }
@@ -474,11 +553,16 @@ class _PlayerVolumePillState extends State<PlayerVolumePill> {
                   onTap: _toggleOpen,
                   semanticLabel: _open ? (volume > 0 ? '静音' : '取消静音') : '展开音量调节',
                   pressedScale: 0.9,
+                  // 原版：收起态 hover 给 9% 底 + 图标提亮到 var(--text)。
+                  hoverColor: _open ? null : Colors.white.withValues(alpha: 0.09),
+                  pressDuration: const Duration(milliseconds: 260),
+                  pressCurve: _thumbSpringCurve,
+                  foreground: iconColor,
+                  hoverForeground: _open ? null : Colors.white,
                   // 原版 `volume-full` / `volume-off` 按音量切换图标。
                   child: Icon(
                     volume > 0 ? Icons.volume_up : Icons.volume_off,
                     size: 22,
-                    color: iconColor,
                   ),
                 ),
               ],
@@ -556,7 +640,8 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
         final trackColor = Colors.white.withValues(alpha: mobile ? 0.24 : ((_hovering || _dragging) ? 0.30 : 0.22));
         final fillColor = Colors.white.withValues(alpha: mobile ? 1.0 : 0.94);
         final thumbSize = mobile ? 18.0 : 14.0;
-        final showThumb = _hovering || _dragging;
+        // 原版 `.pb-thumb[hidden]`：桌面端未开始播放（time ≤ 0）时不显示拇指，拖拽除外。
+        final showThumb = (_hovering || _dragging) && (mobile || _dragging || position > 0);
         final trackDuration = ZtMotion.effective(context, const Duration(milliseconds: 180));
         final railDuration = ZtMotion.effective(context, const Duration(milliseconds: 240));
 
@@ -787,56 +872,80 @@ class PlayerDesktopPlayRow extends StatelessWidget {
     final EdgeInsets padding = EdgeInsets.symmetric(vertical: (6 * scale).clamp(2.0, 8.0).toDouble());
 
     Widget buildRow(double width) {
+      // 原版 `.ly-ctrl-btn`：基色 `.78` → hover `#fff` + 底色 `.08`；
+      // `.active`（循环/队列选中）走主色且不升起底色；`:active { scale: .88 }` 260ms 弹簧。
+      Widget controlButton({
+        required IconData glyph,
+        required double glyphSize,
+        required String label,
+        required VoidCallback onTap,
+        Color? foreground,
+        Color? hoverForeground,
+        bool active = false,
+      }) {
+        return PlayerPressableCircle(
+          size: ctrl,
+          onTap: onTap,
+          semanticLabel: label,
+          hoverColor: active ? null : Colors.white.withValues(alpha: 0.08),
+          pressedScale: 0.88,
+          pressDuration: const Duration(milliseconds: 260),
+          pressCurve: _thumbSpringCurve,
+          foreground: foreground ?? ctrlColor,
+          hoverForeground: hoverForeground ?? (active ? c.accent : Colors.white),
+          child: Icon(glyph, size: glyphSize),
+        );
+      }
+
       return Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          PlayerPressableCircle(
-            size: ctrl,
-            onTap: onCycleMode,
-            semanticLabel: mode == PlayerControlMode.list
+          controlButton(
+            glyph: modeIcon,
+            glyphSize: iconSize,
+            label: mode == PlayerControlMode.list
                 ? '顺序播放'
                 : mode == PlayerControlMode.repeat
                     ? '单曲循环'
                     : '随机播放',
-            hoverColor: Colors.white.withValues(alpha: 0.08),
-            pressedScale: 0.88,
-            child: Icon(modeIcon, size: iconSize, color: modeActive ? c.accent : ctrlColor),
+            onTap: onCycleMode,
+            active: modeActive,
+            foreground: modeActive ? c.accent : null,
           ),
-          PlayerPressableCircle(
-            size: ctrl,
+          controlButton(
+            glyph: Icons.skip_previous_rounded,
+            glyphSize: skipSize,
+            label: '上一首',
             onTap: onPrevious,
-            semanticLabel: '上一首',
-            hoverColor: Colors.white.withValues(alpha: 0.08),
-            pressedScale: 0.88,
-            child: Icon(Icons.skip_previous_rounded, size: skipSize, color: ctrlColor),
           ),
           PlayerPressableCircle(
             size: playSize,
             onTap: onTogglePlay,
             semanticLabel: playing ? '暂停' : '播放',
             pressedScale: 0.88,
+            pressDuration: const Duration(milliseconds: 260),
+            pressCurve: _thumbSpringCurve,
+            // 原版 `.ly-play-btn:hover { background: transparent }`：只有按压缩放。
+            foreground: Colors.white,
             child: Icon(
               playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
               size: playing ? playIcon : playIcon * 1.06,
-              color: Colors.white,
             ),
           ),
-          PlayerPressableCircle(
-            size: ctrl,
+          controlButton(
+            glyph: Icons.skip_next_rounded,
+            glyphSize: skipSize,
+            label: '下一首',
             onTap: onNext,
-            semanticLabel: '下一首',
-            hoverColor: Colors.white.withValues(alpha: 0.08),
-            pressedScale: 0.88,
-            child: Icon(Icons.skip_next_rounded, size: skipSize, color: ctrlColor),
           ),
-          PlayerPressableCircle(
-            size: ctrl,
-            onTap: onQueue,
-            semanticLabel: '播放列表',
-            hoverColor: Colors.white.withValues(alpha: 0.08),
-            pressedScale: 0.88,
+          controlButton(
             // 原版队列键用 `Icon name="list"`（左对齐横线组），非 queue_music。
-            child: Icon(Icons.notes, size: iconSize, color: queueActive ? c.accent : ctrlColor),
+            glyph: Icons.notes,
+            glyphSize: iconSize,
+            label: '播放列表',
+            onTap: onQueue,
+            active: queueActive,
+            foreground: queueActive ? c.accent : null,
           ),
         ],
       );
@@ -883,22 +992,28 @@ class PlayerMobilePlayRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
+        // 移动端 `.am-ctrl-btn:active`：`scale(.94)` + `rgba(255,255,255,.12)` 底色，
+        // 时长走 `--motion-press`（100ms）。
         PlayerPressableCircle(
           size: 48,
           onTap: onPrevious,
           semanticLabel: '上一首',
           pressedScale: 0.94,
-          child: Icon(Icons.skip_previous_rounded, size: ctrlIcon, color: Colors.white.withValues(alpha: 0.95)),
+          pressedColor: Colors.white.withValues(alpha: 0.12),
+          pressDuration: const Duration(milliseconds: 100),
+          foreground: Colors.white.withValues(alpha: 0.95),
+          child: Icon(Icons.skip_previous_rounded, size: ctrlIcon),
         ),
         PlayerPressableCircle(
           size: playSize,
           onTap: onTogglePlay,
           semanticLabel: playing ? '暂停' : '播放',
           pressedScale: 0.94,
+          pressDuration: const Duration(milliseconds: 100),
+          foreground: Colors.white,
           child: Icon(
             playing ? Icons.pause : Icons.play_arrow_rounded,
             size: playIcon,
-            color: Colors.white,
           ),
         ),
         PlayerPressableCircle(
@@ -906,7 +1021,10 @@ class PlayerMobilePlayRow extends StatelessWidget {
           onTap: onNext,
           semanticLabel: '下一首',
           pressedScale: 0.94,
-          child: Icon(Icons.skip_next_rounded, size: ctrlIcon, color: Colors.white.withValues(alpha: 0.95)),
+          pressedColor: Colors.white.withValues(alpha: 0.12),
+          pressDuration: const Duration(milliseconds: 100),
+          foreground: Colors.white.withValues(alpha: 0.95),
+          child: Icon(Icons.skip_next_rounded, size: ctrlIcon),
         ),
       ],
     );

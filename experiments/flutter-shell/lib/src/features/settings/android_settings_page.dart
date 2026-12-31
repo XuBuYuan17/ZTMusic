@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import 'settings_kit.dart';
 
@@ -185,33 +184,31 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final pad = widget.isMobile ? 16.0 : 8.0;
     final isAndroid = Theme.of(context).platform == TargetPlatform.android;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
-      children: [
-        ZtPageTitle(
-          title: 'Android 功能',
-          showBrand: widget.isMobile,
-          onBack: widget.onBack,
-        ),
-        const SizedBox(height: 18),
+    return SettingsSubpage(
+      title: 'Android 功能',
+      isMobile: widget.isMobile,
+      onBack: widget.onBack,
+      children: <Widget>[
         _platformNote(c, isAndroid),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('系统集成'),
         _lyricsCard(c),
-        const SizedBox(height: 14),
+        const SizedBox(height: 24),
         _bluetoothCard(c),
-        const SizedBox(height: 14),
+        const SizedBox(height: 24),
         _playbackCard(c),
-        const SizedBox(height: 14),
+        const SizedBox(height: 24),
         _dockCard(c),
-        const SizedBox(height: 12),
-        Text(
-          '以上开关只改变本页状态：实验壳未接入 Media3 原生播放链与悬浮窗服务，'
-          '不会创建真实窗口、发送系统权限请求或写入 MediaSession。',
-          style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            '以上开关只改变本页状态：实验壳未接入 Media3 原生播放链与悬浮窗服务，'
+            '不会创建真实窗口、发送系统权限请求或写入 MediaSession。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+          ),
         ),
       ],
     );
@@ -223,13 +220,12 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
       decoration: BoxDecoration(
         color: isAndroid ? c.accentSoft : c.layer,
         borderRadius: BorderRadius.circular(ZtRadii.md),
-        border: Border.all(color: c.divider),
       ),
       child: Row(
-        children: [
+        children: <Widget>[
           Icon(
             isAndroid ? Icons.android : Icons.info_outline,
-            size: 18,
+            size: 21,
             color: isAndroid ? c.accent : c.textTertiary,
           ),
           const SizedBox(width: 10),
@@ -239,7 +235,7 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
                   ? '本页项目仅在 Android 生效，用于系统集成与悬浮歌词。'
                   : '仅在 Android 生效：当前运行平台不是 Android，'
                       '以下开关保留界面与状态演示。',
-              style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+              style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
             ),
           ),
         ],
@@ -250,13 +246,13 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
   Widget _lyricsCard(ZtColors c) {
     final overlayOn = _granted && _overlayEnabled;
     return SettingsCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            children: <Widget>[
               Container(
                 width: 42,
                 height: 42,
@@ -265,13 +261,13 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
                   color: c.accentSoft,
                   borderRadius: BorderRadius.circular(ZtRadii.md),
                 ),
-                child: Icon(Icons.lyrics_outlined, size: 20, color: c.accent),
+                child: Icon(Icons.lyrics_outlined, size: 21, color: c.accent),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  children: <Widget>[
                     Text(
                       'ANDROID · DESKTOP LYRICS',
                       style: TextStyle(
@@ -285,15 +281,16 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
                     Text(
                       '桌面歌词',
                       style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
                         color: c.text,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '把当前歌词悬浮在其他应用上方，音乐播放本身不依赖此权限。',
-                      style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+                      style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
                     ),
                   ],
                 ),
@@ -313,26 +310,26 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
             decoration: BoxDecoration(
               color: c.layer,
               borderRadius: BorderRadius.circular(ZtRadii.md),
-              border: Border.all(color: c.divider),
             ),
             child: Row(
-              children: [
+              children: <Widget>[
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                    children: <Widget>[
                       Text(
                         overlayOn ? '桌面歌词正在显示' : '显示桌面歌词',
                         style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 17,
+                          height: 1.4,
+                          fontWeight: FontWeight.w400,
                           color: c.text,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(
                         _overlayDescription,
-                        style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.45),
+                        style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
                       ),
                     ],
                   ),
@@ -346,23 +343,35 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
               ],
             ),
           ),
-          if (!_serviceReady) ...[
+          if (!_serviceReady) ...<Widget>[
             const SizedBox(height: 12),
             _unavailablePanel(c),
-          ] else if (_awaitingPermission || !_granted) ...[
+          ] else if (_awaitingPermission || !_granted) ...<Widget>[
             const SizedBox(height: 12),
             _permissionPanel(c),
           ],
-          if (overlayOn && _serviceReady) ...[
+          if (overlayOn && _serviceReady) ...<Widget>[
             const SizedBox(height: 12),
             _overlayStyleSection(
               c,
               '交互方式',
               '控制悬浮歌词是否可移动、可点击，以及是否显示翻译',
-              [
-                _chip('锁定位置', _locked, () => setState(() => _locked = !_locked)),
-                _chip('点击穿透', _through, () => setState(() => _through = !_through)),
-                _chip('双语歌词', _bilingual, () => setState(() => _bilingual = !_bilingual)),
+              <Widget>[
+                SettingsChoiceChip(
+                  label: '锁定位置',
+                  selected: _locked,
+                  onTap: () => setState(() => _locked = !_locked),
+                ),
+                SettingsChoiceChip(
+                  label: '点击穿透',
+                  selected: _through,
+                  onTap: () => setState(() => _through = !_through),
+                ),
+                SettingsChoiceChip(
+                  label: '双语歌词',
+                  selected: _bilingual,
+                  onTap: () => setState(() => _bilingual = !_bilingual),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -391,21 +400,21 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
               c,
               '字体风格',
               '仅影响 Android 桌面悬浮歌词',
-              [
+              <Widget>[
                 for (var i = 0; i < _fontStyles.length; i++)
-                  _chip(
-                    _fontStyles[i],
-                    _fontStyle == i,
-                    () => setState(() => _fontStyle = i),
+                  SettingsChoiceChip(
+                    label: _fontStyles[i],
+                    selected: _fontStyle == i,
+                    onTap: () => setState(() => _fontStyle = i),
                   ),
               ],
             ),
           ],
-          if (_overlayStatus.isNotEmpty) ...[
+          if (_overlayStatus.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
             Text(
               _overlayStatus,
-              style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+              style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
             ),
           ],
         ],
@@ -421,7 +430,7 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
         borderRadius: BorderRadius.circular(ZtRadii.md),
       ),
       child: Row(
-        children: [
+        children: <Widget>[
           Container(
             width: 30,
             height: 30,
@@ -439,17 +448,22 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+              children: <Widget>[
                 Text(
                   _awaitingPermission ? '等待系统设置' : '授予悬浮窗权限',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.text),
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.4,
+                    fontWeight: FontWeight.w500,
+                    color: c.text,
+                  ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   _awaitingPermission
                       ? '在系统页面打开「显示在其他应用上层」，然后直接返回哲听。'
                       : '只有你主动开启桌面歌词时才会进入系统授权页，不会在进入设置页时打扰你。',
-                  style: TextStyle(fontSize: 11.5, color: c.textSecondary, height: 1.5),
+                  style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
                 ),
               ],
             ),
@@ -474,21 +488,26 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
         borderRadius: BorderRadius.circular(ZtRadii.md),
       ),
       child: Row(
-        children: [
+        children: <Widget>[
           const Icon(Icons.error_outline, size: 22, color: Color(0xFFFF7675)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+              children: <Widget>[
                 Text(
                   '原生服务暂不可用',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.text),
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.4,
+                    fontWeight: FontWeight.w500,
+                    color: c.text,
+                  ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   '这不会影响普通音乐播放。可以重试同步桌面歌词权限和服务状态。',
-                  style: TextStyle(fontSize: 11.5, color: c.textSecondary, height: 1.5),
+                  style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
                 ),
               ],
             ),
@@ -509,13 +528,13 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
 
   Widget _bluetoothCard(ZtColors c) {
     return SettingsCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            children: <Widget>[
               Container(
                 width: 42,
                 height: 42,
@@ -524,13 +543,13 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
                   color: c.accentSoft,
                   borderRadius: BorderRadius.circular(ZtRadii.md),
                 ),
-                child: Icon(Icons.bluetooth_audio, size: 20, color: c.accent),
+                child: Icon(Icons.bluetooth_audio, size: 21, color: c.accent),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  children: <Widget>[
                     Text(
                       'ANDROID · BLUETOOTH / ISLAND',
                       style: TextStyle(
@@ -544,8 +563,9 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
                     Text(
                       '蓝牙 / 灵动岛歌词',
                       style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
                         color: c.text,
                       ),
                     ),
@@ -553,7 +573,7 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
                     Text(
                       '把当前歌词行写入 MediaSession 标题，供车机、蓝牙 AVRCP、锁屏歌词'
                       '与状态栏/灵动岛模块读取。',
-                      style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+                      style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
                     ),
                   ],
                 ),
@@ -572,27 +592,27 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
             decoration: BoxDecoration(
               color: c.layer,
               borderRadius: BorderRadius.circular(ZtRadii.md),
-              border: Border.all(color: c.divider),
             ),
             child: Row(
-              children: [
+              children: <Widget>[
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                    children: <Widget>[
                       Text(
                         _btEnabled ? '正在发送当前歌词行' : '启用 MediaSession / 蓝牙歌词',
                         style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 17,
+                          height: 1.4,
+                          fontWeight: FontWeight.w400,
                           color: c.text,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(
                         '只在歌词换行时更新；关闭后会恢复原歌名。开启后系统媒体通知也可能显示'
                         '当前歌词，这是兼容 AVRCP 的预期行为。',
-                        style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.45),
+                        style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
                       ),
                     ],
                   ),
@@ -606,11 +626,11 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
               ],
             ),
           ),
-          if (_btStatus.isNotEmpty) ...[
+          if (_btStatus.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
             Text(
               _btStatus,
-              style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+              style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
             ),
           ],
         ],
@@ -620,9 +640,9 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
 
   Widget _playbackCard(ZtColors c) {
     return SettingsCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: EdgeInsets.zero,
       child: Column(
-        children: [
+        children: <Widget>[
           _switchRow(
             'Android 原生播放器',
             '使用 Media3 原生播放链，不依赖 WebView；关闭后桌面歌词服务不可用',
@@ -640,7 +660,7 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
             }),
             Icons.play_circle_outline,
           ),
-          Divider(height: 1, color: c.divider),
+          const SettingsDivider(),
           _switchRow(
             '通知栏与锁屏控制',
             '在系统通知与锁屏显示上一首、暂停与下一首',
@@ -648,7 +668,7 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
             (v) => setState(() => _mediaNotification = v),
             Icons.notifications_active_outlined,
           ),
-          Divider(height: 1, color: c.divider),
+          const SettingsDivider(),
           _switchRow(
             '后台继续播放',
             '应用进入后台或锁屏后不中断播放',
@@ -656,7 +676,7 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
             (v) => setState(() => _backgroundPlay = v),
             Icons.backpack_outlined,
           ),
-          Divider(height: 1, color: c.divider),
+          const SettingsDivider(),
           _switchRow(
             '拔出耳机自动暂停',
             '有线耳机拔出或蓝牙音频断开时暂停，避免误播',
@@ -664,7 +684,7 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
             (v) => setState(() => _headsetPause = v),
             Icons.headphones_outlined,
           ),
-          Divider(height: 1, color: c.divider),
+          const SettingsDivider(),
           _switchRow(
             '音量均衡（实验）',
             '根据歌曲响度信息降低音量，不支持的音源保持原音量',
@@ -679,18 +699,23 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
 
   Widget _dockCard(ZtColors c) {
     return SettingsCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Text(
             '移动底栏',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c.text),
+            style: TextStyle(
+              fontSize: 17,
+              height: 1.4,
+              fontWeight: FontWeight.w400,
+              color: c.text,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
             '悬浮底栏将播放器和导航放在一起；导航图标可拖动排序。',
-            style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
           ),
           const SizedBox(height: 14),
           _optionGroup(c, '底栏样式', _dockLayouts, _dockLayout, (i) {
@@ -702,16 +727,21 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
           }),
           const SizedBox(height: 12),
           Row(
-            children: [
+            children: <Widget>[
               Expanded(
                 child: Text(
                   '导航图标',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
+                  style: TextStyle(
+                    fontSize: 17,
+                    height: 1.4,
+                    fontWeight: FontWeight.w400,
+                    color: c.text,
+                  ),
                 ),
               ),
               Text(
                 '已选 ${_dockTabs.length} / $_maxDockTabs',
-                style: TextStyle(fontSize: 12, color: c.textTertiary),
+                style: TextStyle(fontSize: 13, color: c.textSecondary),
               ),
             ],
           ),
@@ -719,12 +749,12 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [
+            children: <Widget>[
               for (final tab in _allDockTabs)
-                _chip(
-                  tab == '设置' ? '设置 · 始终显示' : tab,
-                  _dockTabs.contains(tab),
-                  () => _toggleDockTab(tab),
+                SettingsChoiceChip(
+                  label: tab == '设置' ? '设置 · 始终显示' : tab,
+                  selected: _dockTabs.contains(tab),
+                  onTap: () => _toggleDockTab(tab),
                 ),
             ],
           ),
@@ -732,7 +762,7 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
           Text(
             '开启页面后可拖动右侧按钮调整顺序；设置始终显示。'
             '未显示的页面可从设置页右上角的导航菜单进入。',
-            style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
           ),
           const SizedBox(height: 12),
           Align(
@@ -762,25 +792,34 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+      children: <Widget>[
         Row(
-          children: [
+          children: <Widget>[
             Expanded(
               child: Text(
                 label,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
+                style: TextStyle(
+                  fontSize: 17,
+                  height: 1.4,
+                  fontWeight: FontWeight.w400,
+                  color: c.text,
+                ),
               ),
             ),
-            Text(options[index], style: TextStyle(fontSize: 12, color: c.textSecondary)),
+            Text(options[index], style: TextStyle(fontSize: 13, color: c.textSecondary)),
           ],
         ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: [
+          children: <Widget>[
             for (var i = 0; i < options.length; i++)
-              _chip(options[i], index == i, () => onSelect(i)),
+              SettingsChoiceChip(
+                label: options[i],
+                selected: index == i,
+                onTap: () => onSelect(i),
+              ),
           ],
         ),
       ],
@@ -798,19 +837,23 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
       decoration: BoxDecoration(
         color: c.layer,
         borderRadius: BorderRadius.circular(ZtRadii.md),
-        border: Border.all(color: c.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Text(
             title,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
+            style: TextStyle(
+              fontSize: 17,
+              height: 1.4,
+              fontWeight: FontWeight.w400,
+              color: c.text,
+            ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
             desc,
-            style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.45),
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
           ),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: chips),
@@ -831,16 +874,24 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+      children: <Widget>[
         Row(
-          children: [
+          children: <Widget>[
             Expanded(
-              child: Text(title, style: TextStyle(fontSize: 13, color: c.text)),
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 17,
+                  height: 1.4,
+                  fontWeight: FontWeight.w400,
+                  color: c.text,
+                ),
+              ),
             ),
             Text(
               valueLabel,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: c.accent,
               ),
@@ -911,56 +962,24 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
     return ZtPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
+      hoverColor: c.hover,
+      pressedScale: 0.97,
       semanticLabel: label,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: const BoxConstraints(minHeight: 36),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: c.elevated,
+          color: c.accentSoft,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
             color: c.accent,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _chip(String label, bool selected, VoidCallback? onTap) {
-    final c = ZtColors.of(context);
-    return ZtPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      semanticLabel: label,
-      child: AnimatedContainer(
-        duration: ZtMotion.effective(context, ZtMotion.fast),
-        curve: ZtMotion.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? c.accentSoft : c.layer,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? c.accent : c.divider),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (selected) ...[
-              Icon(Icons.check, size: 13, color: c.accent),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? c.accent : c.textSecondary,
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -973,15 +992,12 @@ class _AndroidSettingsPageState extends State<AndroidSettingsPage> {
     ValueChanged<bool> onChanged,
     IconData icon,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: SettingsSwitchRow(
-        title: title,
-        subtitle: subtitle,
-        value: value,
-        onChanged: onChanged,
-        icon: icon,
-      ),
+    return SettingsSwitchRow(
+      title: title,
+      subtitle: subtitle,
+      value: value,
+      onChanged: onChanged,
+      icon: icon,
     );
   }
 }

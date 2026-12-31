@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import 'settings_kit.dart';
 
@@ -38,46 +38,45 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final pad = widget.isMobile ? 16.0 : 8.0;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
-      children: [
-        ZtPageTitle(title: '播放设置', showBrand: widget.isMobile, onBack: widget.onBack),
-        const SizedBox(height: 18),
+    return SettingsSubpage(
+      title: '播放设置',
+      isMobile: widget.isMobile,
+      onBack: widget.onBack,
+      children: <Widget>[
         const SettingsSectionTitle('播放行为'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: EdgeInsets.zero,
           child: Column(
-            children: [
+            children: <Widget>[
               _switchRow(
                 '自动播放下一首',
                 '当前歌曲结束后自动播放队列中的下一首',
                 _autoNext,
                 (v) => setState(() => _autoNext = v),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '预加载',
                 '提前缓冲队列中的下一首歌曲，减少等待',
                 _preload,
                 (v) => setState(() => _preload = v),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '淡入淡出',
                 '切歌时音量平滑过渡，避免突兀',
                 _crossfade,
                 (v) => setState(() => _crossfade = v),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '无缝衔接',
                 '自动跳过相邻歌曲间多余的静音间隙',
                 _gapless,
                 (v) => setState(() => _gapless = v),
               ),
-              Divider(height: 1, color: c.divider),
+              const SettingsDivider(),
               _switchRow(
                 '记住播放进度',
                 '重启应用后恢复上次播放的歌曲与位置',
@@ -87,47 +86,58 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         const SettingsSectionTitle('音质偏好'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: EdgeInsets.zero,
           child: Column(
-            children: [
-              for (var i = 0; i < _qualities.length; i++) ...[
-                if (i > 0) Divider(height: 1, color: c.divider),
+            children: <Widget>[
+              for (var i = 0; i < _qualities.length; i++) ...<Widget>[
+                if (i > 0) const SettingsDivider(),
                 ZtPressable(
                   onTap: () => setState(() => _quality = i),
-                  borderRadius: BorderRadius.circular(ZtRadii.sm),
+                  hoverColor: c.hover,
+                  pressedScale: 0.995,
                   semanticLabel: '音质 ${_qualities[i]}',
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: AnimatedContainer(
+                    duration: ZtMotion.effective(context, ZtMotion.fast),
+                    curve: ZtMotion.standard,
+                    constraints: const BoxConstraints(minHeight: 54),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: _quality == i ? c.accentSoft : Colors.transparent,
+                    ),
                     child: Row(
-                      children: [
+                      children: <Widget>[
                         SettingsRadioDot(selected: _quality == i),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                            children: <Widget>[
                               Text(
                                 _qualities[i],
                                 style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: _quality == i
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
+                                  fontSize: 17,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w400,
                                   color: c.text,
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 4),
                               Text(
                                 _qualityDescs[i],
-                                style: TextStyle(fontSize: 12, color: c.textTertiary),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.5,
+                                  color: c.textSecondary,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        if (i == 4)
+                        if (i == 4) ...<Widget>[
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
@@ -146,6 +156,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage> {
                               ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -154,10 +165,13 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          '以上选项均为本地演示状态，重启后恢复默认；音质偏好不会实际影响播放。',
-          style: TextStyle(fontSize: 12, color: c.textTertiary, height: 1.5),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            '以上选项均为本地演示状态，重启后恢复默认；音质偏好不会实际影响播放。',
+            style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.5),
+          ),
         ),
       ],
     );
@@ -169,14 +183,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage> {
     bool value,
     ValueChanged<bool> onChanged,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: SettingsSwitchRow(
-        title: title,
-        subtitle: subtitle,
-        value: value,
-        onChanged: onChanged,
-      ),
+    return SettingsSwitchRow(
+      title: title,
+      subtitle: subtitle,
+      value: value,
+      onChanged: onChanged,
     );
   }
 }

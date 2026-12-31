@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -319,7 +320,7 @@ List<_DemoRow> _buildDemoRows() {
 }
 
 /// `.message-item`：头像（含未读点）+ 昵称与分类标签 + 时间 + 摘要 + 未读数。
-class _MessageRow extends StatelessWidget {
+class _MessageRow extends StatefulWidget {
   const _MessageRow({
     required this.row,
     required this.mobile,
@@ -331,86 +332,115 @@ class _MessageRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_MessageRow> createState() => _MessageRowState();
+}
+
+class _MessageRowState extends State<_MessageRow> {
+  /// `.message-item`（`components/messages/MessageList.svelte:294-320`）：
+  /// `transition: background 150ms var(--ease-out), border-color 150ms var(--ease-out)`，
+  /// hover 底色 `color-mix(bg-hover 78%, transparent)`、描边
+  /// `color-mix(border 48%, transparent)`；手持端原版把 hover 底色/描边清空（484 行）。
+  static const Duration _hoverDuration = Duration(milliseconds: 150);
+
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final ZtColors c = ZtColors.of(context);
+    final _DemoRow row = widget.row;
+    final bool mobile = widget.mobile;
+    final bool reduced = ZtMotion.reduced(context);
+    final bool hovered = _hovered && !reduced && !mobile;
     final bool unread = row.unread > 0;
-    return ZtPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(mobile ? 0 : ZtRadii.lg),
-      hoverColor: mobile ? null : c.hover,
-      pressedScale: 0.99,
-      semanticLabel: '${row.kind}：${row.name}',
-      child: Container(
-        constraints: BoxConstraints(minHeight: mobile ? 72 : 56),
-        padding: mobile
-            ? const EdgeInsets.symmetric(vertical: 10)
-            : const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-        decoration: BoxDecoration(
-          color: unread && !mobile ? c.accentSoft : Colors.transparent,
-          borderRadius: BorderRadius.circular(mobile ? 0 : ZtRadii.lg),
-          // 原版：手持端只有下边框；桌面端整圈边框，未读时描强调色。
-          border: mobile
-              ? Border(bottom: BorderSide(color: c.divider))
-              : Border.all(
-                  color: unread ? c.accent.withValues(alpha: 0.28) : Colors.transparent,
-                ),
-        ),
-        child: Row(
-          children: <Widget>[
-            _Avatar(unread: unread, mobile: mobile, kind: row.kind),
-            SizedBox(width: mobile ? 12 : 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          row.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: mobile ? 15 : 14,
-                            fontWeight: mobile ? FontWeight.w500 : FontWeight.w700,
-                            // 原版只在手持端把未读昵称染成强调色。
-                            color: unread && mobile ? c.accent : c.text,
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: ZtPressable(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(mobile ? 0 : ZtRadii.lg),
+        pressedScale: 0.99,
+        semanticLabel: '${row.kind}：${row.name}',
+        child: AnimatedContainer(
+          duration: reduced ? Duration.zero : _hoverDuration,
+          curve: Curves.easeOut,
+          constraints: BoxConstraints(minHeight: mobile ? 72 : 56),
+          padding: mobile
+              ? const EdgeInsets.symmetric(vertical: 10)
+              : const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          decoration: BoxDecoration(
+            // 未读底色 `color-mix(accent 9%, surface)`（= accentSoft）优先，hover 再叠。
+            color: hovered
+                ? c.hover.withValues(alpha: c.hover.a * 0.78)
+                : (unread && !mobile ? c.accentSoft : Colors.transparent),
+            borderRadius: BorderRadius.circular(mobile ? 0 : ZtRadii.lg),
+            // 原版：手持端只有下边框；桌面端整圈边框，未读时描强调色。
+            border: mobile
+                ? Border(bottom: BorderSide(color: c.divider))
+                : Border.all(
+                    color: unread
+                        ? c.accent.withValues(alpha: 0.28)
+                        : hovered
+                            ? c.divider.withValues(alpha: c.divider.a * 0.48)
+                            : Colors.transparent,
+                  ),
+          ),
+          child: Row(
+            children: <Widget>[
+              _Avatar(unread: unread, mobile: mobile, kind: row.kind),
+              SizedBox(width: mobile ? 12 : 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            row.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: mobile ? 15 : 14,
+                              fontWeight: mobile ? FontWeight.w500 : FontWeight.w700,
+                              // 原版只在手持端把未读昵称染成强调色。
+                              color: unread && mobile ? c.accent : c.text,
+                            ),
                           ),
                         ),
-                      ),
-                      if (!mobile) ...<Widget>[
-                        const SizedBox(width: 7),
-                        _KindBadge(label: row.kind),
-                      ],
-                      const SizedBox(width: 12),
-                      Text(
-                        row.time,
-                        style: TextStyle(
-                          fontSize: mobile ? 11 : 11.5,
-                          color: c.textTertiary,
+                        if (!mobile) ...<Widget>[
+                          const SizedBox(width: 7),
+                          _KindBadge(label: row.kind),
+                        ],
+                        const SizedBox(width: 12),
+                        Text(
+                          row.time,
+                          style: TextStyle(
+                            fontSize: mobile ? 11 : 11.5,
+                            color: c.textTertiary,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    row.body,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: mobile ? 1.4 : 1.2,
-                      color: c.textSecondary,
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 3),
+                    Text(
+                      row.body,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: mobile ? 1.4 : 1.2,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (unread) ...<Widget>[
-              const SizedBox(width: 10),
-              _UnreadCount(count: row.unread, mobile: mobile),
+              if (unread) ...<Widget>[
+                const SizedBox(width: 10),
+                _UnreadCount(count: row.unread, mobile: mobile),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -675,10 +705,15 @@ class _RoundIconButton extends StatelessWidget {
           shape: BoxShape.circle,
           border: Border.all(color: c.divider),
         ),
-        child: Icon(
-          icon,
-          size: 16,
-          color: busy ? c.accent : c.text,
+        // `.icon-btn[aria-busy="true"] svg`（pages/pc/Messages.svelte:268）
+        // `animation: spin 0.8s linear infinite`。
+        child: _Spinning(
+          spinning: busy,
+          child: Icon(
+            icon,
+            size: 16,
+            color: busy ? c.accent : c.text,
+          ),
         ),
       ),
     );
@@ -686,58 +721,189 @@ class _RoundIconButton extends StatelessWidget {
 }
 
 /// `.messages-skeleton`：刷新时的 6 行占位。
-class _Skeleton extends StatelessWidget {
+///
+/// 扫光对照 `styles/loading.css:17-33,52-54`：`.skeleton-block/.skeleton-line` 的
+/// `::after` 是 `linear-gradient(90deg, transparent, white 14%, transparent)`，
+/// `animation: skeletonShimmer 1.15s var(--ease-out) infinite`，从 `translate3d(-100%)`
+/// 扫到 `translate3d(100%)`，每行按 `--skeleton-delay` 错开相位。
+/// 循环动画在 FLUTTER_TEST（会让 `pumpAndSettle` 卡死）与 reduced-motion 下不出。
+class _Skeleton extends StatefulWidget {
   const _Skeleton();
+
+  @override
+  State<_Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixin {
+  static final bool _animationsEnabled =
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1150),
+  );
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!_animationsEnabled || ZtMotion.reduced(context)) return;
+    _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final ZtColors c = ZtColors.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-      child: Column(
-        children: <Widget>[
-          for (var i = 0; i < 6; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: c.hover,
-                      shape: BoxShape.circle,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) => Column(
+          children: <Widget>[
+            for (var i = 0; i < 6; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  children: <Widget>[
+                    _block(c, 44, 44, radius: 999, phase: i / 6),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          _block(c, 160, 12, radius: ZtRadii.sm / 2, phase: i / 6),
+                          const SizedBox(height: 9),
+                          _block(c, 240, 10, radius: ZtRadii.sm / 2, phase: i / 6),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Container(
-                          width: 160,
-                          height: 12,
-                          decoration: _block(c),
-                        ),
-                        const SizedBox(height: 9),
-                        Container(
-                          width: 240,
-                          height: 10,
-                          decoration: _block(c),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  BoxDecoration _block(ZtColors c) => BoxDecoration(
-        color: c.hover,
-        borderRadius: BorderRadius.circular(ZtRadii.sm / 2),
-      );
+  Widget _block(
+    ZtColors c,
+    double width,
+    double height, {
+    required double radius,
+    required double phase,
+  }) {
+    final BorderRadius borderRadius = BorderRadius.circular(radius);
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: c.hover,
+                  borderRadius: borderRadius,
+                ),
+              ),
+            ),
+            if (_controller.isAnimating)
+              Positioned.fill(
+                child: Transform.translate(
+                  offset: Offset(
+                    -width +
+                        2 * width *
+                            Curves.easeOut
+                                .transform((_controller.value + phase) % 1),
+                    0,
+                  ),
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: <Color>[
+                          Color(0x00FFFFFF),
+                          Color(0x24FFFFFF),
+                          Color(0x00FFFFFF),
+                        ],
+                      ),
+                    ),
+                    child: SizedBox(width: width, height: height),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// busy 时图标自转，对照 `pages/pc/Messages.svelte:268`
+/// `.icon-btn[aria-busy="true"] svg { animation: spin 0.8s linear infinite }`。
+/// 常驻循环动画在 FLUTTER_TEST（`pumpAndSettle` 会卡死）与 reduced-motion 下不启动。
+class _Spinning extends StatefulWidget {
+  const _Spinning({required this.spinning, required this.child});
+
+  final bool spinning;
+  final Widget child;
+
+  @override
+  State<_Spinning> createState() => _SpinningState();
+}
+
+class _SpinningState extends State<_Spinning> with SingleTickerProviderStateMixin {
+  static final bool _animationsEnabled =
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Spinning oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.spinning != widget.spinning) _sync();
+  }
+
+  void _sync() {
+    final bool shouldSpin =
+        widget.spinning && _animationsEnabled && !ZtMotion.reduced(context);
+    if (shouldSpin) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else if (_controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_controller.isAnimating) return widget.child;
+    return RotationTransition(turns: _controller, child: widget.child);
+  }
 }
