@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
 const [pc, mobile, button, motion, renderer] = await Promise.all([
   'src/lib/components/PCPlayer.svelte',
-  'src/lib/components/AppleMusicPlayer.svelte',
+  'apps/mobile/src/components/AppleMusicPlayer.svelte',
   'src/lib/components/PlayerLikeButton.svelte',
   'src/lib/app/mobile-player-motion.ts',
   'src/lib/player-motion/renderer.ts',

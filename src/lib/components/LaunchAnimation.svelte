@@ -1,81 +1,111 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { cubicInOut } from 'svelte/easing'
+  import LaunchMark from './launch/LaunchMark.svelte'
+  import LaunchBrand from './launch/LaunchBrand.svelte'
+  import LaunchParticles from './launch/LaunchParticles.svelte'
+  import { playLaunchChime } from './launch/launch-audio.ts'
+  import {
+    LAUNCH_OUTRO_MS,
+    LAUNCH_QUICK_MS,
+    LAUNCH_STAGES,
+    LAUNCH_TOTAL_MS,
+    hasPlayedLaunch,
+    markLaunchPlayed,
+    type LaunchStage,
+  } from './launch/launch-timeline.ts'
 
-  let { onComplete }: { onComplete: () => void } = $props()
-  const noteMask = $props.id()
-  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  let { onComplete, sound = false }: { onComplete: () => void; sound?: boolean } = $props()
+
+  const motion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null
+
+  let stage = $state<LaunchStage>(1)
+  let burst = $state(0)
+  let quick = $state(false)
+  let finished = false
+
+  function finish(): void {
+    if (finished) return
+    finished = true
+    onComplete()
+  }
+
+  function onKeydown(event: KeyboardEvent): void {
+    if (event.repeat) return
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Escape') return
+    finish()
+  }
 
   function handoff(_node: HTMLElement) {
     return {
-      duration: motion.matches ? 0 : 320,
+      duration: motion?.matches ? 0 : LAUNCH_OUTRO_MS,
       easing: cubicInOut,
-      css: (visible: number, leaving: number) =>
-        'opacity:' + visible + ';--launch-brand-lift:' + (-8 * leaving) + 'px;--launch-brand-scale:' + (1 - .02 * leaving),
+      css: (visible: number) => 'opacity:' + visible,
     }
   }
 
+  function showQuick(): () => void {
+    quick = true
+    stage = 4
+    const timer = window.setTimeout(finish, LAUNCH_QUICK_MS)
+    return () => window.clearTimeout(timer)
+  }
+
   onMount(() => {
-    if (motion.matches) {
-      onComplete()
+    if (motion?.matches) {
+      quick = true
+      stage = 4
+      finish()
       return
     }
-    const completeReducedMotion = () => { if (motion.matches) onComplete() }
-    motion.addEventListener('change', completeReducedMotion)
-    const fallback = window.setTimeout(onComplete, 1870)
+    const force = typeof location !== 'undefined' && new URLSearchParams(location.search).has('launch')
+    if (!force && hasPlayedLaunch()) return showQuick()
+    markLaunchPlayed()
+
+    const timers: number[] = []
+    playLaunchChime(sound)
+    timers.push(window.setTimeout(() => { stage = 2 }, LAUNCH_STAGES[1].at))
+    timers.push(window.setTimeout(() => { stage = 3; burst += 1 }, LAUNCH_STAGES[2].at))
+    timers.push(window.setTimeout(() => { stage = 4 }, LAUNCH_STAGES[3].at))
+    timers.push(window.setTimeout(finish, LAUNCH_TOTAL_MS))
+
+    const onMotionChange = () => { if (motion?.matches) finish() }
+    motion?.addEventListener('change', onMotionChange)
     return () => {
-      window.clearTimeout(fallback)
-      motion.removeEventListener('change', completeReducedMotion)
+      timers.forEach(id => window.clearTimeout(id))
+      motion?.removeEventListener('change', onMotionChange)
     }
   })
 </script>
 
-<div class="launch-animation" role="status" aria-label="正在启动哲听" out:handoff>
-  <div class="launch-brand" aria-hidden="true">
-    <svg viewBox="0 0 1254 1254" aria-hidden="true">
-      <g transform="translate(42 24)">
-        <defs>
-          <mask id={noteMask} maskUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254">
-            <rect width="1254" height="1254" fill="black"/>
-            <path class="note-ink" pathLength="1" fill="none" stroke="white" stroke-width="142" stroke-linecap="round" stroke-linejoin="round"
-              d="M620 766 C654 722 616 677 562 711 C496 753 498 864 607 885 C729 902 775 817 749 710 C729 627 695 531 730 498 C757 482 809 610 881 569"/>
-          </mask>
-        </defs>
-        <!-- 唱片主体；所有元素均为矢量形状 -->
-        <circle class="disc" cx="645" cy="717" r="416" fill="var(--launch-ink)"/>
-        <g class="grooves" fill="none" stroke="var(--launch-paper)" stroke-width="15" stroke-linecap="round">
-          <path d="M271 704 A375 375 0 0 1 667 337"/>
-          <path d="M308 698 A338 338 0 0 1 655 375"/>
-          <path d="M1017 700 A375 375 0 0 1 609 1094"/>
-          <path d="M980 700 A338 338 0 0 1 634 1056"/>
-        </g>
-        <!-- 螺旋音符：独立路径 + 线条蒙版绘制动效 -->
-        <g mask={'url(#' + noteMask + ')'}>
-          <path fill="var(--launch-paper)" d="M665 738 C682 714 663 681 627 680 C582 679 546 713 536 756 C519 829 577 884 647 873 C723 861 743 803 718 722 C694 644 663 550 699 495 C720 461 752 448 782 482 C831 537 867 575 904 550 C897 593 850 608 807 588 C770 569 750 542 730 526 C725 563 748 625 766 693 C786 768 800 829 759 880 C708 944 609 949 531 914 C452 876 431 792 473 711 C511 636 589 610 653 647 C708 678 713 747 667 789 C644 810 608 811 590 788 C571 765 593 736 620 737 C641 738 654 748 665 738 Z"/>
-        </g>
-        <!-- 灵梦蝴蝶结：独立图层，可替换成其他角色配饰 -->
-        <g class="bow" fill="var(--launch-ink)" stroke-linejoin="round">
-          <path d="M417 284 C319 245 224 230 143 271 C130 278 135 294 148 315 C163 345 161 372 188 395 C208 410 226 431 235 458 C279 430 348 367 417 316 Z"/>
-          <path d="M438 259 C449 159 509 104 575 61 C587 54 596 81 606 107 C624 136 649 161 657 199 C661 239 665 260 679 294 C593 300 512 313 445 320 Z"/>
-          <path d="M386 325 C294 375 204 452 110 590 L164 607 L206 651 C233 579 270 507 327 435 L415 349 Z"/>
-          <path fill="var(--launch-paper)" d="M241 474 C201 509 171 550 143 588 L174 599 L195 616 C213 567 239 524 261 489 Z"/>
-          <path fill="var(--launch-paper)" d="M176 284 L215 270 L250 292 L228 325 L273 342 L257 367 L288 385 L268 427 L239 414 L252 388 L221 370 L237 344 L196 329 L216 299 Z"/>
-          <path fill="var(--launch-paper)" d="M548 98 L575 105 L555 145 L606 163 L582 199 L635 224 L615 260 L651 291 L610 294 L587 271 L607 235 L552 208 L574 174 L521 157 Z"/>
-          <g transform="rotate(-29 429 297)"><rect x="369" y="240" width="120" height="114" rx="27" fill="var(--launch-ink)"/><rect x="383" y="251" width="92" height="92" rx="22" fill="var(--launch-paper)"/></g>
-        </g>
-      </g>
-    </svg>
-    <div class="launch-wordmark" onanimationend={onComplete}>
-      <strong>哲听</strong>
-      <span>ZHETING</span>
-    </div>
+<svelte:window onkeydown={onKeydown} />
+
+<div class="launch-animation stage-{stage}" class:launch-quick={quick} data-stage={stage} role="status" aria-label="正在启动哲听" out:handoff>
+  <button class="launch-skip" type="button" aria-label="跳过启动动画" onclick={finish}></button>
+  <LaunchParticles {burst} />
+  <svg class="launch-threads" viewBox="0 0 326 660" preserveAspectRatio="none" aria-hidden="true">
+    <line class="thread-line thread-a" x1="-10" y1="70" x2="336" y2="540" />
+    <line class="thread-line thread-b" x1="336" y1="90" x2="-10" y2="520" />
+  </svg>
+  <div class="launch-core">
+    <LaunchMark />
+    <LaunchBrand />
   </div>
 </div>
 
 <style>
   .launch-animation {
-    --launch-paper: var(--launch-base, var(--bg, #0a0a0a));
-    --launch-ink: #080808;
+    --launch-ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --launch-ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+    --launch-ease-snap: cubic-bezier(0.2, 0.9, 0.25, 1.08);
+    --launch-paper: var(--launch-base, var(--bg, #0e0e10));
+    --launch-ink: var(--text, #f2f0eb);
+    --launch-sub: var(--text-secondary, #88857e);
+    --launch-accent: var(--accent, #c82528);
+    --launch-line: var(--border, rgba(24, 23, 21, 0.14));
+    --launch-paper-fill: var(--bg-elevated, #ffffff);
     position: fixed;
     inset: 0;
     z-index: 100000;
@@ -85,45 +115,46 @@
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--launch-paper);
     color: var(--launch-ink);
+    cursor: pointer;
+    user-select: none;
   }
-  :global(html[data-theme='dark']) .launch-animation { --launch-ink: #f5f5f5; }
-  .launch-brand { width: min(62vw, 43vh, 288px); text-align: center; transform: translateY(calc(-3vh + var(--launch-brand-lift, 0px))) scale(var(--launch-brand-scale, 1)); }
-  .launch-brand svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .disc, .grooves { transform-origin: 645px 717px; }
-  .bow { transform-origin: 430px 300px; }
-  .note-ink { stroke-dasharray: 1; }
-  .launch-wordmark { display: grid; gap: 7px; margin-top: clamp(9px, 2vh, 18px); }
-  .launch-wordmark strong { font-size: clamp(24px, 4.4vh, 32px); font-weight: 500; letter-spacing: .38em; padding-left: .38em; }
-  .launch-wordmark span { font-size: 11px; font-weight: 500; letter-spacing: .32em; padding-left: .32em; opacity: .7; }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .disc { animation: launch-disc .52s cubic-bezier(.16,1,.3,1) both; }
-    .grooves { animation: launch-grooves 1.02s .12s cubic-bezier(.12,.79,.22,1) both; }
-    .note-ink { animation: launch-note .72s .38s cubic-bezier(.45,.05,.22,1) both; }
-    .bow { animation: launch-bow .58s 1.02s cubic-bezier(.16,1,.3,1) both; }
-    .launch-wordmark { animation: launch-wordmark .48s 1.35s ease-out both; }
+  .launch-animation::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(rgba(0, 0, 0, 0.032) 0.7px, transparent 0.7px);
+    background-size: 14px 14px;
+  }
+  :global(html[data-theme='dark']) .launch-animation::before {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.024) 0.7px, transparent 0.7px);
   }
 
-  @keyframes launch-disc {
-    from { opacity: 0; transform: scale(.72); }
-    to { opacity: 1; transform: scale(1); }
+  .launch-skip { position: absolute; inset: 0; z-index: 3; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .launch-threads { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+  .thread-line { stroke: var(--launch-accent); stroke-width: 1.15; stroke-linecap: round; opacity: 0; transform-box: view-box; will-change: transform, opacity; }
+  .thread-a { transform-origin: -10px 70px; }
+  .thread-b { transform-origin: 336px 90px; }
+  .launch-animation.stage-1 .thread-a { opacity: 1; animation: launch-thread 520ms var(--launch-ease-out-expo) forwards; }
+  .launch-animation.stage-1 .thread-b { opacity: 1; animation: launch-thread 520ms var(--launch-ease-out-expo) 40ms forwards; }
+
+  .launch-core {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(6px, 1.4vh, 14px);
+    width: 100%;
+    height: 100%;
+    padding: 0 24px;
   }
-  @keyframes launch-grooves {
-    from { opacity: 0; transform: rotate(-250deg); }
-    25% { opacity: 1; }
-    to { opacity: 1; transform: rotate(0deg); }
-  }
-  @keyframes launch-note {
-    from { stroke-dashoffset: 1; }
-    to { stroke-dashoffset: 0; }
-  }
-  @keyframes launch-bow {
-    0% { opacity: 0; transform: translate(-42px,-125px) rotate(-10deg) scale(.93); }
-    66% { opacity: 1; transform: translate(0,6px) rotate(2deg) scale(1.015); }
-    100% { opacity: 1; transform: none; }
-  }
-  @keyframes launch-wordmark {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: none; }
+
+  @keyframes launch-thread {
+    0% { opacity: 0.25; transform: scale(0.04); }
+    55% { opacity: 1; transform: scale(1.02); }
+    80% { opacity: 0.85; transform: scale(1.04); }
+    100% { opacity: 0.2; transform: scale(1.18); }
   }
 </style>

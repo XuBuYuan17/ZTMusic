@@ -2,7 +2,7 @@
   import { onDestroy, onMount, untrack } from 'svelte'
   import DesktopPageHost from '../../src/lib/components/layout/DesktopPageHost.svelte'
   import { setLayoutMode } from '../../src/lib/utils/layout-mode.ts'
-  import MobileApp from '../../src/lib/components/MobileApp.svelte'
+  import MobileApp from '../../apps/mobile/src/components/MobileApp.svelte'
   import PlayerSurface from '../../src/lib/components/PlayerSurface.svelte'
   import MobileMiniPlayer from '../../src/lib/components/MobileMiniPlayer.svelte'
   import PlayerBar from '../../src/lib/components/PlayerBar.svelte'
@@ -18,8 +18,10 @@
   import { discoveryPlayback } from '../../src/lib/stores/discovery-playback.svelte.ts'
   import { auth } from '../../src/lib/stores/auth.svelte.ts'
   import { ncm } from '../../src/lib/api/client.ts'
+  import { provideLayoutSurface } from '../../src/lib/app/layout-surface.ts'
   let { user }: { user: { userId: number; nickname: string; avatarUrl: string } } = $props()
   const pcSurface = new URLSearchParams(window.location.search).has('pcSurface')
+  provideLayoutSurface(() => (pcSurface ? 'desktop' : 'mobile'))
   let desktopLayout = $state(pcSurface)
   let queueOpen = $state(false)
   let showPlayer = $state(false)

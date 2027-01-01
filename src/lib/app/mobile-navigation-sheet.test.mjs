@@ -88,7 +88,7 @@ callbacks.get('pointermove')(pointer('pointermove', 160, 1400))
 assert.equal(style.transform, 'translate3d(0,60px,0)', 'the daily history collection drags as one sheet')
 motion.cancel()
 
-const mobileShell = await readFile(new URL('../components/MobileApp.svelte', import.meta.url), 'utf8')
+const mobileShell = await readFile(new URL('../../../apps/mobile/src/components/MobileApp.svelte', import.meta.url), 'utf8')
 assert.match(mobileShell, /\.playlist-sheet-page \{[^}]*z-index:\s*2;/, 'every incoming sheet paints above the dimmer')
 assert.match(mobileShell, /\.playlist-sheet-page\.mobile-route-outgoing \{[^}]*z-index:\s*3;/, 'the closing sheet paints above the restored page')
 assert.match(mobileShell, /\.mobile-route-outgoing\.playlist-source-outgoing \{[^}]*z-index:\s*0;/, 'a sheet opening another sheet drops beneath the dimmer')

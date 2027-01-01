@@ -52,16 +52,15 @@
     align-items: center;
     justify-content: center;
     background: rgba(0,0,0,0.45);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
   }
   .confirm-card {
-    background: var(--bg-surface);
-    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
     padding: 28px 32px;
     max-width: 360px;
     width: 90%;
-    box-shadow: 0 16px 64px rgba(0,0,0,0.32);
+    box-shadow: var(--shadow-lg);
     animation: scaleIn var(--dur-base) var(--ease-emphasized);
   }
   .confirm-title {
@@ -93,6 +92,7 @@
   .confirm-btn:active {
     transform: scale(0.96);
   }
+  .confirm-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .confirm-btn-cancel {
     background: var(--bg-hover);
     color: var(--text-secondary);

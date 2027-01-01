@@ -113,13 +113,13 @@
     isolation: isolate;
     min-width: 0;
     width: 100%;
-    border: 1px solid rgba(255, 255, 255, .10);
+    border: 1px solid var(--border);
     border-radius: var(--radius-xl);
     overflow: hidden;
-    background: rgba(22, 22, 27, .78);
-    -webkit-backdrop-filter: blur(24px) saturate(165%);
-    backdrop-filter: blur(24px) saturate(165%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 18px 44px rgba(0, 0, 0, .22);
+    background: var(--bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: var(--shadow-sm);
   }
   .library-welcome--bili {
     --welcome-accent: #fb7299;
@@ -138,9 +138,9 @@
     --welcome-ghost-bg: rgba(15, 18, 25, .035);
     --welcome-ghost-border: rgba(15, 18, 25, .12);
     --welcome-ghost-hover: rgba(15, 18, 25, .075);
-    border-color: rgba(15, 18, 25, .09);
-    background: rgba(246, 248, 252, .76);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .62), 0 18px 40px rgba(15, 18, 28, .09);
+    border-color: var(--border);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-sm);
   }
   :global([data-theme="light"]) .library-welcome--bili {
     --welcome-accent-soft: rgba(251, 114, 153, .14);
@@ -149,9 +149,9 @@
     --welcome-aura-2: rgba(108, 180, 238, .16);
   }
   :global(html.mobile-runtime) .library-welcome { background: var(--md-container, #1c1c1e); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  :global(html.mobile-runtime) .library-welcome__aura,
-  :global(html.mobile-runtime) .library-welcome__mark-glow,
-  :global(html.mobile-runtime) .library-welcome__avatar-glow { display: none; }
+  .library-welcome__aura,
+  .library-welcome__mark-glow,
+  .library-welcome__avatar-glow { display: none; }
   .library-welcome__aura { position: absolute; z-index: 0; border-radius: 50%; filter: blur(46px); pointer-events: none; }
   .library-welcome__aura--left { top: -92px; left: -52px; width: 280px; height: 220px; background: var(--welcome-aura-1); }
   .library-welcome__aura--right { right: 4%; bottom: -104px; width: 260px; height: 200px; background: var(--welcome-aura-2); }
@@ -162,7 +162,7 @@
   .library-welcome__mark-glow, .library-welcome__avatar-glow { position: absolute; z-index: 0; inset: -4px; border-radius: var(--radius-lg); background: var(--welcome-aura-1); filter: blur(12px); opacity: .85; pointer-events: none; }
   .library-welcome__mark { position: relative; z-index: 1; width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(255, 255, 255, .12); border-radius: var(--radius-lg); background: linear-gradient(145deg, rgba(255, 72, 88, .38), rgba(255, 255, 255, .06)); box-shadow: 0 10px 24px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .14); color: #fff; }
   .library-welcome--bili .library-welcome__mark { background: linear-gradient(145deg, rgba(251, 114, 153, .42), rgba(108, 180, 238, .16)); }
-  .library-welcome__avatar-wrap :global(.library-welcome__avatar) { position: relative; z-index: 1; border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 10px 24px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .12); overflow: hidden; }
+  .library-welcome__avatar-wrap :global(.library-welcome__avatar) { position: relative; z-index: 1; border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 2px 8px rgba(20, 20, 22, .08); overflow: hidden; }
   :global([data-theme="light"]) .library-welcome__mark { border-color: rgba(15, 18, 25, .08); color: #c81e3b; box-shadow: 0 10px 24px rgba(15, 18, 28, .12), inset 0 1px 0 rgba(255, 255, 255, .7); }
   :global([data-theme="light"]) .library-welcome--bili .library-welcome__mark { color: #b9325f; }
   :global([data-theme="light"]) .library-welcome__avatar-wrap :global(.library-welcome__avatar) { box-shadow: 0 10px 24px rgba(15, 18, 28, .12); }
@@ -182,7 +182,7 @@
   .library-welcome__perk :global(svg) { flex: none; }
   .library-welcome__actions { min-width: 0; display: flex; align-items: center; gap: 8px; }
   .library-welcome__actions button { flex: 1 1 0; min-width: 0; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 500; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease; }
-  .library-welcome__actions .library-welcome__primary { border: 0; background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(230, 0, 18, .18); }
+  .library-welcome__actions .library-welcome__primary { border: 0; background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(200, 37, 40, .16); }
   .library-welcome__actions .library-welcome__primary:hover { background: var(--accent-hover); }
   .library-welcome__actions .library-welcome__bili-btn { border: 1px solid var(--welcome-accent-border); background: var(--welcome-accent-soft); color: #ff9ec1; }
   .library-welcome__actions .library-welcome__bili-btn:hover { border-color: rgba(251, 114, 153, .52); background: rgba(251, 114, 153, .24); }

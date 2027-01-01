@@ -290,11 +290,11 @@
     grid-area: 1 / 1;
     display: grid;
     place-items: center;
-    transition: opacity 160ms ease, transform 260ms cubic-bezier(.34, 1.56, .64, 1);
+    transition: opacity 160ms ease, transform 260ms cubic-bezier(.22, 1, .36, 1);
   }
   .play-glyph > .am-icon--play {
     grid-area: 1 / 1;
-    transition: opacity 180ms var(--ease-out), transform 240ms cubic-bezier(.34, 1.56, .64, 1);
+    transition: opacity 180ms var(--ease-out), transform 240ms cubic-bezier(.22, 1, .36, 1);
   }
   .am-pause-symbol, .playing .am-play-symbol { opacity: 0; transform: scale(.5) rotate(-60deg); }
   .playing .am-pause-symbol { opacity: 1; transform: none; }
@@ -307,7 +307,7 @@
     visibility: hidden;
     transform: scale(.55);
     pointer-events: none;
-    transition: opacity 160ms ease, transform 280ms cubic-bezier(.34, 1.56, .64, 1), visibility .18s;
+    transition: opacity 160ms ease, transform 280ms cubic-bezier(.22, 1, .36, 1), visibility .18s;
   }
   .is-loading .play-spinner { opacity: 1; visibility: visible; transform: none; }
   @media (prefers-reduced-motion: reduce) {

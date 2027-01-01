@@ -14,20 +14,20 @@ import './styles/daily-editorial.css'
 import './styles/lyrics/player.css'
 import './styles/lyrics/context.css'
 import './styles/lyrics/controls.css'
-import './styles/lyrics/mobile.css'
+import '../apps/mobile/src/styles/lyrics/mobile.css'
 import './app-pc.css'
 import './styles/product-polish.css'
 import './styles/desktop-system.css'
-import './app-mobile.css'
-import './styles/mobile/lyrics.css'
-import './styles/mobile/responsive.css'
-import './styles/mobile/search.css'
-import './styles/mobile/artist.css'
-import './styles/mobile/playlist-motion.css'
-import './styles/mobile/playlist-layout.css'
-import './styles/mobile/action-panels.css'
-import './styles/mobile/interaction-polish.css'
-import './styles/mobile/library-appearance.css'
+import '../apps/mobile/src/styles/app-mobile.css'
+import '../apps/mobile/src/styles/mobile/lyrics.css'
+import '../apps/mobile/src/styles/mobile/responsive.css'
+import '../apps/mobile/src/styles/mobile/search.css'
+import '../apps/mobile/src/styles/mobile/artist.css'
+import '../apps/mobile/src/styles/mobile/playlist-motion.css'
+import '../apps/mobile/src/styles/mobile/playlist-layout.css'
+import '../apps/mobile/src/styles/mobile/action-panels.css'
+import '../apps/mobile/src/styles/mobile/interaction-polish.css'
+import '../apps/mobile/src/styles/mobile/library-appearance.css'
 import './styles/design-system.css'
 import './styles/local-music.css'
 import { mount, unmount } from 'svelte'
@@ -133,7 +133,7 @@ document.documentElement.classList.toggle('mobile-runtime', isMobileDevice())
     // Android 冷启动首帧会明显靠后。这里先起同一次 import，App 里的调用命中模块缓存。
     const [{ default: App }] = await Promise.all([
       import('./App.svelte'),
-      mobile ? import('./lib/components/MobileApp.svelte') : null,
+      mobile ? import('../apps/mobile/src/components/MobileApp.svelte') : null,
     ])
     if (launchTarget.hidden) {
       await unmount(launch)

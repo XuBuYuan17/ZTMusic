@@ -2,7 +2,8 @@
   import { onDestroy, onMount } from 'svelte'
   import CoverImage from '../ui/CoverImage.svelte'
   import Icon from '../ui/Icon.svelte'
-  import { responsive } from '../../utils/responsive.ts'
+  import { useLayoutSurface } from '../../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
   import { createHandDeck, type HandDeckHost } from './hand-deck.ts'
   import { formatUpdated, type HandEnterMap } from './hand-motion.ts'
   import { isWindowHidden, onHibernationChange } from '../../app/idle-hibernation.ts'
@@ -45,7 +46,7 @@
   const total = $derived(cards.length)
   const safeFocus = $derived(total ? Math.min(Math.max(focus, 0), total - 1) : 0)
   const activeCard = $derived(cards[safeFocus] ?? null)
-  const isMobile = $derived($responsive.isMobile)
+  const isMobile = $derived(layoutSurface() === 'mobile')
 
   let stage = $state<HTMLElement | null>(null)
   let orbPrimary = $state<HTMLElement | null>(null)

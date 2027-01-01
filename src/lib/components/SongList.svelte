@@ -404,7 +404,7 @@
   }
 
   /* 歌单移动行已有 58px 最小高度和 16px 垂直内边距，屏外仅保留占位。 */
-  :global(html.mobile-runtime .playlist-detail-page) .large-list :global(tr[data-row-index]) { content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
+  :global(html.mobile-runtime .playlist-detail-page) .large-list :global(tr[data-row-index]) { content-visibility: auto; contain-intrinsic-block-size: auto 42px; } :global(html:not(.mobile-runtime) .playlist-detail-page) .large-list :global(tr[data-row-index]) { content-visibility: auto; contain-intrinsic-block-size: auto 52px; }
 
   /* 列显隐同时作用于表头 th 与 SongRow 的 td；加入时间对 B 站收藏夹恒为「—」，窄窗口先让位给歌曲名 */
   @media (max-width: 1240px) {

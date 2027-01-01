@@ -4,7 +4,7 @@
   import { mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts';
   import { afterLayout } from '../app/after-layout.ts'
   import SheetHandle from './ui/SheetHandle.svelte'
-  import { dialogFocus, desktopFeedback, reducedMotion } from '../app/desktop-motion.ts'
+  import { dialogFocus, desktopFeedback, desktopPanel, reducedMotion } from '../app/desktop-motion.ts'
   import type { SongId } from '../types/music.ts'
   import type { CompactTrack, CompactArtist } from '../player/queue.ts'
   import { player } from '../stores/player.svelte.ts'
@@ -111,12 +111,18 @@
     }
   })
 
+  function queueOut(node: Element, options: { duration?: number }, context: { direction?: 'in' | 'out' | 'both' }) {
+    return document.documentElement.classList.contains('mobile-runtime')
+      ? mobileSheet(node as HTMLElement, options, context)
+      : desktopPanel(node, {}, context)
+  }
+
 </script>
 
 {#if show}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div class="queue-panel-backdrop" class:queue-panel-mobile-visible={mobileVisible} transition:fade={{ duration: mobileVisible && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="button" tabindex="0" aria-label="关闭面板" onclick={onClose} onkeydown={handleBackdropKeyDown}></div>
-  <div class="queue-panel" in:mobileSheet={{ duration: 360 }} out:mobileSheet={{ duration: 260 }} use:dialogFocus={() => onClose?.()} use:desktopFeedback role="dialog" aria-modal={mobileVisible ? true : undefined} tabindex="-1" aria-label="播放队列" class:queue-panel-mobile-visible={mobileVisible}>
+  <div class="queue-panel" in:mobileSheet={{ duration: 360 }} out:queueOut={{ duration: 260 }} use:dialogFocus={() => onClose?.()} use:desktopFeedback role="dialog" aria-modal={mobileVisible ? true : undefined} tabindex="-1" aria-label="播放队列" class:queue-panel-mobile-visible={mobileVisible}>
     <SheetHandle onClose={() => onClose?.()} />
     <div class="queue-header">
       <div class="queue-heading">
@@ -212,9 +218,7 @@
     right: 12px;
     bottom: 12px;
     width: 340px;
-    background: var(--bg-surface);
-    backdrop-filter: blur(40px) saturate(180%);
-    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    background: var(--bg-elevated);
     border-radius: var(--radius-lg);
     border: 1px solid var(--border);
     box-shadow: var(--shadow-md);
@@ -364,6 +368,8 @@
     border: none;
     position: relative;
     user-select: none;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
   }
   .queue-item:global(.is-dragging),
   .queue-item:global(.is-dragging):hover {
@@ -471,7 +477,7 @@
     flex-shrink: 0;
     transition: opacity 0.15s, background 0.15s, color 0.15s;
   }
-  .queue-item-remove:hover { background: rgba(255, 59, 48, 0.12); color: #ff3b30; }
+  .queue-item-remove:hover { background: var(--danger-bg, rgba(255, 59, 48, 0.12)); color: var(--danger); }
   .queue-item:hover .queue-item-remove { opacity: 1; }
 
   .queue-empty {

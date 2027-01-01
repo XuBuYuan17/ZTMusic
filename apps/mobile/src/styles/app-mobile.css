@@ -40,6 +40,7 @@ html.mobile-runtime #app {
   overflow: hidden;
   font-weight: 400;
 }
+html.mobile-runtime:not([data-launch-pending]), html.mobile-runtime:not([data-launch-pending]) body { background-color: var(--bg) !important; }
 
 html.mobile-runtime .app-shell {
   width: 100%;
@@ -138,7 +139,7 @@ html.mobile-runtime .mobile-page-content__inner {
 html.mobile-runtime .mobile-route-page .fade-in { animation: none !important; }
 
 /* 导航以 main-area 为定位包含块，与外部 fixed 播放条对齐。 */
-html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); box-shadow: none; }
+html.mobile-runtime .mobile-tab-bar { position: absolute; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--mobile-tabs-space); padding: 0 env(safe-area-inset-right) var(--app-bottom-inset) env(safe-area-inset-left); gap: 0; border-radius: 0; border-top: 2px solid var(--border); background: var(--bg); box-shadow: none; }
 
 html.mobile-runtime .mobile-tab {
   display: flex;
@@ -436,11 +437,16 @@ html.mobile-runtime .music-discovery-header {
   justify-content: space-between;
   gap: 12px;
   min-height: 0;
-  padding-bottom: 0;
-  border-bottom: 0;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
-html.mobile-runtime .discover-masthead { display: flex; align-items: baseline; flex: none; }
-html.mobile-runtime .discover-masthead h1 { margin: 0; font-size: 26px; line-height: 1.2; }
+html.mobile-runtime .discover-masthead { position: relative; display: flex; align-items: baseline; flex: none; padding-left: 14px; }
+html.mobile-runtime .chart-pill { position: relative; }
+html.mobile-runtime .chart-pill::before { content: ''; position: absolute; inset: -4px 0; }
+html.mobile-runtime .discover-masthead::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 999px; background: var(--md-primary); }
+html.mobile-runtime .discover-masthead h1 { margin: 0; font-size: 32px; line-height: 1.2; }
+html.mobile-runtime .page-title-trigger { display: flex; align-items: center; width: 100%; min-height: 44px; margin-block: -4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; }
 html.mobile-runtime .settings-header { display: none; }
 html.mobile-runtime .library-title { display: none; }
 html.mobile-runtime .library-header { justify-content: flex-end; }
@@ -672,11 +678,13 @@ html.mobile-runtime .mobile-page-bar.primary { min-height: 48px; grid-template-c
 html.mobile-runtime .mobile-page-bar.primary .mobile-compact-title { grid-column: 2; grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 17px; font-weight: 700; opacity: 0; transition: opacity 160ms ease; }
 html.mobile-runtime .mobile-page-bar.primary.collapsed { border-bottom-color: var(--border); }
 html.mobile-runtime .mobile-page-bar.primary.collapsed .mobile-compact-title { opacity: 1; }
-html.mobile-runtime .mobile-large-title { margin: 4px 0 20px; padding-bottom: 12px; font-size: 34px; line-height: 1.2; font-weight: 700; border-bottom: 1px solid var(--border); }
+html.mobile-runtime .mobile-large-title { margin: 4px 0 20px; padding-bottom: 12px; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: 0; border-bottom: 1px solid var(--border); }
 html.mobile-runtime .mobile-page-content__inner { padding-top: 12px; }
 html.mobile-runtime .mobile-tab { border-radius: 0; font-weight: 400; }
 html.mobile-runtime .mobile-tab__label { font-size: 11px; }
-html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--dock-glass-border); background: var(--dock-glass-bg); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+html.mobile-runtime .player-bar-wrap > .player-bar.mobile-mini-player { height: var(--mobile-player-h); min-height: var(--mobile-player-h); border-radius: 0; border-top: 1px solid var(--border); background: var(--bg); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding-inline: max(16px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+html.mobile-runtime .player-bar-wrap:not(.floating-dock) > .player-bar.mobile-mini-player::before { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.mobile-runtime .player-bar-wrap:not(.floating-dock) > .player-bar.mobile-mini-player::after { box-shadow: none; }
 html.mobile-runtime .mini-player-open { height: 62px; border-radius: 0; }
 html.mobile-runtime .mini-player-info strong { font-size: 16px; font-weight: 400; }
 html.mobile-runtime .mini-player-info strong.error { color: var(--danger); }
@@ -684,8 +692,7 @@ html.mobile-runtime :is(.mini-player-play, .mini-player-queue) { display: grid; 
 html.mobile-runtime :is(.mini-player-play, .mini-player-queue) > :is(span, svg) { display: grid; place-items: center; margin: 0; }
 html.mobile-runtime .mini-player-queue.active { background: transparent; color: var(--accent); }
 html.mobile-runtime .mini-player-play.playing { border-radius: 0; }
-html.mobile-runtime .mini-player-play > span { transition: opacity 160ms ease; transform: none; }
-html.mobile-runtime .mini-player-pause-icon, html.mobile-runtime .mini-player-play.playing .mini-player-play-icon { transform: none; }
+html.mobile-runtime .mini-player-play > span { transition: opacity 180ms var(--ease-out), transform 240ms var(--ease-out-expo); }
 html.mobile-runtime .library-mobile-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 html.mobile-runtime .library-mobile-tools span { font-size: 13px; color: var(--text-secondary); }
 html.mobile-runtime .library-mobile-tools button { display: flex; align-items: center; gap: 6px; min-height: 48px; color: var(--accent); background: transparent; font-size: 15px; }
@@ -760,7 +767,7 @@ html.mobile-runtime .search-page .search-input { background: transparent; }
 html.mobile-runtime .mobile-tab.active .mobile-tab__icon { color: var(--accent); }
 html.mobile-runtime .mobile-tab__icon {
   transform: scale(1);
-  transition: transform 260ms cubic-bezier(.2, 1.35, .35, 1), color 160ms ease;
+  transition: transform 260ms cubic-bezier(.22, 1, .36, 1), color 160ms ease;
 }
 html.mobile-runtime .mobile-tab.active .mobile-tab__icon { transform: scale(1.1); }
 html.mobile-runtime .mobile-tab[data-mobile-pressed] .mobile-tab__icon {
@@ -769,7 +776,7 @@ html.mobile-runtime .mobile-tab[data-mobile-pressed] .mobile-tab__icon {
   transition-timing-function: ease-out;
 }
 html.mobile-runtime :is(button, a, summary, [role="button"], [role="radio"], [role="switch"]) {
-  transition-timing-function: cubic-bezier(.2, 1.2, .35, 1);
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
 }
 html.mobile-runtime [data-mobile-pressed] { transition-timing-function: ease-out; }
 @media (prefers-reduced-motion: reduce) {

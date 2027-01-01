@@ -1,7 +1,9 @@
 <script lang="ts">
   import { coverUrl, progressiveCover } from '../utils/image.ts'
   import { flyCover } from '../app/desktop-motion.ts'
-  import { responsive } from '../utils/responsive.ts'
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   import { player } from '../stores/player.svelte.ts'
   import { tick } from 'svelte'
   import type { SongId } from '../types/music.ts'
@@ -101,7 +103,7 @@
     containsCurrentTrack,
     playing: player.playing,
     visibleCount,
-    compact: $responsive.isMobile,
+    compact: mobile,
   }))
   let menuClosing = $state(false)
   let pendingAction: (() => void) | null = null
@@ -144,7 +146,7 @@
 </script>
 
 {#if !detail}
-  <section class="editorial-hero playlist-detail-hero playlist-detail-hero--loading" class:editorial-hero--compact={$responsive.isMobile} aria-label="正在加载歌单">
+  <section class="editorial-hero playlist-detail-hero playlist-detail-hero--loading" class:editorial-hero--compact={mobile} aria-label="正在加载歌单">
     <div class="editorial-poster" aria-hidden="true">
       <div class="playlist-hero-fallback"><Icon name="music" size={220} strokeWidth={1} /></div>
     </div>
@@ -159,7 +161,7 @@
     </div>
   </section>
 {:else}
-  <section class="editorial-hero playlist-detail-hero" class:editorial-hero--compact={$responsive.isMobile} class:is-syncing={loading} style={`--playlist-hero-color:${heroColor}`} aria-label={detail.name}>
+  <section class="editorial-hero playlist-detail-hero" class:editorial-hero--compact={mobile} class:is-syncing={loading} style={`--playlist-hero-color:${heroColor}`} aria-label={detail.name}>
     <div class="editorial-poster" aria-hidden="true">
       {#if cover && !coverFailed}
         <img class="editorial-hero-bg active" src={resolvedCover(96)} alt="" referrerpolicy="no-referrer" decoding="async" />
@@ -186,7 +188,7 @@
         {:else}
           <div class="playlist-cover-open">
             {#if cover && !coverFailed}
-              <img class="playlist-cover editorial-cover-img active" use:loadCover={{ source: cover, size: $responsive.isMobile ? 480 : 720, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover onerror={() => coverFailed = true} decoding="async" />
+              <img class="playlist-cover editorial-cover-img active" use:loadCover={{ source: cover, size: mobile ? 480 : 720, bundled: coverIsBundled }} alt={detail.name} referrerpolicy="no-referrer" fetchpriority="high" use:flyCover onerror={() => coverFailed = true} decoding="async" />
             {:else}
               <span class="playlist-cover playlist-cover--empty"><Icon name="music" size={160} strokeWidth={1} /></span>
             {/if}
@@ -320,14 +322,12 @@
     background: var(--hero-surface-pill);
     color: var(--hero-text);
     cursor: pointer;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
     transition: background-color .15s ease, transform .12s ease;
   }
 
   :global(html.mobile-runtime) .playlist-favorite-btn,
   :global(html.mobile-runtime) .playlist-more-btn { background: var(--md-container-high, var(--bg-elevated)); color: var(--text); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .playlist-favorite-btn[aria-pressed="true"] { color: var(--accent); background: rgba(250, 35, 59, .14); }
+  .playlist-favorite-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-bg-hover); }
   .playlist-favorite-btn:disabled { opacity: .4; cursor: default; }
   .playlist-more-btn :global(svg) { transform: rotate(90deg); }
 

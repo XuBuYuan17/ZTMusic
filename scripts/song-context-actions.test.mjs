@@ -9,13 +9,13 @@ const [menu, row, handle, playerMenu, position, desktopStyles, mobileStyles] = a
   'src/lib/components/PlayerMoreMenu.svelte',
   'src/lib/app/lyric-menu.ts',
   'src/styles/desktop-system.css',
-  'src/styles/mobile/responsive.css',
+  'apps/mobile/src/styles/mobile/responsive.css',
 ].map(read))
 
 assert.equal((menu.match(/<ActionRow\b/g) ?? []).length, 12, 'all song actions share ActionRow')
 assert.match(menu, /<SheetHandle onClose=/, 'the song sheet uses the shared drag handle')
 assert.doesNotMatch(menu, /<button class="song-menu__item|use:mobileDrag/, 'no copied menu action or drag handler')
-assert.match(menu, /menu=\{!\$responsive\.isMobile\}/, 'desktop menu roles and mobile dialog roles remain distinct')
+assert.match(menu, /menu=\{!mobile\}/, 'desktop menu roles and mobile dialog roles remain distinct')
 assert.match(menu, /dataPlaylistAction="add"/, 'add-to-playlist keeps the focus restoration marker')
 assert.match(menu, /dataPlaylistAction="remove"/, 'remove-from-playlist keeps its action marker')
 assert.match(menu, /iconWrapperClass="song-menu__icon"/, 'legacy song menu icon geometry remains supported')

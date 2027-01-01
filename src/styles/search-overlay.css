@@ -8,7 +8,6 @@
   display: grid;
   place-items: start center;
   padding: max(48px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
-  animation: searchOverlayIn 0.18s var(--ease-out) both;
 }
 
 /* 桌面悬浮药丸：搜索条避开右上角药丸区域 */
@@ -24,7 +23,6 @@ html.is-desktop:not(.mobile-runtime) .search-overlay {
   cursor: pointer;
   background: rgba(0,0,0,0.42);
   backdrop-filter: blur(20px) saturate(1.1);
-  animation: searchScrimIn 0.18s var(--ease-out) both;
 }
 
 .search-overlay__panel {
@@ -356,18 +354,9 @@ html.mobile-runtime .search-overlay__panel {
 }
 
 
-@keyframes searchScrimIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes searchOverlayIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
+html.mobile-runtime .search-overlay__panel { animation: searchPanelIn 240ms var(--ease-out-expo) both; }
 
 @keyframes searchPanelIn {
-  from { opacity: 0; transform: translateY(-18px) scale(0.96); filter: blur(10px); }
-  62% { opacity: 1; transform: translateY(2px) scale(1.012); filter: blur(0); }
-  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }

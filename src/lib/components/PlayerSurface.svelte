@@ -1,5 +1,5 @@
 <script lang="ts">
-  import MobilePlayerSurface from './MobilePlayerSurface.svelte'
+  import MobilePlayerSurface from '../../../apps/mobile/src/components/MobilePlayerSurface.svelte'
   import PlayerMorph from './PlayerMorph.svelte'
   import type { PlayerSurfaceController } from '../player-motion/controller.ts'
   import { playerMorph } from '../stores/player-morph.svelte.ts'

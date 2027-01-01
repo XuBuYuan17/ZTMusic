@@ -3,9 +3,9 @@ import { readFile } from 'node:fs/promises'
 
 const settings = await readFile(new URL('../Settings.svelte', import.meta.url), 'utf8')
 const toggle = await readFile(new URL('../../components/ui/ToggleSwitch.svelte', import.meta.url), 'utf8')
-const mobileApp = await readFile(new URL('../../components/MobileApp.svelte', import.meta.url), 'utf8')
+const mobileApp = await readFile(new URL('../../../../apps/mobile/src/components/MobileApp.svelte', import.meta.url), 'utf8')
 
-assert.ok(mobileApp.includes("lazyModule(() => import('../pages/Settings.svelte'))"), 'mobile shell loads the shared categorized settings page on demand')
+assert.ok(mobileApp.includes("lazyModule(() => import('../../../../src/lib/pages/Settings.svelte'))"), 'mobile shell loads the shared categorized settings page on demand')
 
 assert.match(settings, /settingsFields\(category\)/, 'ordinary settings are rendered from their shared definitions')
 assert.doesNotMatch(settings, /m-settings-intro|<details/, 'secondary pages have no slogans or nested developer card')
@@ -24,7 +24,7 @@ const sourceSettings = await readFile(new URL('../../components/SettingsSources.
 assert.match(sourceSettings, /sources-entry/, 'source management lists independent source entries')
 assert.match(sourceSettings, /<BilibiliSettings\s*\/>/, 'Bilibili is a standalone source subpage')
 assert.match(sourceSettings, /<LxSourceSettings\s*\/>/, 'LX source is a standalone source subpage')
-assert.match(sourceSettings, /<SourcePluginSettings mobile=\{\$responsive\.isMobile\}/, 'source list follows the current layout')
+assert.match(sourceSettings, /<SourcePluginSettings mobile=\{mobile\}/, 'source list follows the current layout')
 assert.match(settings, /<AndroidPlayerSettings mobile/, 'Android controls explicitly select the mobile variant')
 assert.match(mobileApp, /category=\{settingsCategory\(page.view\)\}/, 'route selects the secondary page')
 assert.match(mobileApp, /const position = scrollPositions.get\(key\)/, 'return restores route scroll position')

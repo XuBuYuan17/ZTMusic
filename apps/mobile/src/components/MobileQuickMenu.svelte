@@ -1,11 +1,11 @@
 <script lang="ts">
   import { fade, scale } from 'svelte/transition'
-  import { auth } from '../stores/auth.svelte.ts'
-  import { mobileDock } from '../stores/mobile-dock.svelte.ts'
-  import { buildExpandedDockItems } from '../settings/mobile-dock.ts'
-  import { dialogFocus } from '../app/desktop-motion.ts'
-  import { coverUrl } from '../utils/image.ts'
-  import Icon from './ui/Icon.svelte'
+  import { auth } from '../../../../src/lib/stores/auth.svelte.ts'
+  import { mobileDock } from '../../../../src/lib/stores/mobile-dock.svelte.ts'
+  import { buildExpandedDockItems } from '../../../../src/lib/settings/mobile-dock.ts'
+  import { dialogFocus } from '../../../../src/lib/app/desktop-motion.ts'
+  import { coverUrl } from '../../../../src/lib/utils/image.ts'
+  import Icon from '../../../../src/lib/components/ui/Icon.svelte'
 
   let {
     open = false,
@@ -105,7 +105,7 @@
   .qmenu-backdrop { position: absolute; inset: 0; border: 0; padding: 0; background: rgb(0 0 0 / .3); }
   .qmenu-panel {
     position: absolute; top: calc(env(safe-area-inset-top) + 64px); left: 0; right: 0;
-    width: min(calc(100vw - 24px), 420px); max-height: calc(100vh - 96px); margin-inline: auto;
+    width: min(calc(100vw - 24px), 420px); max-height: calc(var(--mobile-viewport-height, 100vh) - 96px); margin-inline: auto;
     overflow-y: auto; overscroll-behavior: contain; padding: 14px;
     border: 1px solid var(--border); border-radius: var(--radius-xl);
     background: var(--bg-surface);
@@ -113,7 +113,8 @@
   }
   .qmenu-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 10px; }
   .qmenu-title { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
-  .qmenu-close { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 999px; background: var(--bg-elevated); color: var(--text-secondary); }
+  .qmenu-close { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 999px; background: var(--bg-elevated); color: var(--text-secondary); }
+  .qmenu-close::before { content: ''; position: absolute; inset: -5px; }
   .qmenu-account { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); color: var(--text); text-align: start; }
   .qmenu-avatar { display: grid; place-items: center; flex: none; width: 44px; height: 44px; overflow: hidden; border-radius: 50%; background: var(--bg-hover); color: var(--accent); }
   .qmenu-avatar img { width: 100%; height: 100%; object-fit: cover; }

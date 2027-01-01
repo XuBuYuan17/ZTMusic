@@ -7,7 +7,9 @@
   import { lyricMenu } from '../app/lyric-menu.ts';
   import MoreButton from './ui/MoreButton.svelte';
   import { fade } from 'svelte/transition';
-  import { responsive } from '../utils/responsive.ts';
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
 
   interface MoreMenuItem {
     label: string;
@@ -86,13 +88,13 @@
 
 <div class="am-more-shell" class:desktop-lyrics={!!desktopAnchor}>
   {#if !desktopAnchor}
-  <MoreButton class="am-more-btn" overlay {open} popup={$responsive.isMobile ? 'dialog' : 'menu'} onOpen={() => onToggle?.()} />
+  <MoreButton class="am-more-btn" overlay {open} popup={mobile ? 'dialog' : 'menu'} onOpen={() => onToggle?.()} />
   {/if}
   {#if open}
     {#if !desktopAnchor}
     <div class="am-more-backdrop" transition:fade={{ duration: document.documentElement.classList.contains('mobile-runtime') && !reducedMotion() ? mobileSheetTiming.backdrop : 0 }} role="presentation" onclick={() => onClose?.()}></div>
     {/if}
-    <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu zt-menu-surface" class:desktop-lyrics={!!desktopAnchor} class:panel-header={panelHeader} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={$responsive.isMobile ? 'dialog' : 'menu'} aria-modal={$responsive.isMobile ? true : undefined} aria-label="更多操作菜单">
+    <div id={desktopAnchor ? 'pc-lyric-menu' : undefined} class="am-more-menu zt-menu-surface" class:desktop-lyrics={!!desktopAnchor} class:panel-header={panelHeader} data-bottom-panel in:desktopPanel out:desktopPanel use:desktopPosition={{ anchor: desktopAnchor, width: menuWidth, close: () => onClose?.() }} use:dialogFocus={() => (onDismiss ?? onClose)?.()} bind:this={menuElement} tabindex="-1" role={mobile ? 'dialog' : 'menu'} aria-modal={mobile ? true : undefined} aria-label="更多操作菜单">
     {#if !desktopAnchor}
     <SheetHandle onClose={() => onClose?.()} />
     {:else}
@@ -107,7 +109,7 @@
         <div class="am-more-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
         {#each group.items as item}
         <ActionRow class="am-more-item" label={item.label} icon={item.icon} checked={item.checked}
-          menu={!$responsive.isMobile} onclick={() => handleItem(item)} disabled={item.disabled} />
+          menu={!mobile} onclick={() => handleItem(item)} disabled={item.disabled} />
         {/each}
         </div>
       {/each}{/if}

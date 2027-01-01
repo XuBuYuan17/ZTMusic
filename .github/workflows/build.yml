@@ -384,6 +384,11 @@ jobs:
           if [[ "${{ inputs.build_type }}" == "debug" ]]; then args+=(--debug); fi
           pnpm tauri android build "${args[@]}"
 
+      - name: Verify mobile frontend bundle
+        run: |
+          test -f apps/mobile/dist/index.html
+          grep -q 'data-app="mobile"' apps/mobile/dist/index.html
+
       - name: Test Android native plugin
         run: |
           cd src-tauri/gen/android

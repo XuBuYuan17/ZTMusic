@@ -162,7 +162,8 @@
 
   .songs-radio.is-mobile .guess-head { gap: 8px; }
   .songs-radio.is-mobile .guess-head h2 { font-size: 18px; }
-  .songs-radio.is-mobile .guess-action { height: 30px; padding: 0 11px; gap: 5px; font-size: 12px; }
+  .songs-radio.is-mobile .guess-action { position: relative; height: 30px; padding: 0 11px; gap: 5px; font-size: 12px; }
+  .songs-radio.is-mobile .guess-action::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   .songs-radio.is-mobile .guess-action:not(.guess-action--primary) { width: 30px; padding: 0; }
   .songs-radio.is-mobile .guess-action:not(.guess-action--primary) .guess-action__label { display: none; }
   .songs-radio.is-mobile .guess-actions { gap: 8px; }

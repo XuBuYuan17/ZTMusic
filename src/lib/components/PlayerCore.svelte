@@ -10,7 +10,9 @@
   import { playerSurfaceGesture } from '../player-motion/gesture.ts'
   import { surfaceTrackInfo } from '../player/player-surface-model.ts'
   import { coverUrl } from '../utils/image.ts'
-  import { responsive } from '../utils/responsive.ts'
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   import { playbackQualityLabel } from '../utils/audio-quality.ts'
   import PlayerArtwork from './PlayerArtwork.svelte'
   import PlayerLyrics from './PlayerLyrics.svelte'
@@ -61,7 +63,7 @@
       {:else}
         {#if !desktop}
           {#if vinyl}{#key track?.id ?? cover}<div class="am-record-change" aria-hidden="true"><div class="am-record"><img src={coverUrl(cover, 300)} alt="" draggable="false" referrerpolicy="no-referrer" decoding="async" /></div></div>{/key}{/if}
-          {#if !$responsive.isMobile && vinyl}
+          {#if !mobile && vinyl}
             <img draggable="false" class="am-vinyl-label" src={coverUrl(cover, 300)} alt="" referrerpolicy="no-referrer" onerror={(event) => event.currentTarget.setAttribute('hidden', '')} onload={(event) => event.currentTarget.removeAttribute('hidden')} decoding="async" />
           {/if}
         {/if}

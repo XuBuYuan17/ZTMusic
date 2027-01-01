@@ -24,3 +24,6 @@ html.mobile-runtime .liked-falls-track { will-change: auto; }
 html.mobile-runtime :is(.back-button, .icon-btn) { min-width: var(--control-touch); min-height: var(--control-touch); }
 html.mobile-runtime :is(.mobile-choice-sheet, .am-more-menu[data-bottom-panel], .am-secondary-sheet[data-bottom-panel]) { padding-bottom: calc(var(--space-4) + var(--safe-bottom)); }
 @media (prefers-reduced-motion: reduce) { html.mobile-runtime .mobile-tab:active { scale: 1; } }
+/* Apple 审美参考：减少透明/提高对比时回退到实色与更清晰边界 */
+@media (prefers-reduced-transparency: reduce) { html :is(.sidebar, .main-area, .player-bar, .back-button, .icon-btn, .ly-dock-group, .floating-dock, .mobile-tab-bar, .queue-panel, .am-secondary-sheet) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; } }
+@media (prefers-contrast: more) { :root { --border: rgba(29, 29, 31, .24); --text-secondary: #3c3c40; } [data-theme="dark"] { --border: rgba(255, 255, 255, .24); --text-secondary: #c7c7cc; } html :is(button, a, input, textarea, select, [role="button"], [role="slider"]):focus-visible { outline-width: 3px; } }

@@ -10,7 +10,7 @@ const artist = await read('./ArtistPage.svelte')
 const home = await read('./pc/Home.svelte')
 const shells = await Promise.all([
   read('../components/layout/DesktopPageHost.svelte'),
-  read('../components/MobileApp.svelte'),
+  read('../../../apps/mobile/src/components/MobileApp.svelte'),
 ])
 
 // ── 1) 按真实重复点复用 ──

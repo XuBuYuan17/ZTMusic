@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { buildDockItems, DEFAULT_MOBILE_DOCK } from '../settings/mobile-dock.ts'
 
-const mobile = await readFile(new URL('./MobileApp.svelte', import.meta.url), 'utf8')
+const mobile = await readFile(new URL('../../../apps/mobile/src/components/MobileApp.svelte', import.meta.url), 'utf8')
 const library = await readFile(new URL('../pages/pc/Library.svelte', import.meta.url), 'utf8')
 const home = await readFile(new URL('../pages/pc/Home.svelte', import.meta.url), 'utf8')
 const router = await readFile(new URL('../stores/router.svelte.ts', import.meta.url), 'utf8')

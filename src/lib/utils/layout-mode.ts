@@ -15,6 +15,11 @@ export function setLayoutMode(value: string): string {
   return mode
 }
 
+/** 独立移动端应用（apps/mobile）在 <html data-app="mobile"> 上打标，始终走手持端外壳 */
+export function isMobileAppShell(): boolean {
+  return typeof document !== 'undefined' && document.documentElement?.dataset?.app === 'mobile'
+}
+
 /** URL 带 ?mobile 时强制手持端布局（调试用），供各处统一判定 */
 export function isForcedMobileParam(): boolean {
   const search = typeof window !== 'undefined' ? window.location?.search : ''
@@ -34,6 +39,9 @@ export function shouldUseMobileLayout(
   mode: string = getLayoutMode(),
   platform: 'android' | 'other' = isAndroidRuntime() ? 'android' : 'other',
 ): boolean {
+  // 独立移动端应用没有桌面外壳可回退，任何窗口尺寸/设置都走手持端
+  if (isMobileAppShell()) return true
+
   // URL 调试参数优先级最高，即使用户设置了 pc 也强制手持端布局
   if (isForcedMobileParam()) return true
 

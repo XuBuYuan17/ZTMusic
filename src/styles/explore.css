@@ -104,7 +104,7 @@
 
 .music-discovery :is(button, input) { font-family: inherit; }
 
-.music-discovery-section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--discover-content-gap); min-width: 0; align-content: start; }
+.music-discovery-section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--discover-content-gap); min-width: 0; align-content: start; content-visibility: auto; contain-intrinsic-size: auto 300px; }
 .music-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--discover-content-gap); min-height: 32px; }
 .music-discovery .music-section-head h2 {
   min-width: 0;

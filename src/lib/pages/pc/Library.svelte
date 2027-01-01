@@ -21,7 +21,10 @@
   import { PLAYLIST_CHANGE, notifyPlaylistChange, router } from '../../stores/router.svelte.ts'
   import { onDestroy, onMount, tick } from 'svelte'
   import { getScrollViewport } from '../../app/scroll-viewport.ts'
-  import { isTouchDevice, responsive } from '../../utils/responsive.ts'
+  import { isTouchDevice } from '../../utils/responsive.ts'
+  import { useLayoutSurface } from '../../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   import Icon from '../../components/ui/Icon.svelte'
   import PageHeading from '../../components/ui/PageHeading.svelte'
   import PlaylistActionSheet, { queuePlaylist, sharePlaylist, playlistPortal, type PlaylistAction } from '../../components/PlaylistActionSheet.svelte'
@@ -80,7 +83,7 @@
   let ownerScope = initialScope
   const returning = $derived(router.routeTransition === 'back' && router.previousView === 'playlist' && libraryReturn?.userId === auth.user?.userId ? libraryReturn : null)
   // 唱片柜视图：browse 手牌 / grid 网格，PC 默认网格
-  let cabinetMode = $state<CabinetMode>($responsive.isMobile ? 'browse' : 'grid')
+  let cabinetMode = $state<CabinetMode>('grid')
   let cabinetFocus = $state(0)
   let groupFilter = $state('all')
   const scrollViewport = getScrollViewport()
@@ -206,13 +209,13 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   function closeOptions(action: (() => void) | null = null) {
     pendingAction = action
     if (optionsTarget) {
-      if ($responsive.isMobile) { editTarget = null; groupTarget = null }
+      if (mobile) { editTarget = null; groupTarget = null }
       optionsClosing = true
     }
   }
   function dismissOptions(): void {
-    if ($responsive.isMobile && editTarget) { if (!editBusy) editTarget = null }
-    else if ($responsive.isMobile && groupTarget) groupTarget = null
+    if (mobile && editTarget) { if (!editBusy) editTarget = null }
+    else if (mobile && groupTarget) groupTarget = null
     else closeOptions()
   }
   function finishOptions() {
@@ -648,7 +651,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       />
 
       <div class="library-guest-content">
-        <div class="library-guest-recent"><RecentTracksModule limit={$responsive.isMobile ? 3 : 4} onOpenAll={() => onNavigate?.('recent')} /></div>
+        <div class="library-guest-recent"><RecentTracksModule limit={mobile ? 3 : 4} onOpenAll={() => onNavigate?.('recent')} /></div>
         <div class="library-guest-links">
           <button class="library-entry" type="button" onclick={() => onNavigate?.('localMusic')}>
             <span class="library-entry__head"><Icon name="music" size={16} /><strong>本地音乐</strong></span>
@@ -785,10 +788,10 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   {/if}
 
   <!-- 编辑歌单（改名 / 改简介） -->
-  {#if editTarget && !$responsive.isMobile}
+  {#if editTarget && !mobile}
     <PlaylistEditModal pl={editTarget} onClose={() => editTarget = null} onNotice={showNotice} />
   {/if}
-  {#if groupTarget && !$responsive.isMobile}
+  {#if groupTarget && !mobile}
     <PlaylistGroupPicker playlist={groupTarget} onClose={() => groupTarget = null} onNotice={showNotice} />
   {/if}
 
@@ -823,7 +826,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
     { label: '下一首插播', icon: 'queue', onSelect: () => closeOptions(() => void queuePlaylist(selected.pl.id, 'next')) },
     { label: '分享歌单', icon: 'share', onSelect: () => closeOptions(() => void sharePlaylist(selected.pl.id, String(selected.pl.name))) },
     { label: '整理分组', icon: 'folder', onSelect: () => {
-      if ($responsive.isMobile) groupTarget = selected.pl
+      if (mobile) groupTarget = selected.pl
       else closeOptions(() => { groupTarget = selected.pl })
     } },
     // 管理项由策略模块决定：非本人歌单不会出现编辑/删除
@@ -832,7 +835,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
       icon: action.icon,
       danger: action.danger,
       onSelect: () => {
-        if (action.id === 'edit' && $responsive.isMobile) { editTarget = selected.pl; return }
+        if (action.id === 'edit' && mobile) { editTarget = selected.pl; return }
         closeOptions(() => {
           if (action.id === 'edit') editTarget = selected.pl
           else if (action.id === 'delete') confirmDelete(selected.pl)
@@ -845,9 +848,9 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   <PlaylistActionSheet show={!optionsClosing} title={String(selected.pl.name)} cover={selected.pl.picUrl || ''} {actions} bottomOnDesktop
     onPlay={() => closeOptions(() => void queuePlaylist(selected.pl.id, 'play'))} onClose={() => closeOptions()} onDismiss={dismissOptions} onClosed={finishOptions}>
     {#snippet nested()}
-      {#if $responsive.isMobile && editTarget}
+      {#if mobile && editTarget}
         <PlaylistEditModal nested pl={editTarget} bind:saving={editBusy} onClose={() => editTarget = null} onNotice={showNotice} />
-      {:else if $responsive.isMobile && groupTarget}
+      {:else if mobile && groupTarget}
         <PlaylistGroupPicker nested playlist={groupTarget} onClose={() => groupTarget = null} onNotice={showNotice} />
       {/if}
     {/snippet}
@@ -857,7 +860,7 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
 
 <style>
   .library-page { position: relative; isolation: isolate; }
-  .library-unified { position: relative; z-index: 1; display: grid; gap: 22px; }
+  .library-unified { position: relative; z-index: 1; display: grid; gap: 28px; }
   .library-guest-links .library-entry { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--text); text-align: left; cursor: pointer; box-shadow: var(--card-highlight); }
   .library-guest-links .library-entry__head { display: flex; align-items: center; gap: 7px; }
   .library-guest-links .library-entry__meta { color: var(--text-secondary); font-size: 12px; }
@@ -881,13 +884,13 @@ const biliVisible = $derived(visibleBiliFolders(biliFolders, biliHidden))
   .library-bili-empty--loading { min-height: 150px; align-content: center; }
   .library-recents { min-width: 0; display: grid; gap: 10px; }
   .library-recents__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .library-recents__head h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+  .library-recents__head h2 { margin: 0; font-size: 20px; line-height: 1.3; }
   .library-recents__head button { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 2px; border: 0; background: transparent; color: var(--text-tertiary); font-size: 12px; cursor: pointer; }
   .library-recents__head button:hover { color: var(--text); }
 
   :global(html.mobile-runtime) .library-page { max-width: 560px; }
   :global(html.mobile-runtime) .library-page :global(.library-topline) { display: none; }
-  :global(html.mobile-runtime) .library-unified { gap: 14px; }
+  :global(html.mobile-runtime) .library-unified { gap: 18px; }
   :global(html.mobile-runtime) .library-bili-guide { font-size: 11px; }
   :global(html.mobile-runtime) .library-bili-guide__text { white-space: normal; }
   /* 移动端最近播放当前行左侧 2px 红色高亮条，动态音波由共享 SongRow 提供 */

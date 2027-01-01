@@ -7,8 +7,11 @@ import postcss from 'postcss'
 import postcssHtml from 'postcss-html'
 import { colorMixFallback } from './postcss-color-mix-fallback.mjs'
 
-const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src')
-const projectRoot = path.dirname(sourceRoot)
+const sourceRoots = [
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src'),
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../apps/mobile/src'),
+]
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const productionBrowsers = browserslist(undefined, { env: 'production' })
 const riskBrowsers = browserslist(undefined, { env: 'android-webview-risk' })
 const minProductionChrome = Math.min(...productionBrowsers
@@ -72,7 +75,7 @@ async function scan(browsers) {
   return findings
 }
 
-await collect(sourceRoot)
+for (const sourceRoot of sourceRoots) await collect(sourceRoot)
 const productionFindings = await scan(productionBrowsers)
 const riskFindings = await scan(riskBrowsers)
 const unsupported = [...productionFindings.values()].filter(finding => finding.message.includes('not supported') || finding.feature === 'color-mix')

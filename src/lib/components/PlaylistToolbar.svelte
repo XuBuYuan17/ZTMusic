@@ -326,16 +326,14 @@
     padding: 8px 12px;
     border-bottom: 1px solid transparent;
     border-radius: 0 0 var(--radius-md) var(--radius-md);
-    transition: background-color var(--motion-release) var(--ease-out), border-color var(--motion-release) var(--ease-out), backdrop-filter var(--motion-release) var(--ease-out);
+    transition: background-color var(--motion-release) var(--ease-out), border-color var(--motion-release) var(--ease-out);
   }
 
   :global(html:not(.mobile-runtime)) .playlist-toolbar.is-stuck {
     /* 右上角全局返回胶囊 + 桌面窗口药丸占位 */
     padding-right: calc(104px + var(--win-ctrl-safe-right));
     border-bottom-color: var(--border);
-    background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: var(--bg-surface);
   }
 
   .playlist-toolbar-title { display: none; }

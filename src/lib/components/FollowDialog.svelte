@@ -173,8 +173,6 @@
     inset: 0;
     z-index: 70;
     background: rgba(0, 0, 0, 0.34);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
   }
 
   .follow-dialog {
@@ -188,10 +186,10 @@
     max-height: min(640px, calc(100vh - 72px));
     overflow: hidden;
     color: var(--text);
-    background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+    background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
-    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.34);
+    box-shadow: var(--shadow-lg);
     transform: translate(-50%, -50%);
   }
 

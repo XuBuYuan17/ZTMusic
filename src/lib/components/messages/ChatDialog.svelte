@@ -2,7 +2,8 @@
   import { onDestroy } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dialogFocus, reducedMotion } from '../../app/desktop-motion.ts'
-  import { responsive } from '../../utils/responsive.ts'
+  import { useLayoutSurface } from '../../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
   import type { CompactTrackInput } from '../../player/queue.ts'
   import { player } from '../../stores/player.svelte.ts'
   import { auth } from '../../stores/auth.svelte.ts'
@@ -18,7 +19,6 @@
     getMessageUserId,
     parseChatMessage,
   } from '../../services/message-data.ts'
-
   type Msg = Record<string, unknown>
 
   function rec(value: unknown): Msg | null {
@@ -46,7 +46,7 @@
   let loadRequestId = 0
   let followLatest = true
   let cancelKeyboardClose: (() => void) | undefined
-  const mobile = $derived($responsive.isMobile)
+  const mobile = $derived(layoutSurface() === 'mobile')
 
   onDestroy(() => { loadRequestId++; cancelKeyboardClose?.() })
 

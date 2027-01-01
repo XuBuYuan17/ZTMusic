@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 const read = path => readFile(new URL('../'+path, import.meta.url), 'utf8')
-const [progress,lyrics,menu,queue,iconAction] = await Promise.all(['src/lib/components/ProgressBar.svelte','src/lib/components/PlayerLyrics.svelte','src/lib/components/SongContextMenu.svelte','src/lib/components/QueuePanel.svelte','src/lib/components/ui/IconActionButton.svelte'].map(read))
+const [progress,lyrics,lyricsManual,menu,queue,iconAction] = await Promise.all(['src/lib/components/ProgressBar.svelte','src/lib/components/PlayerLyrics.svelte','src/lib/player/lyric-manual-input.ts','src/lib/components/SongContextMenu.svelte','src/lib/components/QueuePanel.svelte','src/lib/components/ui/IconActionButton.svelte'].map(read))
 assert.match(progress, /if \(commit\) commitSeek\(\)/)
 assert.doesNotMatch(progress, /style="width:\{displayPct\}%"/, 'progress fill must not animate layout width')
 assert.match(progress, /transform: scaleX\(0\)/, 'progress fill uses compositor scaleX')
@@ -9,7 +9,8 @@ assert.match(progress, /requestAnimationFrame\(/, 'progress interpolates locally
 assert.match(progress, /setBooleanSetting\('player_show_remaining'/)
 assert.match(lyrics, /intervalTargetExpanded\(node, time\)/, 'lyrics timeline expands and retracts intervals')
 assert.match(lyrics, /engine\.step\(now\)/, 'lyrics spring physics run in the shared frame loop')
-assert.match(lyrics, /\}, 2500\)/, 'manual lyric browsing resumes following after 2.5s')
+assert.match(lyricsManual, /\}, RETURN_DELAY_MS\)/, 'manual lyric browsing resumes following after 2.5s')
+assert.match(lyricsManual, /const RETURN_DELAY_MS = 2500/, 'lyric return delay stays at 2.5s')
 assert.match(menu, /player\.playNext\(item\)/)
 assert.match(menu, /player\.appendQueue\(\[item\]\)/)
 assert.match(queue, /<IconActionButton[^>]+label="定位当前歌曲"/, 'queue locator uses the shared icon action')

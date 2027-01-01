@@ -51,9 +51,9 @@
     align-items: center;
     gap: 12px;
     padding: 10px 14px;
-    border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: color-mix(in srgb, var(--bg-elevated) 66%, transparent);
+    background: var(--bg-elevated);
     animation: playlistStatusIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
   }
 

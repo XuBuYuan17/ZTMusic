@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { dialogFocus } from '../app/desktop-motion.ts'
-  import { sheetCoverTransform } from '../app/mobile-player-motion.ts'
-  import type { PlayerSurfaceController } from '../player-motion/controller.ts'
-  import { playerSurfaceGesture } from '../player-motion/gesture.ts'
-  import { renderPlayerSurface } from '../player-motion/renderer.ts'
+  import { dialogFocus } from '../../../../src/lib/app/desktop-motion.ts'
+  import { sheetCoverTransform } from '../../../../src/lib/app/mobile-player-motion.ts'
+  import type { PlayerSurfaceController } from '../../../../src/lib/player-motion/controller.ts'
+  import { playerSurfaceGesture } from '../../../../src/lib/player-motion/gesture.ts'
+  import { renderPlayerSurface } from '../../../../src/lib/player-motion/renderer.ts'
   import AppleMusicPlayer from './AppleMusicPlayer.svelte'
 
   interface LyricsOrigin { x?: number; y?: number; top?: number; right?: number; bottom?: number; left?: number; radius?: number }

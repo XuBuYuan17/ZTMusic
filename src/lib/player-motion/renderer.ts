@@ -24,8 +24,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   let miniSource: SurfaceRect | undefined
   let coverSource: SurfaceRect | undefined
   let coverTarget: SurfaceRect | undefined
-  let navBaseTransform = 'none'
-  let navTravel = 0
   let ghost: HTMLElement | undefined
   let savedMiniCoverVisibility: { value: string; priority: string } | undefined
   let captured = false
@@ -75,34 +73,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   }
 
   function measure(): boolean {
-    const classes = document.documentElement.classList
-    const wasExpanded = classes.contains('mobile-player-expanded')
-    const transition = nav?.style.getPropertyValue('transition') ?? ''
-    const transitionPriority = nav?.style.getPropertyPriority('transition') ?? ''
-
-    // Measure both endpoints with transitions disabled. The expanded distance
-    // is read from CSS, including the extra safe-area travel used by floating dock.
-    if (nav) nav.style.setProperty('transition', 'none', 'important')
-    let collapsedNavTop = 0
-    let expandedNavTop = 0
-    if (nav) {
-      if (wasExpanded) {
-        expandedNavTop = nav.getBoundingClientRect().top
-        classes.remove('mobile-player-expanded')
-        collapsedNavTop = nav.getBoundingClientRect().top
-      } else {
-        collapsedNavTop = nav.getBoundingClientRect().top
-        classes.add('mobile-player-expanded')
-        expandedNavTop = nav.getBoundingClientRect().top
-        classes.remove('mobile-player-expanded')
-      }
-      navBaseTransform = getComputedStyle(nav).transform
-      navTravel = Math.max(0, expandedNavTop - collapsedNavTop)
-    } else {
-      navBaseTransform = 'none'
-      navTravel = 0
-    }
-
     viewport = { width: innerWidth, height: innerHeight }
     miniSource = mini?.getBoundingClientRect()
     source = (integratedInNav ? nav?.getBoundingClientRect() : miniSource) ?? {
@@ -117,19 +87,12 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       ? { left: to.left, top: to.top, width: to.width, height: to.height }
       : undefined
 
-    if (wasExpanded) classes.add('mobile-player-expanded')
-    if (nav) {
-      if (transition) nav.style.setProperty('transition', transition, transitionPriority)
-      else nav.style.removeProperty('transition')
-    }
-
     const rectKey = (rect: SurfaceRect | undefined) => rect
       ? `${rect.left},${rect.top},${rect.width},${rect.height}`
       : ''
     const key = [
       viewport.width, viewport.height,
       rectKey(source), rectKey(miniSource), rectKey(coverSource), rectKey(coverTarget),
-      navTravel, navBaseTransform,
     ].join('|')
     const changed = key !== lastMeasureKey
     lastMeasureKey = key
@@ -212,12 +175,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
       { opacity: 1 },
     ])
 
-    if (nav) {
-      const navFrom = navBaseTransform
-      const navTo = 'translateY(' + navTravel + 'px)' + (navBaseTransform !== 'none' ? ' ' + navBaseTransform : '')
-      addAnimation(nav, [{ transform: navFrom }, { transform: navTo }])
-    }
-
     addAnimation(backdrop, [{ opacity: 0 }, { opacity: 1 }])
     addAnimation(background, [
       { opacity: 0 },
@@ -280,7 +237,6 @@ export function renderPlayerSurface(root: HTMLElement, controller: PlayerSurface
   function remeasure() {
     if (destroyed || !captured) return
     const progress = controller.sheetProgress.get()
-    // 先撤掉正在控制 nav 的 WAAPI 动画再量 expanded/collapsed 距离，否则两次 rect 都等于动画值，navTravel 会误算成 0。
     cancelAnimations()
     ghost?.remove()
     ghost = undefined

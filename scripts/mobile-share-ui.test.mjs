@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 const [share, player, sharing, nativePlugin, manifest, provider, paths, secondary] = await Promise.all([
   readFile(new URL('../src/lib/share/song-share.ts', import.meta.url), 'utf8'),
-  readFile(new URL('../src/lib/components/AppleMusicPlayer.svelte', import.meta.url), 'utf8'),
+  readFile(new URL('../apps/mobile/src/components/AppleMusicPlayer.svelte', import.meta.url), 'utf8'),
   readFile(new URL('../src/lib/composables/useSurfaceShare.svelte.ts', import.meta.url), 'utf8'),
   readFile(new URL('../plugins/tauri-plugin-zt-player/android/src/main/java/ZtPlayerPlugin.kt', import.meta.url), 'utf8'),
   readFile(new URL('../plugins/tauri-plugin-zt-player/android/src/main/AndroidManifest.xml', import.meta.url), 'utf8'),

@@ -6,22 +6,22 @@ const read = (file) => readFile(new URL(file, import.meta.url), 'utf8')
 const [app, sidebar, mobileApp, miniPlayer, queuePanel, responsiveCss, loadingCss, dockConfig, mobileCss, contentCss, legacyMobileLyricsCss] = await Promise.all([
   read('../../App.svelte'),
   read('./Sidebar.svelte'),
-  read('./MobileApp.svelte'),
+  read('../../../apps/mobile/src/components/MobileApp.svelte'),
   read('./MobileMiniPlayer.svelte'),
   read('./QueuePanel.svelte'),
-  read('../../styles/mobile/responsive.css'),
+  read('../../../apps/mobile/src/styles/mobile/responsive.css'),
   read('../../styles/loading.css'),
   read('../settings/mobile-dock.ts'),
-  read('../../app-mobile.css'),
+  read('../../../apps/mobile/src/styles/app-mobile.css'),
   read('../../styles/content.css'),
-  read('../../styles/lyrics/mobile.css'),
+  read('../../../apps/mobile/src/styles/lyrics/mobile.css'),
 ])
 
 for (const page of ['Explore', 'Library']) {
-  assert.ok(mobileApp.includes(`../pages/pc/${page}.svelte`), `mobile must render the PC ${page} page`)
+  assert.ok(mobileApp.includes(`../../../../src/lib/pages/pc/${page}.svelte`), `mobile must render the PC ${page} page`)
 }
-assert.ok(mobileApp.includes('../pages/Settings.svelte'), 'mobile settings must use the shared categorized settings page')
-assert.ok(!mobileApp.includes('../pages/pc/Settings.svelte'), 'mobile shell must not fall back to the desktop settings hierarchy')
+assert.ok(mobileApp.includes('../../../../src/lib/pages/Settings.svelte'), 'mobile settings must use the shared categorized settings page')
+assert.ok(!mobileApp.includes('../../../../src/lib/pages/pc/Settings.svelte'), 'mobile shell must not fall back to the desktop settings hierarchy')
 
 const navTargets = [...sidebar.matchAll(/nav\('([^']+)'\)/g)].map((match) => match[1])
 const handled = new Set([...mobileApp.matchAll(/(?:activeView|page\.view) === '([^']+)'/g)].map((match) => match[1]))

@@ -68,7 +68,7 @@ for (const zone of ['input', 'textarea', '[role="slider"]', '[role="dialog"]', '
 }
 
 // ── 4) 只在能返回的页面启用 ──
-const mobile = await read('../components/MobileApp.svelte')
+const mobile = await read('../../../apps/mobile/src/components/MobileApp.svelte')
 assert.ok(mobile.includes('use:mobileEdgeBack='), 'mounted once on the mobile shell')
 assert.ok(mobile.includes('const canEdgeBack = $derived(!primaryViews.includes(activeView) || router.routeStack.length > 0)'), 'primary views do not enable it')
 assert.ok(mobile.includes('onBack: () => { requestBack() }'), 'it reuses the unified back entry')

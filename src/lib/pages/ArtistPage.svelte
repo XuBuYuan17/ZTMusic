@@ -9,8 +9,9 @@
   import { albumReleaseYear, groupArtistAlbumsByYear } from './artist-album-years.ts'
   import Icon from '../components/ui/Icon.svelte'
   import BackButton from '../components/ui/BackButton.svelte'
-  import { responsive } from '../utils/responsive.ts'
-
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   // 与 router 的 DetailTrack 结构对齐（只列本组件实际读取的字段），router 传入时结构兼容
   interface ArtistTrack {
     id: SongId
@@ -132,12 +133,12 @@
 
 {#snippet artistBio()}
   {#if artist?.briefDesc}
-    <section class="artist-bio-section" class:artist-section={!$responsive.isMobile} aria-label={$responsive.isMobile ? '简介' : undefined}>
-      {#if !$responsive.isMobile}<h2>简介</h2>{/if}
+    <section class="artist-bio-section" class:artist-section={!mobile} aria-label={mobile ? '简介' : undefined}>
+      {#if !mobile}<h2>简介</h2>{/if}
       <p class="artist-desc" class:expanded={showFullBio} bind:this={bioEl}>{artist.briefDesc}</p>
       {#if bioOverflow || showFullBio}
         <button class="artist-bio-toggle" type="button" aria-expanded={showFullBio} aria-label={showFullBio ? '收起简介' : '展开简介'} onclick={() => showFullBio = !showFullBio}>
-          {showFullBio ? '收起' : '展开'}{#if !$responsive.isMobile}简介{/if}
+          {showFullBio ? '收起' : '展开'}{#if !mobile}简介{/if}
         </button>
       {/if}
     </section>
@@ -146,7 +147,7 @@
 
 <div class="artist-page">
   {#if loading && !artist}
-    <div class="artist-hero" class:editorial-hero={!$responsive.isMobile}>
+    <div class="artist-hero" class:editorial-hero={!mobile}>
       <div class="artist-hero-bg"></div>
       <div class="artist-hero-mask"></div>
       {#if onBack}<div class="editorial-back"><BackButton tone="overlay" label="返回" onclick={onBack} /></div>{/if}
@@ -184,14 +185,14 @@
       <button onclick={onBack}>返回</button>
     </div>
   {:else if artist}
-    <div class="artist-hero" class:editorial-hero={!$responsive.isMobile}>
+    <div class="artist-hero" class:editorial-hero={!mobile}>
       <div class="artist-hero-bg" style="background-image:url({coverRectUrl(artist.cover || avatarSource, 160, 90)})"></div>
       <div class="artist-hero-grain"></div>
       <div class="artist-hero-mask"></div>
       {#if onBack}<div class="editorial-back"><BackButton tone="overlay" label="返回" onclick={onBack} /></div>{/if}
       <div class="artist-avatar-wrap">
         {#if avatarSource}
-          <img class="artist-avatar" src={coverUrl(avatarSource, $responsive.isMobile ? 240 : 360)} alt={artist.name as string} loading="eager" referrerpolicy="no-referrer" decoding="async" />
+          <img class="artist-avatar" src={coverUrl(avatarSource, mobile ? 240 : 360)} alt={artist.name as string} loading="eager" referrerpolicy="no-referrer" decoding="async" />
         {:else}
           <div class="artist-avatar artist-avatar-placeholder">{(artist.name as string)?.charAt(0) || '?'}</div>
         {/if}
@@ -208,7 +209,7 @@
           {#if (artist.identities as unknown[] | undefined)?.length}<span>{(artist.identities as string[]).join(' · ')}</span>{/if}
         </div>
       </div>
-      {#if $responsive.isMobile}{@render artistBio()}{/if}
+      {#if mobile}{@render artistBio()}{/if}
         <div class="artist-actions">
           <button class="artist-play-all" onclick={onPlayAll} disabled={!songs.length}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -221,7 +222,7 @@
         </div>
     </div>
 
-    {#if !$responsive.isMobile}{@render artistBio()}{/if}
+    {#if !mobile}{@render artistBio()}{/if}
 
     {#if songs.length > 0}
       <section class="artist-section artist-songs-section">
@@ -231,7 +232,7 @@
             {#if songs.length > 5}
               <button class="artist-section-action secondary" onclick={() => showAllSongs = !showAllSongs}>{showAllSongs ? '收起' : `查看全部 ${songs.length} 首`}</button>
             {/if}
-            {#if !$responsive.isMobile}<button class="artist-section-action" onclick={onPlayAll}><Icon name="play" size={14} fill="currentColor" />播放全部</button>{/if}
+            {#if !mobile}<button class="artist-section-action" onclick={onPlayAll}><Icon name="play" size={14} fill="currentColor" />播放全部</button>{/if}
           </div>
         </div>
         {@render hotTracks()}
@@ -243,7 +244,7 @@
     {#if albums.length > 0}
       <section class="artist-section artist-albums-section">
         <h2>专辑作品</h2>
-        {#if $responsive.isMobile}
+        {#if mobile}
           <div class="artist-album-groups">
             {#each albumYearGroups as group (group.year)}
               {@const key = group.year ?? 'unknown'}
@@ -329,13 +330,13 @@
   .artist-info h1 { font-size: clamp(46px, 8vw, 88px); line-height: 0.92; margin: 0 0 14px; letter-spacing: 0; color: #fff; max-width: 980px; }
   .artist-alias { color: rgba(255,255,255,0.74); font-size: 15px; margin-bottom: 12px; }
   .artist-meta { display: flex; flex-wrap: wrap; gap: 8px; color: rgba(255,255,255,0.82); font-size: 13px; margin-bottom: 22px; }
-  .artist-meta span { padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .artist-meta span { padding: 5px 10px; border-radius: 999px; background: rgba(20,20,22,0.38); border: 1px solid rgba(255,255,255,0.14); }
   .artist-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
   .artist-work-count { color: rgba(255,255,255,0.68); font-size: 12px; font-weight: 700; }
   .artist-play-all, .artist-section-action, .artist-follow-btn { display: inline-flex; align-items: center; gap: 7px; border: none; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; padding: 9px 18px; cursor: pointer; transition: background .15s, color .15s; }
   .artist-play-all:hover, .artist-section-action:hover { background: var(--accent-hover); }
   .artist-play-all:disabled { opacity: .5; cursor: default; }
-  .artist-follow-btn { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .artist-follow-btn { background: rgba(20,20,22,0.38); color: #fff; border: 1px solid rgba(255,255,255,0.16); }
   .artist-follow-btn:hover { background: rgba(255,255,255,0.22); }
   .artist-follow-btn.active { background: #fff; color: #111; }
   .artist-section-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -349,7 +350,7 @@
   .artist-desc.expanded { display: block; overflow: visible; }
   .artist-bio-toggle { min-height: 40px; padding: 8px 0 0; border: 0; background: transparent; color: var(--accent); font-size: 13px; font-weight: 500; }
   .artist-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px; }
-  .artist-album-card { cursor: pointer; transition: transform .18s, background-color .18s; min-width: 0; padding: 8px; border-radius: var(--radius-lg); }
+  .artist-album-card { cursor: pointer; transition: transform .18s, background-color .18s; min-width: 0; padding: 8px; border-radius: var(--radius-lg); content-visibility: auto; contain-intrinsic-size: auto 200px; }
   .artist-album-card:hover { transform: translateY(-2px); background: var(--bg-hover); }
   .artist-album-cover { width: 100%; aspect-ratio: 1; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-sm); background: var(--bg-surface); margin-bottom: 10px; }
   .artist-album-cover img { width: 100%; height: 100%; object-fit: cover; }
@@ -380,7 +381,7 @@
   :global(html:not(.mobile-runtime)) .artist-page .artist-meta { margin: 0; gap: 8px 12px; color: var(--hero-text-secondary); font-size: 13px; }
   :global(html:not(.mobile-runtime)) .artist-page .artist-meta span { padding: 0; border: 0; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
   :global(html:not(.mobile-runtime)) .artist-page .artist-actions { position: relative; grid-column: 2; grid-row: 2; align-self: start; z-index: 2; gap: 10px; margin-top: 0; }
-  :global(html:not(.mobile-runtime)) .artist-page .artist-actions :is(.artist-play-all, .artist-follow-btn) { min-height: 38px; height: 38px; padding: 0 18px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 500; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  :global(html:not(.mobile-runtime)) .artist-page .artist-actions :is(.artist-play-all, .artist-follow-btn) { min-height: 38px; height: 38px; padding: 0 18px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 500; }
   :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-play-all { padding: 0 22px; background: var(--accent); color: #fff; font-weight: 700; }
   :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-play-all:hover { background: var(--accent-hover); }
   :global(html:not(.mobile-runtime)) .artist-page .artist-actions .artist-follow-btn { background: var(--hero-surface-pill); color: var(--hero-text); }

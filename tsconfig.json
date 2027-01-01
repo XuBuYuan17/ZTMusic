@@ -21,7 +21,7 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte"],
+  "include": ["src/**/*.ts", "src/**/*.svelte", "apps/mobile/src/**/*.ts", "apps/mobile/src/**/*.svelte"],
   // TS7 移除了 JS 编译器 API 的插件机制，Svelte 文件改由 content mapper 提供给编译器；
   // 缺这一段时 svelte-check 会报 "No Svelte file is part of the TypeScript program"。
   "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],

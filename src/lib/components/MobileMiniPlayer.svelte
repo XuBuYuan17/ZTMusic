@@ -69,7 +69,7 @@
   let seekPointer = $state<number | null>(null)
   let seekRect: { left: number; width: number } | null = null
   let clockTime = $state(untrack(() => Math.max(0, Number.isFinite(player.currentTime) ? Math.floor(player.currentTime) : 0)))
-  let reduced = $state(false)
+  let reduced = $state(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   let baseTime = 0
   let baseAt = 0
   let latestTime = 0
@@ -238,7 +238,7 @@
   }
 </script>
 
-<div class="player-bar mini-player-surface" class:mobile-mini-player={!desktop} class:desktop-mini-player={desktop} role="group" aria-label="迷你播放器" aria-busy={playbackLoading}>
+<div class="player-bar mini-player-surface" class:mobile-mini-player={!desktop} class:desktop-mini-player={desktop} role="group" aria-label="迷你播放器" aria-busy={playbackLoading} in:fly={{ y: 14, opacity: 0, duration: reduced ? 0 : 280 }} out:fly={{ y: 10, opacity: 0, duration: reduced ? 0 : 180 }}>
   <div class="mini-player-seek" class:dragging={seekPointer !== null}
     role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax={Math.floor(Math.max(0, duration))}
     aria-valuenow={Math.floor(clockTime)} aria-disabled={duration <= 0} tabindex={duration > 0 ? 0 : -1}
@@ -255,7 +255,7 @@
     <span class="mini-player-viewport">
       <span class="mini-player-current">
         {#key player.id}
-          <span class="mini-player-track" in:fly={{ x: trackDirection * 22, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 190 }}>
+          <span class="mini-player-track" in:fly={{ x: trackDirection * 22, opacity: 0, duration: reduced ? 0 : 190 }} out:fly={{ x: -trackDirection * 22, opacity: 0, duration: reduced ? 0 : 160 }}>
             <span class="mini-player-artwork lcd-artwork" class:lcd-artwork--empty={!cover || coverFailed} bind:this={artwork}>
               {#if cover && !coverFailed}<img class="lcd-artwork__img" use:progressiveCover={{ source: coverSource, size: 88 }} alt="" referrerpolicy="no-referrer" onerror={() => coverFailed = true} decoding="async" />
               {:else}<Icon name="music" size={22} />{/if}

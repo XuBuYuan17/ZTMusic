@@ -4,7 +4,7 @@ import { parse } from 'svelte/compiler'
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
 const [pc, mobile, lyrics, artwork, css, morph, core] = await Promise.all([
   'src/lib/components/PCPlayer.svelte',
-  'src/lib/components/AppleMusicPlayer.svelte',
+  'apps/mobile/src/components/AppleMusicPlayer.svelte',
   'src/lib/components/PlayerLyrics.svelte',
   'src/lib/components/PlayerArtwork.svelte',
   'src/styles/lyrics/player.css',

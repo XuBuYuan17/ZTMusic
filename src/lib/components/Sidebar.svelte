@@ -82,9 +82,7 @@
     {:else}
       <img class="sidebar-brand-mark" src={appIcon} alt="" decoding="async" />
     {/if}
-    {#if !collapsed}
-      <span class="sidebar-avatar-name">哲听</span>
-    {/if}
+    <span class="sidebar-avatar-name" aria-hidden={collapsed}>哲听</span>
   </button>
   {:else}
   <!-- 抽屉模式下：头像+昵称+登录按钮 -->

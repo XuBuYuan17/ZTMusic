@@ -169,7 +169,8 @@
     .sr-discover { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   :global(html.mobile-runtime) .sr-block-head h2 { font-size: 16px; }
-  :global(html.mobile-runtime) .sr-block-head button { min-height: 36px; }
-  :global(html.mobile-runtime) .sr-history__term { min-height: 40px; }
-  :global(html.mobile-runtime) .sr-history__remove { width: 34px; height: 34px; }
+  :global(html.mobile-runtime) .sr-block-head button { min-height: 44px; }
+  :global(html.mobile-runtime) .sr-heat__item { min-height: 44px; align-items: center; padding-block: 0; }
+  :global(html.mobile-runtime) .sr-history__term { min-height: 44px; }
+  :global(html.mobile-runtime) .sr-history__remove { width: 44px; height: 44px; }
 </style>

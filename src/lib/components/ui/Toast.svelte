@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition'
+  import { reducedMotion } from '../../app/desktop-motion.ts'
   import { toast } from '../../stores/toast.svelte.ts'
 </script>
 
 {#if toast.visible}
-  <button class="toast toast--{toast.type}" type="button" onclick={toast.hide}>
+  <button class="toast toast--{toast.type}" type="button" onclick={toast.hide} in:fly={{ y: 10, opacity: 0, duration: reducedMotion() ? 0 : 220 }} out:fly={{ y: 8, opacity: 0, duration: reducedMotion() ? 0 : 160 }}>
     <span>{toast.message}</span>
   </button>
 {/if}
@@ -13,7 +15,7 @@
     position: fixed;
     bottom: calc(120px + env(safe-area-inset-bottom, 0px));
     left: 50%;
-    transform: translateX(-50%);
+    translate: -50% 0;
     z-index: 9999;
     padding: 10px 20px;
     border-radius: var(--radius-xl);
@@ -27,8 +29,6 @@
     cursor: pointer;
     max-width: 80vw;
     text-align: center;
-    animation: toastFadeIn 0.2s ease-out;
-    transition: opacity 0.3s ease;
   }
 
   .toast--success { background: rgba(52, 199, 89, 0.92); }
@@ -41,10 +41,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  @keyframes toastFadeIn {
-    from { opacity: 0; transform: translateX(-50%) translateY(10px); }
-    to { opacity: 1; transform: translateX(-50%) translateY(0); }
   }
 </style>

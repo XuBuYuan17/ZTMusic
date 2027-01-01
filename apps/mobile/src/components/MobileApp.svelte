@@ -1,32 +1,32 @@
 <script lang="ts">
   import { tick, untrack, onDestroy, onMount } from 'svelte'
   onMount(() => { onReady?.() })
-  import { reducedMotion } from '../app/desktop-motion.ts'
-  import { createMobileNavigationMotion, isDetailSheetView, mobileNavigationKind, outgoingViewportClipTop } from '../app/mobile-navigation-motion.ts'
-  import { mobileViewport, mobileEdgeBack } from '../app/mobile-interaction.ts'
-  import { requestBack } from '../app/back-navigation.ts'
-  import { setScrollViewport } from '../app/scroll-viewport.ts'
-  import { createPageChromeHost, setPageChromeHost } from '../app/page-chrome.svelte.ts'
-  import { settingsBackGesture } from '../app/settings-back-gesture.ts'
-  import { mobilePageSwipe } from '../app/mobile-page-swipe.ts'
-  import type { SongId } from '../types/music.ts'
-  import { router } from '../stores/router.svelte.ts'
-  import { mobileDock } from '../stores/mobile-dock.svelte.ts'
-  import { buildDockItems, DOCK_TABS, type DockItem } from '../settings/mobile-dock.ts'
-  import { t } from '../i18n/index.svelte.ts'
-  import Icon from './ui/Icon.svelte'
-  import BackButton from './ui/BackButton.svelte'
-  import MobilePageBar from './layout/MobilePageBar.svelte'
+  import { reducedMotion } from '../../../../src/lib/app/desktop-motion.ts'
+  import { createMobileNavigationMotion, isDetailSheetView, mobileNavigationKind, outgoingViewportClipTop } from '../../../../src/lib/app/mobile-navigation-motion.ts'
+  import { mobileViewport, mobileEdgeBack } from '../../../../src/lib/app/mobile-interaction.ts'
+  import { requestBack } from '../../../../src/lib/app/back-navigation.ts'
+  import { setScrollViewport } from '../../../../src/lib/app/scroll-viewport.ts'
+  import { createPageChromeHost, setPageChromeHost } from '../../../../src/lib/app/page-chrome.svelte.ts'
+  import { settingsBackGesture } from '../../../../src/lib/app/settings-back-gesture.ts'
+  import { mobilePageSwipe } from '../../../../src/lib/app/mobile-page-swipe.ts'
+  import type { SongId } from '../../../../src/lib/types/music.ts'
+  import { router } from '../../../../src/lib/stores/router.svelte.ts'
+  import { mobileDock } from '../../../../src/lib/stores/mobile-dock.svelte.ts'
+  import { buildDockItems, DOCK_TABS, type DockItem } from '../../../../src/lib/settings/mobile-dock.ts'
+  import { t } from '../../../../src/lib/i18n/index.svelte.ts'
+  import Icon from '../../../../src/lib/components/ui/Icon.svelte'
+  import BackButton from '../../../../src/lib/components/ui/BackButton.svelte'
+  import MobilePageBar from './MobilePageBar.svelte'
   import MobileQuickMenu from './MobileQuickMenu.svelte'
-
-  import ExplorePage from '../pages/pc/Explore.svelte'
-  import LibraryPage from '../pages/pc/Library.svelte'
-  import { lazyModule } from '../app/lazy-module.ts'
-  import { settingsCategory, settingsView, SETTINGS_CATEGORIES } from '../pages/settings-navigation.ts'
-  import DailyHistoryPage from '../pages/pc/DailyHistory.svelte'
-  import PlaylistPage from '../pages/PlaylistPage.svelte'
-  import SearchPage from '../pages/SearchPage.svelte'
-  import ArtistPage from '../pages/ArtistPage.svelte'
+  import { provideLayoutSurface } from '../../../../src/lib/app/layout-surface.ts'
+  import ExplorePage from '../../../../src/lib/pages/pc/Explore.svelte'
+  import LibraryPage from '../../../../src/lib/pages/pc/Library.svelte'
+  import { lazyModule } from '../../../../src/lib/app/lazy-module.ts'
+  import { settingsCategory, settingsView, SETTINGS_CATEGORIES } from '../../../../src/lib/pages/settings-navigation.ts'
+  import DailyHistoryPage from '../../../../src/lib/pages/pc/DailyHistory.svelte'
+  import PlaylistPage from '../../../../src/lib/pages/PlaylistPage.svelte'
+  import SearchPage from '../../../../src/lib/pages/SearchPage.svelte'
+  import ArtistPage from '../../../../src/lib/pages/ArtistPage.svelte'
 
   let {
     activeView = 'explore', theme = 'dark', onNavigate, onOpenPlaylist, onOpenAlbum,
@@ -50,15 +50,15 @@
     targetUser?: unknown
     onUnreadChange?: (count: unknown) => void
   } = $props()
-
-  const loadSettingsPage = lazyModule(() => import('../pages/Settings.svelte'))
-  const loadLikedPage = lazyModule(() => import('../pages/pc/Liked.svelte'))
-  const loadRecentPage = lazyModule(() => import('../pages/pc/Recent.svelte'))
-  const loadMessagesPage = lazyModule(() => import('../pages/pc/Messages.svelte'))
-  const loadListeningReportPage = lazyModule(() => import('../pages/pc/ListeningReport.svelte'))
-  const loadLocalMusicPage = lazyModule(() => import('../pages/LocalMusicPage.svelte'))
-  const loadCloudDiskPage = lazyModule(() => import('../pages/pc/CloudDisk.svelte'))
-  const loadAboutPage = lazyModule(() => import('../pages/AboutPage.svelte'))
+  provideLayoutSurface('mobile')
+  const loadSettingsPage = lazyModule(() => import('../../../../src/lib/pages/Settings.svelte'))
+  const loadLikedPage = lazyModule(() => import('../../../../src/lib/pages/pc/Liked.svelte'))
+  const loadRecentPage = lazyModule(() => import('../../../../src/lib/pages/pc/Recent.svelte'))
+  const loadMessagesPage = lazyModule(() => import('../../../../src/lib/pages/pc/Messages.svelte'))
+  const loadListeningReportPage = lazyModule(() => import('../../../../src/lib/pages/pc/ListeningReport.svelte'))
+  const loadLocalMusicPage = lazyModule(() => import('../../../../src/lib/pages/LocalMusicPage.svelte'))
+  const loadCloudDiskPage = lazyModule(() => import('../../../../src/lib/pages/pc/CloudDisk.svelte'))
+  const loadAboutPage = lazyModule(() => import('../../../../src/lib/pages/AboutPage.svelte'))
   const primaryViews = ['explore', 'search', 'library', 'settings']
   // 只有「还能返回」的页面才启用边缘返回：主视图没有上一页
   const canEdgeBack = $derived(!primaryViews.includes(activeView) || router.routeStack.length > 0)
@@ -332,7 +332,7 @@
       {#if activeView === 'settings'}
         <div class="mobile-shared-page mobile-route-page" data-route-key="settings" class:mobile-route-outgoing={leavingKey === 'settings'} class:playlist-source-outgoing={playlistSourceKey === 'settings'} style:display={activeView === 'settings' ? 'block' : 'none'} inert={activeView !== 'settings'} aria-hidden={activeView !== 'settings'}>
           <div class="settings-title-row"><h1 class="mobile-large-title"><button class="page-title-trigger" type="button" aria-label={`${titles.settings}，打开快捷菜单`} onclick={openQuickMenu}>{titles.settings}</button></h1></div>
-          {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} onNavigate={handleNav} />{/await}
+          {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} onNavigate={handleNav} {onOpenLogin} />{/await}
         </div>
       {/if}
 
@@ -345,7 +345,7 @@
         </div>
       {/if}
       {#if settingsCategory(page.view) && viewKey === page.key}
-        {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(page.view)} onNavigate={handleNav} onBack={router.goSettingsHome} />{/await}
+        {#await loadSettingsPage()}{@render pageLoading()}{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(page.view)} onNavigate={handleNav} onBack={router.goSettingsHome} {onOpenLogin} />{/await}
       {:else if page.view === 'about'}
         {#await loadAboutPage()}{@render pageLoading()}{:then module}<module.default />{/await}
       {:else if page.view === 'liked'}
@@ -391,15 +391,15 @@
 </div>
 
 <style>
-  .settings-view { --settings-page: #f2f2f7; --settings-group: #fff; background: var(--settings-page); }
-  :global(html[data-theme="dark"]) .settings-view { --settings-page: #000; --settings-group: #1c1c1e; }
-  .settings-view :global(.mobile-large-title) { border-bottom: 0; margin-bottom: 24px; font-size: 2.125rem; letter-spacing: 0; }
+  .settings-view { --settings-page: var(--bg); --settings-group: #fff; background: var(--settings-page); }
+  :global(html[data-theme="dark"]) .settings-view { --settings-group: #1c1c1e; }
+  .settings-view :global(.mobile-large-title) { border-bottom: 0; margin-bottom: 0; font-size: 32px; letter-spacing: 0; }
   .settings-view :global(.mobile-page-content__inner) { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
   .settings-view.secondary :global(.mobile-page-content) { touch-action: pan-y; }
   :global(html.mobile-runtime) .primary-content { padding-top: calc(16px + env(safe-area-inset-top)); }
-  .settings-title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
+  .settings-title-row { display: flex; align-items: center; gap: 8px; max-width: 560px; margin: 0 auto 16px; padding-block: 4px 10px; border-bottom: 1px solid var(--border); }
   .mobile-page-header { max-width: 560px; margin: 0 auto 16px; padding-block: 4px 10px; border-bottom: 1px solid var(--border); }
-  .mobile-page-header :global(.mobile-large-title) { position: relative; margin: 0; padding: 0 0 0 14px; border: 0; font-size: 30px; }
+  .mobile-page-header :global(.mobile-large-title) { position: relative; margin: 0; padding: 0 0 0 14px; border: 0; font-size: 32px; }
   .settings-title-row :global(.mobile-large-title) { position: relative; flex: 1; min-width: 0; margin: 0; padding: 0 0 0 14px; border: 0; }
   .page-title-trigger { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; }
   .mobile-page-header :global(.mobile-large-title)::before, .settings-title-row :global(.mobile-large-title)::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 999px; background: var(--md-primary); }

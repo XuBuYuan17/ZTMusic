@@ -20,10 +20,10 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const MAX_FILE_LINES = 400
 /** 存量巨型文件：数字是当前行数，只许往下改。拆完就从这里删掉。 */
 const LEGACY_BIG_FILES = {
+  'apps/mobile/src/components/MobileApp.svelte': 446,
   'src/lib/stores/player.svelte.ts': 1440,
   'src/lib/pages/pc/Library.svelte': 984,
   'src/lib/stores/router.svelte.ts': 837,
-  'src/lib/components/AppleMusicPlayer.svelte': 820,
   'src/lib/components/messages/ChatDialog.svelte': 794,
   'src/lib/components/SongContextMenu.svelte': 636,
   'src/lib/player/url-resolver.ts': 596,
@@ -37,7 +37,6 @@ const LEGACY_BIG_FILES = {
   'src/lib/components/AndroidPlayerSettings.svelte': 474,
   'src/lib/pages/PlaylistPage.svelte': 471,
   'src/lib/components/LoginOverlay.svelte': 454,
-  'src/lib/components/MobileApp.svelte': 446,
   'src/lib/components/SongList.svelte': 436,
   'src/lib/components/SourcePluginSettings.svelte': 435,
   'src/lib/db/cache.ts': 422,
@@ -58,13 +57,14 @@ async function walk(directory) {
   return files.flat()
 }
 
-const files = (await walk(resolve(root, 'src'))).filter(path => /\.(?:ts|svelte|js)$/.test(path) && !/\.test\./.test(path))
+const sourceRoots = [resolve(root, 'src'), resolve(root, 'apps/mobile/src')]
+const files = (await Promise.all(sourceRoots.map(walk))).flat().filter(path => /\.(?:ts|svelte|js)$/.test(path) && !/\.test\./.test(path))
 const source = new Map()
 for (const path of files) source.set(relative(root, path).replaceAll('\\', '/'), await readFile(path, 'utf8'))
 const lineCount = text => text.split('\n').length
 
 // CSS 单独走一遍：files 只收代码文件（.css 混进去会把「单文件行数」误判到样式上）
-const cssFiles = (await walk(resolve(root, 'src'))).filter(path => path.endsWith('.css'))
+const cssFiles = (await Promise.all(sourceRoots.map(walk))).flat().filter(path => path.endsWith('.css'))
 let cssTotal = 0
 const cssBroken = []
 for (const path of cssFiles) {

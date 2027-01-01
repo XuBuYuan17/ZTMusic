@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { PageAction } from '../../app/page-chrome.svelte.ts'
-  import BackButton from '../ui/BackButton.svelte'
-  import PageHeading from '../ui/PageHeading.svelte'
-  import IconActionButton from '../ui/IconActionButton.svelte'
+  import type { PageAction } from '../../../../src/lib/app/page-chrome.svelte.ts'
+  import BackButton from '../../../../src/lib/components/ui/BackButton.svelte'
+  import PageHeading from '../../../../src/lib/components/ui/PageHeading.svelte'
+  import IconActionButton from '../../../../src/lib/components/ui/IconActionButton.svelte'
   let { title, hiddenTitle = false, collapsed = false, actions: items, onBack }: {
     title: string; hiddenTitle?: boolean; collapsed?: boolean; actions: PageAction[]; onBack: () => void
   } = $props()

@@ -127,7 +127,7 @@
   .mobile-banner-copy { position: absolute; left: 14px; right: 58px; bottom: 14px; z-index: 4; display: flex; flex-direction: column; gap: 4px; min-width: 0; pointer-events: none; }
   .mobile-banner-title { display: -webkit-box; overflow: hidden; color: #ffffff; font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); -webkit-box-orient: vertical; line-clamp: 2; -webkit-line-clamp: 2; }
   .mobile-banner-meta { display: block; overflow: hidden; color: rgba(255, 255, 255, 0.82); font-size: 12px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-  .mobile-banner-play { position: absolute; right: 12px; bottom: 12px; z-index: 6; width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 0; background: var(--accent); color: #ffffff; cursor: pointer; box-shadow: 0 8px 20px rgba(219, 12, 28, 0.4); }
+  .mobile-banner-play { position: absolute; right: 12px; bottom: 12px; z-index: 6; width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 0; background: var(--accent); color: #ffffff; cursor: pointer; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent); }
   .mobile-banner-play:active { transform: scale(0.94); }
   .mobile-banner-card--loading { flex: 0 0 88%; height: 212px; border: 0; }
   .feature-mobile-dots { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 2px; }

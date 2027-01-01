@@ -102,6 +102,7 @@
   .clean-playlists.is-mobile .pl-tabs { gap: 14px; overflow-x: auto; scrollbar-width: none; }
   .clean-playlists.is-mobile .pl-tabs::-webkit-scrollbar { display: none; }
   .clean-playlists.is-mobile .pl-tab { font-size: 17.5px; }
+  .clean-playlists.is-mobile .pl-tab::before { content: ''; position: absolute; inset: -9px 0; }
 
   .clean-pl-skeleton { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
   .clean-pl-skeleton .skeleton-block:first-child { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: var(--radius-md); }

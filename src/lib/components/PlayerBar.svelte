@@ -82,18 +82,16 @@
       {/if}
     </button>
     <div class="desktop-mini-extra desktop-mini-volume" class:open={showVolume}>
-      <span class="desktop-mini-volume__shell">
-        <button class="desktop-mini-button" class:active={showVolume} type="button" bind:this={volumeButton}
-          aria-label={showVolume ? '收起音量调节' : '展开音量调节'} aria-expanded={showVolume} onkeydown={closeVolumeOnEscape} onclick={(event) => { event.stopPropagation(); showVolume = !showVolume }}>
-          <Icon name={player.volume > 0 ? 'volume-full' : 'volume-off'} size={21} strokeWidth={2.4} />
-        </button>
-        {#if showVolume}
-          <span class="desktop-mini-volume__track">
-            <input type="range" aria-label="调整音量" min="0" max="100" step="1" value={Math.round(player.volume * 100)}
-              onkeydown={closeVolumeOnEscape} oninput={(event) => player.setVolume(event.currentTarget.valueAsNumber / 100)} />
-            <span class="desktop-mini-volume__fill" style={`width:${Math.round(player.volume * 100)}%`}></span>
-          </span>
-        {/if}
+      <button class="desktop-mini-button" class:active={showVolume} type="button" bind:this={volumeButton}
+        aria-label={showVolume ? '收起音量调节' : '展开音量调节'} aria-expanded={showVolume} onkeydown={closeVolumeOnEscape} onclick={(event) => { event.stopPropagation(); showVolume = !showVolume }}>
+        <Icon name={player.volume > 0 ? 'volume-full' : 'volume-off'} size={21} strokeWidth={2.4} />
+      </button>
+      <span class="desktop-mini-volume__track" aria-hidden={!showVolume}>
+        <span class="desktop-mini-volume__rail">
+          <input type="range" aria-label="调整音量" min="0" max="100" step="1" tabindex={showVolume ? 0 : -1} value={Math.round(player.volume * 100)}
+            onkeydown={closeVolumeOnEscape} oninput={(event) => player.setVolume(event.currentTarget.valueAsNumber / 100)} />
+          <span class="desktop-mini-volume__fill" style={`width:${Math.round(player.volume * 100)}%`}></span>
+        </span>
       </span>
     </div>
   {/snippet}
@@ -122,41 +120,50 @@
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
   }
   .desktop-mini-button:hover { background: var(--bg-hover); color: var(--text); }
   .desktop-mini-like.active { background: transparent; color: var(--accent); }
   .desktop-mini-like.active:hover { background: var(--bg-hover); color: var(--accent); }
   .desktop-mini-button:disabled { opacity: .45; cursor: default; }
   .desktop-mini-volume {
-    display: flex;
-    align-items: center;
-    flex: 0 0 var(--desktop-mini-control-size);
-    min-width: var(--desktop-mini-control-size);
-    overflow: hidden;
-    transition: flex-basis .34s cubic-bezier(.16, 1, .3, 1);
-  }
-  .desktop-mini-volume.open { flex-basis: 164px; }
-  .desktop-mini-volume__shell {
-    width: 100%;
-    max-width: var(--desktop-mini-control-size);
-    height: var(--desktop-mini-control-size);
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    transition: max-width .34s cubic-bezier(.16, 1, .3, 1), padding .28s cubic-bezier(.16, 1, .3, 1), background-color .2s ease;
-  }
-  .desktop-mini-volume.open .desktop-mini-volume__shell {
-    max-width: 164px;
-    padding-right: 12px;
-    background: var(--bg-hover);
-  }
-  .desktop-mini-volume.open .desktop-mini-button { background: transparent; color: var(--text); }
-  .desktop-mini-volume__track {
     position: relative;
-    flex: 1 1 102px;
-    min-width: 88px;
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+  .desktop-mini-volume.open .desktop-mini-button { background: var(--bg-hover); color: var(--text); }
+  .desktop-mini-volume__track {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    width: 156px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(6px) scale(.96);
+    transform-origin: right bottom;
+    pointer-events: none;
+    transition: opacity 140ms var(--ease-out), transform 220ms var(--ease-out-expo), visibility 0s linear 140ms;
+  }
+  .desktop-mini-volume.open .desktop-mini-volume__track {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    pointer-events: auto;
+    transition: opacity 160ms var(--ease-out), transform 220ms var(--ease-out-expo), visibility 0s linear 0s;
+  }
+  .desktop-mini-volume__rail {
+    position: relative;
+    width: 100%;
     height: 6px;
     border-radius: 999px;
     background: var(--border);
@@ -168,7 +175,7 @@
     background: var(--accent);
     pointer-events: none;
   }
-  .desktop-mini-volume__track input {
+  .desktop-mini-volume__rail input {
     position: absolute;
     inset: -9px 0;
     z-index: 1;
@@ -177,5 +184,8 @@
     margin: 0;
     opacity: 0;
     cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .desktop-mini-volume__track { transition: none; }
   }
 </style>

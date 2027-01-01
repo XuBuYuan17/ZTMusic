@@ -51,8 +51,8 @@
   @keyframes clean-card-in { from { opacity: 0; transform: translateY(10px); } }
   .clean-cover-box {
     position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden;
-    border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated);
-    box-shadow: 0 4px 14px rgba(15, 18, 28, 0.08);
+    border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated);
+    box-shadow: 0 1px 2px rgba(20, 20, 22, 0.05);
     transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease, border-color 0.26s ease;
   }
   .clean-cover-open {
@@ -97,7 +97,7 @@
   .clean-play-fab:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 
   @media (hover: hover) and (pointer: fine) {
-    .clean-card:hover .clean-cover-box { transform: translateY(-4px); box-shadow: 0 12px 28px rgba(15, 18, 28, 0.18); }
+    .clean-card:hover .clean-cover-box { transform: translateY(-3px); border-color: var(--border-strong); box-shadow: 0 10px 24px rgba(20, 20, 22, 0.12); }
     .clean-card:hover .clean-cover-open :global(img) { transform: scale(1.04); }
     .clean-card:hover .clean-play-fab { opacity: 1; transform: translateY(0) scale(1); }
   }

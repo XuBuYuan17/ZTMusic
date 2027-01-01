@@ -75,6 +75,7 @@ AGENTS.md
 .playwright-mcp/
 
 # 本地试验与通宵循环的临时产物（含本机一次性凭据），不入库
+/.loop-logs/
 /tmp/
 /pb_data/
 /pb_hooks/

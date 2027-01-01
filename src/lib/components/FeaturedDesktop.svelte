@@ -156,7 +156,7 @@
 
 <style>
   .feature-desktop { display: block; min-width: 0; }
-  .feature-panel { position: relative; isolation: isolate; height: clamp(280px, 24vw, 300px); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--radius-poster); background: #16161b; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24); touch-action: pan-y; cursor: grab; user-select: none; }
+  .feature-panel { position: relative; isolation: isolate; height: clamp(280px, 24vw, 300px); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--radius-poster); background: #16161b; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18); touch-action: pan-y; cursor: grab; user-select: none; }
   .feature-panel:active { cursor: grabbing; }
   .feature-backdrop { position: absolute; inset: 0; z-index: 0; display: block; overflow: hidden; background: var(--bg-layer); }
   .feature-backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
@@ -169,8 +169,8 @@
   .feature-copy h2 { display: -webkit-box; overflow: hidden; margin: 0; color: #ffffff; font-size: clamp(22px, 2.8vw, 34px); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.28); -webkit-box-orient: vertical; line-clamp: 2; -webkit-line-clamp: 2; }
   .feature-meta { display: block; overflow: hidden; margin: 8px 0 0; color: rgba(255, 255, 255, 0.84); font-size: 13px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
   .feature-actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
-  .feature-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; max-width: 100%; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: #ffffff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 10px 26px rgba(219, 12, 28, 0.34); transition: filter 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
-  .feature-action:hover { filter: brightness(1.08); }
+  .feature-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; max-width: 100%; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: #ffffff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent); transition: background-color 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1); }
+  .feature-action:hover { background: var(--accent-hover); }
   .feature-action:active { transform: scale(0.96); }
   .feature-paused-badge { position: absolute; top: 16px; right: 18px; z-index: 11; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: rgba(16, 16, 22, 0.52); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.92); font-size: 11px; font-weight: 500; opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity 0.22s ease, transform 0.22s ease; }
   .feature-paused-badge.show { opacity: 1; transform: translateY(0); }

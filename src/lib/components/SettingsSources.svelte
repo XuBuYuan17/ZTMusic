@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { responsive } from '../utils/responsive.ts'
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   import { isTauriRuntime } from '../utils/runtime.ts'
   import { getBooleanSetting } from '../utils/settings.ts'
   import { listSourcePlugins } from '../player/source-plugins.ts'
@@ -49,7 +51,7 @@
 </script>
 
 <div class="sources-settings">
-  {#if !$responsive.isMobile}
+  {#if !mobile}
     <h1 class="sources-title">{subpage ? subpageTitle : t('settings.category.sources')}</h1>
   {/if}
   <div class="sources-back-wrap">
@@ -66,7 +68,7 @@
         {:else if subpage === 'lx'}
           <LxSourceSettings />
         {:else if subpage === 'plugins'}
-          <SourcePluginSettings mobile={$responsive.isMobile} />
+          <SourcePluginSettings mobile={mobile} />
         {/if}
       </div>
     </section>

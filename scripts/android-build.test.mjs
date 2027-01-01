@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [workflow, cargo, lib, stableText, devText, ignore] = await Promise.all([
+const [workflow, cargo, lib, stableText, devText, ignore, androidText, mobileHtml, mobileVite] = await Promise.all([
   read('.github/workflows/build.yml').then(text => text.replace(/\r\n/g, '\n')),
   read('src-tauri/Cargo.toml'), read('src-tauri/src/lib.rs'),
   read('src-tauri/tauri.conf.json'), read('src-tauri/tauri.dev.conf.json'), read('.gitignore'),
+  read('src-tauri/tauri.android.conf.json'), read('apps/mobile/index.html'), read('apps/mobile/vite.config.mjs'),
 ])
 
 const triggers = workflow.match(/^on:\r?\n([\s\S]*?)^permissions:/m)?.[1]
@@ -24,6 +25,16 @@ const config = JSON.parse(workflow.match(/^  ANDROID_CONFIG: '(.+)'$/m)?.[1] ?? 
 assert.equal(config.identifier, 'com.zheting.music.androidtest')
 assert.notEqual(config.identifier, JSON.parse(stableText).identifier, 'test data must not overwrite a stable installation')
 assert.notEqual(config.identifier, JSON.parse(devText).identifier, 'Android tests use their own identity')
+assert.deepEqual(Object.keys(config).sort(), ['identifier', 'productName'], 'CI overrides only the test identity so the Android platform config stays in charge of the frontend build')
+const androidConfig = JSON.parse(androidText)
+assert.equal(androidConfig.build?.frontendDist, '../apps/mobile/dist', 'Android bundles the standalone mobile app instead of the desktop dist')
+assert.equal(androidConfig.build?.beforeBuildCommand, 'pnpm build:mobile', 'Android packaging runs the mobile Vite build')
+assert.equal(androidConfig.build?.devUrl, 'http://localhost:5178', 'Android development points at the mobile dev server')
+assert.equal(androidConfig.build?.beforeDevCommand, 'pnpm dev:mobile', 'Android development starts the mobile dev server')
+assert.equal(androidConfig.productName, undefined, 'Android platform config must not override the product name')
+assert.equal(androidConfig.identifier, undefined, 'Android platform config must not override the package identity')
+assert.match(mobileHtml, /data-app="mobile"/, 'Android frontend entry carries the standalone mobile marker')
+assert.match(mobileVite, /outDir:\s*`\$\{mobileRoot\}dist`/, 'mobile Vite output matches the Android frontendDist')
 assert.match(workflow, /android init[^\r\n]*--config "\$ANDROID_CONFIG"/, 'init must use the test package identity')
 assert.match(workflow, /args=\(--ci --apk --target aarch64 --config "\$ANDROID_CONFIG"\)/, 'both modes build arm64 with the same package identity')
 assert.match(workflow, /pnpm tauri android build "\$\{args\[@\]\}"/, 'preserve arguments including configuration JSON as one argument')
@@ -32,6 +43,7 @@ assert.match(workflow, /targets: aarch64-linux-android/, 'the selected Rust targ
 assert.match(workflow, /if \[\[ "\$\{\{ inputs.build_type \}\}" == "debug" \]\]; then args\+=\(--debug\); fi/, 'only debug adds --debug; release uses Cargo optimizations')
 assert.match(workflow, /inputs.build_type == 'release' && 'stable' \|\| 'dev'/, 'optimized builds disable the frontend developer channel')
 assert.match(androidJob, /name: Build test APK[\s\S]*?CARGO_PROFILE_DEV_DEBUG: '0'[\s\S]*?pnpm tauri android build/, 'debug APKs omit Rust debug information without changing the debug channel')
+assert.match(androidJob, /name: Verify mobile frontend bundle[\s\S]*?test -f apps\/mobile\/dist\/index\.html[\s\S]*?grep -q 'data-app="mobile"' apps\/mobile\/dist\/index\.html/, 'CI must verify the Android build produced the standalone mobile bundle')
 assert.match(workflow, /pnpm install --frozen-lockfile/, 'use the repository dependency lock')
 assert.match(workflow, /uses: android-actions\/setup-android@v3\r?\n        with:\r?\n          packages: platform-tools\r?\n/, 'SDK setup must override the obsolete tools package default')
 assert.match(workflow, /apksigner" verify --verbose/, 'reject an unsigned or invalid APK')

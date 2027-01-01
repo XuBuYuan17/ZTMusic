@@ -40,6 +40,17 @@
 | [平台适配现状](design/platform-adaptation.md) | Windows/Linux/Web/Android 适配情况 |
 | [ZT 跨设备同步设计](design/zt-sync.md) | PocketBase 同步底座、阶段规划、账号偏好同步与设置页 UI |
 
+### 项目管理（v0）
+
+| 文档 | 说明 |
+|---|---|
+| [项目管理索引](project/README.md) | 页面/控件/组件/接口/后端/链路台账与 ID 规则 |
+| [产品目标与体验标准](project/00-goal.md) | “流畅丝滑”验收指标草案 |
+| [分层地图](project/10-map.md) | 从 UI 到后端的查找路径 |
+| [播放链路样张](project/flows/FLOW-playback.md) | 点歌到出声与歌词的端到端链路 |
+| [任务看板](project/board.md) | 待办/进行中/已完成/待决策 |
+| [决策记录](project/decisions/README.md) | ADR（DEC-xxxx） |
+
 ### 贡献指南
 
 - **[CONTRIBUTING.md](../CONTRIBUTING.md)** — 分支、PR、文件归类、提交检查

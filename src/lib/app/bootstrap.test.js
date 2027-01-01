@@ -18,7 +18,7 @@ assert.ok(main.includes("window.dispatchEvent(new Event('ztmusic:startup-ready')
 // 布局 CSS 必须静态导入：Vite 生产构建无法静态分析变量路径，动态导入的布局 CSS
 // 不会进包，曾导致生产版 app-pc.css 丢失、歌词页空白。
 for (const file of GLOBAL_CSS_FILES) {
-  const css = file.replace(/^src\//, './')
+  const css = file.startsWith('src/') ? './' + file.slice(4) : '../' + file
   assert.ok(main.includes(`import '${css}'`), `${css} should be imported statically`)
 }
 assert.ok(!/import\(\s*[^)]*app-(pc|mobile)\.css/.test(main), 'layout CSS must not be loaded via dynamic import()')

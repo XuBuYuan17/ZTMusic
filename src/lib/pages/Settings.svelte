@@ -8,7 +8,9 @@
   import { SETTINGS_CATEGORIES, settingsCategoryGroups, settingsSummaries, settingsView, type SettingsCategory } from './settings-navigation.ts'
   import { settingsFields, settingOptions, settingValueForLayout, type SettingField } from '../settings/definitions.ts'
   import { QUALITY_OPTIONS } from '../player/quality.ts'
-  import { responsive } from '../utils/responsive.ts'
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   import { listSourcePlugins } from '../player/source-plugins.ts'
   import { engine } from '../player/engine.ts'
   import pkg from '../../../package.json'
@@ -27,10 +29,11 @@
   import FrameDiagnostics from '../components/FrameDiagnostics.svelte'
   import { getBooleanSetting, setBooleanSetting } from '../utils/settings.ts'
 
-  let { theme = 'dark', accentTheme = 'red', onSetTheme, onSetAccentTheme, category = null, onNavigate, onBack }: {
+  let { theme = 'dark', accentTheme = 'red', onSetTheme, onSetAccentTheme, category = null, onNavigate, onBack, onOpenLogin }: {
     category?: SettingsCategory | null
     onNavigate?: (view: string) => void
     onBack?: () => void
+    onOpenLogin?: () => void
     theme?: string
     accentTheme?: string
     onSetTheme?: (theme: string) => void
@@ -69,14 +72,14 @@
   }
 
   function fieldOptions(field: SettingField) {
-    return field.kind === 'select' ? settingOptions(field, $responsive.isMobile).map(option => ({
+    return field.kind === 'select' ? settingOptions(field, mobile).map(option => ({
       value: option.value, label: option.labelKey ? t(option.labelKey) : option.label ?? option.value,
     })) : []
   }
 
   function selectedValue(field: SettingField): string {
     const value = String(fieldValue(field))
-    return field.kind === 'select' ? settingValueForLayout(field, value, $responsive.isMobile) : value
+    return field.kind === 'select' ? settingValueForLayout(field, value, mobile) : value
   }
 
   function changeField(field: SettingField, value: string | boolean): void {
@@ -100,12 +103,13 @@
 </script>
 
 <div class="m-settings">
-  {#if !$responsive.isMobile && category !== 'sources'}
+  {#if !mobile && category !== 'sources'}
     <h1 class="m-settings-title">{category === 'dock' ? '底栏' : currentCategory ? t(currentCategory.titleKey) : t('settings.title')}</h1>
   {/if}
   {#if category !== null && category !== 'sources'}
     <div class="m-settings-list">
       <button class="m-settings-row m-settings-entry m-settings-back" type="button" onclick={() => onBack?.()}>
+        <Icon name="arrow-left" size={18} strokeWidth={2} />
         <strong>{t('settings.back')}</strong>
       </button>
     </div>
@@ -118,7 +122,7 @@
             <strong>{t(item.titleKey)}</strong>
             <span class="m-row-value">{summaries[item.id]}</span>
           </button>
-          {#if $responsive.isMobile && item.id === 'appearance'}
+          {#if mobile && item.id === 'appearance'}
             <button class="m-settings-row m-settings-entry" type="button" onclick={() => onNavigate?.(settingsView('dock'))}>
               <span class="m-entry-icon"><Icon name="grid" fill="none" size={21} /></span>
               <strong>底栏样式</strong>
@@ -144,7 +148,7 @@
       {:else}
         <div class="m-settings-list">
           {#each fields as field (field.key)}
-            {#if $responsive.isMobile && field.kind !== 'boolean'}
+            {#if mobile && field.kind !== 'boolean'}
               <div class="m-settings-row m-settings-row--select" data-setting-key={field.key}>
                 <SettingSelect fullRow label={t(field.labelKey)} rowHint={field.descriptionKey ? t(field.descriptionKey) : undefined}
                   value={selectedValue(field)} options={fieldOptions(field)} onChange={value => changeField(field, value)} />
@@ -173,7 +177,7 @@
           {/if}
           {#if category === 'appearance'}
       <div class="m-settings-subhead">配色</div>
-      {#if $responsive.isMobile}
+      {#if mobile}
         <SettingSelect fullRow label="强调色" description="也可以跟随正在播放的封面" value={accentTheme} options={ACCENT_THEME_OPTIONS}
           onChange={value => onSetAccentTheme?.(value)} />
       {:else}
@@ -229,6 +233,13 @@
       {/if}
 
           {:else if category === 'data'}
+      <button class="m-settings-row m-settings-row--button" type="button" onclick={() => onOpenLogin?.()}>
+        <div class="m-settings-copy">
+          <strong>网易云账号</strong>
+          <span>{auth.isLoggedIn ? `已登录：${auth.user?.nickname || '网易云用户'}` : '扫码登录网易云，同步歌单与每日推荐'}</span>
+        </div>
+        <span class="m-row-value action">{auth.isLoggedIn ? '切换账号' : '扫码登录'}</span>
+      </button>
       <button class="m-settings-row m-settings-row--button" type="button" onclick={settings.handleClearHistory}>
         <div class="m-settings-copy">
           <strong>{t('settings.clearHistory', '清除播放历史')}</strong>
@@ -303,8 +314,8 @@
   @supports (color: color-mix(in srgb, red, blue)) { :global(html:not(.mobile-runtime)) .m-settings { --md-primary-container: color-mix(in srgb, var(--accent) 12%, var(--settings-group)); } }
   .m-settings-title { position: relative; margin: 0; padding-left: 14px; font-size: 2.125rem; line-height: 1.2; }
   .m-settings-title::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 999px; background: var(--md-primary); }
-  .m-settings-back { color: var(--md-primary); }
-  .m-settings-back > :global(svg) { color: inherit; opacity: 1; }
+  .m-settings-row.m-settings-back { justify-content: flex-start; gap: 8px; min-height: 48px; color: var(--md-primary); }
+  .m-settings-row.m-settings-back > :global(svg) { color: inherit; opacity: 1; }
   .m-settings-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -3px; }
   .m-settings-section { display: grid; gap: 8px; min-width: 0; }
   .m-settings-section > h2 { margin: 0; padding: 0 16px; color: var(--text-secondary); font-size: .8125rem; line-height: 1.5; font-weight: 400; }

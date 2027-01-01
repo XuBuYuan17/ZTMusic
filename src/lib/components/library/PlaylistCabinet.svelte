@@ -3,12 +3,9 @@
   import { onDestroy, tick } from 'svelte'
   import CoverImage from '../ui/CoverImage.svelte'
   import Icon from '../ui/Icon.svelte'
-  import PlaylistMaterial from './PlaylistMaterial.svelte'
   import PlaylistCabinetHead from './PlaylistCabinetHead.svelte'
   import PlaylistHand from './PlaylistHand.svelte'
   import type { HandEnterMap } from './hand-motion.ts'
-  import neteaseIcon from '../../../assets/brands/netease-music.png'
-  import bilibiliIcon from '../../../assets/brands/bilibili.png'
 
   export interface CabinetCard {
     id: string
@@ -239,22 +236,17 @@
             <button type="button" class="cab-open" data-motion="card" data-card-id={card.id} tabindex="0"
               aria-label={`打开${card.kind === 'bili' ? '收藏夹' : '歌单'} ${card.name}`}
               onclick={(event) => activate(index, event)}>
-              <PlaylistMaterial>
-                <span class="cab-cover">
-                  {#if card.cover}
-                    <CoverImage src={card.cover} size={isMobile ? 400 : 512} slot={card.id} returnTarget={!!returnId && returnId === card.id} />
-                  {:else}
-                    <Icon name="music" size={26} />
-                  {/if}
-                  <em class="cab-source" class:cab-source--bili={card.kind === 'bili'} title={card.kind === 'bili' ? 'B站' : '网易云音乐'} aria-label={card.kind === 'bili' ? 'B站' : '网易云音乐'}>
-                    <img src={card.kind === 'bili' ? bilibiliIcon : neteaseIcon} alt="" loading="lazy" decoding="async" />
-                  </em>
-                </span>
-                <span class="cab-meta">
-                  <strong>{card.name}</strong>
-                  <small>{card.count} 首</small>
-                </span>
-              </PlaylistMaterial>
+              <span class="cab-cover">
+                {#if card.cover}
+                  <CoverImage src={card.cover} size={isMobile ? 400 : 512} slot={card.id} returnTarget={!!returnId && returnId === card.id} />
+                {:else}
+                  <Icon name="music" size={26} />
+                {/if}
+              </span>
+              <span class="cab-meta">
+                <strong>{card.name}</strong>
+                <small>{card.count} 首 · {card.kind === 'bili' ? 'B站' : '网易云'}</small>
+              </span>
             </button>
             <button type="button" class="cab-more" title="歌单操作" aria-label={`更多操作 ${card.name}`} tabindex="0" onclick={(event) => manage(event, card)}><Icon name="more" size={16} /></button>
           </div>
@@ -265,26 +257,18 @@
 </div>
 
 <style>
-  .cab { display: grid; gap: 12px; min-width: 0; }
-  .cab-grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 16px 14px; padding: 4px 0 8px; min-width: 0; }
-  .cab-sleeve { position: relative; min-width: 0; transform-origin: center 72%; animation: cab-deal 560ms cubic-bezier(.22, 1, .36, 1) backwards; animation-delay: var(--delay, 0ms); }
-  @keyframes cab-deal {
-    from { opacity: 0; transform: translate3d(0, 28px, 0) scale(.88); }
-    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  }
-  .cab-open { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: #fff; text-align: left; cursor: pointer; box-shadow: 0 0 0 1px rgb(0 0 0 / .16), 0 4px 12px rgb(0 0 0 / .16), var(--card-highlight); transition: box-shadow .32s cubic-bezier(.22, 1, .36, 1); }
-  .cab-sleeve:hover .cab-open, .cab-sleeve:focus-within .cab-open { box-shadow: 0 0 0 1px rgb(0 0 0 / .18), 0 14px 28px rgb(0 0 0 / .22), var(--card-highlight); }
-  .cab-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .cab-cover { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; background: var(--bg-layer); color: var(--text-tertiary); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .24); }
-  .cab-source { position: absolute; right: 0; bottom: 0; z-index: 2; display: block; width: clamp(30px, 21%, 42px); aspect-ratio: 1; overflow: hidden; pointer-events: none; font-style: normal; line-height: 0; border-radius: var(--radius-sm); filter: drop-shadow(0 1px 3px rgb(0 0 0 / .28)); }
-  .cab .cab-sleeve .cab-cover .cab-source img { width: 100%; height: 100%; display: block; object-fit: contain; padding: 0; }
-  .cab-source::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / .26), inset 0 0 0 1px rgb(255 255 255 / .10); }
-  .cab-source--bili { background: linear-gradient(160deg, #ff6f9f, #f84f85); }
-  .cab .cab-sleeve .cab-cover .cab-source--bili img { padding: 3%; filter: brightness(0) invert(1); }
-  .cab-meta { position: absolute; inset: auto 0 0 0; z-index: 1; display: grid; gap: 2px; min-width: 0; padding: 30px 46px 11px 12px; border-radius: 0 0 var(--radius-md) var(--radius-md); background: linear-gradient(180deg, transparent 0%, rgb(10 10 14 / .52) 46%, rgb(10 10 14 / .86) 100%); pointer-events: none; }
-  .cab-meta strong { overflow: hidden; color: #fff; font-size: 14px; font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-  .cab-meta small { color: rgb(255 255 255 / .82); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .cab-more { position: absolute; top: 6px; right: 6px; z-index: 3; width: 30px; height: 30px; display: none; place-items: center; border: 0; border-radius: 50%; background: rgb(18 18 22 / .6); color: #fff; cursor: pointer; }
+  .cab { display: grid; gap: 14px; min-width: 0; }
+  .cab-grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 22px 18px; padding: 4px 0 8px; min-width: 0; }
+  .cab-sleeve { position: relative; min-width: 0; }
+  .cab-open { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 0; border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+  .cab-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .cab-cover { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-layer); color: var(--text-tertiary); box-shadow: var(--shadow-sm); transition: transform .22s var(--ease-out), box-shadow .22s var(--ease-out); }
+  .cab-sleeve:hover .cab-cover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+  .cab-cover :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  .cab-meta { display: grid; gap: 3px; min-width: 0; padding: 0 2px; }
+  .cab-meta strong { overflow: hidden; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+  .cab-meta small { color: var(--text-tertiary); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+  .cab-more { position: absolute; top: 8px; right: 8px; z-index: 3; width: 30px; height: 30px; display: none; place-items: center; border: 0; border-radius: 50%; background: rgb(18 18 22 / .62); color: #fff; cursor: pointer; }
   .cab-sleeve:hover .cab-more, .cab-sleeve:focus-within .cab-more { display: grid; }
   .cab-empty-slot { min-width: 0; }
 
@@ -293,10 +277,9 @@
   .cab-empty__create { min-height: 34px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; transition: background-color 150ms ease; }
   .cab-empty__create:hover { background: var(--bg-hover); }
 
-  :global(html.mobile-runtime) .cab-grid { gap: 14px 12px; padding: 2px 0 6px; }
-  :global(html.mobile-runtime) .cab-meta { padding: 26px 40px 9px 10px; }
+  :global(html.mobile-runtime) .cab-grid { gap: 18px 12px; padding: 2px 0 6px; }
   :global(html.mobile-runtime) .cab-meta strong { font-size: 13px; }
   :global(html.mobile-runtime) .cab-more { display: grid; }
 
-  @media (prefers-reduced-motion: reduce) { .cab-sleeve { animation: none; } .cab-open { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .cab-cover { transition: none; } }
 </style>

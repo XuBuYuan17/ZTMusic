@@ -5,7 +5,7 @@
  * 1. 间距令牌必须落在 4px 基准步进
  * 2. 动效/焦点/安全区令牌必须存在（design-system.css 与 motion tokens 依赖它们）
  * 3. 桌面五档密度、24 栏栅格、hover 隔离、reduced-motion 兜底不能被删
- * 4. 侧栏不做 width 动画；移动抽屉关闭时 visibility 延迟到滑出结束
+ * 4. 侧栏折叠宽度必须平滑过渡；移动抽屉关闭时 visibility 延迟到滑出结束
  */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -15,7 +15,7 @@ const read = rel => readFile(new URL(rel, root), 'utf8')
 const appCss = await read('src/app.css')
 const designCss = await read('src/styles/design-system.css')
 const shellCss = await read('src/styles/shell.css')
-const mobileCss = await read('src/app-mobile.css')
+const mobileCss = await read('apps/mobile/src/styles/app-mobile.css')
 const mainJs = await read('src/main.js')
 const manifest = await read('scripts/maintenance/css-files.mjs')
 
@@ -38,7 +38,8 @@ assert.match(mainJs, /import '\.\/styles\/design-system\.css'/, 'main.js 必须�
 assert.ok(manifest.includes("'src/styles/design-system.css'"), 'css-files.mjs 必须登记 design-system.css')
 assert.match(appCss, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*, \*::before, \*::after/, 'app.css 需要全局 reduced-motion 兜底')
 
-assert.doesNotMatch(shellCss, /\.sidebar\s*\{[^}]*transition:\s*(?:width|height)/, '侧栏折叠不得动画 width/height')
+assert.match(shellCss, /\.sidebar\s*\{[^}]*transition:[^}]*width/, '侧栏折叠需要平滑过渡宽度')
+assert.doesNotMatch(shellCss, /\.sidebar\.collapsed\s*\{[^}]*display:\s*none/, '折叠侧栏不得用 display:none 瞬切')
 assert.match(mobileCss, /visibility 0s linear 280ms/, '移动抽屉 visibility 必须延迟到滑出结束再隐藏，避免关闭闪断')
 assert.match(await read('src/lib/app/motion-tokens.ts'), /tabEasing:/, '移动 tab 切换需要独立缓动曲线')
 

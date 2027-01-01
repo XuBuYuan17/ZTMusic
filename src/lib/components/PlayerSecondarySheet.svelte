@@ -126,10 +126,8 @@
     border: 1px solid var(--border);
     border-bottom: none;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background: var(--bg-surface);
+    background: var(--bg-elevated);
     box-shadow: 0 -8px 30px rgba(0,0,0,0.18);
-    backdrop-filter: blur(40px) saturate(180%);
-    -webkit-backdrop-filter: blur(40px) saturate(180%);
     overflow: hidden;
     animation: queue-slide-up 0.32s var(--ease-out);
   }

@@ -20,11 +20,12 @@ async function findTests(directory) {
 // scripts/ 下的构建工具自检（*.test.mjs）也要跑，否则改坏了没人发现
 const tests = [
   ...await findTests(sourceRoot),
+  ...await findTests(resolve(root, 'apps/mobile/src')),
   ...await findTests(resolve(root, 'scripts')),
 ].sort()
 
 if (tests.length === 0) {
-  console.error('No test files found under src/')
+  console.error('No test files found under src/, apps/mobile/src/ or scripts/')
   process.exitCode = 1
 } else {
   let failures = 0

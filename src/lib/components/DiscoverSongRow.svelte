@@ -169,6 +169,7 @@
   :global(.songs-radio.is-mobile) .djr-dur, :global(.songs-radio.is-mobile) .djr-like { display: none; }
   :global(.songs-radio.is-mobile) .djr-right { width: 28px; }
   :global(.songs-radio.is-mobile) .djr-row :global(.djr-more) { opacity: 0.72; transform: translateY(-50%) scale(1); }
+  :global(.songs-radio.is-mobile) .djr-row :global(.djr-more)::before { content: ''; position: absolute; inset: -8px; }
   :global(.songs-radio.is-mobile) .djr-title { font-size: 14px; }
 
   @media (prefers-reduced-motion: reduce) {

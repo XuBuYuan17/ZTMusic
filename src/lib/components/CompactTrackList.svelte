@@ -1,7 +1,9 @@
 <script lang="ts">
   import { coverUrl } from '../utils/image.ts'
   import { mobileLongPress } from '../app/mobile-interaction.ts'
-  import { responsive } from '../utils/responsive.ts'
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
 
   // 紧凑歌曲列表：主页最近播放、本周常听、资料库概览共用。
   // 只负责行渲染与空态；播放由上层决定（onPlay 收到的是列表内索引）。
@@ -31,7 +33,7 @@
   function rowLongPress(node: HTMLButtonElement, getIndex: () => number) {
     if (!onRowMenu) return
     return mobileLongPress(node, {
-      enabled: () => Boolean(onRowMenu) && $responsive.isMobile && !node.closest('[inert]'),
+      enabled: () => Boolean(onRowMenu) && mobile && !node.closest('[inert]'),
       open: event => {
         node.focus({ preventScroll: true })
         onRowMenu?.(getIndex(), event)
@@ -58,7 +60,7 @@
 {#if rows.length}
   <div class="profile-home__track-list" class:profile-home__track-list--rank={ranked}>
     {#each rows as row, index (row.key)}
-      <button type="button" aria-haspopup={onRowMenu ? ($responsive.isMobile ? 'dialog' : 'menu') : undefined} aria-keyshortcuts={onRowMenu ? 'Shift+F10' : undefined}
+      <button type="button" aria-haspopup={onRowMenu ? (mobile ? 'dialog' : 'menu') : undefined} aria-keyshortcuts={onRowMenu ? 'Shift+F10' : undefined}
         use:rowLongPress={() => index} onclick={() => onPlay?.(index)}
         oncontextmenu={event => openContextMenu(event, index)} onkeydown={event => handleMenuKey(event, index)}>
         {#if row.rank !== undefined}

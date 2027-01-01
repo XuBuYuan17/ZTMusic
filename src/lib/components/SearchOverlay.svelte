@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { dialogFocus, desktopFeedback } from '../app/desktop-motion.ts'
+  import { fade } from 'svelte/transition'
+  import { dialogFocus, desktopFeedback, desktopPanel, reducedMotion } from '../app/desktop-motion.ts'
   import type { Song, ProviderArtist, ProviderPlaylist, SearchResult, SongId } from '../types/music.ts'
   import { tick } from 'svelte'
   import { musicService, searchProvider, BILIBILI_PROVIDER_ID } from '../music/service.ts'
@@ -244,9 +245,9 @@
 {/snippet}
 
 {#if show}
-  <div class="search-overlay" role="dialog" aria-modal="true" aria-label="搜索音乐">
+  <div class="search-overlay" role="dialog" aria-modal="true" aria-label="搜索音乐" transition:fade={{ duration: reducedMotion() ? 0 : 180 }}>
     <button class="search-overlay__scrim" type="button" aria-label="关闭搜索" onclick={onClose}></button>
-    <section class="search-overlay__panel" use:dialogFocus={() => onClose?.()} use:desktopFeedback tabindex="-1">
+    <section class="search-overlay__panel" transition:desktopPanel use:dialogFocus={() => onClose?.()} use:desktopFeedback tabindex="-1">
       <div class="so-head">
         <label class="so-field" aria-label="搜索音乐">
           <Icon name="search" size={18} />

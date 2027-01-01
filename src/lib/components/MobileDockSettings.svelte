@@ -2,7 +2,9 @@
   import { mobileDock } from '../stores/mobile-dock.svelte.ts'
   import { toast } from '../stores/toast.svelte.ts'
   import { DOCK_TABS, MAX_DOCK_TABS, type DockTabId } from '../settings/mobile-dock.ts'
-  import { responsive } from '../utils/responsive.ts'
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   import SettingSelect from './SettingSelect.svelte'
   import Icon from './ui/Icon.svelte'
 
@@ -70,11 +72,11 @@
   <section class="dock-settings__section" aria-label="底栏样式">
     <div class="dock-settings__card">
       <div class="dock-settings__row">
-        {#if !$responsive.isMobile}<span><strong>底栏样式</strong><small>悬浮底栏将播放器和导航放在一起</small></span>{/if}
+        {#if !mobile}<span><strong>底栏样式</strong><small>悬浮底栏将播放器和导航放在一起</small></span>{/if}
         <SettingSelect fullRow label="底栏样式" rowHint="悬浮底栏将播放器和导航放在一起" value={mobileDock.config.layout} options={[{ value: 'classic', label: '经典' }, { value: 'floating', label: '悬浮' }]} onChange={value => mobileDock.setLayout(value === 'floating' ? 'floating' : 'classic')} />
       </div>
       <div class="dock-settings__row">
-        {#if !$responsive.isMobile}<span><strong>图标文字</strong></span>{/if}
+        {#if !mobile}<span><strong>图标文字</strong></span>{/if}
         <SettingSelect fullRow label="图标文字" value={mobileDock.config.labels ? 'labels' : 'icons'} options={[{ value: 'labels', label: '显示' }, { value: 'icons', label: '仅图标' }]} onChange={value => mobileDock.setLabels(value === 'labels')} />
       </div>
     </div>

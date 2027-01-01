@@ -41,7 +41,11 @@ function row(kind: 'line' | 'interval', y: number, lineHeight = 60, height = 0):
   assert.equal(els[3]!.style.visibility, 'hidden', 'row far above the viewport is hidden')
   assert.equal(els[4]!.style.visibility, '', 'interval row inside the viewport stays visible')
   for (const el of els) assert.equal(el.style.display, '', 'culling must never touch display (breaks offsetHeight)')
-  assert.ok(els[2]!.style.transform.includes('translate3d'), 'hidden rows keep their transform so they land correctly when revealed')
+  assert.equal(els[2]!.style.transform, '', 'culled rows skip per-frame transform writes')
+  rows[2]!.y = 0
+  renderRowTransforms(els, rows, nodes, 0, cache, 700)
+  assert.equal(els[2]!.style.visibility, '', 'a row returning inside the viewport is shown again')
+  assert.ok(els[2]!.style.transform.includes('translate3d'), 'returning rows write their transform before becoming visible')
 }
 
 // ── 2. 未测量视口时不做任何剔除 ──

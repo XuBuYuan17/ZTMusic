@@ -163,7 +163,7 @@ await setImmediate()
 assert.equal(playlistCompleted, 6)
 
 motion.cancel()
-const mobileApp = await readFile(new URL('../components/MobileApp.svelte', import.meta.url), 'utf8')
+const mobileApp = await readFile(new URL('../../../apps/mobile/src/components/MobileApp.svelte', import.meta.url), 'utf8')
 assert.match(mobileApp, /\.mobile-route-page\s*\{[^}]*\bisolation:\s*isolate\b/, 'each route traps descendant card stacking levels')
 assert.match(mobileApp, /\.playlist-sheet-page\.mobile-route-outgoing\s*\{[^}]*\bz-index:\s*3\b/, 'departing sheet stays above the returning route and backdrop')
 console.log('Mobile navigation: reversible playlist surface, swipe dismissal thresholds/recovery, interruption and reduced motion passed')

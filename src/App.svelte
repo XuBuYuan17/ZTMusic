@@ -56,25 +56,24 @@
   import WallpaperLayer from './lib/components/WallpaperLayer.svelte'
   import DesktopPageHost from './lib/components/layout/DesktopPageHost.svelte'
   import { isMobileDevice, isTouchDevice, responsive } from './lib/utils/responsive.ts'
+  import { provideLayoutSurface } from './lib/app/layout-surface.ts'
   import Toast from './lib/components/ui/Toast.svelte'
   import PlayerHud from './lib/components/ui/PlayerHud.svelte'
   import WindowTitleBar from './lib/components/WindowTitleBar.svelte'
   import { isTauriDesktop } from './lib/utils/runtime.ts'
 
   type MessageTargetUser = { userId: SongId; nickname?: unknown; avatarUrl?: unknown }
-
   const isMobileRuntime = (): boolean => isMobileDevice()
   let { onReady }: { onReady?: () => void } = $props()
   const notifyShellReady = (_node?: HTMLElement) => { onReady?.() }
   onMount(() => { if (!isMobileRuntime()) notifyShellReady(); ztSync.init() })
   onMount(installNagiBridge)
-
   const isDesktopWindow = isTauriDesktop()
   // 浏览器开发预览也展示窗口药丸，方便直接调 UI；生产浏览器与移动端均不渲染
   const previewWindowControls = import.meta.env.DEV && !isMobileRuntime()
   // 同步打标（不能等 $effect），供全局安全区变量与窗口药丸避让在首帧生效
   if (isDesktopWindow || previewWindowControls) document.documentElement.classList.add('is-desktop')
-  const loadMobileApp = lazyModule(() => import('./lib/components/MobileApp.svelte'))
+  const loadMobileApp = lazyModule(() => import('../apps/mobile/src/components/MobileApp.svelte'))
   if (isMobileRuntime()) void loadMobileApp()
   // ── UI 状态 ──
   // PC 外壳窄于这个宽度时，260px 展开侧栏会把内容挤成一条，先收成图标栏
@@ -103,6 +102,7 @@
   let messageTargetUser = $state<MessageTargetUser | null>(null)
   let notificationUnread = $state(0)
   let isMobile = $state(isMobileRuntime())
+  provideLayoutSurface(() => (isMobile ? 'mobile' : 'desktop'))
   let mobileDialogOpen = $state(false)
   $effect(() => {
     if (!isMobile) return

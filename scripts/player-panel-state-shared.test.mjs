@@ -5,7 +5,7 @@ const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
 const [controller, pc, mobile, sheet, handle] = await Promise.all([
   'src/lib/composables/useSurfacePanelState.svelte.ts',
   'src/lib/components/PCPlayer.svelte',
-  'src/lib/components/AppleMusicPlayer.svelte',
+  'apps/mobile/src/components/AppleMusicPlayer.svelte',
   'src/lib/components/PlayerSecondarySheet.svelte',
   'src/lib/components/ui/SheetHandle.svelte',
 ].map(read))

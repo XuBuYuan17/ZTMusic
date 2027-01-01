@@ -120,7 +120,7 @@
     background: var(--bg-elevated);
     overflow: hidden;
   }
-  .sr-best__glow { position: absolute; left: -18px; top: 50%; transform: translateY(-50%); z-index: -1; width: 210px; height: 180px; opacity: .22; filter: blur(32px); pointer-events: none; }
+  .sr-best__glow { display: none; }
   .sr-best__glow img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .sr-best__art { position: relative; flex: none; display: grid; place-items: center; width: 76px; height: 76px; padding: 0; border: 0; border-radius: var(--radius-md); overflow: hidden; background: var(--bg-surface); color: var(--text-tertiary); cursor: pointer; }
   .sr-best__art img { display: block; width: 100%; height: 100%; object-fit: cover; }

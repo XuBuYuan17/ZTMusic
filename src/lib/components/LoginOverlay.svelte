@@ -142,7 +142,7 @@
   async function startQr(): Promise<void> {
     const requestId = ++qrRequestId
     qrImg = ''
-    qrStatus = '获取二维码...'
+    qrStatus = '正在获取二维码…'
     error = ''
     pollActive = false
     qrCancel?.()
@@ -305,7 +305,7 @@
             {/if}
             {#if qrImg}
               {#if qrUrl}<details class="qr-fallback"><summary>无法扫码？查看登录链接</summary><span class="qr-url-fallback">{qrUrl}</span></details>{/if}
-              {#if qrStatus.includes('已过期')}<button class="retry-btn" onclick={startQr}>重新获取二维码</button>{/if}
+              <button class="retry-btn" onclick={startQr}>刷新二维码</button>
             {/if}
             {#if error}
               <p class="login-error">{error}</p>
@@ -366,16 +366,16 @@
     position: fixed; inset: 0; z-index: 600;
     display: flex; align-items: center; justify-content: center;
     background: rgba(0,0,0,0.5);
-    backdrop-filter: blur(4px);
   }
   .login-card {
-    background: var(--bg-surface);
-    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
     padding: 32px 32px 28px;
     width: 384px;
     max-width: 90vw;
     position: relative;
-    box-shadow: 0 16px 48px rgba(0,0,0,0.2);
+    box-shadow: var(--shadow-lg);
   }
   .close-btn {
     position: absolute; top: 16px; right: 16px;
@@ -408,7 +408,6 @@
   .qr-frame { width: min(220px, 100%); aspect-ratio: 1; margin: 0 auto; display: grid; place-items: center; padding: 12px; border-radius: var(--radius-lg); background: #fff; border: 1px solid var(--border); box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 5%, transparent); }
   .qr-img { width: 100%; height: 100%; display: block; }
   .qr-unavailable { color: #888; font-size: 32px; }
-
   .qr-status { margin-top: 14px; font-size: 13px; color: var(--text-secondary); }
   .qr-fallback { margin-top: 12px; font-size: 11px; color: var(--text-secondary); }
   .qr-fallback summary { cursor: pointer; }
@@ -448,6 +447,7 @@
   }
   :global(html.mobile-runtime) .login-card .login-header { margin-top: 4px; }
   :global(html.mobile-runtime) .login-card .chip.active { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-  :global(html.mobile-runtime) .login-card .close-btn { background: transparent; }
+  :global(html.mobile-runtime) .login-card .close-btn { background: transparent; } :global(html.mobile-runtime) .login-card .chip { display: inline-flex; align-items: center; min-height: 44px; }
+  :global(html.mobile-runtime) .login-header { min-height: 36px; margin-bottom: 10px; } :global(html.mobile-runtime) .login-groups { gap: 6px 8px; margin-bottom: 14px; } :global(html.mobile-runtime) .login-group__label { padding-top: 12px; } :global(html.mobile-runtime) .qr-frame { width: min(200px, 64vw); padding: 10px; } :global(html.mobile-runtime) .qr-status { margin-top: 10px; }
   @media (prefers-reduced-motion: reduce) { .chip, .input, .retry-btn, .login-btn { transition: none; } }
 </style>

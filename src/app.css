@@ -94,50 +94,50 @@ html.is-desktop .skip-link:focus {
   /* 不透明度按"没有模糊也必须完全读不出背后的内容"来定：Chromium 159 / WebView2 已不支持
      -webkit-backdrop-filter 别名，而 Lightning CSS 压缩时只保留最后一条同值声明，
      生产包里这些面板实际拿不到模糊。见 --dock-glass-filter 的注释。 */
-  --dock-glass-bg: rgba(245,245,247,.98);
-  --dock-glass-border: rgba(255,255,255,.62);
-  --dock-glass-shadow: 0 10px 30px rgba(15,23,42,.14), inset 0 1px 0 rgba(255,255,255,.72);
+  --dock-glass-bg: rgba(250,249,247,.97);
+  --dock-glass-border: rgba(255,255,255,.7);
+  --dock-glass-shadow: 0 8px 24px rgba(20,20,22,.10), inset 0 1px 0 rgba(255,255,255,.8);
   /* 仅作渐进增强：WebKitGTK 仍会应用它，Chromium 下静默失效，面板靠上面的不透明度自持。 */
   --dock-glass-filter: blur(24px) saturate(160%);
 
-  --bg: #d2d6df;
-  --bg-surface: #e7eaf0;
-  --bg-layer: #dde1e9;
-  --bg-hover: rgba(15,23,42,0.06);
-  --bg-active: rgba(15,23,42,0.085);
-  --bg-elevated: #f1f3f7;
+  --bg: #e9e8e5;
+  --bg-surface: #f5f4f1;
+  --bg-layer: #e4e2de;
+  --bg-hover: rgba(29,29,31,0.05);
+  --bg-active: rgba(29,29,31,0.08);
+  --bg-elevated: #fdfcfa;
 
-  --acrylic-bg: rgba(238,240,244,0.66);
-  --acrylic-border: rgba(0,0,0,0.08);
+  --acrylic-bg: rgba(246,245,242,0.72);
+  --acrylic-border: rgba(29,29,31,0.08);
 
-  --mica-bg: rgba(238,240,244,0.45);
+  --mica-bg: rgba(246,245,242,0.5);
 
-  --floating-chrome-bg: rgba(238,240,244,0.68);
-  --floating-chrome-border: rgba(0,0,0,0.12);
+  --floating-chrome-bg: rgba(246,245,242,0.78);
+  --floating-chrome-border: rgba(29,29,31,0.10);
 
-  --text: #1a1b1f;
-  --text-secondary: #4b4c52;
-  --text-tertiary: #5f6167;
-  --text-disabled: #8e8f95;
+  --text: #1d1d1f;
+  --text-secondary: #56565b;
+  --text-tertiary: #6e6e73;
+  --text-disabled: #a1a1a6;
 
-  --accent: #e60012;
-  --accent-hover: #c90010;
-  --accent-bg: rgba(230,0,18,0.08);
-  --accent-bg-hover: rgba(230,0,18,0.14);
-  /* 品牌红渐变：收敛为两段同色相，避免霓虹橙的廉价感 */
-  --accent-gradient: linear-gradient(135deg, #ff3b30 0%, #e60012 100%);
+  --accent: #c82528;
+  --accent-hover: #a91e21;
+  --accent-bg: rgba(200,37,40,0.07);
+  --accent-bg-hover: rgba(200,37,40,0.12);
+  /* 品牌朱砂：收敛为两段同色相，避免霓虹橙的廉价感 */
+  --accent-gradient: linear-gradient(135deg, #d54a45 0%, #b01f22 100%);
 
-  --border: rgba(0,0,0,0.1);
-  --border-strong: rgba(0,0,0,0.16); --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --border: rgba(29,29,31,0.10);
+  --border-strong: rgba(29,29,31,0.18); --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
   /* 语义色：危险/删除操作，替换散落的 #e74c3c 等硬编码 */
-  --danger: #e74c3c;
-  --danger-hover: #c0392b;
+  --danger: #c8372d;
+  --danger-hover: #a92a22;
 
-  --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 0 0 1px rgba(0,0,0,0.04);
-  --shadow-md: 0 4px 16px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);
-  --shadow-lg: 0 8px 32px rgba(0,0,0,0.1), 0 0 0 1px rgba(0,0,0,0.04);
-  --shadow-xl: 0 16px 48px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.04);
+  --shadow-sm: 0 1px 2px rgba(20,20,22,0.05), 0 0 0 1px rgba(20,20,22,0.04);
+  --shadow-md: 0 6px 18px rgba(20,20,22,0.06), 0 0 0 1px rgba(20,20,22,0.04);
+  --shadow-lg: 0 12px 32px rgba(20,20,22,0.08), 0 0 0 1px rgba(20,20,22,0.04);
+  --shadow-xl: 0 20px 48px rgba(20,20,22,0.10), 0 0 0 1px rgba(20,20,22,0.04);
 
   /* 动画时长：统一散落的 0.15s/0.2s/0.3s/0.55s 等硬编码 */
   --dur-fast: 0.16s;
@@ -149,7 +149,7 @@ html.is-desktop .skip-link:focus {
   --ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94); --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-emphasized: cubic-bezier(0.32, 0, 0.38, 1); --ease-exit: cubic-bezier(0.4, 0, 0.8, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); --ease-spring-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1); --ease-spring-soft: cubic-bezier(0.22, 1, 0.36, 1);
   /* 内容容器与栅格：桌面五档由 design-system.css 覆写 */
   --content-max: 1280px; --content-gutter: 40px; --grid-gap: 16px;
 
@@ -163,47 +163,47 @@ html.is-desktop .skip-link:focus {
 }
 
 [data-theme="dark"] {
-  --bg: #0a0a0a;
-  --bg-surface: #1a1a1a;
-  --bg-layer: #141414;
+  --bg: #0b0b0c;
+  --bg-surface: #1c1c1e;
+  --bg-layer: #151516;
   --bg-hover: rgba(255,255,255,0.06);
   --bg-active: rgba(255,255,255,0.1);
-  --bg-elevated: #242424;
+  --bg-elevated: #2c2c2e;
 
   /* 暗色下亮色封面/文字更容易透出，同样按无模糊可读来定不透明度 */
-  --dock-glass-bg: rgba(30,30,34,.98);
+  --dock-glass-bg: rgba(28,28,30,.97);
   --dock-glass-border: rgba(255,255,255,.14);
-  --dock-glass-shadow: 0 10px 30px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.12);
+  --dock-glass-shadow: 0 8px 24px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.08);
 
-  --acrylic-bg: rgba(20,20,20,0.7);
-  --acrylic-border: rgba(255,255,255,0.06);
+  --acrylic-bg: rgba(28,28,30,0.72);
+  --acrylic-border: rgba(255,255,255,0.08);
 
-  --mica-bg: rgba(20,20,20,0.5);
+  --mica-bg: rgba(28,28,30,0.5);
 
-  --floating-chrome-bg: rgba(36,36,40,0.68);
-  --floating-chrome-border: rgba(255,255,255,0.16);
+  --floating-chrome-bg: rgba(32,32,34,0.78);
+  --floating-chrome-border: rgba(255,255,255,0.14);
 
-  --text: #f2f2f7;
-  --text-secondary: #b4b4ba;
-  --text-tertiary: #96969d;
-  --text-disabled: #5f5f64;
+  --text: #f5f5f7;
+  --text-secondary: #a1a1a6;
+  --text-tertiary: #8e8e93;
+  --text-disabled: #48484a;
 
-  --accent: #ff3b30;
-  --accent-hover: #ff5a50;
-  --accent-bg: rgba(255,59,48,0.12);
-  --accent-bg-hover: rgba(255,59,48,0.2);
-  --accent-gradient: linear-gradient(135deg, #ff453a 0%, #d70015 100%);
+  --accent: #e5484d;
+  --accent-hover: #f06a6e;
+  --accent-bg: rgba(229,72,77,0.14);
+  --accent-bg-hover: rgba(229,72,77,0.22);
+  --accent-gradient: linear-gradient(135deg, #e5484d 0%, #c82528 100%);
 
-  --border: rgba(255,255,255,0.09);
-  --border-strong: rgba(255,255,255,0.14); --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --border: rgba(255,255,255,0.10);
+  --border-strong: rgba(255,255,255,0.18); --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
-  --danger: #ff5449;
-  --danger-hover: #ff6b60;
+  --danger: #e5484d;
+  --danger-hover: #f06a6e;
 
-  --shadow-sm: 0 1px 2px rgba(0,0,0,0.2);
-  --shadow-md: 0 4px 12px rgba(0,0,0,0.3);
-  --shadow-lg: 0 8px 32px rgba(0,0,0,0.4);
-  --shadow-xl: 0 16px 48px rgba(0,0,0,0.5);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.24);
+  --shadow-md: 0 6px 18px rgba(0,0,0,0.32);
+  --shadow-lg: 0 12px 32px rgba(0,0,0,0.4);
+  --shadow-xl: 0 20px 48px rgba(0,0,0,0.5);
 }
 
 /* ================================================

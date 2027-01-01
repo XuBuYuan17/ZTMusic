@@ -83,7 +83,7 @@ const read = (file: string) => readFile(new URL(file, import.meta.url), 'utf8')
 // ── 4) 四个入口都接的是同一个函数 ──
 const app = await read('../../App.svelte')
 const host = await read('../components/layout/DesktopPageHost.svelte')
-const mobile = await read('../components/MobileApp.svelte')
+const mobile = await read('../../../apps/mobile/src/components/MobileApp.svelte')
 
 assert.ok(app.includes("import { configureBackNavigation, registerBackLayers, requestBack }"), 'app wires the shared entry')
 assert.ok(app.includes('subscribeAndroidBack(() => { requestBack() })'), 'android back uses it')

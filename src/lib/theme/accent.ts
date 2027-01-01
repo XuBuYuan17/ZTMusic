@@ -7,7 +7,7 @@ interface AccentOption {
 }
 
 export const ACCENT_THEME_OPTIONS: AccentOption[] = [
-  { value: 'red', label: '灵梦红', preview: '#ff453a' },
+  { value: 'red', label: '灵梦红', preview: '#c82528' },
   { value: 'berry', label: '夜雀粉', preview: '#e54887' },
   { value: 'violet', label: '帕秋莉紫', preview: '#9b6cff' },
   { value: 'blue', label: '琪露诺蓝', preview: '#3185ff' },
@@ -23,7 +23,7 @@ interface Rgb {
 }
 
 const PRESETS = {
-  red: { r: 230, g: 0, b: 18 },
+  red: { r: 200, g: 37, b: 40 },
   berry: { r: 204, g: 38, b: 105 },
   violet: { r: 119, g: 67, b: 214 },
   blue: { r: 0, g: 105, b: 218 },

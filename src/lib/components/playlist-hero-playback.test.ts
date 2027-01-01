@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 const [source, layout] = await Promise.all([
   readFile(new URL('./PlaylistHero.svelte', import.meta.url), 'utf8'),
-  readFile(new URL('../../styles/mobile/playlist-layout.css', import.meta.url), 'utf8'),
+  readFile(new URL('../../../apps/mobile/src/styles/mobile/playlist-layout.css', import.meta.url), 'utf8'),
 ])
 
 assert.match(source, /trackIds\?: unknown\[\]/, 'playlist detail exposes full track ids to the hero')
@@ -18,7 +18,7 @@ assert.doesNotMatch(source, /ownsPlayback/, 'hero must not keep a local playback
 assert.match(source, /class="editorial-hero playlist-detail-hero[^"]*"/, 'playlist hero follows the shared editorial layout')
 assert.match(source, /class="editorial-back"[\s\S]*BackButton tone="overlay"/, 'back control sits on the left inside the hero')
 assert.match(source, /class="editorial-actions playlist-hero-actions"/, 'primary and secondary actions share the editorial action row')
-assert.match(source, /class:editorial-hero--compact=\{\$responsive\.isMobile\}/, 'mobile hero uses the compact editorial variant')
+assert.match(source, /class:editorial-hero--compact=\{mobile\}/, 'mobile hero uses the compact editorial variant')
 assert.match(layout, /playlist-hero-actions[\s\S]*gap: 8px/, 'mobile action controls keep compact spacing')
 assert.match(layout, /playlist-play-btn[\s\S]*min-height: 42px/, 'primary play target remains comfortable in the compact hero')
 

@@ -64,7 +64,7 @@
         type="search"
         aria-label="搜索音乐"
         enterkeyhint="search"
-        placeholder="搜索歌曲、歌手、歌单，或直接粘贴 B 站链接…"
+        placeholder="搜索歌曲、歌手或粘贴链接"
         bind:this={inputEl}
         bind:value={keyword}
         oncompositionstart={onCompositionStart}
@@ -167,6 +167,7 @@
     outline: none;
     -webkit-appearance: none;
     appearance: none;
+    text-overflow: ellipsis;
   }
   .sr-bar__input::placeholder { color: var(--text-tertiary); }
   .sr-bar__input:focus, .sr-bar__input:focus-visible { outline: none; }
@@ -211,7 +212,7 @@
     border-radius: 999px;
     background: var(--bg-hover);
     transform: translateX(calc(var(--seg-index, 0) * 100%));
-    transition: transform 280ms cubic-bezier(.22, 1.18, .36, 1);
+    transition: transform 280ms cubic-bezier(.22, 1, .36, 1);
     pointer-events: none;
   }
   .sr-segment button { position: relative; z-index: 1; min-height: 26px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color .16s ease; }
@@ -243,7 +244,7 @@
   }
   :global(html.mobile-runtime) .sr-top { gap: 10px; margin-bottom: 8px; }
   :global(html.mobile-runtime) .sr-title { display: none; }
-  :global(html.mobile-runtime) .sr-bar { width: 100%; height: 42px; }
+  :global(html.mobile-runtime) .sr-bar { width: 100%; height: 46px; }
   :global(html.mobile-runtime) .sr-bar__submit { width: 36px; height: 36px; }
   :global(html.mobile-runtime) .sr-bar__clear { right: 7px; width: 30px; height: 30px; }
   :global(html.mobile-runtime) .sr-bar__input { font-size: 16px; }
@@ -264,6 +265,7 @@
     border-radius: 0;
     background: transparent;
   }
+  :global(html.mobile-runtime) .sr-tabs button::before { content: ''; position: absolute; inset: -7px 0; }
   :global(html.mobile-runtime) .sr-tabs button {
     flex: 1 1 0;
     min-width: 0;
@@ -294,7 +296,9 @@
     border-radius: 999px;
     background: var(--bg-elevated);
   }
+  :global(html.mobile-runtime) .sr-mobile-sources button::before { content: ''; position: absolute; inset: -7px 0; }
   :global(html.mobile-runtime) .sr-mobile-sources button {
+    position: relative;
     flex: 1 1 0;
     min-width: 0;
     min-height: 30px;
@@ -307,7 +311,9 @@
     background: var(--bg-hover);
     box-shadow: inset 0 0 0 1px var(--border);
   }
+  :global(html.mobile-runtime) .sr-filter::before { content: ''; position: absolute; inset: -5px -4px; }
   :global(html.mobile-runtime) .sr-filter {
+    position: relative;
     flex: none;
     min-height: 34px;
     padding: 0 10px;

@@ -9,12 +9,12 @@ import { readFile } from 'node:fs/promises'
 const app = await readFile(new URL('../../App.svelte', import.meta.url), 'utf8')
 const desktopHost = await readFile(new URL('../components/layout/DesktopPageHost.svelte', import.meta.url), 'utf8')
 const lazyModule = await readFile(new URL('./lazy-module.ts', import.meta.url), 'utf8')
-const mobileApp = await readFile(new URL('../components/MobileApp.svelte', import.meta.url), 'utf8')
+const mobileApp = await readFile(new URL('../../../apps/mobile/src/components/MobileApp.svelte', import.meta.url), 'utf8')
 const loginOverlay = await readFile(new URL('../components/LoginOverlay.svelte', import.meta.url), 'utf8')
 const authStore = await readFile(new URL('../stores/auth.svelte.ts', import.meta.url), 'utf8')
 const windowTitleBar = await readFile(new URL('../components/WindowTitleBar.svelte', import.meta.url), 'utf8')
 const shellCss = await readFile(new URL('../../styles/shell.css', import.meta.url), 'utf8')
-const mobileCss = await readFile(new URL('../../app-mobile.css', import.meta.url), 'utf8')
+const mobileCss = await readFile(new URL('../../../apps/mobile/src/styles/app-mobile.css', import.meta.url), 'utf8')
 const playlistPage = await readFile(new URL('../pages/PlaylistPage.svelte', import.meta.url), 'utf8')
 const playlistHero = await readFile(new URL('../components/PlaylistHero.svelte', import.meta.url), 'utf8')
 const playlistToolbarComp = await readFile(new URL('../components/PlaylistToolbar.svelte', import.meta.url), 'utf8')
@@ -164,7 +164,7 @@ assert.ok(playlistPage.includes('heroMenuOpen = false') && playlistPage.includes
 assert.ok(playlistPage.includes("const key = viewKey") && playlistPage.includes('if (lastViewKey === key) return'), '页面状态必须按资源 key 生效，不能跨资源复用')
 // C10：两端一份实现
 assert.ok(!playlistTableComp.includes('<table'), '适配层不得自带表格结构，列表只能有一份')
-assert.ok(mobileApp.includes("import PlaylistPage from '../pages/PlaylistPage.svelte'"), '窄屏外壳必须复用同一个歌单页')
+assert.ok(mobileApp.includes("import PlaylistPage from '../../../../src/lib/pages/PlaylistPage.svelte'"), '窄屏外壳必须复用同一个歌单页')
 assert.ok(desktopHost.includes("lazyModule(() => import('../../pages/PlaylistPage.svelte'))"), '宽屏外壳必须复用同一个歌单页')
 // D01：账号切换与过期响应
 assert.ok(homePage.includes('auth.user?.userId !== uid'), '主页必须按 owner 丢弃过期响应')

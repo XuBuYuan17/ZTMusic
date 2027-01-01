@@ -60,8 +60,8 @@ for (const [name, page] of [['messages', messages], ['local', local], ['about', 
 
 // ── 5) 死页：listeningStats 两端加载的都是同一份实现 ──
 const host = await read('../components/layout/DesktopPageHost.svelte')
-const mobile = await read('../components/MobileApp.svelte')
+const mobile = await read('../../../apps/mobile/src/components/MobileApp.svelte')
 assert.ok(host.includes("import('../../pages/pc/ListeningReport.svelte')"), 'desktop loads the report page')
-assert.ok(mobile.includes("lazyModule(() => import('../pages/pc/ListeningReport.svelte'))"), 'mobile loads the same report page on demand')
+assert.ok(mobile.includes("lazyModule(() => import('../../../../src/lib/pages/pc/ListeningReport.svelte'))"), 'mobile loads the same report page on demand')
 
 console.log('page audit: standalone pages, input guards and platform states passed')

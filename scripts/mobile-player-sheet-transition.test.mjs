@@ -5,12 +5,12 @@ const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
 const [app, mini, sheet, playerSurface, rendererSource, gestureSource, controllerSource, mobileCss, controls, loading] = await Promise.all([
   read('src/App.svelte'),
   read('src/lib/components/MobileMiniPlayer.svelte'),
-  read('src/lib/components/MobilePlayerSurface.svelte'),
+  read('apps/mobile/src/components/MobilePlayerSurface.svelte'),
   read('src/lib/components/PlayerSurface.svelte'),
   read('src/lib/player-motion/renderer.ts'),
   read('src/lib/player-motion/gesture.ts'),
   read('src/lib/player-motion/controller.ts'),
-  read('src/styles/mobile/lyrics.css'),
+  read('apps/mobile/src/styles/mobile/lyrics.css'),
   read('src/lib/components/PlaybackControls.svelte'),
   read('src/lib/components/LoadingIndicator.svelte'),
 ])
@@ -37,7 +37,12 @@ assert.match(rendererSource, /controller\.phase === 'dragging' \? 'linear'/, 'ge
 assert.match(gestureSource, /mini\?\.getBoundingClientRect\(\)\.top/, 'opening drag uses the original mini-player travel distance')
 assert.match(controllerSource, /dragProgress >= \.25/, 'opening drag keeps the legacy 25% commit threshold')
 assert.match(controllerSource, /distanceUp <= -100/, 'downward dismissal keeps the legacy 100px threshold')
+assert.match(mobileCss, /html\.mobile-runtime\.mobile-player-expanded \.mobile-tab-bar \{ pointer-events: none; \}/, 'the dock stays in place while the player expands')
+assert.doesNotMatch(mobileCss, /\.mobile-player-expanded \.mobile-tab-bar \{[^}]*transform/, 'the dock is never pushed or squeezed by the player pull-up')
+assert.doesNotMatch(rendererSource, /addAnimation\(nav/, 'player transition never animates the bottom bar')
 assert.match(mobileCss, /background: var\(--bg\)/, 'the clipped sheet keeps its own opaque theme surface')
+assert.match(mobileCss, /\.ly-fullscreen \{[^}]*height: var\(--mobile-viewport-height, 100vh\)/, 'fullscreen player fills the live mobile viewport instead of overflowing behind browser chrome')
+assert.doesNotMatch(mobileCss, /--player-cover-height:[^;]*calc\(100vh/, 'player layout uses the live mobile viewport height too')
 assert.match(controls, /<LoadingIndicator/, 'full player uses the shared loading indicator')
 assert.match(mini, /<LoadingIndicator/, 'mini player uses the shared loading indicator')
 assert.match(loading, /disc-orbit/)
@@ -136,10 +141,7 @@ const root = new Node()
 const player = new Node()
 const container = new Node()
 const nav = new Node({ left: 4, top: 760, width: 382, height: 60 })
-nav.getBoundingClientRect = () => ({
-  ...nav.rect,
-  top: nav.rect.top + (classes.has('mobile-player-expanded') ? 72 : 0),
-})
+nav.getBoundingClientRect = () => ({ ...nav.rect })
 const artwork = new Node({ left: 24, top: 120, width: 320, height: 320 })
 const dismiss = new Node({ left: 147, top: 0, width: 96, height: 48 })
 const backdrop = new Node()
@@ -192,9 +194,9 @@ await new Promise(resolve => setImmediate(resolve))
 
 const sheetAnimation = active(container)
 const coverAnimation = active(artwork)
-const navAnimation = active(nav)
 const dismissAnimation = active(dismiss)
-assert.ok(sheetAnimation && coverAnimation && navAnimation, 'sheet, real artwork and navigation share one WAAPI timeline')
+assert.ok(sheetAnimation && coverAnimation, 'sheet and real artwork share one WAAPI timeline')
+assert.equal(active(nav), undefined, 'pulling up the player does not animate or squeeze the bottom bar')
 assert.ok(dismissAnimation, 'dismiss handle shares the sheet WAAPI timeline')
 assert.equal(dismissAnimation.frames[0].opacity, 0, 'handle is gone at the collapsed endpoint')
 assert.equal(dismissAnimation.frames.at(-1).opacity, 1, 'handle fades in at the expanded sheet edge')
@@ -210,8 +212,6 @@ assert.equal(container.style.getPropertyValue('transform'), '', 'the sheet trans
 assert.equal(root.children.length, 1, 'only the text/control ghost is layered above the moving sheet')
 assert.equal(root.children[0].style.top, '700px', 'the ghost stays pinned to the mini-player viewport slot')
 assert.equal(root.children[0].nodes.get('.mini-player-artwork').style.getPropertyValue('visibility'), 'hidden')
-assert.equal(navAnimation.frames[0].transform, 'none')
-assert.equal(navAnimation.frames.at(-1).transform, 'translateY(72px)', 'opening uses the measured navigation exit distance')
 assert.equal(active(backdrop).frames[0].opacity, 0)
 assert.equal(active(background).frames.at(-1).opacity, 1)
 
@@ -219,7 +219,6 @@ surface.controller.sheetProgress.set(.5)
 processFrame(16)
 assert.equal(active(container).currentTime, 150, 'drag and spring progress seek the sheet timeline')
 assert.equal(active(artwork).currentTime, 150, 'the real cover stays locked to sheet progress')
-assert.equal(active(nav).currentTime, 150)
 assert.equal(active(dismiss).currentTime, 150, 'dismiss handle follows drag and close progress')
 
 const openingRun = surface.runs[0]
@@ -247,9 +246,8 @@ assert.equal(resumed, 1)
 surface.controller.close()
 await new Promise(resolve => setImmediate(resolve))
 const closingSheet = active(container)
-const closingNav = active(nav)
 assert.equal(closingSheet.currentTime, 300, 'closing starts at the expanded endpoint')
-assert.equal(closingNav.frames.at(-1).transform, 'translateY(72px)', 'closing restores the dock from its measured expanded position')
+assert.equal(active(nav), undefined, 'closing leaves the bottom bar untouched')
 surface.controller.sheetProgress.set(.5)
 processFrame(32)
 assert.equal(active(container).currentTime, 150)
@@ -281,18 +279,9 @@ const integrated = new Node({ left: 150, top: 770, width: 84, height: 48 })
 const integratedCover = new Node({ left: 154, top: 776, width: 36, height: 36 })
 integrated.nodes.set('.mini-player-artwork', integratedCover)
 nav.contains = node => node === integrated
-nav.getBoundingClientRect = () => ({
-  ...nav.rect,
-  top: nav.rect.top + (classes.has('mobile-player-expanded') ? 84 : 0),
-})
-integrated.getBoundingClientRect = () => ({
-  ...integrated.rect,
-  top: integrated.rect.top + (classes.has('mobile-player-expanded') ? 84 : 0),
-})
-integratedCover.getBoundingClientRect = () => ({
-  ...integratedCover.rect,
-  top: integratedCover.rect.top + (classes.has('mobile-player-expanded') ? 84 : 0),
-})
+nav.getBoundingClientRect = () => ({ ...nav.rect })
+integrated.getBoundingClientRect = () => ({ ...integrated.rect })
+integratedCover.getBoundingClientRect = () => ({ ...integratedCover.rect })
 document.querySelector = selector => {
   if (selector === '.mobile-tab-bar') return nav
   if (selector === '.mobile-integrated-player') return integrated
@@ -304,7 +293,7 @@ integratedSurface.controller.open()
 await new Promise(resolve => setImmediate(resolve))
 assert.equal(container.children.length, 0, 'integrated navigation does not need a duplicate mini ghost')
 assert.equal(active(container).frames[0].transform, 'translate3d(0, 760px, 0)')
-assert.equal(active(nav).frames.at(-1).transform, 'translateY(84px)')
+assert.equal(active(nav), undefined, 'integrated dock also stays still while the sheet expands')
 assert.match(active(artwork).frames[0].transform, /translate\(130px, -104px\) scale\(0\.1125, 0\.1125\)/)
 assert.equal(integratedCover.style.getPropertyValue('visibility'), 'hidden', 'the dock artwork is hidden while the real cover takes over')
 integratedSurface.runs.at(-1).complete()
@@ -314,7 +303,7 @@ assert.ok(active(container), 'filled timeline stays mounted after open until clo
 
 integratedSurface.controller.close()
 await new Promise(resolve => setImmediate(resolve))
-assert.equal(active(nav).frames.at(-1).transform, 'translateY(84px)', 'reverse transition uses the measured navigation travel')
+assert.equal(active(nav), undefined, 'reverse transition also leaves the dock in place')
 assert.equal(integratedCover.style.getPropertyValue('visibility'), 'hidden', 'the dock artwork stays hidden during the return handoff')
 integratedSurface.runs.at(-1).complete()
 assert.equal(integratedSurface.controller.phase, 'closed')

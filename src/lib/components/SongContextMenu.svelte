@@ -1,7 +1,9 @@
 <script lang="ts">
   import { mobileSheet, mobileSheetTiming } from '../app/mobile-interaction.ts'
   import { fade } from 'svelte/transition'
-  import { responsive } from '../utils/responsive.ts'
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   import { dialogFocus, desktopFeedback, desktopPanel, reducedMotion } from '../app/desktop-motion.ts'
   import type { SongId } from '../types/music.ts'
   import { player } from '../stores/player.svelte.ts'
@@ -193,7 +195,7 @@
   }
 
   function dismissMenu(): void {
-    if ($responsive.isMobile && playlistMode !== 'menu') returnToMenu()
+    if (mobile && playlistMode !== 'menu') returnToMenu()
     else onClose?.()
   }
 
@@ -271,9 +273,9 @@
       in:menuTransition out:menuTransition
       use:dialogFocus={() => onClose?.()} use:desktopFeedback
       use:menuPosition={{ kind: 'point', x, y, width: playlistMode === 'menu' ? MENU_WIDTH : 310, maxHeight: 620, close: dismissMenu }}
-      class:panel={!$responsive.isMobile && playlistMode !== 'menu'}
-      role={$responsive.isMobile ? 'dialog' : 'menu'}
-      aria-modal={$responsive.isMobile ? true : undefined}
+      class:panel={!mobile && playlistMode !== 'menu'}
+      role={mobile ? 'dialog' : 'menu'}
+      aria-modal={mobile ? true : undefined}
       tabindex="-1"
       aria-label="歌曲操作菜单"
       oncontextmenu={handleContextmenu}
@@ -295,45 +297,45 @@
     <div class="song-menu__body">
     {#if playlistMode === 'menu'}
       <div class="song-menu__group">
-        <ActionRow class="song-menu__item" label="下一首播放" icon="queue" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={() => queueSong(true)} />
-        <ActionRow class="song-menu__item" label="加入播放队列" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={() => queueSong(false)} />
+        <ActionRow class="song-menu__item" label="下一首播放" icon="queue" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} onclick={() => queueSong(true)} />
+        <ActionRow class="song-menu__item" label="加入播放队列" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} onclick={() => queueSong(false)} />
       </div>
     {/if}
     {#if isBili}
       <div class="song-menu__group">
-        <ActionRow class="song-menu__item" label="管理 B 站收藏" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={() => openBiliPicker()} />
-        {#if bili}<ActionRow class="song-menu__item" label="移动到收藏夹" icon="folder" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} disabled={biliBusy} onclick={() => openBiliPicker(true)} />{/if}
-        <ActionRow class="song-menu__item" label="复制链接" icon="link" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={biliCopyLink} />
+        <ActionRow class="song-menu__item" label="管理 B 站收藏" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} onclick={() => openBiliPicker()} />
+        {#if bili}<ActionRow class="song-menu__item" label="移动到收藏夹" icon="folder" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} disabled={biliBusy} onclick={() => openBiliPicker(true)} />{/if}
+        <ActionRow class="song-menu__item" label="复制链接" icon="link" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} onclick={biliCopyLink} />
       </div>
       {#if bili}<div class="song-menu__group compact">
-        <ActionRow class="song-menu__item song-menu__item--danger" label="从当前收藏夹移除" icon="trash" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} danger disabled={biliBusy} onclick={() => void biliRemove()} />
+        <ActionRow class="song-menu__item song-menu__item--danger" label="从当前收藏夹移除" icon="trash" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} danger disabled={biliBusy} onclick={() => void biliRemove()} />
       </div>{/if}
-    {:else if $responsive.isMobile || playlistMode === 'menu'}
+    {:else if mobile || playlistMode === 'menu'}
       <div class="song-menu__group">
-        <ActionRow class={liked ? 'song-menu__item primary' : 'song-menu__item'} label={liked ? '取消喜欢' : '喜欢'} icon={liked ? 'heart-filled' : 'heart'} iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={toggleLike} disabled={likeLoading}>
+        <ActionRow class={liked ? 'song-menu__item primary' : 'song-menu__item'} label={liked ? '取消喜欢' : '喜欢'} icon={liked ? 'heart-filled' : 'heart'} iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} onclick={toggleLike} disabled={likeLoading}>
           {#if likeLoading}<em>处理中</em>{/if}
         </ActionRow>
-        <ActionRow class="song-menu__item" label="添加到歌单" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} dataPlaylistAction="add" onclick={() => openPlaylistPanel('add')} />
+        <ActionRow class="song-menu__item" label="添加到歌单" icon="add" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} dataPlaylistAction="add" onclick={() => openPlaylistPanel('add')} />
       </div>
 
       <div class="song-menu__group">
-        <ActionRow class="song-menu__item" label="查看歌手" icon="user" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={openArtist} disabled={!firstArtist(mt)?.id}>
+        <ActionRow class="song-menu__item" label="查看歌手" icon="user" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} onclick={openArtist} disabled={!firstArtist(mt)?.id}>
           {#if firstArtist(mt)?.name}<em>{firstArtist(mt)?.name}</em>{/if}
         </ActionRow>
-        <ActionRow class="song-menu__item" label="查看专辑" icon="music" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={openAlbum} disabled={!albumOf(mt)?.id}>
+        <ActionRow class="song-menu__item" label="查看专辑" icon="music" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} onclick={openAlbum} disabled={!albumOf(mt)?.id}>
           {#if albumName(mt)}<em>{albumName(mt)}</em>{/if}
         </ActionRow>
       </div>
 
       <div class="song-menu__group compact">
-        <ActionRow class="song-menu__item" label="复制链接" icon="link" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} onclick={copyLink} />
+        <ActionRow class="song-menu__item" label="复制链接" icon="link" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} onclick={copyLink} />
       </div>
 
       <div class="song-menu__group compact">
-        <ActionRow class="song-menu__item song-menu__item--danger" label="从歌单移除" icon="trash" iconSize={18} iconWrapperClass="song-menu__icon" menu={!$responsive.isMobile} danger dataPlaylistAction="remove" onclick={() => openPlaylistPanel('remove')} />
+        <ActionRow class="song-menu__item song-menu__item--danger" label="从歌单移除" icon="trash" iconSize={18} iconWrapperClass="song-menu__icon" menu={!mobile} danger dataPlaylistAction="remove" onclick={() => openPlaylistPanel('remove')} />
       </div>
     {/if}
-    {#if !$responsive.isMobile}<div class="song-menu__playlist-page" hidden={playlistMode === 'menu'}>
+    {#if !mobile}<div class="song-menu__playlist-page" hidden={playlistMode === 'menu'}>
       <SongPlaylistPanel
         active={playlistMode !== 'menu'}
         mode={playlistMode === 'remove' ? 'remove' : 'add'}
@@ -344,7 +346,7 @@
       />
     </div>{/if}
     </div>
-    {#if $responsive.isMobile && playlistMode !== 'menu'}
+    {#if mobile && playlistMode !== 'menu'}
       <NestedActionSheet title={playlistMode === 'remove' ? '从歌单移除' : '添加到歌单'} onBack={returnToMenu} fill>
         <SongPlaylistPanel active mode={playlistMode} showHeader={false} trackId={mt.id ?? null} onBack={returnToMenu} onToast={showToast} />
       </NestedActionSheet>

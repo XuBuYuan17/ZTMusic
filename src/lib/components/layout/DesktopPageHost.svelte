@@ -11,6 +11,7 @@
   import { openAlbumRef, openArtistRef, openPlaylistRef } from '../../app/nav-refs.ts'
   import Icon from '../ui/Icon.svelte'
   import BackButton from '../ui/BackButton.svelte'
+  import { provideLayoutSurface } from '../../app/layout-surface.ts'
 
   let {
     theme,
@@ -29,6 +30,7 @@
     targetUser?: unknown
     onUnreadChange?: (count: number) => void
   } = $props()
+  provideLayoutSurface('desktop')
 
   // 向页面暴露滚动视口：页面不再按 class 查找 .content-scroll
     // 页面返回按钮与外壳返回走同一套层级：弹层 → 浮层 → 页面历史
@@ -281,7 +283,7 @@ let scrollEl = $state<HTMLElement | null>(null)
           />
         {/await}
       {:else if view === 'settings' || settingsCategory(view)}
-        {#await loadSettingsPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(view)} onNavigate={router.handleNav} onBack={router.goSettingsHome} />{/await}
+        {#await loadSettingsPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}<module.default {theme} {accentTheme} {onSetTheme} {onSetAccentTheme} category={settingsCategory(view)} onNavigate={router.handleNav} onBack={router.goSettingsHome} {onOpenLogin} />{/await}
       {:else if view === 'about'}
         {#await loadAboutPage()}<div class="desktop-page-loading" role="status" aria-label="正在加载页面"><div class="skeleton-block"></div><div class="skeleton-block"></div></div>{:then module}
           <module.default />

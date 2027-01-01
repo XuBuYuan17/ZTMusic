@@ -104,14 +104,14 @@ export function desktopFeedback(node: HTMLElement) {
     handledPresses.add(event)
     active = target
     pointer = event.pointerId
-    animation.run(target, [{ scale: getComputedStyle(target).scale }, { scale: target.dataset.motion === 'card' ? '.98' : '.96' }], { duration: motion.press, fill: 'forwards', easing: 'ease-out' })
+    animation.run(target, [{ scale: getComputedStyle(target).scale }, { scale: target.dataset.motion === 'card' ? '.985' : '.97' }], { duration: motion.press, fill: 'forwards', easing: 'ease-out' })
   }
   function up(event: PointerEvent) {
     if (pointer !== event.pointerId) return
     const target = active
     active = null; pointer = null
     if (!target || !target.isConnected || reducedMotion()) { animation.cancel(); return }
-    animation.run(target, [{ scale: getComputedStyle(target).scale }, { scale: event.type === 'pointercancel' ? '1' : '1.015', offset: .55 }, { scale: '1' }], { duration: motion.release, easing: 'ease-out' })
+    animation.run(target, [{ scale: getComputedStyle(target).scale }, { scale: '1' }], { duration: motion.release, easing: 'cubic-bezier(.22, 1, .36, 1)' })
   }
   function reset() { active = null; pointer = null; animation.cancel() }
   node.addEventListener('pointerdown', down)

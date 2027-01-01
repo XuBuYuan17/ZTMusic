@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { responsive } from '../utils/responsive.ts'
+  import { useLayoutSurface } from '../app/layout-surface.ts'
+  const layoutSurface = useLayoutSurface()
+  const mobile = $derived(layoutSurface() === 'mobile')
   import Icon from './ui/Icon.svelte'
   import MobileSheet from './ui/MobileSheet.svelte'
 
@@ -41,7 +43,7 @@
 
   // PC 下拉浮在弹层里（不会被设置卡片的圆角裁掉）：点外面或 Esc 关闭，滚动时跟着按钮走
   $effect(() => {
-    if ($responsive.isMobile || !open) return
+    if (mobile || !open) return
     function dismiss(event: Event): void {
       if (event instanceof KeyboardEvent) { if (event.key === 'Escape') open = false; return }
       if (event.target instanceof Node && wrapper?.contains(event.target)) return
@@ -72,7 +74,7 @@
   {/if}
 {/snippet}
 
-{#if $responsive.isMobile}
+{#if mobile}
   <button class="settings-select mobile-setting-select" class:mobile-setting-select--row={fullRow} type="button" aria-label={`${label}：${selectedLabel}`} aria-haspopup="dialog" aria-expanded={open} onclick={() => open = true}>
     {#if fullRow}
       <span class="setting-select-row-copy">
@@ -105,7 +107,7 @@
   </span>
 {/if}
 
-{#if open && $responsive.isMobile}
+{#if open && mobile}
   <MobileSheet title={label} closeLabel={`关闭${label}`} onClose={close}>
     {#snippet header()}
       <header>

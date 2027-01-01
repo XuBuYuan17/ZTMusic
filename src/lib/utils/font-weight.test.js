@@ -25,7 +25,7 @@ async function collect(dir, acc = []) {
   return acc
 }
 
-const files = [...GLOBAL_CSS_FILES, ...await collect('src/')]
+const files = [...GLOBAL_CSS_FILES, ...await collect('src/'), ...await collect('apps/mobile/src/')]
 
 const offenders = []
 let seen = 0

@@ -138,16 +138,16 @@
   .sr-collections.overview .sr-playlists > :nth-child(n + 6) { display: none; }
   .sr-collections.overview .sr-creators > :nth-child(n + 7) { display: none; }
 
-  .sr-playlist-card { display: flex; flex-direction: column; min-width: 0; contain: layout style; }
+  .sr-playlist-card { display: flex; flex-direction: column; min-width: 0; contain: layout style; content-visibility: auto; contain-intrinsic-size: auto 220px; }
   .sr-playlist-cover {
     position: relative;
     width: 100%;
     aspect-ratio: 1 / 1;
     overflow: hidden;
     border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     background: var(--bg-elevated);
-    box-shadow: 0 4px 14px rgba(15, 18, 28, .08);
+    box-shadow: var(--shadow-sm);
     transition: transform .26s cubic-bezier(.22, 1, .36, 1), box-shadow .26s ease, border-color .26s ease;
   }
   .sr-playlist-open { position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; color: var(--text-tertiary); cursor: pointer; }
@@ -193,6 +193,8 @@
     color: var(--text);
     text-align: left;
     contain: layout style;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 62px;
     cursor: pointer;
     transition: background-color .16s ease, border-color .16s ease;
   }
@@ -215,7 +217,7 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .sr-playlist-card:hover .sr-playlist-cover { transform: translateY(-4px); box-shadow: 0 12px 28px rgba(15, 18, 28, .18); }
+    .sr-playlist-card:hover .sr-playlist-cover { transform: translateY(-3px); box-shadow: var(--shadow-md); border-color: var(--border-strong); }
     .sr-playlist-card:hover .sr-playlist-open img { transform: scale(1.04); }
     .sr-playlist-card:hover .sr-playlist-fab { opacity: 1; transform: translateY(0) scale(1); }
   }
