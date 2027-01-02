@@ -4,9 +4,14 @@ import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
 
-const _tagOptions = ['流行', '摇滚', '民谣', '电子', '轻音乐', '二次元', '说唱', '爵士'];
-
-/// 新建歌单对话框：返回去除首尾空格后的歌单名，取消返回 null。
+/// 新建歌单对话框：对照 `origin/DEV:src/lib/components/CreatePlaylistModal.svelte`。
+///
+/// 标题「新建歌单」+ 名称输入（占位「请输入歌单名称」，最长 30，回车提交）+
+/// 「设为隐私歌单」勾选（DEV 默认不勾）+ 取消 / 创建。名称为空时「创建」禁用；
+/// 返回去除首尾空格后的歌单名，取消或点遮罩返回 null。
+///
+/// 注意：`showCreatePlaylistDialog` 只回传名称（保持既有调用方签名），
+/// 隐私勾选与 DEV 一样只是表单值，等真实 `/playlist/create` 接入后再随请求发出。
 Future<String?> showCreatePlaylistDialog(BuildContext context) {
   return showDialog<String>(
     context: context,
@@ -14,11 +19,17 @@ Future<String?> showCreatePlaylistDialog(BuildContext context) {
   );
 }
 
-/// 通用危险操作确认对话框：确认返回 true，取消或点遮罩返回 false。
+/// 通用危险操作确认对话框，对照 DEV `ConfirmDialog.svelte`：标题 + 说明 +
+/// 右下角「取消 / 确认」，确认返回 true，取消或点遮罩返回 false。
+///
+/// [confirmLabel] 默认「确认」（歌单页删除确认沿用旧文案）；[danger] 为 true 时
+/// 确认按钮与图标走 `c.danger`，删除歌单走这条路。
 Future<bool> showDeleteConfirmDialog(
   BuildContext context, {
   required String title,
   String? message,
+  String confirmLabel = '确认',
+  bool danger = false,
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -35,53 +46,41 @@ Future<bool> showDeleteConfirmDialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: c.accentSoft,
-                      ),
-                      child: Icon(Icons.delete_outline, size: 18, color: c.accent),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: c.text,
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: c.text,
+                  ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Text(
                   message ?? '此操作无法撤销，请确认是否继续。',
-                  style: TextStyle(fontSize: 13, height: 1.5, color: c.textSecondary),
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.5,
+                    color: c.textSecondary,
+                  ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    _PressButton(
+                    _DialogButton(
                       label: '取消',
                       onPressed: () => Navigator.of(dialogContext).pop(false),
                     ),
-                    const SizedBox(width: 8),
-                    _PressButton(
-                      label: '确认',
+                    const SizedBox(width: 10),
+                    _DialogButton(
+                      label: confirmLabel,
                       filled: true,
+                      danger: danger,
                       onPressed: () => Navigator.of(dialogContext).pop(true),
                     ),
                   ],
@@ -96,6 +95,8 @@ Future<bool> showDeleteConfirmDialog(
   return result ?? false;
 }
 
+/// 对齐 `CreatePlaylistModal.svelte`：名称 + 隐私勾选（默认不勾）+ 取消 / 创建。
+/// DEV 的新建弹窗没有标签与简介——标签/简介只在编辑歌单（`PlaylistEditModal`）里。
 class _CreatePlaylistDialog extends StatefulWidget {
   const _CreatePlaylistDialog();
 
@@ -104,16 +105,13 @@ class _CreatePlaylistDialog extends StatefulWidget {
 }
 
 class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
-  final Set<String> _selectedTags = <String>{};
+  static const int _nameMaxLength = 30;
+
   String _name = '';
-  bool _private = true;
-  bool _dirty = false;
+  bool _private = false;
 
   void _onNameChanged(String value) {
-    setState(() {
-      _name = value;
-      _dirty = true;
-    });
+    setState(() => _name = value);
   }
 
   void _submit() {
@@ -125,8 +123,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final trimmed = _name.trim();
-    final canCreate = trimmed.isNotEmpty;
+    final canCreate = _name.trim().isNotEmpty;
 
     return Dialog(
       backgroundColor: c.surface,
@@ -139,7 +136,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -147,7 +144,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
               Text(
                 '新建歌单',
                 style: TextStyle(
-                  fontSize: 18,
+                  fontSize: 17,
                   fontWeight: FontWeight.w700,
                   color: c.text,
                 ),
@@ -155,14 +152,14 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
               const SizedBox(height: 14),
               TextField(
                 autofocus: true,
-                maxLength: 30,
+                maxLength: _nameMaxLength,
                 textInputAction: TextInputAction.done,
                 onChanged: _onNameChanged,
                 onSubmitted: (_) => _submit(),
                 style: TextStyle(fontSize: 15, color: c.text),
                 cursorColor: c.accent,
                 decoration: InputDecoration(
-                  hintText: '给歌单起个名字',
+                  hintText: '请输入歌单名称',
                   hintStyle: TextStyle(fontSize: 15, color: c.textTertiary),
                   filled: true,
                   fillColor: c.elevated,
@@ -170,105 +167,26 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
                   counterText: '',
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ZtRadii.md),
-                    borderSide: BorderSide(color: c.divider),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ZtRadii.md),
-                    borderSide: BorderSide(color: c.divider),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ZtRadii.md),
-                    borderSide: BorderSide(color: c.accent, width: 1.2),
-                  ),
+                  border: _inputBorder(c.divider),
+                  enabledBorder: _inputBorder(c.divider),
+                  focusedBorder: _inputBorder(c.accent, 1.2),
                 ),
               ),
-              if (trimmed.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6, left: 4),
-                  child: Text(
-                    '歌单名不能为空',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: _dirty ? c.accent : c.textTertiary,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 14),
-              Text(
-                '添加标签（可选）',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: c.textSecondary,
-                ),
+              const SizedBox(height: 12),
+              _PrivacyCheck(
+                value: _private,
+                onChanged: (value) => setState(() => _private = value),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final tag in _tagOptions)
-                    _TagChip(
-                      label: tag,
-                      selected: _selectedTags.contains(tag),
-                      onTap: () => setState(() {
-                        if (!_selectedTags.remove(tag)) _selectedTags.add(tag);
-                      }),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                decoration: BoxDecoration(
-                  color: c.elevated,
-                  borderRadius: BorderRadius.circular(ZtRadii.md),
-                  border: Border.all(color: c.divider),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.lock_outline, size: 18, color: c.textSecondary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '新建后设为私密歌单',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: c.text,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '仅自己可见',
-                            style: TextStyle(fontSize: 11, color: c.textTertiary),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Switch(
-                      value: _private,
-                      onChanged: (value) => setState(() => _private = value),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  _PressButton(
+                  _DialogButton(
                     label: '取消',
                     onPressed: () => Navigator.of(context).pop(),
                   ),
-                  const SizedBox(width: 8),
-                  _PressButton(
+                  const SizedBox(width: 10),
+                  _DialogButton(
                     label: '创建',
                     filled: true,
                     onPressed: canCreate ? _submit : null,
@@ -283,82 +201,105 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
   }
 }
 
-class _TagChip extends StatelessWidget {
-  const _TagChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+/// 「设为隐私歌单」勾选行（对照 DEV `.library-modal-check`：checkbox + 文案）。
+class _PrivacyCheck extends StatelessWidget {
+  const _PrivacyCheck({required this.value, required this.onChanged});
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final bool value;
+  final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     return ZtPressable(
-      onTap: onTap,
-      pressedScale: 0.95,
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: ZtMotion.effective(context, ZtMotion.fast),
-        curve: ZtMotion.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? c.accentSoft : c.elevated,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? c.accent : c.divider),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? c.accent : c.textSecondary,
-          ),
+      onTap: () => onChanged(!value),
+      semanticLabel: '设为隐私歌单',
+      borderRadius: BorderRadius.circular(ZtRadii.sm),
+      hoverColor: c.hover,
+      pressedScale: 0.99,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            // 整行都可点，checkbox 自身只负责展示（忽略指针，避免双触发）。
+            IgnorePointer(
+              child: Checkbox(
+                value: value,
+                onChanged: (_) {},
+                activeColor: c.accent,
+                checkColor: Colors.white,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                side: BorderSide(color: c.borderStrong, width: 1.5),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              '设为隐私歌单',
+              style: TextStyle(fontSize: 13, color: c.text),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _PressButton extends StatelessWidget {
-  const _PressButton({
+OutlineInputBorder _inputBorder(Color color, [double width = 1]) {
+  return OutlineInputBorder(
+    borderRadius: BorderRadius.circular(ZtRadii.md),
+    borderSide: BorderSide(color: color, width: width),
+  );
+}
+
+/// 弹窗动作键：对照 DEV `.confirm-btn` / `.library-modal-btn`——等宽内边距、
+/// 次要键底用 `c.elevated` + 次要文字色，主键用 `c.accent`（危险动作 `c.danger`）。
+class _DialogButton extends StatelessWidget {
+  const _DialogButton({
     required this.label,
     required this.onPressed,
     this.filled = false,
+    this.danger = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool filled;
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final enabled = onPressed != null;
+    final Color fg;
+    if (filled) {
+      fg = Colors.white;
+    } else {
+      fg = c.textSecondary;
+    }
     return AnimatedOpacity(
       opacity: enabled ? 1.0 : 0.4,
       duration: ZtMotion.effective(context, ZtMotion.fast),
       child: ZtPressable(
         onTap: onPressed,
         pressedScale: 0.96,
-        borderRadius: BorderRadius.circular(ZtRadii.md),
+        semanticLabel: label,
+        hoverColor: c.hover,
+        borderRadius: BorderRadius.circular(ZtRadii.sm),
         child: Container(
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
           decoration: BoxDecoration(
-            color: filled ? c.accent : c.elevated,
-            borderRadius: BorderRadius.circular(ZtRadii.md),
-            border: filled ? null : Border.all(color: c.divider),
+            color: filled ? (danger ? c.danger : c.accent) : c.elevated,
+            borderRadius: BorderRadius.circular(ZtRadii.sm),
           ),
           child: Text(
             label,
             style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: filled ? Colors.white : c.text,
+              fontWeight: FontWeight.w500,
+              color: fg,
             ),
           ),
         ),
