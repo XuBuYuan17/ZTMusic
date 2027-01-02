@@ -317,7 +317,7 @@ void main() {
     // 原版取热歌榜歌单 3778678，不是热搜词接口
     expect(fake.playlistIds, <String>[kHotChartPlaylistId]);
     expect(fake.hotCalls, 0, reason: '起始页不再拉热搜词接口');
-    expect(find.text('正在加载热榜…'), findsOneWidget);
+    expect(find.text('正在加载热歌榜…'), findsOneWidget);
     expect(find.text('播放全部'), findsNothing);
     expect(find.text('潮汐信号'), findsNothing);
 
@@ -325,7 +325,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('正在加载热榜…'), findsNothing);
+    expect(find.text('正在加载热歌榜…'), findsNothing);
     expect(find.text('热榜第一首'), findsOneWidget);
     // 副标题是歌手（原版 row.artists → '未知歌手' 由映射兜底）
     expect(find.text('榜二歌手'), findsOneWidget);
@@ -386,7 +386,7 @@ void main() {
     await tester.pump();
 
     expect(fake.playlistIds.length, 1, reason: '失败后不自动重试');
-    expect(find.text('正在加载热榜…'), findsNothing);
+    expect(find.text('正在加载热歌榜…'), findsNothing);
     expect(find.text('潮汐信号'), findsOneWidget);
     expect(find.text('热榜第一首'), findsNothing);
     expect(find.text('热榜暂不可用，展示演示数据'), findsOneWidget);
@@ -408,7 +408,7 @@ void main() {
     expect(fake.hotCalls, 0);
     expect(find.text('潮汐信号'), findsOneWidget);
     expect(find.text('热榜第一首'), findsNothing);
-    expect(find.text('正在加载热榜…'), findsNothing);
+    expect(find.text('正在加载热歌榜…'), findsNothing);
     expect(find.text('热榜暂不可用，展示演示数据'), findsNothing);
 
     // 演示行仍走 onPlayHot：播放演示曲，不发起搜索
