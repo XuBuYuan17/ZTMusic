@@ -19,8 +19,14 @@ import '../theme/tokens.dart';
 import '../widgets/lyric_view.dart';
 import '../widgets/player_background.dart';
 
-/// 播放页当前该渲染的歌词：行、来源与是否在加载。
-typedef _LyricRender = ({List<ZtLyricLine> lines, LyricSource source, bool loading});
+/// 播放页当前该渲染的歌词：行、来源、加载态、纯音乐与是否手动匹配。
+typedef _LyricRender = ({
+  List<ZtLyricLine> lines,
+  LyricSource source,
+  bool loading,
+  bool manual,
+  bool instrumental,
+});
 
 void openPlayerPage(BuildContext context) {
   final reduced = ZtMotion.reduced(context);
@@ -81,6 +87,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
   PlayerControlMode _mode = PlayerControlMode.list;
   bool _lyricsMode = false;
   bool _queueOpen = false;
+  bool _lyricPanelOpen = false;
   double _coverDragX = 0;
   bool _nativeTimeline = false;
   bool _playing = false;
@@ -288,31 +295,50 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
     });
   }
 
-  /// 播放页该渲染哪一份歌词：真实歌词（`netease` / `none`）或演示回退（`demo`）。
+  /// 播放页该渲染哪一份歌词：真实歌词（`netease` / `none`）、手动匹配结果或演示回退。
   _LyricRender _resolveLyric(ZtTrack track) {
-    if (!ref.watch(lyricServiceAvailableProvider)) {
-      return (lines: ztDemoLyricLines, source: LyricSource.demo, loading: false);
-    }
     final LyricState lyric = ref.watch(lyricProvider);
-    if (lyric.trackId != track.id) {
-      // 切歌后 provider 还没跟上来：走加载态，不把上一首的词错当成这一首的。
-      return (lines: const <ZtLyricLine>[], source: LyricSource.none, loading: true);
+    if (lyric.trackId == track.id) {
+      // 已经有行可显示时不再切到「歌词加载中…」，retry 不该让歌词闪空。
+      return (
+        lines: lyric.lines,
+        source: lyric.source,
+        loading: lyric.loading && lyric.lines.isEmpty,
+        manual: lyric.manual,
+        instrumental: lyric.instrumental,
+      );
     }
-    // 已经有行可显示时不再切到「歌词加载中…」，retry 不该让歌词闪空。
-    return (lines: lyric.lines, source: lyric.source, loading: lyric.loading && lyric.lines.isEmpty);
+    // 切歌后 provider 还没跟上来：真核可用时走加载态，不把上一首的词错当成这一首的；
+    // 真核不可用时（含手动匹配前）直接用演示歌词。
+    if (!ref.watch(lyricServiceAvailableProvider)) {
+      return (
+        lines: ztDemoLyricLines,
+        source: LyricSource.demo,
+        loading: false,
+        manual: false,
+        instrumental: false,
+      );
+    }
+    return (
+      lines: const <ZtLyricLine>[],
+      source: LyricSource.none,
+      loading: true,
+      manual: false,
+      instrumental: false,
+    );
   }
 
   /// 底部「歌词来源：…」小字；对照原版 `PlayerLyrics.svelte` 的
-  /// `sourceLabel && (source !== 'netease' || manual)`：网易云真实歌词不显示来源行
-  /// （原版没有手动匹配面板，这里等价于直接隐藏），无歌词时同样不显示。
-  String? _lyricSourceLabel(LyricSource source) {
-    switch (source) {
+  /// `sourceLabel && (source !== 'netease' || manual)`：网易云真实歌词除非手动匹配，否则
+  /// 不显示来源行；无歌词时同样不显示。
+  String? _lyricSourceLabel(_LyricRender lyric) {
+    switch (lyric.source) {
       case LyricSource.netease:
-        return null;
+        return lyric.manual ? '网易云音乐' : null;
       case LyricSource.demo:
         return '演示数据';
       case LyricSource.none:
-        return null;
+        return lyric.manual ? '本地歌词' : null;
     }
   }
 
@@ -356,8 +382,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
     if (mounted) setState(() => _queueOpen = false);
   }
 
-  void _openLyricMatch(BuildContext context) {
-    showModalBottomSheet<void>(
+  Future<void> _openLyricMatch(BuildContext context) async {
+    if (_lyricPanelOpen) return;
+    setState(() => _lyricPanelOpen = true);
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -378,6 +406,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
         ),
       ),
     );
+    if (mounted) setState(() => _lyricPanelOpen = false);
   }
 
   @override
@@ -553,7 +582,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
               showTranslation: _showTranslation,
               onSeek: _seek,
               loading: lyric.loading,
-              sourceLabel: _lyricSourceLabel(lyric.source),
+              sourceLabel: _lyricSourceLabel(lyric),
+              manual: lyric.manual,
+              instrumental: lyric.instrumental,
             ),
           ),
         ),
@@ -562,6 +593,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
           bottom: (24 * scale).clamp(14.0, 30.0).toDouble(),
           child: PlayerLyricDock(
             showTranslation: _showTranslation,
+            menuOpen: _lyricPanelOpen,
             onToggleTranslation: () => setState(() => _showTranslation = !_showTranslation),
             onLyricSettings: () => _openLyricMatch(context),
           ),
@@ -932,7 +964,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> with TickerProviderStat
               showTranslation: _showTranslation,
               onSeek: _seek,
               loading: lyric.loading,
-              sourceLabel: _lyricSourceLabel(lyric.source),
+              sourceLabel: _lyricSourceLabel(lyric),
+              manual: lyric.manual,
+              instrumental: lyric.instrumental,
             ),
           ),
         ],

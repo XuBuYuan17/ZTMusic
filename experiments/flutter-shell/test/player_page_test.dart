@@ -245,6 +245,26 @@ void main() {
     expect(find.textContaining('歌词来源：'), findsNothing);
   });
 
+  testWidgets('桌面点歌词工具「源」打开匹配面板，匹配后来源行标出手动匹配', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_wrap());
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('歌词来源：演示数据'), findsOneWidget);
+
+    await tester.tap(find.text('源'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('歌词匹配'), findsOneWidget);
+
+    await tester.tap(find.text('匹配').first);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('歌词来源：演示数据 · 手动匹配'), findsOneWidget);
+  });
+
   testWidgets('歌词请求失败时回退演示歌词', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;

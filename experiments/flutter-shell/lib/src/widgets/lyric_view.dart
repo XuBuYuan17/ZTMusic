@@ -510,6 +510,8 @@ class PlayerLyricsView extends StatefulWidget {
     this.onSeek,
     this.loading = false,
     this.sourceLabel = '演示数据',
+    this.manual = false,
+    this.instrumental = false,
   });
 
   final List<ZtLyricLine> lines;
@@ -526,6 +528,12 @@ class PlayerLyricsView extends StatefulWidget {
   final ValueChanged<double>? onSeek;
   final bool loading;
   final String? sourceLabel;
+
+  /// 是否手动匹配的歌词：来源行尾追加「· 手动匹配」（原版 `PlayerLyrics`）。
+  final bool manual;
+
+  /// 纯音乐：空态显示「纯音乐，请欣赏」而不是「暂无歌词」。
+  final bool instrumental;
 
   @override
   State<PlayerLyricsView> createState() => _PlayerLyricsViewState();
@@ -1087,7 +1095,9 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> with SingleTickerPr
     if (_viewportHovered || _scanning || _hoveredRow == index) blur = 0;
 
     final row = _engine.rows[index];
-    final textColor = active ? Colors.white : Colors.white.withValues(alpha: 0.92);
+    // 原版 `.lyric-text`：默认 rgba(255,255,255,.92)，当前行与 hover 行提亮到 #fff。
+    final hoveredRow = desktop && _hoveredRow == index;
+    final textColor = (active || hoveredRow) ? Colors.white : Colors.white.withValues(alpha: 0.92);
     final transColor = active ? Colors.white.withValues(alpha: 0.9) : Colors.white.withValues(alpha: 0.68);
 
     final translation = node.translation;
@@ -1117,7 +1127,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> with SingleTickerPr
     );
 
     if (desktop) {
-      final hovered = _hoveredRow == index;
+      final hovered = hoveredRow;
       content = Stack(
         children: [
           content,
@@ -1236,7 +1246,11 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> with SingleTickerPr
         Widget stage = empty
             ? Center(
                 child: Text(
-                  widget.loading ? '歌词加载中…' : '暂无歌词',
+                  widget.loading
+                      ? '歌词加载中…'
+                      : widget.instrumental
+                          ? '纯音乐，请欣赏'
+                          : '暂无歌词',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: desktop ? _fontSizeDesktop(21, 18, 24) : 18,
@@ -1279,7 +1293,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> with SingleTickerPr
             colors: maskColors,
             stops: maskStops,
           ).createShader(rect),
-          child: stage,
+          child: RepaintBoundary(child: stage),
         );
 
         final viewport = Positioned.fill(
@@ -1318,7 +1332,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> with SingleTickerPr
                 bottom: 2,
                 child: IgnorePointer(
                   child: Text(
-                    '歌词来源：$source',
+                    '歌词来源：$source${widget.manual ? ' · 手动匹配' : ''}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,

@@ -41,6 +41,9 @@ bool looksLikeNeteaseTrackId(String id) => _neteaseTrackIdPattern.hasMatch(id.tr
 ///   `sourceLabel && (source !== 'netease' || manual)`：[LyricSource.netease]
 ///   不显示来源行，[LyricSource.demo] 显示「歌词来源：演示数据」，
 ///   [LyricSource.none]（无歌词）同样隐藏。
+/// * [manual]：是否由歌词匹配面板手动选定（原版 `useLyrics.manual`）。
+///   来源是 [LyricSource.netease] 时只有手动匹配才显示来源行，并加「· 手动匹配」。
+/// * [instrumental]：接口明确给的是纯音乐（无时间轴歌词）→ 空态显示「纯音乐，请欣赏」。
 /// * [loading]：是否有一次真实请求在途。
 /// * [loaded]：至少一轮加载已完成（成功、空歌词或失败回退都算）。
 /// * [error]：失败摘要；成功或未尝试为 null。
@@ -49,6 +52,8 @@ class LyricState {
     this.trackId,
     this.lines = const <ZtLyricLine>[],
     this.source = LyricSource.none,
+    this.manual = false,
+    this.instrumental = false,
     this.loading = false,
     this.loaded = false,
     this.error,
@@ -57,6 +62,8 @@ class LyricState {
   final String? trackId;
   final List<ZtLyricLine> lines;
   final LyricSource source;
+  final bool manual;
+  final bool instrumental;
   final bool loading;
   final bool loaded;
   final String? error;
@@ -65,6 +72,8 @@ class LyricState {
     String? trackId,
     List<ZtLyricLine>? lines,
     LyricSource? source,
+    bool? manual,
+    bool? instrumental,
     bool? loading,
     bool? loaded,
     String? error,
@@ -74,6 +83,8 @@ class LyricState {
       trackId: trackId ?? this.trackId,
       lines: lines ?? this.lines,
       source: source ?? this.source,
+      manual: manual ?? this.manual,
+      instrumental: instrumental ?? this.instrumental,
       loading: loading ?? this.loading,
       loaded: loaded ?? this.loaded,
       error: clearError ? null : (error ?? this.error),
@@ -82,15 +93,21 @@ class LyricState {
 
   @override
   String toString() => 'LyricState(trackId: $trackId, lines: ${lines.length}, '
-      'source: $source, loading: $loading, loaded: $loaded, error: $error)';
+      'source: $source, manual: $manual, instrumental: $instrumental, '
+      'loading: $loading, loaded: $loaded, error: $error)';
 }
 
 class _CachedLyric {
-  const _CachedLyric(this.lines, this.source);
+  const _CachedLyric(this.lines, this.source, this.manual, this.instrumental);
 
   final List<ZtLyricLine> lines;
   final LyricSource source;
+  final bool manual;
+  final bool instrumental;
 }
+
+/// 无时间轴且提示「纯音乐」的歌词视为纯音乐（对照原版 `lyricsResult.instrumental`）。
+bool _looksInstrumental(String? raw) => raw != null && raw.contains('纯音乐');
 
 /// 播放页歌词控制器：按需拉取网易云歌词并解析，任何不满足条件的情况都回退演示歌词。
 ///
@@ -150,6 +167,8 @@ class LyricController extends Notifier<LyricState> {
         trackId: id,
         lines: cached.lines,
         source: cached.source,
+        manual: cached.manual,
+        instrumental: cached.instrumental,
         loaded: true,
       ));
       return;
@@ -177,8 +196,15 @@ class LyricController extends Notifier<LyricState> {
       final List<ZtLyricLine> lines =
           parseLrc(payload.lrc!, translationRaw: payload.tlyric);
       final LyricSource source = lines.isEmpty ? LyricSource.none : LyricSource.netease;
-      _remember(id, lines, source);
-      _publish(LyricState(trackId: id, lines: lines, source: source, loaded: true));
+      final bool instrumental = lines.isEmpty && _looksInstrumental(payload.lrc);
+      _remember(id, lines, source, manual: false, instrumental: instrumental);
+      _publish(LyricState(
+        trackId: id,
+        lines: lines,
+        source: source,
+        instrumental: instrumental,
+        loaded: true,
+      ));
       return;
     }
     if (result.ok) {
@@ -200,6 +226,34 @@ class LyricController extends Notifier<LyricState> {
   /// 强制重新加载当前曲目（忽略 loaded 与缓存）。
   Future<void> retry() => loadById(state.trackId ?? '', force: true);
 
+  /// 手动匹配歌词（歌词匹配面板）：用选中的版本覆盖当前曲目歌词并标记 `manual`，
+  /// 对照原版 `useLyrics.adopt()`——取消在途请求、来源照写、loading 收尾。
+  ///
+  /// [trackId] 缺省用当前状态里的曲目；真核不可用时播放页没走过 [loadById]，
+  /// 需要由面板显式传入正在播放的曲目 id。
+  ///
+  /// TODO(PC 歌词页): 候选版本的真实歌词行要等父线程把歌词源候选列表接进
+  /// [LyricMatchPanel] 后再替换 [lines] 的占位内容。
+  void applyManual({
+    required List<ZtLyricLine> lines,
+    String? trackId,
+    LyricSource source = LyricSource.demo,
+    bool instrumental = false,
+  }) {
+    final String id = (trackId ?? state.trackId ?? '').trim();
+    if (id.isEmpty) return;
+    _discardInFlight();
+    _remember(id, lines, source, manual: true, instrumental: instrumental);
+    _publish(LyricState(
+      trackId: id,
+      lines: lines,
+      source: source,
+      manual: true,
+      instrumental: instrumental,
+      loaded: true,
+    ));
+  }
+
   /// 清空状态与缓存，并作废在途请求的结果（退出登录等场景）。
   void clear() {
     _generation++;
@@ -219,9 +273,15 @@ class LyricController extends Notifier<LyricState> {
     state = next;
   }
 
-  void _remember(String id, List<ZtLyricLine> lines, LyricSource source) {
+  void _remember(
+    String id,
+    List<ZtLyricLine> lines,
+    LyricSource source, {
+    bool manual = false,
+    bool instrumental = false,
+  }) {
     _cache.remove(id);
-    _cache[id] = _CachedLyric(lines, source);
+    _cache[id] = _CachedLyric(lines, source, manual, instrumental);
     while (_cache.length > cacheLimit) {
       _cache.remove(_cache.keys.first);
     }
