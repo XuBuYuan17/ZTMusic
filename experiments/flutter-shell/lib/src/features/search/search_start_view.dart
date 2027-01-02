@@ -131,7 +131,7 @@ class SearchStartView extends StatelessWidget {
   /// 空则回退演示榜单。
   final List<ZtTrack>? hotChartTracks;
 
-  /// 核可用且热榜请求在途：热榜区显示「正在加载热榜…」。
+  /// 核可用且热榜请求在途：热榜区显示「正在加载热歌榜…」（对照 SearchStartView.svelte）。
   final bool hotLoading;
 
   /// 热榜加载失败时的小字提示（此时回退演示榜单）；null 不显示。
@@ -403,7 +403,7 @@ class SearchStartView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             child: Text(
-              '正在加载热榜…',
+              '正在加载热歌榜…',
               style: TextStyle(fontSize: 12, color: c.textSecondary),
             ),
           ),
