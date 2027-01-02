@@ -1,11 +1,10 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'features/startup/launch_animation.dart';
 import 'shell/app_shell.dart';
 import 'state/providers.dart';
+import 'utils/platform_env.dart';
 import 'theme/app_theme.dart';
 import 'theme/motion.dart';
 
@@ -39,7 +38,7 @@ class _LaunchGate extends StatefulWidget {
 }
 
 class _LaunchGateState extends State<_LaunchGate> {
-  bool _showLaunch = !Platform.environment.containsKey('FLUTTER_TEST');
+  bool _showLaunch = !isFlutterTest;
 
   @override
   Widget build(BuildContext context) {

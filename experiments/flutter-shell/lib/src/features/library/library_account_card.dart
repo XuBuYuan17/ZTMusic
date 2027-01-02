@@ -1,10 +1,10 @@
-import 'dart:io' show Platform;
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 
 import '../../data/mock_data.dart';
 import '../../theme/motion.dart';
+import '../../utils/platform_env.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
 
@@ -145,7 +145,7 @@ class _Aura extends StatefulWidget {
 
 class _AuraState extends State<_Aura> with SingleTickerProviderStateMixin {
   static final bool _animationsEnabled =
-      !Platform.environment.containsKey('FLUTTER_TEST');
+      !isFlutterTest;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -547,7 +547,7 @@ class _StatusDot extends StatefulWidget {
 
 class _StatusDotState extends State<_StatusDot> with SingleTickerProviderStateMixin {
   static final bool _animationsEnabled =
-      !Platform.environment.containsKey('FLUTTER_TEST');
+      !isFlutterTest;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,

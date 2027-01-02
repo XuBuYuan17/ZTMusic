@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/local_music_providers.dart';
 import '../../theme/motion.dart';
+import '../../utils/platform_env.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
 import '../settings/settings_kit.dart';
@@ -514,7 +514,7 @@ class ZtWebDavDot extends StatefulWidget {
 class _ZtWebDavDotState extends State<ZtWebDavDot>
     with SingleTickerProviderStateMixin {
   static final bool _animationsEnabled =
-      !Platform.environment.containsKey('FLUTTER_TEST');
+      !isFlutterTest;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,

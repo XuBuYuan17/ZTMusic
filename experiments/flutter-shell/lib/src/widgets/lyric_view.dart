@@ -1,5 +1,5 @@
 import 'dart:async' show Timer;
-import 'dart:io' show Platform;
+import '../utils/platform_env.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui show ImageFilter;
 import 'dart:ui' show FontFeature;
@@ -46,7 +46,7 @@ enum LyricLayout { desktop, mobile }
 
 /// 测试进程里没有 `FLUTTER_TEST` 之外的判断依据：歌词三点间的「呼吸」是常驻动画，
 /// 在 widget 测试里会让 `pumpAndSettle` 永不收敛，所以测试模式只在进度变化时重绘点位。
-final bool _lyricTestMode = Platform.environment.containsKey('FLUTTER_TEST');
+final bool _lyricTestMode = isFlutterTest;
 
 // 以下时间常量取自原版 `src/lib/player/lyric-timeline.ts`。
 const double _lyricLookaheadSeconds = 0.12;

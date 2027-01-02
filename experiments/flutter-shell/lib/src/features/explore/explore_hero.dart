@@ -1,8 +1,7 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/material.dart';
 
 import '../../theme/motion.dart';
+import '../../utils/platform_env.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
 
@@ -81,7 +80,7 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel>
   /// 轮播进度是常驻循环动画（跑满 10s 立刻接下一条），测试环境里会让
   /// `pumpAndSettle` 永不收敛，所以 FLUTTER_TEST 下不启动，只出静态帧。
   static final bool _autoplayEnabled =
-      !Platform.environment.containsKey('FLUTTER_TEST');
+      !isFlutterTest;
 
   /// 进度与换页共用一个 controller：`.pc-dot-fill` 是 `animation: feature-progress
   /// 10s linear forwards`（同文件 181-182 行），跑满即轮到下一条，两条时间线必须同源。

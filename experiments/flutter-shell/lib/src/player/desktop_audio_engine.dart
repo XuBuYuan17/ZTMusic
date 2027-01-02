@@ -4,7 +4,7 @@ library;
 
 import 'dart:async'
     show Stream, StreamController, StreamSubscription, unawaited;
-import 'dart:io' show Platform;
+import '../utils/platform_env.dart';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:media_kit/media_kit.dart';
@@ -12,9 +12,10 @@ import 'package:media_kit/media_kit.dart';
 /// 是否处于需要启动桌面真实音频引擎的运行时：非 Android/iOS 且不在 `flutter test`。
 /// 测试进程运行在 Windows 上但环境带 `FLUTTER_TEST`，必须禁用真实引擎。
 bool get isDesktopAudioRuntime =>
-    !Platform.isAndroid &&
-    !Platform.isIOS &&
-    !Platform.environment.containsKey('FLUTTER_TEST');
+    !isWebHost &&
+    !isAndroidHost &&
+    !isIOSHost &&
+    !isFlutterTest;
 
 /// 0..1 音量 → media_kit 的 0..100（夹取并四舍五入；NaN 按 0）。
 int volumeToMediaKit(double volume) {

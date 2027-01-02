@@ -4,12 +4,15 @@
 build/
 .flutter-plugins
 .flutter-plugins-dependencies
+.metadata
+pubspec.lock
 *.iml
 .idea/
 
 # 平台工程由 CI 里的 `flutter create --platforms=windows,android .` 生成
 /windows/
 /android/
+/web/
 
 # Rust 核产物
 rust/zt_core/target/

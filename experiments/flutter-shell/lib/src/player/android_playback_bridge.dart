@@ -4,7 +4,7 @@
 /// [AndroidPlaybackBridge] 只在 Android 上调用原生通道，其他平台或通道异常时静默降级为 no-op。
 library;
 
-import 'dart:io' show Platform;
+import '../utils/platform_env.dart';
 
 import 'package:zt_player/zt_player.dart';
 
@@ -131,7 +131,7 @@ PlayerState applyNativeState(PlayerState state, Map<String, dynamic> event) {
 /// Android 原生播放桥。非 Android（Windows 桌面、测试进程）下 [enabled] 为 false，
 /// 所有命令直接返回、不碰通道；[states] 返回空流。
 class AndroidPlaybackBridge {
-  bool get enabled => Platform.isAndroid;
+  bool get enabled => isAndroidHost;
 
   List<ZtTrack> _lastQueue = const <ZtTrack>[];
   int _lastIndex = 0;

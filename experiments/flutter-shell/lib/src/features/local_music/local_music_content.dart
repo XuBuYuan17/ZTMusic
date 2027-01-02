@@ -1,5 +1,3 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +6,7 @@ import '../../models/models.dart';
 import '../../state/local_music_providers.dart';
 import '../../state/providers.dart';
 import '../../theme/motion.dart';
+import '../../utils/platform_env.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
@@ -985,7 +984,7 @@ class _Spinning extends StatefulWidget {
 
 class _SpinningState extends State<_Spinning> with SingleTickerProviderStateMixin {
   static final bool _animationsEnabled =
-      !Platform.environment.containsKey('FLUTTER_TEST');
+      !isFlutterTest;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,

@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../native/zt_core.dart';
 import '../state/account_providers.dart';
+import '../utils/platform_env.dart';
 
 /// 启动引导所需的最小 Rust 核能力抽象。
 ///
@@ -52,16 +51,7 @@ String _cleanDir(String dir) {
 String resolveDbPath(String dir) {
   final String cleaned = _cleanDir(dir);
   if (cleaned.isEmpty) return zhetingDbFileName;
-  return '$cleaned${Platform.pathSeparator}$zhetingDbFileName';
-}
-
-Future<String?> _defaultDbPathResolver() async {
-  final Directory dir = await getApplicationSupportDirectory();
-  return dir.path;
-}
-
-Future<void> _defaultEnsureDirectory(String dir) async {
-  await Directory(dir).create(recursive: true);
+  return '$cleaned$platformPathSeparator$zhetingDbFileName';
 }
 
 /// 应用启动引导：打开 Rust 核 SQLite 数据库并恢复账号会话。
@@ -83,8 +73,8 @@ Future<void> bootstrapApp(
 
     final bool ready = await _openDatabase(
       target,
-      dbPathResolver ?? _defaultDbPathResolver,
-      ensureDirectory ?? _defaultEnsureDirectory,
+      dbPathResolver ?? defaultAppSupportDir,
+      ensureDirectory ?? defaultEnsureDirectory,
     );
     if (!ready) {
       debugPrint('[bootstrap] database unavailable, skip session restore');

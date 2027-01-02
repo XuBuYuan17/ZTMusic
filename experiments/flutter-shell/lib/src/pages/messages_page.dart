@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/mock_data.dart';
 import '../state/providers.dart';
+import '../utils/platform_env.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/page_title.dart';
@@ -736,7 +736,7 @@ class _Skeleton extends StatefulWidget {
 
 class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixin {
   static final bool _animationsEnabled =
-      !Platform.environment.containsKey('FLUTTER_TEST');
+      !isFlutterTest;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -866,7 +866,7 @@ class _Spinning extends StatefulWidget {
 
 class _SpinningState extends State<_Spinning> with SingleTickerProviderStateMixin {
   static final bool _animationsEnabled =
-      !Platform.environment.containsKey('FLUTTER_TEST');
+      !isFlutterTest;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
