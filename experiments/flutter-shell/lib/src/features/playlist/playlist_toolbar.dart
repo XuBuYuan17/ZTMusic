@@ -3,36 +3,71 @@ import 'package:flutter/material.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
+import 'playlist_sort.dart';
 
 /// 歌单页工具栏，对照 `components/PlaylistToolbar.svelte`：
-/// 一行 = 搜索框（弹性）+ 排序分段控件 + `可见 / 已加载` 计数。
-/// 原版桌面栅格是 `auto minmax(260px,1fr) auto auto`，这里用 `Expanded` 等效。
+/// 一行 = 搜索框（弹性）+ 排序控件 + 计数。
+/// 原版桌面栅格是 `minmax(260px,1fr) auto auto`，这里用 `Expanded` 等效。
 ///
-/// 搜索词、排序方式、多选状态都由页面持有，本组件只负责呈现与输入；
-/// 传 null 的动作按钮不渲染，避免出现点了没反应的死控件。删除按钮只在 [selecting] 为 true 时出现。
+/// 排序控件分两种形态（对照原版 `.playlist-sort-controls`）：
+/// - 桌面：左「排序键下拉」（四点：加入时间 / 歌曲 / 歌手 / 时长，选中打勾）+
+///   右「方向胶囊」（↑/↓ + 方向语义文案，点击翻转方向）；
+/// - 手持端：一枚「排序键 + 方向」按钮，点开底部排序面板（`PlaylistSortSheet`）。
+///
+/// 右侧计数在曲目还在补时显示「正在加载歌曲…」（原版 `waiting`）。
+/// 搜索词、排序键与方向、多选状态都由页面持有，本组件只负责呈现与输入。
 /// 编辑 / 添加歌曲 / 多选 / 删除是实验壳额外的动作，原版没有，排在主行下方单独一行。
 class PlaylistToolbar extends StatefulWidget {
   const PlaylistToolbar({
     super.key,
     required this.trackCount,
-    this.onSort,
+    this.visibleCount,
+    this.sort = PlaylistSortKey.added,
+    this.direction = PlaylistSortDir.desc,
+    this.waiting = false,
+    this.countLabel,
+    this.mobile = false,
+    this.onPickSort,
+    this.onFlipDirection,
+    this.onOpenSortSheet,
     this.onEdit,
     this.onDelete,
     this.onSelectMode,
     this.onAddSongs,
     this.onSearchChanged,
-    this.sortLabel = '默认排序',
-    this.visibleCount,
     this.selecting = false,
   });
 
-  /// 已加载的歌曲数，用于右侧计数的分母。
+  /// 已加载（参与排序与过滤）的歌曲数，用于右侧计数的分母。
   final int trackCount;
 
   /// 过滤后可见的歌曲数，默认与 [trackCount] 相同。
   final int? visibleCount;
 
-  final VoidCallback? onSort;
+  /// 当前排序键（对照原版 `sort: PlaylistSortKey`）。
+  final PlaylistSortKey sort;
+
+  /// 当前排序方向（对照原版 `direction: PlaylistSortDir`）。
+  final PlaylistSortDir direction;
+
+  /// 曲目还在补（详情到了、首批曲目未到）：计数换成「正在加载歌曲…」。
+  final bool waiting;
+
+  /// 计数的完整语义（匹配 N 首 / 已加载 M 首），只作为无障碍标签。
+  final String? countLabel;
+
+  /// 手持端形态：排序控件换成打开底部面板的按钮。
+  final bool mobile;
+
+  /// 桌面下拉里点了某个排序键（原版 `onSort`，同键不会回调）。
+  final ValueChanged<PlaylistSortKey>? onPickSort;
+
+  /// 点方向胶囊翻转方向（原版 `onFlipDirection`）。
+  final VoidCallback? onFlipDirection;
+
+  /// 手持端打开排序面板（原版 `onOpenSortSheet`）。
+  final VoidCallback? onOpenSortSheet;
+
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
@@ -43,7 +78,6 @@ class PlaylistToolbar extends StatefulWidget {
   /// 搜索词变化，页面用它过滤曲目（原版 `bind:search`）。
   final ValueChanged<String>? onSearchChanged;
 
-  final String sortLabel;
   final bool selecting;
 
   @override
@@ -109,7 +143,7 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
       builder: (context, constraints) {
         final available =
             constraints.maxWidth.isFinite ? constraints.maxWidth : 720.0;
-        final wide = available >= 640;
+        final wide = !widget.mobile && available >= 640;
         final search = _SearchField(
           controller: _searchCtrl,
           hasQuery: _hasQuery,
@@ -119,16 +153,33 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
           },
           onClear: _clearQuery,
         );
-        final sort = _SortPill(
-          label: widget.sortLabel,
-          onTap: widget.onSort,
-        );
-        final count = Text(
-          '$visible / ${widget.trackCount}',
-          style: TextStyle(
-            fontSize: 12,
-            color: c.textSecondary,
-            letterSpacing: 0.24,
+        final sortControls = widget.mobile
+            ? _MobileSortButton(
+                sort: widget.sort,
+                direction: widget.direction,
+                onTap: widget.onOpenSortSheet,
+              )
+            : _SortControls(
+                sort: widget.sort,
+                direction: widget.direction,
+                onPickSort: widget.onPickSort,
+                onFlipDirection: widget.onFlipDirection,
+              );
+        final countText = widget.waiting
+            ? '正在加载歌曲…'
+            : '$visible / ${widget.trackCount}';
+        final count = Semantics(
+          label: widget.waiting ? '正在加载歌曲' : widget.countLabel ?? countText,
+          child: Text(
+            countText,
+            style: TextStyle(
+              fontSize: 12,
+              color: c.textSecondary,
+              letterSpacing: 0.24,
+              fontFeatures: const <FontFeature>[
+                FontFeature.tabularFigures(),
+              ],
+            ),
           ),
         );
 
@@ -142,10 +193,13 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
                 children: [
                   Expanded(child: search),
                   const SizedBox(width: 12),
-                  sort,
+                  sortControls,
                   const SizedBox(width: 12),
-                  SizedBox(
-                    width: 58,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 58,
+                      maxWidth: 160,
+                    ),
                     child: Align(
                       alignment: Alignment.centerRight,
                       child: count,
@@ -160,7 +214,10 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   SizedBox(width: available, child: search),
-                  sort,
+                  if (widget.mobile)
+                    SizedBox(width: available, child: sortControls)
+                  else
+                    sortControls,
                   count,
                 ],
               ),
@@ -238,46 +295,182 @@ class _SearchField extends StatelessWidget {
   }
 }
 
-/// 排序分段控件，对照 `.playlist-sort-controls`：高 40、内边距 3、`--bg-elevated` 底，
-/// 里面是「排序名 + 尖角」的 32 高触发器。
-class _SortPill extends StatelessWidget {
-  const _SortPill({required this.label, this.onTap});
+/// 桌面排序控件，对照 `.playlist-sort-controls`：高 40、内边距 3、`--bg-elevated` 底，
+/// 里面是「排序键下拉（32 高）」+「方向胶囊（32 高，左侧一条分隔线）」。
+class _SortControls extends StatelessWidget {
+  const _SortControls({
+    required this.sort,
+    required this.direction,
+    this.onPickSort,
+    this.onFlipDirection,
+  });
 
-  final String label;
+  final PlaylistSortKey sort;
+  final PlaylistSortDir direction;
+  final ValueChanged<PlaylistSortKey>? onPickSort;
+  final VoidCallback? onFlipDirection;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ZtColors.of(context);
+    final sortName = playlistSortLabel(sort);
+    final directionName = playlistSortDirectionLabel(sort, direction);
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: c.elevated,
+        borderRadius: BorderRadius.circular(ZtRadii.md),
+        border: Border.all(color: c.divider),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            button: true,
+            label: '歌曲排序方式：$sortName',
+            child: PopupMenuButton<PlaylistSortKey>(
+              tooltip: '',
+              padding: EdgeInsets.zero,
+              position: PopupMenuPosition.under,
+              color: c.elevated,
+              elevation: 8,
+              onSelected: onPickSort,
+              itemBuilder: (BuildContext context) => <PopupMenuEntry<PlaylistSortKey>>[
+                for (final option in PlaylistSortKey.values)
+                  PopupMenuItem<PlaylistSortKey>(
+                    value: option,
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          child: option == sort
+                              ? Icon(Icons.check_rounded, size: 14, color: c.accent)
+                              : null,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          playlistSortLabel(option),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: c.text,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      sortName,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: c.text,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.expand_more, size: 16, color: c.textTertiary),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 14,
+            color: c.divider,
+          ),
+          ZtPressable(
+            onTap: onFlipDirection,
+            pressedScale: 0.97,
+            semanticLabel: '$sortName：$directionName，点击切换',
+            borderRadius: BorderRadius.circular(ZtRadii.sm),
+            child: Container(
+              height: 32,
+              constraints: const BoxConstraints(minWidth: 86),
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    playlistSortArrow(direction),
+                    style: TextStyle(fontSize: 13, color: c.accent),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    directionName,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 手持端排序入口，对照 `.playlist-sort-mobile`：整行胶囊，左排序键、右方向语义，
+/// 点开底部排序面板（原版 `onOpenSortSheet`）。
+class _MobileSortButton extends StatelessWidget {
+  const _MobileSortButton({
+    required this.sort,
+    required this.direction,
+    this.onTap,
+  });
+
+  final PlaylistSortKey sort;
+  final PlaylistSortDir direction;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
+    final sortName = playlistSortLabel(sort);
+    final directionName = playlistSortDirectionLabel(sort, direction);
     return ZtPressable(
       onTap: onTap,
+      semanticLabel: '选择歌曲排序',
       pressedScale: 0.98,
-      semanticLabel: '歌曲排序方式：$label',
-      borderRadius: BorderRadius.circular(ZtRadii.md),
+      borderRadius: BorderRadius.circular(999),
       child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: c.elevated,
-          borderRadius: BorderRadius.circular(ZtRadii.md),
-          border: Border.all(color: c.divider),
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: c.text,
-                ),
+            Text(
+              sortName,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: c.text,
               ),
             ),
-            Icon(Icons.expand_more, size: 18, color: c.textTertiary),
-            const SizedBox(width: 4),
+            const Spacer(),
+            Text(
+              directionName,
+              style: TextStyle(fontSize: 11, color: c.accent),
+            ),
           ],
         ),
       ),

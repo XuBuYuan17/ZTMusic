@@ -56,6 +56,7 @@ class PlaylistHero extends StatelessWidget {
     this.meta = const <String>[],
     this.description,
     this.compact = false,
+    this.loading = false,
     this.playLabel = '播放全部',
     this.playEnabled = true,
     this.shuffleEnabled = true,
@@ -87,6 +88,12 @@ class PlaylistHero extends StatelessWidget {
   final String? description;
 
   final bool compact;
+
+  /// 详情未到：渲染骨架报头（封面块 + 三条占位线），对照原版
+  /// `PlaylistHero.svelte` 的 `!detail` 分支（`.playlist-detail-hero--loading`）。
+  /// 此时只保留返回按钮，标题 / 元信息 / 按钮组都不渲染。
+  final bool loading;
+
   final String playLabel;
   final bool playEnabled;
   final bool shuffleEnabled;
@@ -125,6 +132,7 @@ class PlaylistHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (loading) return _buildLoading(context);
     final c = ZtColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final art = coverColors.length >= 2
@@ -372,6 +380,150 @@ class PlaylistHero extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+extension _PlaylistHeroLoading on PlaylistHero {
+  /// 详情未到的骨架报头：中性渐变底 + 封面骨架块 + 三条占位线。
+  /// 断点 / 内缩与正常报头完全一致，加载完成时布局不跳。
+  Widget _buildLoading(BuildContext context) {
+    final c = ZtColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final heroText = dark ? const Color(0xF0FFFFFF) : const Color(0xEB121216);
+    final fadeMid = dark ? const Color(0x8F0F0F12) : const Color(0x85FAFAFA);
+    final fadeLow = dark ? const Color(0xE60F0F12) : const Color(0xEBFAFAFA);
+    final block = dark ? const Color(0x17FFFFFF) : const Color(0x12000000);
+
+    final width = MediaQuery.sizeOf(context).width;
+    final narrow = compact || width < 768;
+    final mid = !narrow && width < 900;
+    final coverSize = narrow ? 200.0 : (mid ? 168.0 : 192.0);
+    final bottom = narrow ? 22.0 : (mid ? 24.0 : 28.0);
+    final top = narrow ? 56.0 : 64.0;
+    final inset = ztEditorialInset(mobile: narrow);
+
+    Widget line(double widthFactor, double height) {
+      return Align(
+        alignment: narrow ? Alignment.center : Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: widthFactor,
+          child: Container(
+            height: height,
+            decoration: BoxDecoration(
+              color: block,
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final info = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment:
+          narrow ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: narrow ? 160 : 160, child: line(1, 10)),
+        const SizedBox(height: 12),
+        SizedBox(width: narrow ? 240 : 320, child: line(1, 34)),
+        const SizedBox(height: 12),
+        SizedBox(width: narrow ? 140 : 180, child: line(1, 12)),
+        const SizedBox(height: 24),
+        SizedBox(width: 120, child: line(1, 38)),
+      ],
+    );
+
+    final cover = Container(
+      width: coverSize,
+      height: coverSize,
+      decoration: BoxDecoration(
+        color: block,
+        borderRadius: BorderRadius.circular(ZtRadii.md),
+      ),
+    );
+
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(inset, top, inset, bottom),
+      child: narrow
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [cover, const SizedBox(height: 18), info],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [cover, const SizedBox(width: 28), Expanded(child: info)],
+            ),
+    );
+
+    return Semantics(
+      label: '正在加载歌单',
+      child: Stack(
+        children: [
+          Positioned.fill(child: ColoredBox(color: c.layer)),
+          // `.playlist-hero-fallback`：详情未到时的中性深色底。
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: dark
+                        ? const <Color>[Color(0xFF33363D), Color(0xFF1A1C20)]
+                        : const <Color>[Color(0xFFE6E7EC), Color(0xFFCFD2DA)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const <double>[0, 0.48, 0.84, 1],
+                    colors: <Color>[
+                      const Color(0x14000000),
+                      fadeMid,
+                      fadeLow,
+                      c.layer,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ConstrainedBox(
+            constraints:
+                BoxConstraints(minHeight: narrow ? 0 : PlaylistHero._minHeight),
+            child: content,
+          ),
+          if (onBack != null)
+            Positioned(
+              top: narrow ? 28 : 12,
+              left: 16,
+              child: ZtPressable(
+                pressedScale: 0.88,
+                semanticLabel: '返回',
+                borderRadius: BorderRadius.circular(999),
+                onTap: onBack,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: heroText.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.arrow_back, size: 18, color: heroText),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
