@@ -20,7 +20,7 @@ class ZtExperimentApp extends ConsumerWidget {
       theme: buildZtTheme(Brightness.light),
       darkTheme: buildZtTheme(Brightness.dark),
       themeMode: mode,
-      themeAnimationDuration: ZtMotion.slower,
+      themeAnimationDuration: ZtMotion.effective(context, ZtMotion.slower),
       themeAnimationCurve: ZtMotion.inOut,
       home: const _LaunchGate(),
     );

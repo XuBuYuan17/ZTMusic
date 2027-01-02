@@ -1,8 +1,11 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 
 /// 取自 `origin/DEV:src/app.css`（DEV `f1d159ff`）的深浅两套主题变量。
-class ZtColors {
+class ZtColors extends ThemeExtension<ZtColors> {
   const ZtColors({
+    required this.lightFraction,
     required this.bg,
     required this.surface,
     required this.layer,
@@ -24,6 +27,15 @@ class ZtColors {
     required this.accentGradientStart,
     required this.accentGradientEnd,
   });
+
+  /// 供组件专属的颜色和阴影与全局令牌同步过渡（深色 0，浅色 1）。
+  final double lightFraction;
+
+  Color resolve({required Color dark, required Color light}) {
+    if (lightFraction == 0) return dark;
+    if (lightFraction == 1) return light;
+    return Color.lerp(dark, light, lightFraction)!;
+  }
 
   /// `--bg`
   final Color bg;
@@ -68,6 +80,7 @@ class ZtColors {
   final Color accentGradientEnd;
 
   static const dark = ZtColors(
+    lightFraction: 0,
     bg: Color(0xFF0B0B0C),
     surface: Color(0xFF1C1C1E),
     layer: Color(0xFF151516),
@@ -91,6 +104,7 @@ class ZtColors {
   );
 
   static const light = ZtColors(
+    lightFraction: 1,
     bg: Color(0xFFE9E8E5),
     surface: Color(0xFFF5F4F1),
     layer: Color(0xFFE4E2DE),
@@ -113,8 +127,45 @@ class ZtColors {
     accentGradientEnd: Color(0xFFB01F22),
   );
 
-  static ZtColors of(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? dark : light;
+  static ZtColors of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<ZtColors>() ??
+        (theme.brightness == Brightness.dark ? dark : light);
+  }
+
+  // 整套令牌不可变，不提供单色覆写。
+  @override
+  ZtColors copyWith() => this;
+
+  @override
+  ZtColors lerp(ZtColors? other, double t) {
+    if (other == null || identical(this, other) || t == 0) return this;
+    if (t == 1) return other;
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return ZtColors(
+      lightFraction: lerpDouble(lightFraction, other.lightFraction, t)!,
+      bg: mix(bg, other.bg),
+      surface: mix(surface, other.surface),
+      layer: mix(layer, other.layer),
+      elevated: mix(elevated, other.elevated),
+      hover: mix(hover, other.hover),
+      active: mix(active, other.active),
+      text: mix(text, other.text),
+      textSecondary: mix(textSecondary, other.textSecondary),
+      textTertiary: mix(textTertiary, other.textTertiary),
+      textDisabled: mix(textDisabled, other.textDisabled),
+      accent: mix(accent, other.accent),
+      accentHover: mix(accentHover, other.accentHover),
+      accentSoft: mix(accentSoft, other.accentSoft),
+      accentSoftHover: mix(accentSoftHover, other.accentSoftHover),
+      divider: mix(divider, other.divider),
+      borderStrong: mix(borderStrong, other.borderStrong),
+      danger: mix(danger, other.danger),
+      dangerHover: mix(dangerHover, other.dangerHover),
+      accentGradientStart: mix(accentGradientStart, other.accentGradientStart),
+      accentGradientEnd: mix(accentGradientEnd, other.accentGradientEnd),
+    );
+  }
 }
 
 class ZtRadii {

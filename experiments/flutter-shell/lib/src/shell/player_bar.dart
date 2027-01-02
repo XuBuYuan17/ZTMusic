@@ -255,7 +255,6 @@ class _PlayerBarState extends ConsumerState<PlayerBar>
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(playerProvider);
     final track = state.track;
     final player = ref.read(playerProvider.notifier);
@@ -284,15 +283,18 @@ class _PlayerBarState extends ConsumerState<PlayerBar>
         : null;
 
     // `--dock-glass-*`（origin/DEV:src/app.css）
-    final glassFill = dark
-        ? const Color(0xF71C1C1E) // rgba(28,28,30,.97)
-        : const Color(0xF7FAF9F7); // rgba(250,249,247,.97)
-    final glassShadow = dark
-        ? const Color(0x5C000000) // rgba(0,0,0,.36)
-        : const Color(0x1A141416); // rgba(20,20,22,.10)
-    final topHighlight = dark
-        ? const Color(0x14FFFFFF) // inset 0 1px 0 rgba(255,255,255,.08)
-        : const Color(0xCCFFFFFF); // inset 0 1px 0 rgba(255,255,255,.8)
+    final glassFill = c.resolve(
+      dark: const Color(0xF71C1C1E),
+      light: const Color(0xF7FAF9F7),
+    );
+    final glassShadow = c.resolve(
+      dark: const Color(0x5C000000),
+      light: const Color(0x1A141416),
+    );
+    final topHighlight = c.resolve(
+      dark: const Color(0x14FFFFFF),
+      light: const Color(0xCCFFFFFF),
+    );
 
     final radius = BorderRadius.circular(PlayerBar.borderRadius);
 
@@ -380,7 +382,6 @@ class _PlayerBarState extends ConsumerState<PlayerBar>
                                       Expanded(
                                         child: _trackMeta(
                                           c: c,
-                                          dark: dark,
                                           track: track,
                                           loading: playbackLoading,
                                           lyric: activeLyric,
@@ -437,7 +438,7 @@ class _PlayerBarState extends ConsumerState<PlayerBar>
                               const SizedBox(width: 4),
                             ],
                             if (showVolume) ...<Widget>[
-                              _volume(c, dark, state, player),
+                              _volume(c, state, player),
                               const SizedBox(width: 4),
                             ],
                             _button(
@@ -479,7 +480,6 @@ class _PlayerBarState extends ConsumerState<PlayerBar>
   /// `.mini-player-info`：播放且命中歌词行时显示当前行（含译文），否则曲名/歌手或载入态。
   Widget _trackMeta({
     required ZtColors c,
-    required bool dark,
     required ZtTrack track,
     required bool loading,
     required ZtLyricLine? lyric,
@@ -488,12 +488,14 @@ class _PlayerBarState extends ConsumerState<PlayerBar>
       final hasTranslation = lyric.translation != null &&
           lyric.translation!.trim().isNotEmpty &&
           lyric.translation!.trim() != lyric.text.trim();
-      final lyricColor = dark
-          ? Colors.white.withValues(alpha: 0.94)
-          : Colors.black.withValues(alpha: 0.90);
-      final transColor = dark
-          ? Colors.white.withValues(alpha: 0.56)
-          : Colors.black.withValues(alpha: 0.54);
+      final lyricColor = c.resolve(
+        dark: Colors.white.withValues(alpha: 0.94),
+        light: Colors.black.withValues(alpha: 0.90),
+      );
+      final transColor = c.resolve(
+        dark: Colors.white.withValues(alpha: 0.56),
+        light: Colors.black.withValues(alpha: 0.54),
+      );
       final duration =
           ZtMotion.effective(context, const Duration(milliseconds: 280));
       return AnimatedSwitcher(
@@ -844,7 +846,6 @@ class _PlayerBarState extends ConsumerState<PlayerBar>
   /// 点外部或按 Esc 关闭并把焦点交回按钮。
   Widget _volume(
     ZtColors c,
-    bool dark,
     PlayerState state,
     PlayerController player,
   ) {
@@ -897,7 +898,11 @@ class _PlayerBarState extends ConsumerState<PlayerBar>
                       color: c.elevated,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: c.divider),
-                      boxShadow: ZtShadows.md(dark: dark),
+                      boxShadow: BoxShadow.lerpList(
+                        ZtShadows.md(dark: true),
+                        ZtShadows.md(dark: false),
+                        c.lightFraction,
+                      ),
                     ),
                     child: _MiniVolumeRail(
                       value: state.volume,

@@ -18,6 +18,7 @@ ThemeData buildZtTheme(Brightness brightness) {
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
+    extensions: [c],
     scaffoldBackgroundColor: c.bg,
     dividerColor: c.divider,
     splashFactory: NoSplash.splashFactory,
