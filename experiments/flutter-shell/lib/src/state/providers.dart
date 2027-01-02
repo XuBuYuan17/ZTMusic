@@ -37,6 +37,9 @@ final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
 
 final activeViewProvider = StateProvider<ZtView>((ref) => ZtView.library);
 
+/// 侧栏通知未读数（由消息页上报；0 时不显示角标）。
+final notificationUnreadProvider = StateProvider<int>((ref) => 0);
+
 class PlayerState {
   const PlayerState({
     required this.queue,

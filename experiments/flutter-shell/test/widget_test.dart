@@ -75,7 +75,7 @@ void main() {
       await tester.pumpWidget(_app(TargetPlatform.windows));
       await tester.pump(const Duration(milliseconds: 300));
 
-      await tester.tap(find.byIcon(Icons.tune));
+      await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
 
       expect(find.text('外观'), findsOneWidget);

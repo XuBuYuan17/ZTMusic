@@ -37,9 +37,21 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
   Timer? _refreshTimer;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncUnread();
+    });
+  }
+
+  @override
   void dispose() {
     _refreshTimer?.cancel();
     super.dispose();
+  }
+
+  void _syncUnread() {
+    ref.read(notificationUnreadProvider.notifier).state = _unreadTotal;
   }
 
   bool _matches(_DemoRow row) => switch (_tab) {
@@ -54,6 +66,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
 
   void _open(_DemoRow row) {
     setState(() => row.unread = 0);
+    _syncUnread();
     if (row.kind == '私信') {
       ref.read(openedChatProvider.notifier).state = row.name;
     }
@@ -65,6 +78,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
         row.unread = 0;
       }
     });
+    _syncUnread();
   }
 
   void _refresh() {
