@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/diagnostics/cover_preview.dart';
 import '../features/playlist/playlist_action_sheet.dart';
+import '../features/playlist/playlist_copy.dart';
 import '../features/playlist/playlist_dialogs.dart';
 import '../features/playlist/playlist_edit_modal.dart';
 import '../features/playlist/playlist_hero.dart';
+import '../features/playlist/playlist_sort.dart';
 import '../features/playlist/playlist_sort_sheet.dart';
 import '../features/playlist/playlist_status.dart';
 import '../features/playlist/playlist_toolbar.dart';
@@ -42,9 +44,12 @@ class PlaylistPage extends ConsumerStatefulWidget {
 }
 
 class _PlaylistPageState extends ConsumerState<PlaylistPage> {
-  String _sort = '默认排序';
-  bool _selecting = false;
+  /// 排序键 / 方向，对照 DEV `PlaylistPage.svelte` 的 `trackSort` / `trackSortDir`：
+  /// 默认「加入时间 / 最新优先」。搜索只过滤已加载的曲目。
+  PlaylistSortKey _sort = PlaylistSortKey.added;
+  PlaylistSortDir _direction = PlaylistSortDir.desc;
   String _query = '';
+  bool _selecting = false;
 
   /// 多选模式下勾中的曲目 id（只有真实歌单会用到，见 [_isRealPlaylist]）。
   final Set<String> _selected = <String>{};
@@ -65,6 +70,12 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     if (oldWidget.playlist != widget.playlist) _edited = null;
     if (oldWidget.playlist.id != widget.playlist.id) {
       _selected.clear();
+      // 换资源：取默认的搜索 / 排序，绝不继承上一个歌单的筛选
+      // （对照 DEV `recallPlaylistView` 缺省值 `added / desc / ''`）。
+      _sort = PlaylistSortKey.added;
+      _direction = PlaylistSortDir.desc;
+      _query = '';
+      _selecting = false;
       _scheduleLoad();
     }
   }
@@ -102,18 +113,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     return widget.playlist;
   }
 
-  int _durationSeconds(String value) {
-    final parts = value.split(':');
-    if (parts.length != 2) return 0;
-    final m = int.tryParse(parts[0]) ?? 0;
-    final s = int.tryParse(parts[1]) ?? 0;
-    return m * 60 + s;
-  }
-
   /// 对应 `playlist-hero-content.ts` 的 `heroDurationText`：满一小时说「N 小时 M 分钟」。
   String _durationText(List<ZtTrack> tracks) {
-    final seconds =
-        tracks.fold<int>(0, (sum, track) => sum + _durationSeconds(track.duration));
+    final seconds = tracks.fold<int>(
+        0, (sum, track) => sum + playlistDurationSeconds(track.duration));
     final minutes = (seconds / 60).round();
     if (minutes <= 0) return '';
     return minutes >= 60
@@ -121,41 +124,56 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
         : '$minutes 分钟';
   }
 
-  List<ZtTrack> _sortedTracks(ZtPlaylist playlist) {
-    final tracks = List<ZtTrack>.of(playlist.tracks);
-    switch (_sort) {
-      case '按歌名':
-        tracks.sort((a, b) => a.title.compareTo(b.title));
-      case '按歌手':
-        tracks.sort((a, b) => a.artist.compareTo(b.artist));
-      case '按专辑':
-        tracks.sort((a, b) => a.album.compareTo(b.album));
-      case '按时长':
-        tracks.sort((a, b) => _durationSeconds(a.duration).compareTo(_durationSeconds(b.duration)));
-      case '按添加时间':
-        // 演示数据没有真实时间戳，倒序近似「最近添加」。
-        return tracks.reversed.toList();
-      default:
-        break;
+  /// 换排序键（对照 DEV `setSort`）：不同键按语义重置方向——歌曲 / 歌手升序，
+  /// 加入时间 / 时长降序。同键在工具栏下拉里不回调（DEV `pickSort` 同一键不动），
+  /// 排序面板里同键也不重置方向（DEV `PlaylistSortSheet` 只在键不同的时候转发 setSort）。
+  void _applySortKey(PlaylistSortKey picked) {
+    if (picked == _sort) return;
+    setState(() {
+      _sort = picked;
+      _direction =
+          picked == PlaylistSortKey.title || picked == PlaylistSortKey.artist
+              ? PlaylistSortDir.asc
+              : PlaylistSortDir.desc;
+    });
+  }
+
+  void _flipDirection() {
+    setState(() {
+      _direction = _direction == PlaylistSortDir.asc
+          ? PlaylistSortDir.desc
+          : PlaylistSortDir.asc;
+    });
+  }
+
+  /// 手持端底部排序面板（对照 DEV `onOpenSortSheet` + `PlaylistSortSheet`）：
+  /// 面板里的改动即时生效，关闭由面板自己的「完成」/ 遮罩 / 返回键负责。
+  Future<void> _openSortSheet() async {
+    await showPlaylistSortSheet(
+      context,
+      sort: _sort,
+      direction: _direction,
+      onSort: (PlaylistSortKey picked) {
+        if (!mounted) return;
+        _applySortKey(picked);
+      },
+      onDirection: (PlaylistSortDir direction) {
+        if (!mounted) return;
+        setState(() => _direction = direction);
+      },
+    );
+  }
+
+  /// 点击曲目行：整张可见列表入列并从这一首起播（DEV `onPlayTrack(id, visibleTracks)`）。
+  void _playFromList(List<ZtTrack> visible, ZtTrack track) {
+    final int index =
+        visible.indexWhere((ZtTrack item) => item.id == track.id);
+    final PlayerController player = ref.read(playerProvider.notifier);
+    if (index >= 0) {
+      player.playQueue(visible, startIndex: index);
+    } else {
+      player.playTrack(track);
     }
-    return tracks;
-  }
-
-  /// 对应 `playlist-sort.ts` 的 `filterPlaylistTracks`：只搜已加载的曲目。
-  List<ZtTrack> _filterTracks(List<ZtTrack> tracks) {
-    final query = _query.trim().toLowerCase();
-    if (query.isEmpty) return tracks;
-    return tracks
-        .where((track) =>
-            track.title.toLowerCase().contains(query) ||
-            track.artist.toLowerCase().contains(query) ||
-            track.album.toLowerCase().contains(query))
-        .toList();
-  }
-
-  Future<void> _pickSort() async {
-    final picked = await showPlaylistSortSheet(context, current: _sort);
-    if (picked != null && mounted) setState(() => _sort = picked);
   }
 
   /// 编辑歌单：真实歌单按 diff 发改名 / 改简介两个请求，演示歌单只改本地状态。
@@ -321,15 +339,35 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
         ? detailState.detail!
         : widget.playlist;
     final playlist = _edited ?? base;
-    final sorted = _sortedTracks(playlist);
-    final visible = _filterTracks(sorted);
+
+    // 排序 → 过滤，只作用于已加载曲目（对照 DEV `sortedTracks` / `visibleTracks`）。
+    final sorted = sortPlaylistTracks(playlist.tracks, _sort, _direction);
+    final visible = filterPlaylistTracks(sorted, _query);
+    // 详情接口目前一次返回全部曲目：没有分页，hasMore 恒为 false
+    // （分页 / 追加加载是待补的能力，见报告）。
+    const bool hasMore = false;
+    final int loadedCount = sorted.length;
+    final String emptyText = playlistEmptyText(
+      loadedCount: loadedCount,
+      hasMore: hasMore,
+    );
+    final String countLabel = playlistCountLabel(
+      visibleCount: visible.length,
+      loadedCount: loadedCount,
+      hasMore: hasMore,
+    );
 
     final currentId = ref.watch(playerProvider.select((s) => s.track.id));
     final playing = ref.watch(playerProvider.select((s) => s.playing));
     // 原版 heroPlayback：当前曲目属于本歌单时主按钮变成「暂停 / 继续」，否则是「播放全部」。
     final containsCurrent =
         playlist.tracks.any((track) => track.id == currentId);
-    final pressed = containsCurrent && playing;
+    final playback = playlistHeroPlayback(
+      containsCurrentTrack: containsCurrent,
+      playing: playing,
+      visibleCount: visible.length,
+      compact: mobile,
+    );
 
     final int total = playlist.trackCount > 0 ? playlist.trackCount : sorted.length;
     final String durationText = _durationText(sorted);
@@ -342,14 +380,16 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     // 报头铺满内容盒（左右内缩由报头自己做），正文按 44 gutter 内缩与报头文字对齐。
     final double inset = ztEditorialInset(mobile: mobile);
 
-    final List<Widget> body = <Widget>[
-      if (loadingDetail)
-        const PlaylistStatus(
-          kind: PlaylistStatusKind.loading,
-          message: '正在加载歌单详情',
-          detail: '正在从网易云获取歌曲列表',
-        )
-      else ...[
+    final List<Widget> body;
+    if (loadingDetail) {
+      // 对照 DEV initial-loading：状态条 + 曲目骨架表；报头同时显示骨架。
+      body = const <Widget>[
+        PlaylistStatus(kind: PlaylistStatusKind.loading),
+        SizedBox(height: 14),
+        PlaylistTrackTable(tracks: <ZtTrack>[], skeleton: true),
+      ];
+    } else {
+      body = <Widget>[
         if (detailFailed)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -358,54 +398,52 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
               style: TextStyle(fontSize: 11, color: c.textTertiary),
             ),
           ),
-        if (sorted.isEmpty)
-          const PlaylistStatus(
-            kind: PlaylistStatusKind.empty,
-            message: '歌单里还没有歌曲',
-            detail: '可以在资料库新建歌单或把喜欢的歌添加进来',
-          )
-        else ...[
-          PlaylistToolbar(
-            trackCount: sorted.length,
-            visibleCount: visible.length,
-            sortLabel: _sort,
-            selecting: _selecting,
-            onSort: _pickSort,
-            onEdit: _edit,
-            onAddSongs: () => _tip('添加歌曲（演示）'),
-            onSelectMode: (selecting) => setState(() {
-              _selecting = selecting;
-              if (!selecting) _selected.clear();
-            }),
-            onDelete: _removeSelected,
-            onSearchChanged: (query) => setState(() => _query = query),
+        PlaylistToolbar(
+          // 换歌单时重置搜索框（排序 / 搜索值由页面持有，搜索文本在组件内部）。
+          key: ValueKey<String>('playlist-toolbar-$playlistId'),
+          trackCount: loadedCount,
+          visibleCount: visible.length,
+          sort: _sort,
+          direction: _direction,
+          countLabel: countLabel,
+          mobile: mobile,
+          selecting: _selecting,
+          onPickSort: _applySortKey,
+          onFlipDirection: _flipDirection,
+          onOpenSortSheet: _openSortSheet,
+          onEdit: _edit,
+          onAddSongs: () => _tip('添加歌曲（演示）'),
+          onSelectMode: (selecting) => setState(() {
+            _selecting = selecting;
+            if (!selecting) _selected.clear();
+          }),
+          onDelete: _removeSelected,
+          onSearchChanged: (query) => setState(() => _query = query),
+        ),
+        const SizedBox(height: 14),
+        // 曲目行本身不带勾选框（`PlaylistTrackTable` 没这个形态），多选时用一行
+        // 小字说明点行即选中，并给出已选数量，避免出现「点了没反应」的死控件。
+        if (_selecting && real)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              _selected.isEmpty
+                  ? '多选模式：点歌曲行选中，再点取消'
+                  : '已选 ${_selected.length} 首',
+              style: TextStyle(fontSize: 11, color: c.textTertiary),
+            ),
           ),
-          const SizedBox(height: 14),
-          // 曲目行本身不带勾选框（`PlaylistTrackTable` 没这个形态），多选时用一行
-          // 小字说明点行即选中，并给出已选数量，避免出现「点了没反应」的死控件。
-          if (_selecting && real)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                _selected.isEmpty
-                    ? '多选模式：点歌曲行选中，再点取消'
-                    : '已选 ${_selected.length} 首',
-                style: TextStyle(fontSize: 11, color: c.textTertiary),
-              ),
-            ),
-          if (visible.isEmpty)
-            const _NoMatchRow()
-          else
-            PlaylistTrackTable(
-              tracks: visible,
-              mobile: mobile,
-              onTapTrack: (_selecting && real)
-                  ? (ZtTrack track) => _toggleSelected(track.id)
-                  : null,
-            ),
-        ],
-      ],
-    ];
+        PlaylistTrackTable(
+          tracks: visible,
+          mobile: mobile,
+          emptyText: emptyText,
+          selectedIds: _selected,
+          onTapTrack: (_selecting && real)
+              ? (ZtTrack track) => _toggleSelected(track.id)
+              : (ZtTrack track) => _playFromList(visible, track),
+        ),
+      ];
+    }
 
     return ListView(
       padding: EdgeInsets.fromLTRB(ztPagePaddingX(mobile: mobile), 0,
@@ -417,11 +455,12 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
           coverLabel: playlist.coverLabel,
           meta: meta,
           compact: mobile,
-          playLabel: pressed ? '暂停' : '播放全部',
-          playEnabled: visible.isNotEmpty || containsCurrent,
+          loading: loadingDetail,
+          playLabel: playback.label,
+          playEnabled: !playback.disabled,
           shuffleEnabled: visible.isNotEmpty,
           onPlay: () {
-            if (pressed) {
+            if (playback.toggle) {
               ref.read(playerProvider.notifier).togglePlay();
               return;
             }
@@ -482,22 +521,4 @@ ZtPlaylist _withFields(
     coverLabel: playlist.coverLabel,
     tracks: playlist.tracks,
   );
-}
-
-/// 搜索无结果时对应原版 `.track-empty-row`：居中的一行说明，不另起卡片。
-class _NoMatchRow extends StatelessWidget {
-  const _NoMatchRow();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ZtColors.of(context);
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      alignment: Alignment.center,
-      child: Text(
-        '没有匹配的歌曲',
-        style: TextStyle(fontSize: 13, color: c.textSecondary),
-      ),
-    );
-  }
 }

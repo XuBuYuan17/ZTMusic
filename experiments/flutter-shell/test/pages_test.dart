@@ -73,11 +73,12 @@ void main() {
     await tester.pump();
 
     expect(find.text('我喜欢的音乐'), findsOneWidget);
-    expect(find.text('默认排序'), findsOneWidget);
+    // DEV 工具栏默认排序键为「加入时间」，与 playlist-sort.ts 的 playlistSortLabel 一致。
+    expect(find.text('加入时间'), findsOneWidget);
     // 原版桌面曲目表表头 display:none，无「标题」表头行
     expect(find.text('标题'), findsNothing);
-    await tester.tap(find.text('默认排序'));
+    await tester.tap(find.text('加入时间'));
     await tester.pumpAndSettle();
-    expect(find.text('按歌名'), findsOneWidget);
+    expect(find.text('歌曲'), findsWidgets);
   });
 }

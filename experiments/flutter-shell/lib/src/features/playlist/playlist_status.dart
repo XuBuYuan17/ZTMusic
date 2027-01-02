@@ -4,12 +4,14 @@ import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/pressable.dart';
 
-/// 歌单页级状态。对照 Tauri 版 `PlaylistStatus.svelte` 的 variant：
-/// `loading` 对应 loading/waiting（waiting 传自己的 message、detail 即可），
-/// `empty` 与 `error` 对应页面级空态。
-enum PlaylistStatusKind { loading, empty, error }
+/// 歌单页级状态。对照 DEV `PlaylistStatus.svelte` 的 variant：
+/// - `loading`：详情未到（「正在打开歌单 / 同步封面、介绍与歌曲信息」）
+/// - `waiting`：详情已到、曲目还在补（紧凑条，「正在准备歌曲列表 / 歌单信息已就绪」）
+/// - `empty`：没有详情（「没有找到详情信息」）
+/// - `error`：整页失败或追加失败，带重试 / 重新登录 / 返回
+enum PlaylistStatusKind { loading, waiting, empty, error }
 
-/// 歌单状态块：只负责呈现，重试动作由页面通过 [onRetry] 传进来。
+/// 歌单状态块：只负责呈现，重试 / 返回 / 重新登录都是页面传进来的动作。
 class PlaylistStatus extends StatelessWidget {
   const PlaylistStatus({
     super.key,
@@ -18,11 +20,13 @@ class PlaylistStatus extends StatelessWidget {
     this.detail,
     this.onRetry,
     this.retrying = false,
+    this.onBack,
+    this.onOpenLogin,
   });
 
   final PlaylistStatusKind kind;
 
-  /// loading 时是主标题，empty / error 时是那一行说明文案。
+  /// loading / waiting 时是主标题，empty / error 时是那一行说明文案。
   final String? message;
 
   /// 次要说明；empty / error 留空则只显示 [message]。
@@ -34,17 +38,24 @@ class PlaylistStatus extends StatelessWidget {
   /// 重试进行中：按钮转圈并禁用。
   final bool retrying;
 
+  /// 非空时空态 / 错误态出现「返回」。
+  final VoidCallback? onBack;
+
+  /// 非空时错误态出现「重新登录」（DEV：推荐页登录验证失败时才有）。
+  final VoidCallback? onOpenLogin;
+
   @override
   Widget build(BuildContext context) {
     return switch (kind) {
-      PlaylistStatusKind.loading => _buildLoading(context),
+      PlaylistStatusKind.loading => _buildLoading(context, compact: false),
+      PlaylistStatusKind.waiting => _buildLoading(context, compact: true),
       PlaylistStatusKind.empty => _buildEmpty(context),
       PlaylistStatusKind.error => _buildError(context),
     };
   }
 
-  /// loading 走单行紧凑条（对照 svelte 的 playlist-loading-status）：转圈 + 主副标题。
-  Widget _buildLoading(BuildContext context) {
+  /// loading / waiting 走单行紧凑条（对照 svelte 的 playlist-loading-status）：转圈 + 主副标题。
+  Widget _buildLoading(BuildContext context, {required bool compact}) {
     final c = ZtColors.of(context);
     final row = Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -63,7 +74,7 @@ class PlaylistStatus extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  message ?? '正在打开歌单',
+                  message ?? (compact ? '正在准备歌曲列表' : '正在打开歌单'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -74,7 +85,7 @@ class PlaylistStatus extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  detail ?? '同步封面、介绍与歌曲信息',
+                  detail ?? (compact ? '歌单信息已就绪' : '同步封面、介绍与歌曲信息'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, color: c.textTertiary),
@@ -99,16 +110,12 @@ class PlaylistStatus extends StatelessWidget {
       iconBg: c.hover,
       text: message ?? '没有找到详情信息',
       detail: detail,
+      actions: _actions(back: onBack),
     );
   }
 
   Widget _buildError(BuildContext context) {
     final c = ZtColors.of(context);
-    Widget? action;
-    final retry = onRetry;
-    if (retry != null) {
-      action = _RetryButton(retrying: retrying, onPressed: retry);
-    }
     return _centered(
       context,
       icon: Icons.error_outline,
@@ -116,8 +123,34 @@ class PlaylistStatus extends StatelessWidget {
       iconBg: c.accentSoft,
       text: message ?? '歌单打开失败',
       detail: detail,
-      action: action,
+      actions: _actions(
+        login: onOpenLogin,
+        retry: onRetry,
+        back: onBack,
+      ),
     );
+  }
+
+  /// 状态块的动作行：`重新登录` / `重试` / `返回`（对照 `.detail-state button` 的顺序）。
+  List<Widget> _actions({
+    VoidCallback? login,
+    VoidCallback? retry,
+    VoidCallback? back,
+  }) {
+    final buttons = <Widget>[
+      if (login != null) _RetryButton(label: '重新登录', retrying: false, onPressed: login),
+      if (retry != null) _RetryButton(retrying: retrying, onPressed: retry),
+      if (back != null) _RetryButton(label: '返回', retrying: false, onPressed: back),
+    ];
+    if (buttons.isEmpty) return const <Widget>[];
+    return <Widget>[
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        alignment: WrapAlignment.center,
+        children: buttons,
+      ),
+    ];
   }
 
   Widget _centered(
@@ -127,7 +160,7 @@ class PlaylistStatus extends StatelessWidget {
     required Color iconBg,
     required String text,
     String? detail,
-    Widget? action,
+    List<Widget> actions = const <Widget>[],
   }) {
     final c = ZtColors.of(context);
     return Container(
@@ -165,9 +198,9 @@ class PlaylistStatus extends StatelessWidget {
               style: TextStyle(fontSize: 13, height: 1.5, color: c.textSecondary),
             ),
           ],
-          if (action != null) ...[
+          if (actions.isNotEmpty) ...[
             const SizedBox(height: 18),
-            action,
+            ...actions,
           ],
         ],
       ),
@@ -199,22 +232,28 @@ Widget _fadeSlide(BuildContext context, Widget content) {
   );
 }
 
-/// 重试按钮：胶囊描边样式，`retrying` 时换小转圈并禁用点击（对齐 svelte 的「正在重试…」）。
+/// 状态动作按钮：胶囊描边样式，`retrying` 时换小转圈并禁用点击（对齐 svelte 的「正在重试…」）。
 class _RetryButton extends StatelessWidget {
-  const _RetryButton({required this.retrying, required this.onPressed});
+  const _RetryButton({
+    required this.retrying,
+    required this.onPressed,
+    this.label = '重试',
+  });
 
   final bool retrying;
   final VoidCallback onPressed;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
+    final String text = retrying ? '正在重试…' : label;
     return AnimatedOpacity(
       opacity: retrying ? 0.6 : 1.0,
       duration: ZtMotion.effective(context, ZtMotion.fast),
       child: ZtPressable(
         onTap: retrying ? null : onPressed,
-        semanticLabel: retrying ? '正在重试…' : '重试',
+        semanticLabel: text,
         pressedScale: 0.96,
         hoverColor: c.active,
         borderRadius: BorderRadius.circular(ZtRadii.lg),
@@ -241,7 +280,7 @@ class _RetryButton extends StatelessWidget {
                 const SizedBox(width: 8),
               ],
               Text(
-                retrying ? '正在重试…' : '重试',
+                text,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,

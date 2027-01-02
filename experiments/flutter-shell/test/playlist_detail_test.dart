@@ -133,7 +133,7 @@ void main() {
     // 曲目《夜航》的专辑名也是「夜航」，标题与专辑列各出现一次。
     expect(find.text('夜航'), findsWidgets);
     expect(find.textContaining('歌单详情加载失败'), findsNothing);
-    expect(find.text('正在加载歌单详情'), findsNothing);
+    expect(find.text('正在打开歌单'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
     final ProviderContainer container =
@@ -187,14 +187,14 @@ void main() {
     await tester.pump();
 
     expect(fake.requestedIds, <String>['real-pl-1']);
-    expect(find.text('正在加载歌单详情'), findsOneWidget);
+    expect(find.text('正在打开歌单'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('演示曲目'), findsNothing);
 
     completer.complete(const ServiceResult<ZtPlaylist>.ok(_realPlaylist));
     await tester.pumpAndSettle();
 
-    expect(find.text('正在加载歌单详情'), findsNothing);
+    expect(find.text('正在打开歌单'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('真实歌单'), findsOneWidget);
     expect(find.text('真实曲目一'), findsOneWidget);
