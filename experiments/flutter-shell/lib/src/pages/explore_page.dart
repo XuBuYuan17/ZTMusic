@@ -100,7 +100,9 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 22,
+                fontSize:
+                    ztDiscoverTitleSize(context, isMobile: widget.isMobile),
+                height: 1.3,
                 fontWeight: FontWeight.w700,
                 color: c.text,
               ),
@@ -111,11 +113,46 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
     );
   }
 
+  void _openPlaylist(ZtPlaylist playlist) {
+    final handler = widget.onOpenPlaylist;
+    if (handler != null) {
+      handler(playlist);
+    } else {
+      ref.read(openedPlaylistProvider.notifier).state = playlist;
+    }
+  }
+
+  /// 当前播放队列就是这张歌单时视为「播放中」。[queue] 在暂停时为 null。
+  bool _isPlayingPlaylist(List<ZtTrack>? queue, ZtPlaylist playlist) {
+    final tracks = playlist.tracks;
+    if (queue == null || tracks.isEmpty || queue.length != tracks.length) {
+      return false;
+    }
+    for (var i = 0; i < tracks.length; i++) {
+      if (queue[i].id != tracks[i].id) return false;
+    }
+    return true;
+  }
+
+  void _togglePlaylist(ZtPlaylist playlist, bool isPlaying) {
+    final player = ref.read(playerProvider.notifier);
+    if (isPlaying) {
+      player.togglePlay();
+    } else if (playlist.tracks.isEmpty) {
+      // 接口只给了歌单摘要、没有曲目，先打开详情。
+      _openPlaylist(playlist);
+    } else {
+      player.playQueue(playlist.tracks);
+    }
+  }
+
   Widget _specials(
     ZtColors c,
     List<ZtPlaylist> specials,
     bool fallback,
   ) {
+    final List<ZtTrack>? playingQueue =
+        ref.watch(playerProvider.select((s) => s.playing ? s.queue : null));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -135,26 +172,18 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                     height: cardWidth * 5 / 4,
                     child: ZtEditorialCard(
                       kicker: ztDiscoverySlots[i].kicker,
-                      icon: ztDiscoverySlots[i].icon,
                       glow: ztDiscoverySlots[i].glow,
                       title: specials[i].name,
                       subtitle: _shortSubtitle(specials[i]),
                       colors: specials[i].coverColors,
-                      onTap: () {
-                        final handler = widget.onOpenPlaylist;
-                        if (handler != null) {
-                          handler(specials[i]);
-                        } else {
-                          ref.read(openedPlaylistProvider.notifier).state =
-                              specials[i];
-                        }
-                      },
-                      onPlay: () {
-                        final tracks = specials[i].tracks;
-                        if (tracks.isNotEmpty) {
-                          ref.read(playerProvider.notifier).playQueue(tracks);
-                        }
-                      },
+                      isPlaying: _isPlayingPlaylist(playingQueue, specials[i]),
+                      onTap: () => _openPlaylist(specials[i]),
+                      onPlay: widget.isMobile
+                          ? null
+                          : () => _togglePlaylist(
+                                specials[i],
+                                _isPlayingPlaylist(playingQueue, specials[i]),
+                              ),
                     ),
                   ),
               ],
@@ -244,8 +273,8 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
     final bool showSongsLoading =
         available && feedLoading && feed.recommendSongs.isEmpty;
     final List<ZtTrack> songs = available && feed.recommendSongs.isNotEmpty
-        ? feed.recommendSongs.take(6).toList()
-        : ztTracks.take(6).toList();
+        ? feed.recommendSongs
+        : (showSongsLoading ? const <ZtTrack>[] : ztTracks);
     final bool songsFallback =
         available && !feedLoading && feedLoaded && feed.recommendSongs.isEmpty;
 
@@ -290,28 +319,22 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
             else
               _specials(c, specials, specialFallback),
             const SizedBox(height: _sectionGap),
-            if (showSongsLoading)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _sectionHead(c, '多元旋律之旅'),
-                  const PlaylistStatus(
-                    kind: PlaylistStatusKind.loading,
-                    message: '正在加载新歌速递',
-                    detail: '正在从网易云获取每日推荐',
-                  ),
-                ],
-              )
-            else
-              ZtSongRadioModule(
-                title: '多元旋律之旅',
-                songs: songs,
-                onPlayTrack: (track) =>
-                    ref.read(playerProvider.notifier).playTrack(track),
-                footer: songsFallback
-                    ? const _FeedFallbackNotice(text: '推荐歌曲已回退演示数据')
-                    : null,
-              ),
+            ZtSongRadioModule(
+              title: '多元旋律之旅',
+              songs: songs,
+              loading: showSongsLoading,
+              isMobile: widget.isMobile,
+              onPlayTrack: (track) =>
+                  ref.read(playerProvider.notifier).playTrack(track),
+              onPlayAll: (tracks) =>
+                  ref.read(playerProvider.notifier).playQueue(tracks),
+              onRefresh: available
+                  ? () => ref.read(feedProvider.notifier).load(force: true)
+                  : null,
+              footer: songsFallback
+                  ? const _FeedFallbackNotice(text: '推荐歌曲已回退演示数据')
+                  : null,
+            ),
             const SizedBox(height: _sectionGap),
             _playlistTabs(c, tabTitles),
             RecommendedPlaylistsModule(playlists: extraPlaylists),

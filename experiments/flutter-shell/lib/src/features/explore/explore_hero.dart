@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../utils/platform_env.dart';
+import '../../widgets/hover_builder.dart';
 import '../../widgets/pressable.dart';
 
 /// 顶部轮播的一条内容，对照 `origin/DEV:src/lib/pages/pc/Explore.svelte` 里 `spotlight` 的项：
@@ -372,19 +373,23 @@ class _ZtBannerCarouselState extends State<ZtBannerCarousel>
           },
           semanticLabel: '${banner.action} ${banner.title}',
           pressedScale: 0.96,
-          hoverColor: c.accentHover,
           borderRadius: BorderRadius.circular(999),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.accent,
-              borderRadius: BorderRadius.circular(999),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: c.accent.withValues(alpha: 0.28),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+          child: ZtHoverBuilder(
+            builder: (context, hovered, child) => AnimatedContainer(
+              key: const ValueKey<String>('explore-hero-action'),
+              duration: ZtMotion.effective(context, ZtMotion.fast),
+              decoration: BoxDecoration(
+                color: hovered ? c.accentHover : c.accent,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: c.accent.withValues(alpha: 0.28),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: child,
             ),
             child: SizedBox(
               height: 40,

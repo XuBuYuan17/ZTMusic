@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:zt_flutter_exp/src/features/explore/explore_hero.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';
+import 'package:zt_flutter_exp/src/theme/tokens.dart';
 
 Widget _host(Widget child, {Size size = const Size(1200, 800)}) {
   return MaterialApp(
@@ -44,6 +45,27 @@ void main() {
     await tester.tap(find.text('立即聆听'));
     await tester.pumpAndSettle();
     expect(selected?.title, ztExploreBanners.first.title);
+  });
+
+  testWidgets('「立即聆听」悬停时实际换成悬停强调色', (tester) async {
+    await tester.pumpWidget(
+      _host(ZtBannerCarousel(banners: ztExploreBanners, onPlay: () {})),
+    );
+    await tester.pumpAndSettle();
+    Color? background() {
+      final box = tester.widget<AnimatedContainer>(
+        find.byKey(const ValueKey<String>('explore-hero-action')),
+      );
+      return (box.decoration! as BoxDecoration).color;
+    }
+
+    expect(background(), ZtColors.dark.accent);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('立即聆听')));
+    await tester.pumpAndSettle();
+    expect(background(), ZtColors.dark.accentHover);
   });
 
   testWidgets('悬停显露「轮播已暂停」并在移出后隐藏；手动暂停移出后保持显示', (tester) async {

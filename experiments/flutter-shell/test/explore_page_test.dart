@@ -10,7 +10,7 @@ import 'package:zt_flutter_exp/src/state/account_providers.dart';
 import 'package:zt_flutter_exp/src/state/feed_providers.dart';
 import 'package:zt_flutter_exp/src/state/providers.dart';
 import 'package:zt_flutter_exp/src/theme/app_theme.dart';
-import 'package:zt_flutter_exp/src/widgets/track_tile.dart';
+import 'package:zt_flutter_exp/src/features/explore/discover_song_row.dart';
 
 const ZtPlaylist _realPlaylist = ZtPlaylist(
   id: 'real-pl-1',
@@ -104,8 +104,8 @@ void _useTallViewport(WidgetTester tester) {
   tester.view.physicalSize = const Size(1000, 4000);
 }
 
-Finder _trackTileText(String text) =>
-    find.descendant(of: find.byType(TrackTile), matching: find.text(text));
+Finder _trackTileText(String text) => find.descendant(
+    of: find.byType(ZtDiscoverSongRow), matching: find.text(text));
 
 void main() {
   testWidgets('服务不可用时显示演示专属歌单与新歌速递', (tester) async {
@@ -141,7 +141,7 @@ void main() {
     expect(find.text('多元旋律之旅'), findsOneWidget);
     expect(find.text('播放全部'), findsOneWidget);
     expect(find.text('换一批'), findsOneWidget);
-    expect(find.byType(TrackTile), findsNWidgets(6));
+    expect(find.byType(ZtDiscoverSongRow), findsNWidgets(6));
     expect(_trackTileText('夜航'), findsOneWidget);
     expect(_trackTileText('风的形状'), findsOneWidget);
     expect(_trackTileText('雾中来信'), findsOneWidget);
@@ -176,7 +176,7 @@ void main() {
     expect(find.text('私人雷达'), findsOneWidget);
 
     // 多元旋律之旅填入真实推荐歌曲
-    expect(find.byType(TrackTile), findsNWidgets(2));
+    expect(find.byType(ZtDiscoverSongRow), findsNWidgets(2));
     expect(_trackTileText('真实推荐一'), findsOneWidget);
     expect(_trackTileText('真实推荐二'), findsOneWidget);
     expect(_trackTileText('夜航'), findsNothing);
@@ -212,7 +212,7 @@ void main() {
     expect(find.text('推荐歌曲已回退演示数据'), findsNothing);
 
     // 新歌速递仍显示真实结果
-    expect(find.byType(TrackTile), findsNWidgets(2));
+    expect(find.byType(ZtDiscoverSongRow), findsNWidgets(2));
     expect(_trackTileText('真实推荐一'), findsOneWidget);
     expect(_trackTileText('夜航'), findsNothing);
 
@@ -235,7 +235,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('正在加载专属歌单'), findsOneWidget);
-    expect(find.text('正在加载新歌速递'), findsOneWidget);
+    // 新歌区首载显示 6 行骨架，不提前露出演示曲目。
+    expect(find.byKey(const ValueKey<String>('discover-skeleton-5')),
+        findsOneWidget);
+    expect(find.byType(ZtDiscoverSongRow), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsWidgets);
 
     personalizedCompleter.complete(
@@ -247,7 +250,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('正在加载专属歌单'), findsNothing);
-    expect(find.text('正在加载新歌速递'), findsNothing);
+    expect(find.byKey(const ValueKey<String>('discover-skeleton-0')),
+        findsNothing);
     expect(find.text('云端专属歌单'), findsOneWidget);
     expect(_trackTileText('真实推荐一'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
