@@ -132,7 +132,7 @@ class _DesktopShell extends ConsumerStatefulWidget {
 }
 
 class _DesktopShellState extends ConsumerState<_DesktopShell> {
-  /// 悬浮播放条占掉的底部区域：条高 60 + 距底 24（`.player-bar-wrap`）+ 20 呼吸位。
+  /// 悬浮播放条占掉的底部区域：条高 62 + 距底 24（`.player-bar-wrap`）+ 20 呼吸位。
   /// 页面自身的滚动区不在这层，所以按「预留」处理，保证最后一行不会被播放条盖住。
   static const double _bottomInset = PlayerBar.height + 24 + 20;
 
