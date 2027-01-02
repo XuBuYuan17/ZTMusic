@@ -17,7 +17,9 @@ import 'playlist_cabinet.dart';
 /// PC 资料库主内容区，对照原版 `src/lib/pages/pc/Library.svelte` 的
 /// `.library-unified`：页头 → 账号资料卡 → bento → 歌单唱片柜 → 最近播放，段间距 22px。
 class LibraryDesktop extends ConsumerStatefulWidget {
-  const LibraryDesktop({super.key});
+  const LibraryDesktop({super.key, this.onOpenPlaylist});
+
+  final ValueChanged<ZtPlaylist>? onOpenPlaylist;
 
   @override
   ConsumerState<LibraryDesktop> createState() => _LibraryDesktopState();
@@ -52,7 +54,12 @@ class _LibraryDesktopState extends ConsumerState<LibraryDesktop> {
       openLiked(ref);
       return;
     }
-    ref.read(openedPlaylistProvider.notifier).state = playlist;
+    final handler = widget.onOpenPlaylist;
+    if (handler != null) {
+      handler(playlist);
+    } else {
+      ref.read(openedPlaylistProvider.notifier).state = playlist;
+    }
   }
 
   Future<void> _createPlaylist() async {
@@ -65,7 +72,8 @@ class _LibraryDesktopState extends ConsumerState<LibraryDesktop> {
       subtitle: '新建歌单 · 演示',
       trackCount: 0,
       coverColors: const [Color(0xFF7C6CF0), Color(0xFF2E3A8C)],
-      coverLabel: trimmed.isEmpty ? '歌' : String.fromCharCode(trimmed.runes.first),
+      coverLabel:
+          trimmed.isEmpty ? '歌' : String.fromCharCode(trimmed.runes.first),
       tracks: const <ZtTrack>[],
     );
   }
@@ -73,6 +81,7 @@ class _LibraryDesktopState extends ConsumerState<LibraryDesktop> {
   @override
   Widget build(BuildContext context) {
     return ListView(
+      key: const PageStorageKey('library-desktop'),
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 28),
       children: [
         const ZtPageTitle(title: '资料库'),
@@ -81,13 +90,17 @@ class _LibraryDesktopState extends ConsumerState<LibraryDesktop> {
         const SizedBox(height: 22),
         LibraryBento(
           onOpenLiked: () => openLiked(ref),
-          onPlayLiked: () =>
-              ref.read(playerProvider.notifier).playQueue(ztLikedPlaylist.tracks),
+          onPlayLiked: () => ref
+              .read(playerProvider.notifier)
+              .playQueue(ztLikedPlaylist.tracks),
           onNavigate: _go,
         ),
         const SizedBox(height: 22),
         LibraryPlaylistCabinet(
-          cards: [for (final p in ztPlaylists) if (p.id != 'liked') p],
+          cards: [
+            for (final p in ztPlaylists)
+              if (p.id != 'liked') p
+          ],
           deck: ztFanCovers,
           groupFilter: _group,
           onGroupFilter: _setGroup,
@@ -117,7 +130,9 @@ class _LibraryRecents extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text('最近播放', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: c.text)),
+            Text('最近播放',
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w700, color: c.text)),
             const Spacer(),
             ZtPressable(
               borderRadius: BorderRadius.circular(6),
@@ -126,7 +141,8 @@ class _LibraryRecents extends StatelessWidget {
               onTap: onViewAll,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Text('查看全部', style: TextStyle(fontSize: 12, color: c.textTertiary)),
+                child: Text('查看全部',
+                    style: TextStyle(fontSize: 12, color: c.textTertiary)),
               ),
             ),
           ],

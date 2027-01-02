@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/messages/chat_page.dart';
 import '../features/search/search_overlay.dart';
+import '../models/models.dart';
 import '../pages/about_page.dart';
 import '../pages/explore_page.dart';
 import '../pages/library_page.dart';
@@ -214,9 +215,10 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
                               24,
                               _bottomInset,
                             ),
-                      child: _PageTransition(
-                        transitionKey: '${active.name}-${opened?.id ?? ''}',
-                        child: _pageFor(context, ref, active, mobile: false),
+                      child: _DesktopPageHost(
+                        active: active,
+                        opened: opened,
+                        chatPeer: ref.watch(openedChatProvider),
                       ),
                     ),
                   ),
@@ -241,6 +243,120 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// DEV `DesktopPageHost`：桌面只保留当前详情之前的一份来源页面，隐藏页仍挂载，
+/// 但必须用显式空详情隔离全局导航状态，否则来源页会跟着变成详情。
+class _DesktopPageHost extends ConsumerStatefulWidget {
+  const _DesktopPageHost(
+      {required this.active, required this.opened, required this.chatPeer});
+
+  final ZtView active;
+  final ZtPlaylist? opened;
+  final String? chatPeer;
+
+  bool get isDetail =>
+      (opened != null &&
+          (active == ZtView.library || active == ZtView.explore)) ||
+      (chatPeer != null && active == ZtView.messages);
+
+  String get identity => '${active.name}-${opened?.id ?? ''}-${chatPeer ?? ''}';
+
+  @override
+  ConsumerState<_DesktopPageHost> createState() => _DesktopPageHostState();
+}
+
+class _DesktopPageHostState extends ConsumerState<_DesktopPageHost> {
+  ZtView? _cachedView;
+  final PageStorageBucket _pageStorage = PageStorageBucket();
+
+  static bool _canCache(ZtView view) =>
+      view == ZtView.library ||
+      view == ZtView.explore ||
+      view == ZtView.messages;
+
+  @override
+  void didUpdateWidget(_DesktopPageHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isDetail ||
+        (oldWidget.isDetail && oldWidget.active != widget.active)) {
+      _cachedView = null;
+    } else if (!oldWidget.isDetail || oldWidget.active != widget.active) {
+      _cachedView = _canCache(oldWidget.active) ? oldWidget.active : null;
+    }
+  }
+
+  Widget _rootPage(ZtView view) {
+    // 缓存页只读 null 详情，但打开动作必须写到外壳的全局导航。
+    return KeyedSubtree(
+      key: PageStorageKey<String>('desktop-root-${view.name}'),
+      child: ProviderScope(
+        overrides: [
+          openedPlaylistProvider.overrideWith((ref) => null),
+          openedChatProvider.overrideWith((ref) => null),
+        ],
+        child: _pageFor(
+          context,
+          ref,
+          view,
+          mobile: false,
+          opened: null,
+          chatPeer: null,
+          onOpenPlaylist: (playlist) =>
+              ref.read(openedPlaylistProvider.notifier).state = playlist,
+          onOpenChat: (peer) =>
+              ref.read(openedChatProvider.notifier).state = peer,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = widget.isDetail;
+    final source = detail ? _cachedView : widget.active;
+    return PageStorage(
+      bucket: _pageStorage,
+      child: _PageTransition(
+        transitionKey: widget.identity,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (source != null)
+              Offstage(
+                offstage: detail,
+                child: TickerMode(
+                  enabled: !detail,
+                  child: IgnorePointer(
+                    ignoring: detail,
+                    child: ExcludeFocus(
+                      excluding: detail,
+                      child: ExcludeSemantics(
+                        excluding: detail,
+                        child: _rootPage(source),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (detail)
+              KeyedSubtree(
+                key:
+                    PageStorageKey<String>('desktop-detail-${widget.identity}'),
+                child: _pageFor(
+                  context,
+                  ref,
+                  widget.active,
+                  mobile: false,
+                  opened: widget.opened,
+                  chatPeer: widget.chatPeer,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -271,7 +387,15 @@ class _MobileShell extends ConsumerWidget {
         bottom: false,
         child: _PageTransition(
           transitionKey: '${active.name}-${opened?.id ?? ''}',
-          child: _pageFor(context, ref, active, mobile: true, onBack: back),
+          child: _pageFor(
+            context,
+            ref,
+            active,
+            mobile: true,
+            onBack: back,
+            opened: ref.watch(openedPlaylistProvider),
+            chatPeer: ref.watch(openedChatProvider),
+          ),
         ),
       ),
       bottomNavigationBar: const Column(
@@ -382,8 +506,7 @@ class _PageTransitionState extends State<_PageTransition>
       opacity: Tween<double>(begin: _fromOpacity, end: 1.0).animate(_t),
       child: AnimatedBuilder(
         animation: _t,
-        child: KeyedSubtree(
-            key: ValueKey(widget.transitionKey), child: widget.child),
+        child: widget.child,
         builder: (context, child) => reduced
             ? child!
             : Transform.translate(
@@ -401,8 +524,11 @@ Widget _pageFor(
   ZtView view, {
   required bool mobile,
   VoidCallback? onBack,
+  required ZtPlaylist? opened,
+  required String? chatPeer,
+  ValueChanged<ZtPlaylist>? onOpenPlaylist,
+  ValueChanged<String>? onOpenChat,
 }) {
-  final opened = ref.watch(openedPlaylistProvider);
   if (opened != null && (view == ZtView.library || view == ZtView.explore)) {
     return PlaylistPage(
       playlist: opened,
@@ -411,7 +537,6 @@ Widget _pageFor(
       onBack: () => ref.read(openedPlaylistProvider.notifier).state = null,
     );
   }
-  final chatPeer = ref.watch(openedChatProvider);
   if (chatPeer != null && view == ZtView.messages) {
     return ChatPage(
       isMobile: mobile,
@@ -421,9 +546,9 @@ Widget _pageFor(
   }
   switch (view) {
     case ZtView.library:
-      return LibraryPage(isMobile: mobile);
+      return LibraryPage(isMobile: mobile, onOpenPlaylist: onOpenPlaylist);
     case ZtView.explore:
-      return ExplorePage(isMobile: mobile);
+      return ExplorePage(isMobile: mobile, onOpenPlaylist: onOpenPlaylist);
     case ZtView.search:
       return SearchPage(isMobile: mobile);
     case ZtView.recent:
@@ -443,7 +568,11 @@ Widget _pageFor(
     case ZtView.localMusic:
       return LocalMusicPage(isMobile: mobile, onBack: onBack);
     case ZtView.messages:
-      return MessagesPage(isMobile: mobile, onBack: onBack);
+      return MessagesPage(
+        isMobile: mobile,
+        onBack: onBack,
+        onOpenChat: onOpenChat,
+      );
     case ZtView.settings:
       return SettingsPage(isMobile: mobile, onBack: onBack);
     case ZtView.about:

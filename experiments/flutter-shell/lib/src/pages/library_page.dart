@@ -19,9 +19,10 @@ import 'listening_report_page.dart';
 import 'playlist_page.dart';
 
 class LibraryPage extends ConsumerWidget {
-  const LibraryPage({super.key, this.isMobile = false});
+  const LibraryPage({super.key, this.isMobile = false, this.onOpenPlaylist});
 
   final bool isMobile;
+  final ValueChanged<ZtPlaylist>? onOpenPlaylist;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,7 +36,7 @@ class LibraryPage extends ConsumerWidget {
     }
 
     // PC 走原版 bento 版式，手持端保持原有纵向布局。
-    if (!isMobile) return const LibraryDesktop();
+    if (!isMobile) return LibraryDesktop(onOpenPlaylist: onOpenPlaylist);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
@@ -56,12 +57,14 @@ class LibraryPage extends ConsumerWidget {
         const SizedBox(height: 22),
         const SectionHeader(title: '私人歌单'),
         const SizedBox(height: 6),
-        LibraryFanDeck(playlists: ztFanCovers, onOpen: (p) => _openPlaylist(ref, p)),
+        LibraryFanDeck(
+            playlists: ztFanCovers, onOpen: (p) => _openPlaylist(ref, p)),
         const SizedBox(height: 18),
         SectionHeader(
           title: '最近播放',
           action: '查看全部',
-          onAction: () => ref.read(activeViewProvider.notifier).state = ZtView.recent,
+          onAction: () =>
+              ref.read(activeViewProvider.notifier).state = ZtView.recent,
         ),
         const SizedBox(height: 6),
         for (var i = 0; i < 4; i++) TrackTile(track: ztRecentTracks[i]),
@@ -96,7 +99,8 @@ Future<void> _createPlaylist(BuildContext context, WidgetRef ref) async {
     subtitle: '新建歌单 · 演示',
     trackCount: 0,
     coverColors: const [Color(0xFF7C6CF0), Color(0xFF2E3A8C)],
-    coverLabel: trimmed.isEmpty ? '歌' : String.fromCharCode(trimmed.runes.first),
+    coverLabel:
+        trimmed.isEmpty ? '歌' : String.fromCharCode(trimmed.runes.first),
     tracks: const [],
   );
 }
@@ -130,7 +134,10 @@ class _ProfileCard extends StatelessWidget {
                   ),
                 ),
                 child: const Text('哲',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -144,19 +151,26 @@ class _ProfileCard extends StatelessWidget {
                             ztProfileName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.text),
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: c.text),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                             color: c.accentSoft,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             ztProfileLevel,
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c.accent),
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: c.accent),
                           ),
                         ),
                       ],
@@ -182,9 +196,14 @@ class _ProfileCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(stat.value,
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: c.text)),
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: c.text)),
                       const SizedBox(height: 1),
-                      Text(stat.label, style: TextStyle(fontSize: 11, color: c.textTertiary)),
+                      Text(stat.label,
+                          style:
+                              TextStyle(fontSize: 11, color: c.textTertiary)),
                     ],
                   ),
                 ),
@@ -273,14 +292,16 @@ class _PlaylistCard extends StatelessWidget {
                       right: 8,
                       bottom: 8,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.35),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           '${playlist.trackCount} 首',
-                          style: const TextStyle(fontSize: 10, color: Colors.white),
+                          style: const TextStyle(
+                              fontSize: 10, color: Colors.white),
                         ),
                       ),
                     ),
@@ -294,7 +315,8 @@ class _PlaylistCard extends StatelessWidget {
             playlist.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.text),
+            style: TextStyle(
+                fontSize: 14, fontWeight: FontWeight.w600, color: c.text),
           ),
           const SizedBox(height: 2),
           Text(

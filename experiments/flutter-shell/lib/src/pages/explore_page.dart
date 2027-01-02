@@ -20,9 +20,10 @@ import '../widgets/pressable.dart';
 /// 真实数据仍走 `feedProvider`：`personalized` 填「专属歌单」的每日推荐卡位与推荐歌单区，
 /// `recommendSongs` 填「多元旋律之旅」；失败回退演示数据并给出小字提示。
 class ExplorePage extends ConsumerStatefulWidget {
-  const ExplorePage({super.key, this.isMobile = false});
+  const ExplorePage({super.key, this.isMobile = false, this.onOpenPlaylist});
 
   final bool isMobile;
+  final ValueChanged<ZtPlaylist>? onOpenPlaylist;
 
   @override
   ConsumerState<ExplorePage> createState() => _ExplorePageState();
@@ -118,8 +119,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
           builder: (context, constraints) {
             final cols = constraints.maxWidth >= 680 ? 4 : 2;
             const gap = 20.0;
-            final cardWidth =
-                (constraints.maxWidth - gap * (cols - 1)) / cols;
+            final cardWidth = (constraints.maxWidth - gap * (cols - 1)) / cols;
             return Wrap(
               spacing: gap,
               runSpacing: gap,
@@ -135,9 +135,15 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                       title: specials[i].name,
                       subtitle: _shortSubtitle(specials[i]),
                       colors: specials[i].coverColors,
-                      onTap: () =>
+                      onTap: () {
+                        final handler = widget.onOpenPlaylist;
+                        if (handler != null) {
+                          handler(specials[i]);
+                        } else {
                           ref.read(openedPlaylistProvider.notifier).state =
-                              specials[i],
+                              specials[i];
+                        }
+                      },
                       onPlay: () {
                         final tracks = specials[i].tracks;
                         if (tracks.isNotEmpty) {
@@ -218,8 +224,9 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
     final bool showSpecialLoading =
         available && feedLoading && feed.personalized.isEmpty;
     // 真实个性化歌单顶掉「每日推荐」卡位，其余三个卡位保持演示（对照原版四个固定卡位）。
-    final ZtPlaylist? realDaily =
-        available && feed.personalized.isNotEmpty ? feed.personalized.first : null;
+    final ZtPlaylist? realDaily = available && feed.personalized.isNotEmpty
+        ? feed.personalized.first
+        : null;
     final List<ZtPlaylist> specials = <ZtPlaylist>[
       realDaily ?? ztDailyPlaylist,
       ztHeartPlaylist,
@@ -250,7 +257,9 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _maxContentWidth),
         child: ListView(
-          padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10.0 : 8.0, pad, 34),
+          key: const PageStorageKey('explore-desktop'),
+          padding:
+              EdgeInsets.fromLTRB(pad, widget.isMobile ? 10.0 : 8.0, pad, 34),
           children: [
             _masthead(c),
             const SizedBox(height: 22),

@@ -18,10 +18,16 @@ import '../widgets/pressable.dart';
 /// 原版数据来自网易云私信/通知接口，实验壳用 `mock_data.dart` 的演示通知，
 /// 时间与未读数按索引固定补齐（原版 `formatMessageTime` 输出 `12/30 21:14` 形态）。
 class MessagesPage extends ConsumerStatefulWidget {
-  const MessagesPage({super.key, this.isMobile = false, this.onBack});
+  const MessagesPage({
+    super.key,
+    this.isMobile = false,
+    this.onBack,
+    this.onOpenChat,
+  });
 
   final bool isMobile;
   final VoidCallback? onBack;
+  final ValueChanged<String>? onOpenChat;
 
   @override
   ConsumerState<MessagesPage> createState() => _MessagesPageState();
@@ -68,7 +74,12 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     setState(() => row.unread = 0);
     _syncUnread();
     if (row.kind == '私信') {
-      ref.read(openedChatProvider.notifier).state = row.name;
+      final handler = widget.onOpenChat;
+      if (handler != null) {
+        handler(row.name);
+      } else {
+        ref.read(openedChatProvider.notifier).state = row.name;
+      }
     }
   }
 
@@ -105,6 +116,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     ];
 
     return ListView(
+      key: const PageStorageKey('messages-desktop'),
       padding: EdgeInsets.fromLTRB(pad, widget.isMobile ? 10 : 8, pad, 28),
       children: <Widget>[
         if (widget.isMobile) ...<Widget>[
@@ -257,7 +269,8 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
             ),
           ),
           if (_refreshing)
-            const Padding(padding: EdgeInsets.only(bottom: 8), child: _Skeleton())
+            const Padding(
+                padding: EdgeInsets.only(bottom: 8), child: _Skeleton())
           else if (filtered.isEmpty)
             _empty(c, _rows.isEmpty ? '暂无通知' : '此分类暂无通知')
           else
@@ -415,7 +428,8 @@ class _MessageRowState extends State<_MessageRow> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: mobile ? 15 : 14,
-                              fontWeight: mobile ? FontWeight.w500 : FontWeight.w700,
+                              fontWeight:
+                                  mobile ? FontWeight.w500 : FontWeight.w700,
                               // 原版只在手持端把未读昵称染成强调色。
                               color: unread && mobile ? c.accent : c.text,
                             ),
@@ -489,15 +503,15 @@ class _Avatar extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: mobile ? BoxShape.rectangle : BoxShape.circle,
-              borderRadius:
-                  mobile ? BorderRadius.circular(ZtRadii.sm) : null,
+              borderRadius: mobile ? BorderRadius.circular(ZtRadii.sm) : null,
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: <Color>[c.hover, c.surface],
               ),
               // 原版是 `inset 0 0 0 1px rgba(255,255,255,.16)`，Flutter 用等宽描边近似。
-              border: mobile ? null : Border.all(color: const Color(0x29FFFFFF)),
+              border:
+                  mobile ? null : Border.all(color: const Color(0x29FFFFFF)),
             ),
             child: Icon(
               kind == '私信' ? Icons.person_outline : Icons.notifications_none,
@@ -616,7 +630,8 @@ class _Tab extends StatelessWidget {
       constraints: BoxConstraints(minHeight: mobile ? 40 : 30),
       padding: EdgeInsets.symmetric(horizontal: mobile ? 10 : 11, vertical: 7),
       decoration: BoxDecoration(
-        color: selected ? (mobile ? c.accentSoft : c.active) : Colors.transparent,
+        color:
+            selected ? (mobile ? c.accentSoft : c.active) : Colors.transparent,
         borderRadius: BorderRadius.circular(radius),
       ),
       child: Row(
@@ -748,9 +763,9 @@ class _Skeleton extends StatefulWidget {
   State<_Skeleton> createState() => _SkeletonState();
 }
 
-class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixin {
-  static final bool _animationsEnabled =
-      !isFlutterTest;
+class _SkeletonState extends State<_Skeleton>
+    with SingleTickerProviderStateMixin {
+  static final bool _animationsEnabled = !isFlutterTest;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -794,9 +809,11 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          _block(c, 160, 12, radius: ZtRadii.sm / 2, phase: i / 6),
+                          _block(c, 160, 12,
+                              radius: ZtRadii.sm / 2, phase: i / 6),
                           const SizedBox(height: 9),
-                          _block(c, 240, 10, radius: ZtRadii.sm / 2, phase: i / 6),
+                          _block(c, 240, 10,
+                              radius: ZtRadii.sm / 2, phase: i / 6),
                         ],
                       ),
                     ),
@@ -837,7 +854,8 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
                 child: Transform.translate(
                   offset: Offset(
                     -width +
-                        2 * width *
+                        2 *
+                            width *
                             Curves.easeOut
                                 .transform((_controller.value + phase) % 1),
                     0,
@@ -878,9 +896,9 @@ class _Spinning extends StatefulWidget {
   State<_Spinning> createState() => _SpinningState();
 }
 
-class _SpinningState extends State<_Spinning> with SingleTickerProviderStateMixin {
-  static final bool _animationsEnabled =
-      !isFlutterTest;
+class _SpinningState extends State<_Spinning>
+    with SingleTickerProviderStateMixin {
+  static final bool _animationsEnabled = !isFlutterTest;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
