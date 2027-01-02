@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,10 +47,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Timer? _qrTimer;
   String? _qrKey;
-  String? _qrUrl;
+  Uint8List? _qrImageBytes;
   String? _qrStatus;
   bool _qrLoading = false;
-  bool _qrChecking = false;
+  int? _qrPollingAttempt;
+  bool _qrExpired = false;
   int _qrAttempt = 0;
 
   final _phoneController = TextEditingController();
@@ -61,7 +64,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   void dispose() {
     _countdownTimer?.cancel();
-    _qrTimer?.cancel();
+    _stopQrPolling();
     _phoneController.dispose();
     _codeController.dispose();
     _emailController.dispose();
@@ -78,16 +81,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _submitted = false;
       _error = null;
       _qrKey = null;
-      _qrUrl = null;
+      _qrImageBytes = null;
       _qrStatus = null;
       _qrLoading = false;
+      _qrExpired = false;
     });
   }
 
+  /// 停掉定时器并让在途轮询失效，迟到的 803 不得再改登录态。
   void _stopQrPolling() {
     _qrTimer?.cancel();
     _qrTimer = null;
-    _qrChecking = false;
+    _qrKey = null;
+    _qrPollingAttempt = null;
   }
 
   void _showMessage(String message) {
@@ -189,6 +195,43 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     _showMessage('登录成功');
   }
 
+  static Map<String, dynamic>? _nestedData(Map<String, dynamic>? data) {
+    final Object? nested = data?['data'];
+    return nested is Map<String, dynamic> ? nested : null;
+  }
+
+  static Object? _field(Map<String, dynamic>? data, String key) =>
+      data?[key] ?? _nestedData(data)?[key];
+
+  static int? _codeOf(Map<String, dynamic>? data) {
+    int? parse(Object? raw) => raw is num
+        ? raw.toInt()
+        : (raw is String ? int.tryParse(raw.trim()) : null);
+    final int? outer = parse(data?['code']);
+    final int? inner = parse(_nestedData(data)?['code']);
+    for (final int? code in <int?>[inner, outer]) {
+      if (code != null && code >= 800 && code <= 803) return code;
+    }
+    return outer ?? inner;
+  }
+
+  /// 兼容 `data:image/png;base64,...` 与纯 base64；无法解码返回 null。
+  static Uint8List? _decodeQrImage(Object? raw) {
+    if (raw is! String) return null;
+    String text = raw.trim();
+    if (text.isEmpty) return null;
+    final int comma = text.indexOf(',');
+    if (text.startsWith('data:') && comma >= 0) {
+      text = text.substring(comma + 1);
+    }
+    try {
+      final Uint8List bytes = base64Decode(text.replaceAll(RegExp(r'\s+'), ''));
+      return bytes.isEmpty ? null : bytes;
+    } on FormatException {
+      return null;
+    }
+  }
+
   Future<void> _startQrLogin() async {
     if (_qrLoading) return;
     final int attempt = ++_qrAttempt;
@@ -196,57 +239,66 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     setState(() {
       _qrLoading = true;
       _error = null;
-      _qrKey = null;
-      _qrUrl = null;
+      _qrImageBytes = null;
+      _qrExpired = false;
       _qrStatus = '正在获取二维码…';
     });
     final NcmClient client = ref.read(musicServiceProvider).client;
     final NcmResult keyResult = await client.loginQrKey();
     if (!mounted || _tab != 2 || attempt != _qrAttempt) return;
-    final Object? rawKey = keyResult.data?['unikey'];
+    final Object? rawKey = _field(keyResult.data, 'unikey');
     final String key = rawKey is String ? rawKey.trim() : '';
     if (!keyResult.ok || key.isEmpty) {
-      setState(() {
-        _qrLoading = false;
-        _qrStatus = null;
-        _error = keyResult.error ?? '获取二维码失败';
-      });
+      _failQrStart(keyResult.error ?? '获取二维码失败', attempt);
       return;
     }
     final NcmResult createResult =
-        await client.loginQrCreate(key, qrimg: false);
+        await client.loginQrCreate(key, qrimg: true);
     if (!mounted || _tab != 2 || attempt != _qrAttempt) return;
-    final Object? rawUrl = createResult.data?['qrurl'];
-    final String qrUrl = rawUrl is String ? rawUrl.trim() : '';
-    if (!createResult.ok || qrUrl.isEmpty) {
-      setState(() {
-        _qrLoading = false;
-        _qrStatus = null;
-        _error = createResult.error ?? '获取二维码失败';
-      });
+    final Uint8List? bytes =
+        _decodeQrImage(_field(createResult.data, 'qrimg'));
+    if (!createResult.ok || bytes == null) {
+      _failQrStart(createResult.error ?? '二维码图片缺失或无法解析', attempt);
       return;
     }
     setState(() {
       _qrLoading = false;
       _qrKey = key;
-      _qrUrl = qrUrl;
+      _qrImageBytes = bytes;
       _qrStatus = '等待扫码…';
     });
     _qrTimer = Timer.periodic(const Duration(seconds: 2), (_) => _pollQr());
   }
 
+  void _failQrStart(String message, int attempt) {
+    if (!mounted || _tab != 2 || attempt != _qrAttempt) return;
+    setState(() {
+      _qrLoading = false;
+      _qrStatus = null;
+      _error = message;
+    });
+  }
+
   Future<void> _pollQr() async {
     final String? key = _qrKey;
-    if (key == null || _qrChecking) return;
-    _qrChecking = true;
+    final int attempt = _qrAttempt;
+    if (key == null || _qrPollingAttempt == attempt) return;
+    _qrPollingAttempt = attempt;
     try {
-      final NcmResult result =
-          await ref.read(musicServiceProvider).client.loginQrCheck(key);
-      if (!mounted || _qrKey != key) return;
-      final Object? rawCode = result.data?['code'];
-      final int? code = rawCode is num
-          ? rawCode.toInt()
-          : (rawCode is String ? int.tryParse(rawCode.trim()) : null);
+      final NcmResult result = await ref
+          .read(musicServiceProvider)
+          .client
+          .loginQrCheck(
+            key,
+            isActive: () =>
+                mounted &&
+                _tab == 2 &&
+                _qrTimer != null &&
+                _qrKey == key &&
+                _qrAttempt == attempt,
+          );
+      if (!mounted || _qrKey != key || _qrAttempt != attempt) return;
+      final int? code = _codeOf(result.data);
       if (code == null) {
         _stopQrPolling();
         setState(() {
@@ -257,7 +309,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       switch (code) {
         case 800:
           _stopQrPolling();
-          setState(() => _qrStatus = '二维码已过期，请刷新');
+          setState(() {
+            _qrExpired = true;
+            _qrStatus = '二维码已过期，请刷新';
+          });
           _showMessage('二维码已过期，请刷新');
           break;
         case 801:
@@ -268,7 +323,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           break;
         case 803:
           _stopQrPolling();
-          setState(() => _qrStatus = '登录成功');
+          setState(() {
+            _busy = true;
+            _qrStatus = '登录成功';
+          });
           await _finishLogin();
           break;
         default:
@@ -280,7 +338,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           break;
       }
     } finally {
-      _qrChecking = false;
+      if (_qrPollingAttempt == attempt) _qrPollingAttempt = null;
     }
   }
 
@@ -298,7 +356,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     } else if (_tab == 2) {
       buttonLabel = _qrLoading
           ? '获取中…'
-          : (_qrUrl != null ? '刷新二维码' : '获取二维码');
+          : (_qrImageBytes != null ? '刷新二维码' : '获取二维码');
       buttonLoading = _qrLoading;
     } else {
       buttonLabel = _busy ? '登录中…' : '登录';
@@ -617,13 +675,46 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Widget _qrRealPanel(ZtColors c) {
-    final String? url = _qrUrl;
+    final Uint8List? bytes = _qrImageBytes;
+    final bool hasQr = bytes != null;
     return Column(
       children: [
-        _qrPlaceholder(),
+        _qrFrame(
+          hasQr
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Opacity(
+                      opacity: _qrExpired ? 0.2 : 1,
+                      child: Image.memory(
+                        bytes,
+                        key: const ValueKey<String>('qr-image'),
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.broken_image_outlined, size: 80),
+                      ),
+                    ),
+                    if (_qrExpired)
+                      const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.refresh, size: 38, color: Color(0xFF111111)),
+                            SizedBox(height: 4),
+                            Text('点击下方刷新', style: TextStyle(fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                  ],
+                )
+              : _qrLoading
+                  ? const CircularProgressIndicator(strokeWidth: 2.5)
+                  : const Icon(Icons.qr_code_2, size: 156, color: Color(0xFF111111)),
+        ),
         const SizedBox(height: 14),
         Text(
-          url != null ? '请用网易云音乐 App 扫码' : '扫码登录网易云账号',
+          hasQr ? '请用网易云音乐 App 扫码' : '扫码登录网易云账号',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -631,40 +722,31 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           ),
         ),
         const SizedBox(height: 4),
-        if (url != null) ...[
-          Text(
-            _qrStatus ?? '等待扫码…',
-            style: TextStyle(fontSize: 12, color: c.textTertiary),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            url,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: c.textTertiary),
-          ),
-        ] else
-          Text(
-            _qrStatus ?? '点击下方按钮获取二维码',
-            style: TextStyle(fontSize: 12, color: c.textTertiary),
-          ),
+        Text(
+          _qrStatus ?? '点击下方按钮获取二维码',
+          style: TextStyle(fontSize: 12, color: c.textTertiary),
+        ),
       ],
     );
   }
 
-  Widget _qrPlaceholder() {
+  Widget _qrFrame(Widget child) {
     return Container(
       width: 188,
       height: 188,
+      padding: const EdgeInsets.all(10),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(ZtRadii.lg),
       ),
-      child: const Icon(Icons.qr_code_2, size: 156, color: Color(0xFF111111)),
+      child: child,
     );
   }
+
+  Widget _qrPlaceholder() => _qrFrame(
+        const Icon(Icons.qr_code_2, size: 156, color: Color(0xFF111111)),
+      );
 
   Widget _fieldShell(ZtColors c, Widget child) {
     return Container(

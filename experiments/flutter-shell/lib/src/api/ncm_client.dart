@@ -60,6 +60,7 @@ class NcmClient {
     Map<String, dynamic> params = const <String, dynamic>{},
     Map<String, dynamic>? body,
     String? cookie,
+    bool Function(Map<String, dynamic>? data)? shouldSaveCookie,
   }) async {
     try {
       final Map<String, dynamic> raw = await _transport.request(
@@ -71,6 +72,7 @@ class NcmClient {
         body: body,
         cookie: cookie,
         allowErrorBody: endpoint.allowErrorBody,
+        shouldSaveCookie: shouldSaveCookie,
       );
       return _toResult(raw);
     } catch (error) {
@@ -422,8 +424,8 @@ class NcmClient {
   ///
   /// 注意 803 等状态码不是 200，按 [NcmResult] 的通用判定 `ok` 会是 false，调用方应
   /// 以 `result.data?['code']` 为准（与原 `auth.svelte.ts` 的轮询逻辑一致）。
-  /// 803 响应带回的 cookie 由 [ApiTransport] 的 [CookieJar] 自动保存。
-  Future<NcmResult> loginQrCheck(String key) {
+  /// 仅 803 的 cookie 会落进 [CookieJar]；[isActive] 为 false（已取消/切页）则丢弃。
+  Future<NcmResult> loginQrCheck(String key, {bool Function()? isActive}) {
     return _send(
       NcmEndpoints.loginQrCheck,
       params: <String, dynamic>{
@@ -432,7 +434,19 @@ class NcmClient {
         'noCookie': true,
       },
       cookie: '',
+      shouldSaveCookie: (Map<String, dynamic>? data) =>
+          _qrCheckCode(data) == 803 && (isActive?.call() ?? true),
     );
+  }
+
+  static int? _qrCheckCode(Map<String, dynamic>? data) {
+    if (data == null) return null;
+    final int? outer = _readCode(data['code']);
+    final Object? nested = data['data'];
+    final int? inner =
+        nested is Map<String, dynamic> ? _readCode(nested['code']) : null;
+    if (outer == 803 || inner == 803) return 803;
+    return outer != null && outer != 200 ? outer : inner ?? outer;
   }
 
   /// 手机号登录：POST `/login/cellphone`，`phone`/`password` 全在 body。

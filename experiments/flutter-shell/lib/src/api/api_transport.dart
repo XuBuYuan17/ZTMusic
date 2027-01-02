@@ -10,9 +10,10 @@ import '../native/zt_core.dart';
 /// 出参是 `{ok, status, headers?, body, cookie, error}`，其中 `body` 是**原始响应文本**，
 /// JSON 解析（含 `fallback_body` 的 code:-1 兜底）由本文件负责。
 ///
-/// 做成函数类型而不是直接依赖 [ZtCore] 是为了让上层能注入假实现做单测，
-/// 也方便后续把同步阻塞调用换成 isolate 调度。
-typedef CoreRequest = Map<String, dynamic> Function(Map<String, dynamic> request);
+/// 真核由后台 isolate 调用；测试可注入同步或异步假实现。
+typedef CoreRequest = FutureOr<Map<String, dynamic>> Function(
+  Map<String, dynamic> request,
+);
 
 /// 默认 API 根地址，与 `src/lib/api/session.ts` 的 `DEFAULT_API_BASE` 一致。
 const String defaultApiBase = 'https://music.xubuyuan.top';
@@ -116,6 +117,10 @@ class CookieJar {
   final String defaultScope;
 
   final Map<String, String> _rawByScope = <String, String>{};
+  int _revision = 0;
+
+  /// 会话被改写（登录、退出、取消）的次数；用于丢弃迟到的登录响应。
+  int get revision => _revision;
 
   /// 原样保存的 cookie（可能还不是有效登录态）。
   String raw({String? scope}) => _rawByScope[scope ?? defaultScope] ?? '';
@@ -127,6 +132,7 @@ class CookieJar {
 
   /// 整体覆盖某个 scope（对应 `setCookie` / `clearCookie`）。
   void set(String? cookie, {String? scope}) {
+    _revision++;
     final String key = scope ?? defaultScope;
     if (cookie == null || cookie.isEmpty) {
       _rawByScope.remove(key);
@@ -135,7 +141,10 @@ class CookieJar {
     _rawByScope[key] = cookie;
   }
 
-  void clear({String? scope}) => _rawByScope.remove(scope ?? defaultScope);
+  void clear({String? scope}) {
+    _revision++;
+    _rawByScope.remove(scope ?? defaultScope);
+  }
 
   /// 把响应带回的 cookie 并进会话，返回是否真的改了。
   ///
@@ -152,6 +161,7 @@ class CookieJar {
       return false;
     }
     _rawByScope[key] = merged;
+    _revision++;
     return true;
   }
 
@@ -348,7 +358,8 @@ class ApiTransport {
   /// * `data` 是解析后的 JSON 对象；拿不到对象时按 `fallback_body` 规则合成
   ///   `{code, message}`，**HTTP 2xx + 非 JSON 会把 ok 打成 false**（这是原实现立的不变量：
   ///   否则所有 `code === 200` 判定会把 HTML 错误页当成功，而原始响应体已经丢了）。
-  /// * `cookie` 是本次响应带回的 Set-Cookie（缓存命中时为 null），同时已并进 [cookies]。
+  /// * `cookie` 是本次响应带回的 Set-Cookie（缓存命中时为 null），默认并进 [cookies]；
+  ///   [shouldSaveCookie] 可在解析后按业务状态码筛选，期间会话被改写则一律放弃。
   /// * 该方法不抛异常：core 调用失败也会以 `ok: false` + `error` 返回。
   Future<Map<String, dynamic>> request({
     required String base,
@@ -359,10 +370,12 @@ class ApiTransport {
     Map<String, dynamic>? body,
     String? cookie,
     bool allowErrorBody = false,
+    bool Function(Map<String, dynamic>? data)? shouldSaveCookie,
     String? cookieScope,
   }) async {
     final String verb = method.toUpperCase();
     final String effectiveCookie = cookie ?? cookies.normalized(scope: cookieScope);
+    final int cookieRevision = cookies.revision;
 
     final Duration ttl = ApiCache.ttlFor(endpoint, method: verb);
     final String cacheKey = createApiCacheKey(
@@ -396,7 +409,7 @@ class ApiTransport {
       'allowErrorBody': allowErrorBody,
     };
 
-    final Map<String, dynamic> raw = _invoke(payload);
+    final Map<String, dynamic> raw = await _invoke(payload);
     final Object? okField = raw['ok'];
     final Object? statusField = raw['status'];
     final Object? errorField = raw['error'];
@@ -437,10 +450,17 @@ class ApiTransport {
     }
 
     final String? bodyCookie = _cookieFromData(data);
-    final String? incoming = (responseCookie != null && responseCookie.isNotEmpty)
-        ? responseCookie
-        : bodyCookie;
-    if (incoming != null) cookies.saveResponse(incoming, scope: cookieScope);
+    // 登录接口可能只在 body 给 cookie，已有响应头时也要合并，不能丢掉 MUSIC_U。
+    final String incoming = <String>[
+      if (bodyCookie != null && bodyCookie.isNotEmpty) bodyCookie,
+      if (responseCookie != null && responseCookie.isNotEmpty) responseCookie,
+    ].join('; ');
+    // 登出或切换账号后，旧请求的响应不得覆盖新会话。
+    if (incoming.isNotEmpty &&
+        cookieRevision == cookies.revision &&
+        (shouldSaveCookie?.call(data) ?? true)) {
+      cookies.saveResponse(incoming, scope: cookieScope);
+    }
 
     if (ok && data != null && cacheKey.isNotEmpty && isCacheableResponse(data)) {
       cache.set(cacheKey, data, ttl);
@@ -449,11 +469,9 @@ class ApiTransport {
     return _result(ok: ok, status: status, data: data, cookie: responseCookie, error: error);
   }
 
-  /// 核心调用是同步阻塞的（Rust 侧 block_on reqwest），UI 线程请由上层放到后台 isolate。
-  /// 注入的是闭包、不可 send，所以这里不做 isolate 跳转；异常统一收成核心出参的形状。
-  Map<String, dynamic> _invoke(Map<String, dynamic> payload) {
+  Future<Map<String, dynamic>> _invoke(Map<String, dynamic> payload) async {
     try {
-      return _coreRequest(payload);
+      return await _coreRequest(payload);
     } catch (error) {
       return <String, dynamic>{
         'ok': false,

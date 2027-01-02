@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zt_flutter_exp/src/api/api_transport.dart';
 import 'package:zt_flutter_exp/src/api/ncm_client.dart';
@@ -683,8 +685,14 @@ void main() {
           body: '{"code":803,"message":"授权登陆成功"}',
           cookie: 'MUSIC_U=qr-session; Path=/; HttpOnly',
         ),
-        _coreResponse(body: '{"code":800,"message":"二维码不存在或已过期"}'),
-        _coreResponse(body: '{"code":801,"message":"等待扫码"}'),
+        _coreResponse(
+          body: '{"code":800,"message":"二维码不存在或已过期"}',
+          cookie: 'MUSIC_U=expired-cookie',
+        ),
+        _coreResponse(
+          body: '{"code":801,"message":"等待扫码"}',
+          cookie: 'MUSIC_U=waiting-cookie',
+        ),
       ]);
       final ApiTransport transport = ApiTransport(coreRequest: core.handle);
       final NcmClient client = NcmClient(transport: transport, clock: _fixedClock);
@@ -708,6 +716,73 @@ void main() {
       expect(waiting.data!['code'], 801);
       expect(transport.cookies.isLoggedIn(), isTrue);
       expect(transport.cookies.raw(), 'MUSIC_U=qr-session');
+    });
+
+    test('loginQrCheck：body cookie 与响应头合并，嵌套 803 也保存', () async {
+      final _FakeCore core = _FakeCore(<Map<String, dynamic>>[
+        _coreResponse(
+          body: '{"code":803,"cookie":"MUSIC_U=body-token"}',
+          cookie: 'NMTID=header',
+        ),
+        _coreResponse(
+          body: '{"code":200,"data":{"code":803}}',
+          cookie: 'MUSIC_U=nested-token; Path=/',
+        ),
+      ]);
+      final ApiTransport transport = ApiTransport(coreRequest: core.handle);
+      final NcmClient client = NcmClient(transport: transport, clock: _fixedClock);
+
+      await client.loginQrCheck('k1');
+      expect(transport.cookies.raw(), 'MUSIC_U=body-token; NMTID=header');
+
+      transport.cookies.clear();
+      await client.loginQrCheck('k2');
+      expect(transport.cookies.raw(), 'MUSIC_U=nested-token');
+    });
+
+    test('loginQrCheck：已取消的扫码不保存迟到的 803 cookie', () async {
+      final Completer<Map<String, dynamic>> gate =
+          Completer<Map<String, dynamic>>();
+      final CookieJar jar = CookieJar();
+      final ApiTransport transport = ApiTransport(
+        coreRequest: (Map<String, dynamic> request) => gate.future,
+        cookieJar: jar,
+      );
+      final NcmClient client = NcmClient(transport: transport, clock: _fixedClock);
+      bool active = true;
+      final Future<NcmResult> pending =
+          client.loginQrCheck('late-key', isActive: () => active);
+
+      active = false;
+      gate.complete(_coreResponse(
+        body: '{"code":803}',
+        cookie: 'MUSIC_U=late-session',
+      ));
+      final NcmResult result = await pending;
+
+      expect(result.data?['code'], 803);
+      expect(jar.raw(), isEmpty);
+    });
+
+    test('loginQrCheck：登出改写会话后丢弃在途 803', () async {
+      final Completer<Map<String, dynamic>> gate =
+          Completer<Map<String, dynamic>>();
+      final CookieJar jar = CookieJar();
+      final ApiTransport transport = ApiTransport(
+        coreRequest: (Map<String, dynamic> request) => gate.future,
+        cookieJar: jar,
+      );
+      final NcmClient client = NcmClient(transport: transport, clock: _fixedClock);
+      final Future<NcmResult> pending = client.loginQrCheck('k1');
+
+      jar.clear();
+      gate.complete(_coreResponse(
+        body: '{"code":803}',
+        cookie: 'MUSIC_U=stale-session',
+      ));
+      await pending;
+
+      expect(jar.raw(), isEmpty);
     });
 
     test('loginCellphone：POST /login/cellphone、参数进 body、body.cookie 自动保存', () async {

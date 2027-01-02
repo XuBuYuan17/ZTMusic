@@ -36,6 +36,7 @@ class _FakeNcmClient extends NcmClient {
   final List<String> qrCheckKeys = <String>[];
   int qrKeyCalls = 0;
   int qrCreateCalls = 0;
+  final List<bool> qrCreateQrimg = <bool>[];
 
   NcmResult Function(String phone, String password)? onLoginCellphone;
   NcmResult Function(String email, String password)? onLoginEmail;
@@ -67,15 +68,20 @@ class _FakeNcmClient extends NcmClient {
   @override
   Future<NcmResult> loginQrCreate(String key, {bool qrimg = true}) async {
     qrCreateCalls++;
+    qrCreateQrimg.add(qrimg);
     return onQrCreate?.call(key) ??
         NcmResult(ok: false, status: 0, error: 'unconfigured');
   }
 
   @override
-  Future<NcmResult> loginQrCheck(String key) async {
+  Future<NcmResult> loginQrCheck(String key, {bool Function()? isActive}) async {
     qrCheckKeys.add(key);
-    return onQrCheck?.call(key) ??
+    final NcmResult result = onQrCheck?.call(key) ??
         NcmResult(ok: false, status: 0, error: 'unconfigured');
+    if (result.data?['code'] == 803) {
+      transport.cookies.set('MUSIC_U=qr-cookie');
+    }
+    return result;
   }
 }
 
@@ -147,6 +153,9 @@ Future<void> _agree(WidgetTester tester) async {
   await tester.tap(find.textContaining('我已阅读并同意', findRichText: true));
   await tester.pump();
 }
+
+const String _qrPng =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
 Future<void> _drainSnackBar(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 3));
@@ -303,7 +312,7 @@ void main() {
       final _FakeNcmClient client = _FakeNcmClient();
       client.onQrKey = () => _ncmOk(<String, dynamic>{'unikey': 'k-1'});
       client.onQrCreate = (String key) =>
-          _ncmOk(<String, dynamic>{'qrurl': 'https://qr.example/xyz'});
+          _ncmOk(<String, dynamic>{'qrurl': 'https://qr.example/xyz', 'qrimg': _qrPng});
       client.onQrCheck = (String key) {
         polls++;
         if (polls == 1) return _ncmCode(801, error: '待扫码');
@@ -331,7 +340,9 @@ void main() {
 
       expect(client.qrKeyCalls, 1);
       expect(client.qrCreateCalls, 1);
-      expect(find.text('https://qr.example/xyz'), findsOneWidget);
+      expect(client.qrCreateQrimg, <bool>[true]);
+      expect(find.byKey(const ValueKey<String>('qr-image')), findsOneWidget);
+      expect(find.text('https://qr.example/xyz'), findsNothing);
       expect(find.text('等待扫码…'), findsOneWidget);
       expect(_primaryButton('刷新二维码'), findsOneWidget);
 
@@ -365,7 +376,7 @@ void main() {
       final _FakeNcmClient client = _FakeNcmClient();
       client.onQrKey = () => _ncmOk(<String, dynamic>{'unikey': 'k-2'});
       client.onQrCreate = (String key) =>
-          _ncmOk(<String, dynamic>{'qrurl': 'https://qr.example/old'});
+          _ncmOk(<String, dynamic>{'qrurl': 'https://qr.example/old', 'qrimg': _qrPng});
       client.onQrCheck = (String key) => _ncmCode(800, error: '二维码已失效');
       final _FakeMusicService service = _FakeMusicService(client);
       final ProviderContainer container =

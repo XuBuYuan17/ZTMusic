@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_transport.dart' show normalizeCookieForRequest;
@@ -9,28 +9,14 @@ import 'playlist_actions_providers.dart';
 /// 会话 cookie 在 Rust 核偏好库（`dbPrefsGet`）里的键名。
 const String neteaseCookiePrefsKey = 'netease.cookie';
 
-/// Rust 核不可用时的降级 CoreRequest：永远返回 `ok: false`，不发任何网络请求。
-Map<String, dynamic> _coreUnavailableRequest(Map<String, dynamic> request) {
-  return const <String, dynamic>{
-    'ok': false,
-    'status': 0,
-    'body': '',
-    'cookie': null,
-    'error': 'zt_core unavailable',
-  };
-}
+/// 只把请求参数传给后台 isolate；同步阻塞的网络调用不能卡住扫码取消或切歌。
+Map<String, dynamic> _requestInWorker(Map<String, dynamic> request) =>
+    ZtCore.maybe!.apiRequest(request);
 
-/// 业务服务门面的默认实例。
-///
-/// 真核（`ZtCore.maybe` 存在且带 `zt_core_api_request`）可用时走真实请求；
-/// 否则注入 [_coreUnavailableRequest]，调用方法会得到 `ok=false` 而不是崩溃，
-/// 测试 / Windows 无核环境也安全。
 final musicServiceProvider = Provider<MusicService>((ref) {
-  final ZtCore? core = ZtCore.maybe;
-  if (core != null && core.supportsApiRequest) {
-    return MusicService(coreRequest: core.apiRequest);
-  }
-  return MusicService(coreRequest: _coreUnavailableRequest);
+  // 无核时 ApiTransport 默认返回 unavailable，不启动 worker，也不发请求。
+  if (ZtCore.maybe?.supportsApiRequest != true) return MusicService();
+  return MusicService(coreRequest: (request) => compute(_requestInWorker, request));
 });
 
 /// 账号状态（不可变）。
@@ -80,6 +66,7 @@ class AccountController extends Notifier<AccountState> {
   AccountState build() => const AccountState();
 
   MusicService get _service => ref.read(musicServiceProvider);
+  int _refreshId = 0;
 
   /// 从 Rust 核偏好库恢复网易云会话 cookie（不联网）。
   ///
@@ -112,10 +99,10 @@ class AccountController extends Notifier<AccountState> {
       final Map<String, dynamic> result =
           core.dbPrefsSet(neteaseCookiePrefsKey, cookie);
       if (result['ok'] != true) {
-        debugPrint('[account] persistSessionCookie failed: $result');
+        debugPrint('[account] persistSessionCookie failed');
       }
-    } catch (e) {
-      debugPrint('[account] persistSessionCookie failed: $e');
+    } catch (_) {
+      debugPrint('[account] persistSessionCookie failed');
     }
   }
 
@@ -124,7 +111,9 @@ class AccountController extends Notifier<AccountState> {
   /// 失败（网络错误 / 未登录 / 核心不可用）时置为未登录并清空资料；
   /// 不清 cookie，便于网络抖动后再次 [refresh]。
   Future<void> refresh() async {
+    final int id = ++_refreshId;
     final ServiceResult<ZtAccountInfo> result = await _service.userAccount();
+    if (id != _refreshId) return;
     final ZtAccountInfo? info = result.ok ? result.value : null;
     if (info == null) {
       state = AccountState(cookieLoaded: state.cookieLoaded);
@@ -143,6 +132,7 @@ class AccountController extends Notifier<AccountState> {
   /// 并作废旧账号的「我的歌单」缓存（[myPlaylistsProvider] 重新 build 即空态，
   /// 避免下一个账号看到上一个账号的歌单列表）。
   Future<void> logout() async {
+    _refreshId++;
     _service.cookies.clear();
     final ZtCore? core = ZtCore.maybe;
     if (core != null && core.supportsDb) {
