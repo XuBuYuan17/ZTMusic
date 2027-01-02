@@ -54,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SearchOverlay), findsOneWidget);
-    expect(find.text('搜索歌曲、歌手或歌单'), findsOneWidget);
+    expect(find.text('搜索歌曲、歌手或歌单（网易云 · B站）'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();

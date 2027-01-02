@@ -286,9 +286,8 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                       style: TextStyle(fontSize: 16, color: c.text),
                       cursorColor: c.accent,
                       decoration: InputDecoration(
-                        // TODO(shared test): desktop_shell_motion_test.dart 仍按
-                        // 旧文案精确匹配，DEV 原文是「搜索歌曲、歌手或歌单（网易云 · B站）」。
-                        hintText: '搜索歌曲、歌手或歌单',
+                        // DEV 原文 placeholder。
+                        hintText: '搜索歌曲、歌手或歌单（网易云 · B站）',
                         hintStyle: TextStyle(fontSize: 16, color: c.textTertiary),
                         isDense: true,
                         contentPadding: EdgeInsets.zero,
