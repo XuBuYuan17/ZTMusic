@@ -1,12 +1,21 @@
-# features/song_menu — 歌曲上下文菜单 / 添加到歌单（喜欢与歌单按核可用性分流，核不可用时保持演示）
+# features/song_menu — 歌曲菜单 / 添加到歌单（PC 右键浮层，手持端底部面板）
 
-- `Future<void> showSongContextMenu(BuildContext context, {required ZtTrack track})` — 底部「歌曲操作」面板（宽屏居中、最大宽 560、最高 85% 屏高）：封面+歌名+歌手头部，分组操作行「立即播放（接 `playerProvider.playTrack`）/ 下一首播放 / 加入播放队列 /（喜欢｜取消喜欢，接 `likeProvider`，核可用时真实 `/like`、失败回滚并提示，核不可用时只在本地切换并标「（演示）」）/ 添加到歌单（打开嵌套面板）/ 查看歌手 / 查看专辑 / 复制歌曲名 / 复制链接 / 分享 / 歌曲信息（就地展开曲名·歌手·专辑·时长）」，其余动作关闭面板后 SnackBar 占位。
-- `Future<void> showAddToPlaylistSheet(BuildContext context, {required ZtTrack track})` — 底部「添加到歌单」面板，按 `playlistActionsAvailableProvider` 走两条路径：
-  - 核可用：打开面板即拉真实 `/user/playlist`（`myPlaylistsProvider`），只列自己创建、可写入的歌单（过滤别人创建与 `specialType == 5` 的「我喜欢的音乐」，后者加歌得走 `/like`，与原实现 `isEditablePlaylist` 一致）；点行调 `playlistActionsProvider.addTrack`（内部 `MusicService.addTracksToPlaylist` → `/playlist/tracks`），「新建歌单」走 `createAndAdd`（`createPlaylist` → `/playlist/create` 建单后再补一次加歌），建成的新单先在本面板顶部占位，服务端列表刷新回来后让位给它（`retry()` 可手动重拉）；在途加歌会禁用其余行，失败给提示且可重试。
-  - 核不可用：完全保持演示行为——列 `ztPlaylists`（我喜欢的音乐 / 每日推荐 / 心动模式 / 漫游模式 / 私人雷达），首行「新建歌单」复用 `showCreatePlaylistDialog` 本地追加，点行只在本面板内勾选「已添加」并 SnackBar 占位，不发任何请求；`track.liked` 时「我喜欢的音乐」初始为已添加。
-- `SongContextStrip({super.key, required ZtTrack track})`（`ConsumerWidget`）— 横向操作条：分享 / 评论 / 喜欢 / 加入歌单（打开 `showAddToPlaylistSheet`）/ 更多（打开 `showSongContextMenu`）；喜欢状态与菜单共用 `likeProvider`，不改动 `ztTracks`。
-
-接入现状：
-- `widgets/track_tile.dart`、`widgets/editorial_track_row.dart`、`features/library/library_track_row.dart`、`features/playlist/playlist_track_table.dart`、`features/local_music/local_music_content.dart` 都已接上 `showSongContextMenu`（点行尾 `Icons.more_horiz` 或长按行）。
-- 待接：播放页/歌词页的曲目信息下方放 `SongContextStrip(track: track)`；`player_more_menu.dart` 的「添加到歌单」行仍是本地切换，可换成 `showAddToPlaylistSheet(context, track: track)`。
-- 面板圆角与 `showPlaylistActionSheet` 一致（`c.surface` + `ZtRadii.xl` 顶部圆角），列表正文不做玻璃化；动效走 `ZtMotion`，减弱动效时面板入场时长归零。
+- `Future<void> showSongContextMenu(BuildContext context, {required ZtTrack track, Offset? position})`
+  - **PC（宽 > 高且非 Android）**：`showSongPopup` 在点击位置打开 278px 浮层，`SongPlaylistPanel` 子页切到 310px。位置公式对照 `origin/DEV:src/lib/app/lyric-menu.ts` 的 `placePointMenu`：12px 外边距、最高 620px；Windows 自绘标题栏启用时顶部再加 54px 安全区。支持点击遮罩关闭、Esc 关闭、方向键/Home/End 移焦点；`SongPlaylistPanel` 的「返回」回主菜单。主菜单保留分组边界、36px 行高、右对齐 96px 上限的副文案。
+    - 队列动作接到 `playerProvider`：下一首插入当前项之后（空队列直接起播并提示「开始播放」），加入队列追尾（空队列只入队不播放）；队列 500 上限在菜单侧兜底，满时插入下一首截掉尾项、追尾提示「播放队列已满」。`ponytail:` 等 state 切片可改时把上限收进 `PlayerController`。
+    - 喜欢接 `likeProvider`（核可用时 `/like`，失败提示；核不可用本地切换并标「（演示）」），在途禁用该行并显示「处理中」。
+    - 「添加/从歌单移除」先在真实接口可用时检查登录（未登录「请先登录」、缺 uid「登录状态异常」，留在主菜单），再在同一浮层切子页。
+    - 查看歌手 / 查看专辑切 `activeViewProvider`（`ZtView.artist` / `album`）并关闭；复制歌曲名、复制链接写系统剪贴板；歌曲信息就地展开歌名/歌手/专辑/时长。
+    - **仍为占位的只有「分享」**：Flutter 侧没有系统分享通道，行尾标「占位」，点击关闭并提示「已生成分享链接（演示）」。
+    - 与 DEV `SongContextMenu.svelte` 的差异：DEV 桌面主菜单只从「下一首播放 / 加入播放队列」起，没有立即播放、复制歌曲名、分享、歌曲信息，也没有单独的「喜欢」副文案；Flutter 保留移动端已有的这些能力，在 DEV 分组基础上增加对应分组。DEV 主菜单的「从歌单移除」在 Flutter 子页走 `playlistWriteActionsProvider.removeTracks`，成功「已从歌单移除」、失败「移除失败」。没有 B 站收藏夹专用菜单和能力（`ZtTrack` 无 source/bvid 区分）。
+  - **手持端**：保持原底部「歌曲操作」底部面板（`_SongContextMenu`，封面/歌名/歌手 · 时长头部 + 关闭按钮 + 移动端分组行），`position` 被忽略。直接调用 `showAddToPlaylistSheet` 的底部面板行为不变。
+- `SongMenuRegion({required ZtTrack track, required Widget child})` — 给桌面行包右键入口：`GestureDetector.onSecondaryTapDown` 取 `globalPosition` 调 `showSongContextMenu`；左键与长按不变。`TrackTile` 已用；其他行（如播放页）可复用。
+- `SongPlaylistPanel({required ZtTrack track, required SongPlaylistPanelMode mode, required VoidCallback onBack, required ValueChanged<String> onToast})` — DEV `SongPlaylistPanel.svelte` 的桌面内嵌形态，`mode = add | remove`；与直接打开的 `showAddToPlaylistSheet` 分离，**不含「新建歌单」行**（DEV 面板没有；建单仍在旧的直接面板路径）。
+  - 核可用：打开即 `myPlaylistsProvider.load()` 拉 `/user/playlist`（服务内按 `creator.userId == uid` 且 `specialType != 5` 过滤，最多列出 80 个）；列表状态行「正在加载歌单…」「没有可用歌单」，失败显示错误与「重试」。点击行调 `playlistActionsProvider.addTrack`（`/playlist/tracks`）或 `playlistWriteActionsProvider.removeTracks`；在途整个列表禁用、当前行副文案「处理中」，`N 首` 保持；成功后菜单回主菜单（DEV 同样 `onBack`）并提示「已添加到歌单」/「已从歌单移除」，失败提示「添加失败」/「移除失败」且留在子页。
+  - 核不可用：列 `ztPlaylists`（我喜欢的音乐 / 每日推荐 / 心动模式 / 漫游模式 / 私人雷达），点击本地提示「已添加到「X」（演示）」/「已从「X」移除（演示）」并回主菜单，不发请求。真实接口可用时未登录/缺 uid 在前置检查挡住，不发请求也不进子页。
+- `Future<void> showAddToPlaylistSheet(BuildContext context, {required ZtTrack track})` — 旧的底部「添加到歌单」面板未改行为：核可用走 myPlaylists + 加歌 + 新建歌单（`createAndAdd`，建单占位、重拉、在途禁用、失败提示）；核不可用列 ztPlaylists、首行新建歌单本地追加、本地勾选。本轮 PC 子页不再复用它的「新建歌单」行。
+- `SongContextStrip({super.key, required ZtTrack track})`（`ConsumerWidget`）— 横向操作条：分享 / 评论 / 喜欢 / 加入歌单（仍打开 `showAddToPlaylistSheet`）/ 更多（打开 `showSongContextMenu`，按钮中心定位）。喜欢状态与菜单共用 `likeProvider`，不改动 `ztTracks`。
+- 接入现状：
+  - `widgets/track_tile.dart` 已包 `SongMenuRegion`，行尾「更多」用 `Builder` 传按钮上下文定位；`widgets/editorial_track_row.dart`、`features/library/library_track_row.dart`、`features/playlist/playlist_track_table.dart`、`features/local_music/local_music_content.dart` 既有 `showSongContextMenu` 调用在 PC 自动切浮层（未在本切片改这些文件）。
+  - **仍存接入缺口**：`pages/player_page.dart` 的 4 处「更多」目前走 `features/player/player_more_menu.dart` 的 `showPlayerMoreMenu`，未引用 `showSongContextMenu` 或 `SongContextStrip`，播放页右键也未包 `SongMenuRegion`；该文件不在本切片可改范围，需要播放页所属切片接「更多」到 `showSongContextMenu` 并包 `SongMenuRegion` 或加 `SongContextStrip`。
+- 面板圆角与 `showPlaylistActionSheet` 一致（`c.surface` + `ZtRadii.xl` 顶部圆角），桌面浮层 `c.elevated` + `ZtRadii.lg`；动效走 `ZtMotion`，减弱动效时入场时长归零。测试：`test/song_menu_desktop_test.dart`。
