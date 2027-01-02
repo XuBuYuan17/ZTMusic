@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/models.dart';
+import '../../state/providers.dart';
+import '../../state/sidebar_pins_provider.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/cover_art.dart';
 import '../../widgets/pressable.dart';
@@ -151,6 +154,24 @@ Future<void> showPlaylistActionSheet(
                       onTap: () => closeThenTip('已复制分享链接（演示）'),
                     ),
                   ],
+                  if (!isBiliFolder && playlist.id.trim().isNotEmpty)
+                    Consumer(builder: (context, ref, _) {
+                      final size = MediaQuery.sizeOf(context);
+                      if (shouldUseMobileLayout(
+                        width: size.width,
+                        height: size.height,
+                        isAndroid: ref.watch(platformProvider) == TargetPlatform.android,
+                      )) return const SizedBox.shrink();
+                      final pinned = ref.watch(sidebarPinsProvider).contains(playlist.id);
+                      return _ActionRow(
+                        icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                        label: pinned ? '取消置顶' : '置顶到侧栏',
+                        onTap: () {
+                          ref.read(sidebarPinsProvider.notifier).toggle(playlist);
+                          closeThenTip(pinned ? '已取消置顶' : '已置顶到侧栏');
+                        },
+                      );
+                    }),
                   _ActionRow(
                     icon: Icons.playlist_play,
                     label: '下一首插播',
