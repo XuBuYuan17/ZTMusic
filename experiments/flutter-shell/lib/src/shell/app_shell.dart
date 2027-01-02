@@ -26,6 +26,8 @@ import '../theme/tokens.dart';
 import 'desktop_sidebar.dart';
 import 'mobile_chrome.dart';
 import 'player_bar.dart';
+import 'window_chrome.dart';
+import 'window_driver.dart';
 
 class AppShell extends ConsumerWidget {
   const AppShell({super.key});
@@ -169,81 +171,90 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
       left: Radius.circular(ZtRadii.lg),
     );
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      body: Row(
-        children: <Widget>[
-          DesktopSidebar(
-            collapsed: _sidebarCollapsed,
-            onToggleCollapsed: () =>
-                setState(() => _sidebarCollapsed = !_sidebarCollapsed),
-          ),
-          // `.app-shell { gap: 8px }`
-          const SizedBox(width: 8),
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: dark ? c.layer : null,
-                gradient: dark
-                    ? null
-                    : LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[c.surface, c.layer],
-                      ),
-                borderRadius: mainRadius,
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: Colors.black.withValues(
-                      alpha: dark ? 0.2 : 0.04,
+    final showWindowChrome = ref.watch(windowChromeSupportedProvider);
+    final Widget shell = Row(
+      children: <Widget>[
+        DesktopSidebar(
+          collapsed: _sidebarCollapsed,
+          onToggleCollapsed: () =>
+              setState(() => _sidebarCollapsed = !_sidebarCollapsed),
+        ),
+        // `.app-shell { gap: 8px }`
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              color: dark ? c.layer : null,
+              gradient: dark
+                  ? null
+                  : LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[c.surface, c.layer],
                     ),
-                    blurRadius: 20,
-                    offset: const Offset(0, 2),
+              borderRadius: mainRadius,
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: dark ? 0.2 : 0.04,
                   ),
-                ],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                children: <Widget>[
-                  Positioned.fill(
-                    child: Padding(
-                      padding: compact
-                          ? const EdgeInsets.fromLTRB(14, 14, 14, 24)
-                          : const EdgeInsets.fromLTRB(
-                              24,
-                              14,
-                              24,
-                              _bottomInset,
-                            ),
-                      child: _DesktopPageHost(
-                        active: active,
-                        opened: opened,
-                        chatPeer: ref.watch(openedChatProvider),
-                      ),
+                  blurRadius: 20,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: Padding(
+                    padding: compact
+                        ? const EdgeInsets.fromLTRB(14, 14, 14, 24)
+                        : const EdgeInsets.fromLTRB(
+                            24,
+                            14,
+                            24,
+                            _bottomInset,
+                          ),
+                    child: _DesktopPageHost(
+                      active: active,
+                      opened: opened,
+                      chatPeer: ref.watch(openedChatProvider),
                     ),
                   ),
-                  // `.player-bar-wrap`：left 12+侧栏+10 相对窗口，换算到主区内部即 left 14 / right 12。
-                  // heightFactor 1.0 让对齐盒只占条高，否则它会吃满剩余高度把条子顶到中间。
-                  Positioned(
-                    left: compact ? 0 : 14,
-                    right: compact ? 0 : 12,
-                    bottom: compact ? 0 : 24,
-                    child: Align(
-                      heightFactor: 1.0,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: PlayerBar.maxWidth,
-                        ),
-                        child: const PlayerBar(),
+                ),
+                // `.player-bar-wrap`：left 12+侧栏+10 相对窗口，换算到主区内部即 left 14 / right 12。
+                // heightFactor 1.0 让对齐盒只占条高，否则它会吃满剩余高度把条子顶到中间。
+                Positioned(
+                  left: compact ? 0 : 14,
+                  right: compact ? 0 : 12,
+                  bottom: compact ? 0 : 24,
+                  child: Align(
+                    heightFactor: 1.0,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: PlayerBar.maxWidth,
                       ),
+                      child: const PlayerBar(),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+    return Scaffold(
+      backgroundColor: c.bg,
+      body: showWindowChrome
+          ? Column(
+              children: <Widget>[
+                const ZtWindowTitleBar(),
+                Expanded(child: shell),
+              ],
+            )
+          : shell,
     );
   }
 }
