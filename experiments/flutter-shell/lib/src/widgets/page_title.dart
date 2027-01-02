@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
+import 'brand_icon.dart';
 
 /// 页面大标题。手持端在标题上方显示「哲听」品牌行；二级页显示返回按钮。
 class ZtPageTitle extends StatelessWidget {
@@ -31,15 +32,7 @@ class ZtPageTitle extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(5),
-                    gradient: LinearGradient(colors: [c.accent, c.accent.withValues(alpha: 0.7)]),
-                  ),
-                  child: const Icon(Icons.graphic_eq, size: 12, color: Colors.white),
-                ),
+                const ZtBrandIcon(size: 18, radius: 5),
                 const SizedBox(width: 6),
                 Text(
                   '哲听',

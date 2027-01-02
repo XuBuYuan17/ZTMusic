@@ -7,6 +7,7 @@ import '../state/account_providers.dart';
 import '../state/providers.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
+import '../widgets/brand_icon.dart';
 import '../widgets/pressable.dart';
 
 /// 单一伸缩进度驱动标签，不散落各自独立的动画状态。
@@ -695,27 +696,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
         account.loggedIn ? account.avatarUrl?.trim() : null;
     final double markSize = ui.lerpDouble(30, 32, progress)!;
 
-    Widget fallbackMark = Container(
-      width: markSize,
-      height: markSize,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(ZtRadii.sm),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[c.accent, c.accent.withValues(alpha: 0.6)],
-        ),
-      ),
-      child: const Text(
-        '哲',
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-        ),
-      ),
-    );
+    Widget fallbackMark = ZtBrandIcon(size: markSize);
 
     final Widget mark = (avatarUrl == null || avatarUrl.isEmpty)
         ? fallbackMark

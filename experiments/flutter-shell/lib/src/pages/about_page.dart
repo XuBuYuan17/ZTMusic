@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
+import '../widgets/brand_icon.dart';
 import '../widgets/page_title.dart';
 import '../widgets/pressable.dart';
 
@@ -234,20 +235,7 @@ class _AboutPageState extends State<AboutPage> {
       padding: EdgeInsets.fromLTRB(2, 6, 2, mobile ? 14 : 20),
       child: Row(
         children: [
-          Container(
-            width: iconSize,
-            height: iconSize,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(iconSize * 0.24),
-              // 原版 `--accent-gradient`：135deg #ff3b30 → #e60012。
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFFFF3B30), Color(0xFFE60012)],
-              ),
-            ),
-            child: Icon(Icons.graphic_eq, color: Colors.white, size: iconSize * 0.45),
-          ),
+          ZtBrandIcon(size: iconSize, radius: iconSize * 0.24),
           SizedBox(width: mobile ? 14 : 18),
           Expanded(
             child: Column(

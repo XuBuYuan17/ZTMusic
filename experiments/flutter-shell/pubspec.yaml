@@ -17,6 +17,7 @@ dependencies:
   path_provider: ^2.1.5
   zt_player:
     path: packages/zt_player
+  window_manager: ^0.7.2
 
 dev_dependencies:
   flutter_test:
@@ -24,3 +25,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/app_icon.png

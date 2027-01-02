@@ -8,6 +8,7 @@ import '../../native/zt_core.dart';
 import '../../state/account_providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/brand_icon.dart';
 import '../../widgets/page_title.dart';
 import '../../widgets/pressable.dart';
 import '../settings/settings_kit.dart';
@@ -360,20 +361,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget _brand(ZtColors c) {
     return Column(
       children: [
-        Container(
-          width: 64,
-          height: 64,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [c.accent, c.accent.withValues(alpha: 0.7)],
-            ),
-          ),
-          child: const Icon(Icons.graphic_eq, color: Colors.white, size: 34),
-        ),
+        const ZtBrandIcon(size: 64, radius: 18),
         const SizedBox(height: 12),
         Text(
           '哲听',
