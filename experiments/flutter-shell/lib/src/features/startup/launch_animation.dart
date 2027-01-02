@@ -1,24 +1,25 @@
+import 'dart:async' show Timer;
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
+import 'launch_mark.dart';
+import 'launch_particles.dart';
+import 'launch_timeline.dart';
 
-/// 取 [value] 在 [begin]–[end] 区间内的归一化进度（0.0–1.0）。
-double _phase(double value, double begin, double end) {
-  if (end <= begin) return value >= end ? 1 : 0;
-  return ((value - begin) / (end - begin)).clamp(0.0, 1.0).toDouble();
-}
-
-/// 启动动画：品牌方块 logo + 「哲听」标题 + 副标题依次渐显上移，随后整体淡出。
-///
-/// 用作全屏覆盖层（放在 `Stack` 顶层，App 主体在其下方），播完或点击任意位置后
-/// 回调 [LaunchAnimation.onFinished]，由上层移除自己。系统开启「减少动态效果」时
-/// 不播放动画，首帧后立即回调。
+/// 启动动画（冷启动首页覆盖层），1:1 对照
+/// `origin/DEV:src/lib/components/LaunchAnimation.svelte` + `launch/*`：
+/// 01 拉弦（0ms）→ 02 折纸（520ms）→ 03 音刃（1250ms，纸屑喷发）→ 04 落位（1880ms），
+/// 2700ms 播完，随后 240ms 淡出卸载；同一会话二次挂载 / `?launch` 规则与 reduced-motion 同样对齐。
+/// 点击任意位置或按 Enter / Space / Esc 跳过。
 class LaunchAnimation extends ConsumerStatefulWidget {
   const LaunchAnimation({super.key, this.onFinished});
 
-  /// 动画结束（或被跳过）时回调，只会触发一次。
+  /// 动画结束（或被跳过 / 淡出完成）时回调，只会触发一次。
   final VoidCallback? onFinished;
 
   @override
@@ -26,186 +27,225 @@ class LaunchAnimation extends ConsumerStatefulWidget {
 }
 
 class _LaunchAnimationState extends ConsumerState<LaunchAnimation>
-    with SingleTickerProviderStateMixin {
-  static const Duration _total = Duration(milliseconds: 1600);
-  static const Duration _skipTail = Duration(milliseconds: 200);
+    with TickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: kLaunchTotalMs),
+  )
+    ..addListener(_onTimelineTick)
+    ..addStatusListener(_onTimelineStatus);
+  late final AnimationController _outroController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: kLaunchOutroMs),
+  )..addStatusListener(_onOutroStatus);
+  late final CurvedAnimation _outroOpacity = CurvedAnimation(
+    parent: _outroController,
+    curve: Curves.easeInOutCubic,
+  );
+  late final Listenable _repaint =
+      Listenable.merge(<Listenable>[_controller, _outroController]);
 
-  late final AnimationController _controller;
-  bool _finished = false;
-  bool _reduced = false;
+  bool _quick = false;
+  bool _finishing = false;
+  bool _completed = false;
+  bool _burstFired = false;
+  bool _motionFinishScheduled = false;
+  int _burst = 0;
+  Timer? _quickTimer;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: _total)
-      ..addStatusListener(_onStatus);
-    // 首帧之后再判断减少动态，避免在 initState 里读 MediaQuery。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (ZtMotion.reduced(context)) {
-        _reduced = true;
-        _finish();
-      } else if (!_controller.isAnimating) {
-        _controller.forward();
-      }
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
   @override
   void dispose() {
-    _controller.removeStatusListener(_onStatus);
+    _quickTimer?.cancel();
+    _controller.removeListener(_onTimelineTick);
+    _controller.removeStatusListener(_onTimelineStatus);
+    _outroController.removeStatusListener(_onOutroStatus);
+    _outroOpacity.dispose();
     _controller.dispose();
+    _outroController.dispose();
     super.dispose();
   }
 
-  void _onStatus(AnimationStatus status) {
+  void _start() {
+    if (!mounted || _completed) return;
+    if (ZtMotion.reduced(context)) {
+      _complete();
+      return;
+    }
+    final bool force = Uri.base.queryParameters.containsKey('launch');
+    if (!force && hasPlayedLaunch()) {
+      setState(() => _quick = true);
+      _quickTimer =
+          Timer(const Duration(milliseconds: kLaunchQuickMs), _finish);
+      return;
+    }
+    markLaunchPlayed();
+    _controller.forward();
+  }
+
+  void _onTimelineTick() {
+    final double elapsed = _controller.value * kLaunchTotalMs;
+    if (!_burstFired && elapsed >= kLaunchStage3At) {
+      _burstFired = true;
+      setState(() => _burst += 1);
+    }
+  }
+
+  void _onTimelineStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed) _finish();
   }
 
+  void _onOutroStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _complete();
+  }
+
+  /// 播完 / 跳过 / reduced-motion 切换：开始 240ms 淡出（reduced 下瞬切）。
   void _finish() {
-    if (_finished) return;
-    _finished = true;
+    if (_finishing || _completed) return;
+    if (!mounted || ZtMotion.reduced(context)) {
+      _complete();
+      return;
+    }
+    setState(() => _finishing = true);
+    _outroController.forward(from: 0);
+  }
+
+  void _complete() {
+    if (_completed) return;
+    _completed = true;
+    _quickTimer?.cancel();
+    _controller.stop();
     widget.onFinished?.call();
   }
 
-  /// 点击任意位置：补一段短淡出收尾，不硬切。animateTo 播完会触发 completed 回调。
-  void _skip() {
-    if (_finished || _reduced) return;
-    _controller.animateTo(
-      1.0,
-      duration: _skipTail,
-      curve: ZtMotion.standard,
-    );
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // 按住不放的连发是 KeyRepeatEvent，不会命中这里。
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final LogicalKeyboardKey key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.escape) {
+      _finish();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = ZtColors.of(context).accent;
-    return RepaintBoundary(
-      child: Semantics(
-        label: '正在启动哲听',
-        child: ExcludeSemantics(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _skip,
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final reduced = _reduced || ZtMotion.reduced(context);
-                final t = reduced ? 1.0 : _controller.value;
-                final mark =
-                    ZtMotion.standard.transform(_phase(t, 0.0, 0.28));
-                final title =
-                    ZtMotion.standard.transform(_phase(t, 0.24, 0.52));
-                final subtitle =
-                    ZtMotion.standard.transform(_phase(t, 0.40, 0.66));
-                final hint = ZtMotion.standard.transform(_phase(t, 0.62, 0.80));
-                final note =
-                    ZtMotion.emphasized.transform(_phase(t, 0.14, 0.44));
-                final exit = reduced
-                    ? 1.0
-                    : 1.0 -
-                        ZtMotion.emphasized.transform(_phase(t, 0.82, 1.0));
-
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xFF07090F),
-                            Color(0xFF101528),
-                            Color(0xFF1B1130),
-                          ],
-                          stops: [0.0, 0.55, 1.0],
-                        ),
-                      ),
-                    ),
-                    Center(
-                      child: Opacity(
-                        opacity: exit,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Transform.translate(
-                              offset: const Offset(0, -6) * (1 - mark),
-                              child: Transform.scale(
-                                scale: 0.86 + 0.14 * mark,
-                                child: _BrandMark(
-                                  accent: accent,
-                                  ring: mark,
-                                  note: note,
+    final ZtColors c = ZtColors.of(context);
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final bool reduced = ZtMotion.reduced(context);
+    if (reduced && !_completed && !_motionFinishScheduled) {
+      _motionFinishScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _finish();
+      });
+    }
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _finish,
+          child: Semantics(
+            label: '正在启动哲听',
+            container: true,
+            child: ExcludeSemantics(
+              // 覆盖层在 Material 祖先之外，补一层透明 Material 避免文字落到默认错误样式（黄色下划线）。
+              child: Material(
+                type: MaterialType.transparency,
+                child: AnimatedBuilder(
+                  animation: _repaint,
+                  builder: (context, _) {
+                    final double fade =
+                        _finishing ? 1 - _outroOpacity.value : 1.0;
+                    final double elapsed = _quick
+                        ? kLaunchTotalMs.toDouble()
+                        : _controller.value * kLaunchTotalMs;
+                    return Opacity(
+                      opacity: fade,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final Size size = constraints.biggest;
+                          final double gap =
+                              (size.height * 0.014).clamp(6.0, 14.0);
+                          final double markSize = math.min(
+                            math.min(size.width * 0.72, size.height * 0.40),
+                            300.0,
+                          );
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: <Widget>[
+                              ColoredBox(color: c.bg),
+                              RepaintBoundary(
+                                child: CustomPaint(
+                                  painter: _LaunchDotsPainter(
+                                    color: dark
+                                        ? const Color(0x06FFFFFF)
+                                        : const Color(0x08000000),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 26),
-                            Opacity(
-                              opacity: title,
-                              child: Transform.translate(
-                                offset: const Offset(0, 8) * (1 - title),
-                                child: const Padding(
-                                  padding: EdgeInsets.only(left: 9),
-                                  child: Text(
-                                    '哲听',
-                                    style: TextStyle(
-                                      fontSize: 30,
-                                      height: 1.1,
-                                      fontWeight: FontWeight.w500,
-                                      letterSpacing: 9,
-                                      color: Color(0xF2F5F6FF),
+                              LaunchParticles(
+                                burst: _burst,
+                                accent: c.accent,
+                                paper: c.elevated,
+                                enabled: !_quick && !reduced,
+                              ),
+                              if (!_quick)
+                                RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: _LaunchThreadsPainter(
+                                      elapsedMs: elapsed,
+                                      accent: c.accent,
+                                    ),
+                                  ),
+                                ),
+                              SafeArea(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 24),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        LaunchMark(
+                                          size: markSize,
+                                          elapsedMs: elapsed,
+                                          quick: _quick,
+                                          accent: c.accent,
+                                          line: c.divider,
+                                          paperFill: c.elevated,
+                                        ),
+                                        SizedBox(height: gap),
+                                        _LaunchBrand(
+                                          viewportWidth: size.width,
+                                          elapsedMs: elapsed,
+                                          quick: _quick,
+                                          ink: c.text,
+                                          accent: c.accent,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            Opacity(
-                              opacity: subtitle,
-                              child: Transform.translate(
-                                offset: const Offset(0, 6) * (1 - subtitle),
-                                child: const Padding(
-                                  padding: EdgeInsets.only(left: 1.6),
-                                  child: Text(
-                                    '一个安静的网易云音乐客户端',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      height: 1.4,
-                                      fontWeight: FontWeight.w400,
-                                      letterSpacing: 1.6,
-                                      color: Color(0x99E6E8F5),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          );
+                        },
                       ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 32,
-                      child: Opacity(
-                        opacity: exit * 0.72 * hint,
-                        child: const Center(
-                          child: Text(
-                            '点击任意位置跳过',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              letterSpacing: 0.6,
-                              color: Color(0x8AE6E8F5),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
@@ -214,63 +254,251 @@ class _LaunchAnimationState extends ConsumerState<LaunchAnimation>
   }
 }
 
-/// 品牌标记：渐变圆角方块 + 外圈细环，音符随 [note] 进度浮现。
-class _BrandMark extends StatelessWidget {
-  const _BrandMark({
+/// `LaunchBrand.svelte`：ZTMusic 斜掠入场 + 「哲听」+ 朱砂印章。
+class _LaunchBrand extends StatelessWidget {
+  const _LaunchBrand({
+    required this.viewportWidth,
+    required this.elapsedMs,
+    required this.quick,
+    required this.ink,
     required this.accent,
-    required this.ring,
-    required this.note,
   });
 
+  final double viewportWidth;
+  final double elapsedMs;
+  final bool quick;
+  final Color ink;
   final Color accent;
-  final double ring;
-  final double note;
+
+  static const List<String> _serifFallback = <String>[
+    'Noto Serif SC',
+    'Songti SC',
+    'STSong',
+    'SimSun',
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Container(
-          width: 132,
-          height: 132,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.14 * ring),
+    final double ztSize = (viewportWidth * 0.06).clamp(22.0, 26.0);
+    final double ztEase = quick
+        ? 1.0
+        : kLaunchEaseOutExpo
+            .transform(launchPhase(elapsedMs, kLaunchStage4At + 40, 440));
+    final double cnEase = quick
+        ? 1.0
+        : kLaunchEaseOutQuint
+            .transform(launchPhase(elapsedMs, kLaunchStage4At + 140, 380));
+    final double sealEase = quick
+        ? 1.0
+        : kLaunchEaseSnap
+            .transform(launchPhase(elapsedMs, kLaunchStage4At + 240, 340));
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        ClipRect(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: FractionalTranslation(
+              translation: Offset(0, 1.05 * (1 - ztEase)),
+              child: Transform.scale(
+                scaleX: 1.45 + (1 - 1.45) * ztEase,
+                alignment: Alignment.centerLeft,
+                child: Opacity(
+                  opacity: ztEase,
+                  child: Padding(
+                    padding: EdgeInsets.only(left: ztSize * 0.16),
+                    child: Text(
+                      'ZTMusic',
+                      style: TextStyle(
+                        fontSize: ztSize,
+                        fontWeight: FontWeight.w500,
+                        height: 1.15,
+                        letterSpacing: ztSize * 0.16,
+                        color: ink,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
-        Container(
-          width: 92,
-          height: 92,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(ZtRadii.xl),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [accent, const Color(0xFF7A5CFF)],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: accent.withValues(alpha: 0.34 * ring),
-                blurRadius: 44,
-                spreadRadius: 6,
-                offset: const Offset(0, 14),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Opacity(
+              opacity: cnEase,
+              child: Transform.translate(
+                offset: Offset(0, 10 * (1 - cnEase)),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 16 * 0.28),
+                  child: Text(
+                    '哲听',
+                    style: TextStyle(
+                      fontFamily: 'Noto Serif SC',
+                      fontFamilyFallback: _serifFallback,
+                      fontSize: 16,
+                      height: 1.25,
+                      letterSpacing: 16 * 0.28,
+                      color: ink,
+                    ),
+                  ),
+                ),
               ),
-            ],
-          ),
-          child: Opacity(
-            opacity: note,
-            child: Icon(
-              Icons.music_note_outlined,
-              size: 42,
-              color: Colors.white.withValues(alpha: 0.95),
             ),
-          ),
+            const SizedBox(width: 10),
+            Opacity(
+              opacity: sealEase,
+              child: Transform.rotate(
+                angle: -14 * (1 - sealEase) * math.pi / 180,
+                child: Transform.scale(
+                  scale: 1.7 + (1 - 1.7) * sealEase,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: accent, width: 1),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          '哲',
+                          style: TextStyle(
+                            fontFamily: 'Noto Serif SC',
+                            fontFamilyFallback: _serifFallback,
+                            fontSize: 8,
+                            height: 1,
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '音',
+                          style: TextStyle(
+                            fontFamily: 'Noto Serif SC',
+                            fontFamilyFallback: _serifFallback,
+                            fontSize: 8,
+                            height: 1,
+                            color: accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
+}
+
+/// 背景点阵：`::before` 的 radial-gradient 14px 网格（0.7px 圆点）。
+class _LaunchDotsPainter extends CustomPainter {
+  const _LaunchDotsPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()..color = color;
+    for (double y = 7; y < size.height; y += 14) {
+      for (double x = 7; x < size.width; x += 14) {
+        canvas.drawCircle(Offset(x, y), 0.7, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LaunchDotsPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// `.launch-threads`：stage-1 两条朱砂拉弦（viewBox 326x660 拉伸铺满）。
+class _LaunchThreadsPainter extends CustomPainter {
+  const _LaunchThreadsPainter({required this.elapsedMs, required this.accent});
+
+  final double elapsedMs;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (elapsedMs >= kLaunchStage2At) return;
+    canvas.save();
+    canvas.scale(size.width / 326, size.height / 660);
+    _line(
+      canvas,
+      origin: const Offset(-10, 70),
+      end: const Offset(336, 540),
+      delayMs: 0,
+    );
+    _line(
+      canvas,
+      origin: const Offset(336, 90),
+      end: const Offset(-10, 520),
+      delayMs: 40,
+    );
+    canvas.restore();
+  }
+
+  void _line(
+    Canvas canvas, {
+    required Offset origin,
+    required Offset end,
+    required int delayMs,
+  }) {
+    double opacity;
+    double scale;
+    if (elapsedMs < delayMs) {
+      // 规则立即给 opacity: 1，动画延迟期间尚未开始。
+      opacity = 1;
+      scale = 1;
+    } else {
+      final double p = launchPhase(elapsedMs, delayMs.toDouble(), 520);
+      opacity = launchKeyframes(
+        p,
+        kLaunchEaseOutExpo,
+        const <(double, double)>[
+          (0, 0.25),
+          (0.55, 1),
+          (0.8, 0.85),
+          (1, 0.2),
+        ],
+      );
+      scale = launchKeyframes(
+        p,
+        kLaunchEaseOutExpo,
+        const <(double, double)>[
+          (0, 0.04),
+          (0.55, 1.02),
+          (0.8, 1.04),
+          (1, 1.18),
+        ],
+      );
+    }
+    canvas.save();
+    canvas.translate(origin.dx, origin.dy);
+    canvas.scale(scale);
+    canvas.translate(-origin.dx, -origin.dy);
+    canvas.drawLine(
+      origin,
+      end,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15
+        ..strokeCap = StrokeCap.round
+        ..color = accent.withValues(alpha: accent.a * opacity),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _LaunchThreadsPainter oldDelegate) =>
+      oldDelegate.elapsedMs != elapsedMs || oldDelegate.accent != accent;
 }
