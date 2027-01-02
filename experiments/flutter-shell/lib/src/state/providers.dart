@@ -67,7 +67,20 @@ class PlayerState {
   final bool nativeConnected;
   final bool buffering;
 
-  ZtTrack get track => queue[index];
+  /// 队列为空时的占位曲目，避免清空队列后读 `state.track` 越界。
+  static const ZtTrack emptyTrack = ZtTrack(
+    id: '',
+    title: '未在播放',
+    artist: '',
+    album: '',
+    duration: '0:00',
+    coverColors: <Color>[Color(0xFF2C2C2E), Color(0xFF1C1C1E)],
+    coverLabel: '♪',
+  );
+
+  bool get hasTrack => queue.isNotEmpty && index >= 0 && index < queue.length;
+
+  ZtTrack get track => hasTrack ? queue[index] : emptyTrack;
 
   PlayerState copyWith({
     List<ZtTrack>? queue,
@@ -418,6 +431,7 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void togglePlay() {
+    if (!state.hasTrack) return;
     state = state.copyWith(playing: !state.playing);
     _reportMediaPlayback();
     _dispatch(() => state.playing ? _bridge.play() : _bridge.pause());
@@ -432,6 +446,7 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void next() {
+    if (state.queue.isEmpty) return;
     final nextIndex = (state.index + 1) % state.queue.length;
     state = state.copyWith(index: nextIndex, positionMs: 0, durationMs: 0);
     _prepareAndroidQueue();
@@ -440,6 +455,7 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void previous() {
+    if (state.queue.isEmpty) return;
     final prevIndex =
         (state.index - 1 + state.queue.length) % state.queue.length;
     state = state.copyWith(index: prevIndex, positionMs: 0, durationMs: 0);
@@ -488,6 +504,93 @@ class PlayerController extends Notifier<PlayerState> {
     _prepareAndroidQueue();
     _startDesktopCurrent();
     _reportMediaMetadata();
+  }
+
+  /// 按下标移除队列中的单曲；保持当前曲目索引一致，移空时退回空态。
+  bool removeQueueItem(int index) {
+    final List<ZtTrack> current = state.queue;
+    if (index < 0 || index >= current.length) return false;
+    final List<ZtTrack> nextQueue = List<ZtTrack>.of(current)..removeAt(index);
+    if (nextQueue.isEmpty) {
+      clearQueue();
+      return true;
+    }
+    final bool removedCurrent = index == state.index;
+    final int nextIndex = removedCurrent
+        ? index.clamp(0, nextQueue.length - 1).toInt()
+        : (index < state.index ? state.index - 1 : state.index);
+    state = state.copyWith(
+      queue: nextQueue,
+      index: nextIndex,
+      positionMs: removedCurrent ? 0 : state.positionMs,
+      durationMs: removedCurrent ? 0 : state.durationMs,
+    );
+    if (removedCurrent) {
+      _prepareAndroidQueue();
+      _startDesktopCurrent();
+      _reportMediaMetadata();
+    }
+    return true;
+  }
+
+  /// 在指定下标插回曲目（用于移除后撤销），不打断正在播放的曲目。
+  void insertQueueItem(int index, ZtTrack track, {bool select = false}) {
+    final List<ZtTrack> nextQueue = List<ZtTrack>.of(state.queue);
+    final int target = index.clamp(0, nextQueue.length).toInt();
+    final bool wasEmpty = nextQueue.isEmpty;
+    nextQueue.insert(target, track);
+    final int nextIndex = (wasEmpty || select)
+        ? target
+        : (target <= state.index ? state.index + 1 : state.index);
+    state = state.copyWith(
+      queue: nextQueue,
+      index: nextIndex,
+    );
+    if (wasEmpty || select) {
+      _prepareAndroidQueue();
+      _reportMediaMetadata();
+    }
+  }
+
+  /// 拖动或键盘调整队列顺序，同时让当前曲目索引跟随移动。
+  bool moveQueueItem(int from, int to) {
+    final List<ZtTrack> current = state.queue;
+    if (from < 0 ||
+        from >= current.length ||
+        to < 0 ||
+        to >= current.length ||
+        from == to) {
+      return false;
+    }
+    final List<ZtTrack> nextQueue = List<ZtTrack>.of(current);
+    final ZtTrack moved = nextQueue.removeAt(from);
+    nextQueue.insert(to, moved);
+    int nextIndex = state.index;
+    if (from == nextIndex) {
+      nextIndex = to;
+    } else if (from < nextIndex && to >= nextIndex) {
+      nextIndex -= 1;
+    } else if (from > nextIndex && to <= nextIndex) {
+      nextIndex += 1;
+    }
+    state = state.copyWith(queue: nextQueue, index: nextIndex);
+    return true;
+  }
+
+  /// 清空播放队列并停止当前播放。
+  void clearQueue() {
+    state = PlayerState(
+      queue: const <ZtTrack>[],
+      index: -1,
+      playing: false,
+      volume: state.volume,
+    );
+    _dispatch(() => _bridge.pause());
+    _dispatchDesktop((DesktopAudioEngine engine) async {
+      if (!_desktopHasMedia) return;
+      await engine.pause();
+    });
+    _resetMediaSession();
   }
 
   /// 跳到指定进度（毫秒）；本地先更新，Android 上再下发原生 seek，桌面交给引擎。
