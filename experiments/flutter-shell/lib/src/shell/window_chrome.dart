@@ -153,11 +153,16 @@ class _ZtWindowTitleBarState extends ConsumerState<ZtWindowTitleBar> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    // 颜色取自 DEV `--floating-chrome-bg` / `--floating-chrome-border`。
-    final pillFill = dark ? const Color(0xC7202022) : const Color(0xC7F6F5F2);
-    final pillBorder =
-        dark ? Colors.white.withValues(alpha: 0.14) : const Color(0x1A1D1D1F);
+    final c = ZtColors.of(context);
+    // 颜色取自 DEV `--floating-chrome-bg` / `--floating-chrome-border`，随主题插值。
+    final pillFill = c.resolve(
+      dark: const Color(0xC7202022),
+      light: const Color(0xC7F6F5F2),
+    );
+    final pillBorder = c.resolve(
+      dark: Colors.white.withValues(alpha: 0.14),
+      light: const Color(0x1A1D1D1F),
+    );
 
     final dragArea = Listener(
       behavior: HitTestBehavior.opaque,
@@ -270,7 +275,6 @@ class _TitleBarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final duration =
         ZtMotion.effective(context, const Duration(milliseconds: 150));
 
@@ -283,9 +287,10 @@ class _TitleBarButton extends StatelessWidget {
           if (hovered) {
             background = danger
                 ? c.danger
-                : (dark
-                    ? Colors.white.withValues(alpha: 0.14)
-                    : Colors.black.withValues(alpha: 0.08));
+                : c.resolve(
+                    dark: Colors.white.withValues(alpha: 0.14),
+                    light: Colors.black.withValues(alpha: 0.08),
+                  );
           } else {
             background = Colors.transparent;
           }

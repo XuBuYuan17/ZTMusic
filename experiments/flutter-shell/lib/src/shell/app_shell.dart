@@ -161,7 +161,6 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
   @override
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
     // DEV @w1020（使用 1120 外壳边界）：main 24 14 24 24，dock 贴主区底。
     final compact = MediaQuery.sizeOf(context).width < _narrowShellWidth;
     final active = ref.watch(activeViewProvider);
@@ -184,19 +183,20 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: dark ? c.layer : null,
-              gradient: dark
-                  ? null
-                  : LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: <Color>[c.surface, c.layer],
-                    ),
+              // 深色平铺 layer；浅色 surface → layer 竖向渐变；明垮切换时随令牌插值连续过渡。
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  c.resolve(dark: c.layer, light: c.surface),
+                  c.layer,
+                ],
+              ),
               borderRadius: mainRadius,
               boxShadow: <BoxShadow>[
                 BoxShadow(
                   color: Colors.black.withValues(
-                    alpha: dark ? 0.2 : 0.04,
+                    alpha: 0.2 + (0.04 - 0.2) * c.lightFraction,
                   ),
                   blurRadius: 20,
                   offset: const Offset(0, 2),
