@@ -47,7 +47,10 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
   }
 
   /// 报头：原版是 `clamp(32px, 4.6vw, 48px)` 的大标题 + 基线对齐的「聆听手记」+ 下边框。
-  Widget _masthead(ZtColors c) {
+  Widget _masthead(BuildContext context, ZtColors c) {
+    final vw = MediaQuery.sizeOf(context).width;
+    final titleSize =
+        widget.isMobile ? 30.0 : (vw * 0.046).clamp(32.0, 48.0).toDouble();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -60,21 +63,23 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
               Text(
                 '发现',
                 style: TextStyle(
-                  fontSize: widget.isMobile ? 30.0 : 40.0,
+                  fontSize: titleSize,
                   height: 1.15,
                   fontWeight: FontWeight.w700,
                   color: c.text,
                 ),
               ),
-              const SizedBox(width: 14),
-              Text(
-                '聆听手记',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: c.textSecondary,
+              if (!widget.isMobile) ...[
+                const SizedBox(width: 14),
+                Text(
+                  '聆听手记',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: c.textSecondary,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -261,11 +266,11 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
           padding:
               EdgeInsets.fromLTRB(pad, widget.isMobile ? 10.0 : 8.0, pad, 34),
           children: [
-            _masthead(c),
+            _masthead(context, c),
             const SizedBox(height: 22),
             ZtBannerCarousel(
               banners: ztExploreBanners,
-              height: widget.isMobile ? 220.0 : 288.0,
+              height: widget.isMobile ? 220.0 : null,
               onPlay: () =>
                   ref.read(playerProvider.notifier).playQueue(ztTracks),
             ),
