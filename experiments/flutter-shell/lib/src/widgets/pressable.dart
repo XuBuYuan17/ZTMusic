@@ -10,11 +10,12 @@ class ZtPressable extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.pressedScale = 0.97,
+    this.pressedScale = ZtMotion.pressScale,
     this.semanticLabel,
     this.behavior = HitTestBehavior.opaque,
     this.hoverColor,
     this.borderRadius,
+    this.onPressChange,
   });
 
   final Widget child;
@@ -26,54 +27,95 @@ class ZtPressable extends StatefulWidget {
   final Color? hoverColor;
   final BorderRadius? borderRadius;
 
+  /// 组件自身另有局部按压动效（如侧栏只缩放图标）时监听状态。
+  final ValueChanged<bool>? onPressChange;
+
   @override
   State<ZtPressable> createState() => _ZtPressableState();
 }
 
-class _ZtPressableState extends State<ZtPressable> {
+class _ZtPressableState extends State<ZtPressable>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _scaleController = AnimationController(
+    vsync: this,
+    value: 1,
+  );
   bool _pressed = false;
   bool _hovered = false;
 
+  @override
+  void dispose() {
+    _scaleController.dispose();
+    super.dispose();
+  }
+
   void _setPressed(bool value) {
-    if (_pressed == value || widget.onTap == null) return;
-    setState(() => _pressed = value);
+    if (widget.onTap == null) return;
+    if (_pressed == value) return;
+    if (mounted) setState(() => _pressed = value);
+    widget.onPressChange?.call(value);
+    _animateScale(value ? widget.pressedScale : 1);
+  }
+
+  void _animateScale(double target) {
+    if (ZtMotion.reduced(context)) {
+      _scaleController.stop();
+      _scaleController.value = 1;
+      return;
+    }
+    final pressed = target != 1;
+    _scaleController.animateTo(
+      target,
+      duration: pressed ? ZtMotion.press : ZtMotion.release,
+      curve: pressed ? ZtMotion.pressCurve : ZtMotion.releaseCurve,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final reduced = ZtMotion.reduced(context);
+    if (reduced && _scaleController.value != 1) _scaleController.value = 1;
     Widget content = widget.child;
-    if (widget.hoverColor != null && _hovered) {
-      content = DecoratedBox(
-        decoration: BoxDecoration(
-          color: widget.hoverColor,
-          borderRadius: widget.borderRadius,
-        ),
-        child: content,
-      );
-    }
     return Semantics(
       button: widget.onTap != null,
       label: widget.semanticLabel,
       child: MouseRegion(
-        cursor: widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
+        cursor:
+            widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) {
           _setPressed(false);
           setState(() => _hovered = false);
         },
-        child: GestureDetector(
-          behavior: widget.behavior,
-          onTapDown: (_) => _setPressed(true),
-          onTapCancel: () => _setPressed(false),
-          onTapUp: (_) => _setPressed(false),
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
-          child: AnimatedScale(
-            scale: _pressed && !reduced ? widget.pressedScale : 1.0,
-            duration: reduced ? Duration.zero : const Duration(milliseconds: 110),
-            curve: Curves.easeOut,
-            child: content,
+        child: Listener(
+          // Raw pointer feedback is synchronous. onTapDown can wait for the
+          // gesture arena (100ms on Flutter), missing DEV's 90ms press timing.
+          onPointerDown: (_) => _setPressed(true),
+          onPointerUp: (_) => _setPressed(false),
+          onPointerCancel: (_) => _setPressed(false),
+          child: GestureDetector(
+            behavior: widget.behavior,
+            onTapCancel: () => _setPressed(false),
+            onTapUp: (_) => _setPressed(false),
+            onLongPressStart: (_) => _setPressed(true),
+            onLongPressEnd: (_) => _setPressed(false),
+            onLongPressCancel: () => _setPressed(false),
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            child: ScaleTransition(
+              scale: _scaleController,
+              child: AnimatedContainer(
+                duration: ZtMotion.effective(context, ZtMotion.fast),
+                curve: ZtMotion.outExpo,
+                decoration: BoxDecoration(
+                  color: widget.hoverColor != null && _hovered
+                      ? widget.hoverColor
+                      : Colors.transparent,
+                  borderRadius: widget.borderRadius,
+                ),
+                child: content,
+              ),
+            ),
           ),
         ),
       ),

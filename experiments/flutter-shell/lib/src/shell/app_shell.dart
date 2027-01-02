@@ -38,9 +38,37 @@ class AppShell extends ConsumerWidget {
       height: size.height,
       isAndroid: platform == TargetPlatform.android,
     );
-    // 全局键盘快捷键，对照原仓库 `app/keyboard-shortcuts.ts`：
-    // Ctrl/Cmd+K 搜索浮层；空格/K 播放暂停；←/→ 上一首/下一首；↑/↓ 音量；M 静音；? 快捷键帮助。
-    // 文本输入框聚焦时全部忽略。
+    // 全局快捷键放在桌面/手持双侧外壳之上：侧栏品牌按钮再生的
+    // FocusScope/overlay 不得让 Ctrl/Cmd+K、播放键或文本输入守卫旁路。
+    return _AppKeyboardShortcuts(
+      isMobile: mobile,
+      child: mobile ? const _MobileShell() : const _DesktopShell(),
+    );
+  }
+}
+
+class _AppKeyboardShortcuts extends ConsumerStatefulWidget {
+  const _AppKeyboardShortcuts({required this.isMobile, required this.child});
+
+  final bool isMobile;
+  final Widget child;
+
+  @override
+  ConsumerState<_AppKeyboardShortcuts> createState() =>
+      _AppKeyboardShortcutsState();
+}
+
+class _AppKeyboardShortcutsState extends ConsumerState<_AppKeyboardShortcuts> {
+  void _openSearch() {
+    if (_isEditingText()) return;
+    showSearchOverlay(context, isMobile: widget.isMobile);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    /// 全局键盘快捷键，对照原仓库 `app/keyboard-shortcuts.ts`：
+    /// Ctrl/Cmd+K 搜索浮层；空格/K 播放暂停；←/→ 上一首/下一首；↑/↓ 音量；M 静音；? 快捷键帮助。
+    /// 文本输入框聚焦时全部忽略。
     final player = ref.read(playerProvider.notifier);
     void guarded(void Function() action) {
       if (_isEditingText()) return;
@@ -49,12 +77,9 @@ class AppShell extends ConsumerWidget {
 
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => guarded(
-              () => showSearchOverlay(context, isMobile: mobile),
-            ),
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () => guarded(
-              () => showSearchOverlay(context, isMobile: mobile),
-            ),
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openSearch,
         const SingleActivator(LogicalKeyboardKey.space): () =>
             guarded(player.togglePlay),
         const SingleActivator(LogicalKeyboardKey.keyK): () =>
@@ -74,7 +99,7 @@ class AppShell extends ConsumerWidget {
       },
       child: Focus(
         autofocus: true,
-        child: mobile ? const _MobileShell() : const _DesktopShell(),
+        child: widget.child,
       ),
     );
   }
@@ -92,7 +117,8 @@ void _showShortcutHelp(BuildContext context) {
     ..hideCurrentSnackBar()
     ..showSnackBar(
       const SnackBar(
-        content: Text('快捷键：空格/K 播放暂停 · ←/→ 上一首/下一首 · ↑/↓ 音量 · M 静音 · Ctrl+K 搜索 · ? 帮助'),
+        content: Text(
+            '快捷键：空格/K 播放暂停 · ←/→ 上一首/下一首 · ↑/↓ 音量 · M 静音 · Ctrl+K 搜索 · ? 帮助'),
       ),
     );
 }
@@ -133,6 +159,8 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
   Widget build(BuildContext context) {
     final c = ZtColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // DEV @w1020（使用 1120 外壳边界）：main 24 14 24 24，dock 贴主区底。
+    final compact = MediaQuery.sizeOf(context).width < _narrowShellWidth;
     final active = ref.watch(activeViewProvider);
     final opened = ref.watch(openedPlaylistProvider);
     // `.main-area`：深色是平铺 rgba(20,20,20,.86)，浅色是 surface → layer 的竖向渐变。
@@ -178,12 +206,14 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
                 children: <Widget>[
                   Positioned.fill(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        24,
-                        14,
-                        24,
-                        _bottomInset,
-                      ),
+                      padding: compact
+                          ? const EdgeInsets.fromLTRB(14, 14, 14, 24)
+                          : const EdgeInsets.fromLTRB(
+                              24,
+                              14,
+                              24,
+                              _bottomInset,
+                            ),
                       child: _PageTransition(
                         transitionKey: '${active.name}-${opened?.id ?? ''}',
                         child: _pageFor(context, ref, active, mobile: false),
@@ -193,9 +223,9 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
                   // `.player-bar-wrap`：left 12+侧栏+10 相对窗口，换算到主区内部即 left 14 / right 12。
                   // heightFactor 1.0 让对齐盒只占条高，否则它会吃满剩余高度把条子顶到中间。
                   Positioned(
-                    left: 14,
-                    right: 12,
-                    bottom: 24,
+                    left: compact ? 0 : 14,
+                    right: compact ? 0 : 12,
+                    bottom: compact ? 0 : 24,
                     child: Align(
                       heightFactor: 1.0,
                       child: ConstrainedBox(
@@ -278,11 +308,11 @@ class _PageTransition extends StatefulWidget {
 
 class _PageTransitionState extends State<_PageTransition>
     with SingleTickerProviderStateMixin {
-  static const Duration _duration = Duration(milliseconds: 300);
-  static const Duration _reducedDuration = Duration(milliseconds: 100);
-  static const Curve _curve = Cubic(0.2, 0.8, 0.2, 1);
-  static const double _slideX = 16.0;
-  static const double _fromOpacity = 0.3;
+  static const Duration _duration = ZtMotion.page;
+  static const Duration _reducedDuration = ZtMotion.pageReduced;
+  static const Curve _curve = ZtMotion.pageCurve;
+  static const double _slideX = ZtMotion.pageOffset;
+  static const double _fromOpacity = ZtMotion.pageInitialOpacity;
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -352,7 +382,8 @@ class _PageTransitionState extends State<_PageTransition>
       opacity: Tween<double>(begin: _fromOpacity, end: 1.0).animate(_t),
       child: AnimatedBuilder(
         animation: _t,
-        child: KeyedSubtree(key: ValueKey(widget.transitionKey), child: widget.child),
+        child: KeyedSubtree(
+            key: ValueKey(widget.transitionKey), child: widget.child),
         builder: (context, child) => reduced
             ? child!
             : Transform.translate(

@@ -1,30 +1,63 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 
-/// apple-design 动效参数：工具性动效起步克制、无明显过冲；惯性 / 选择类交互可用适度弹性。
-/// 所有时长经过 [effective] 换算，尊重系统「减少动态效果」。
-class ZtMotion {
+/// 动效角色：逐项取自 `origin/DEV:src/app.css` 与 `lib/app/motion-tokens.ts`。
+/// 不把不同表面强行压成同一时长；组件只引用语义角色，不写死 CSS 数值。
+abstract final class ZtMotion {
+  // app.css：--dur-fast / --dur-base / --dur-slow / --dur-slower。
   static const Duration fast = Duration(milliseconds: 160);
+  static const Duration base = Duration(milliseconds: 240);
+  static const Duration slow = Duration(milliseconds: 320);
+  static const Duration slower = Duration(milliseconds: 480);
+
+  /// 移动端 tab 的原生时长；保留旧引用名，避免把日历组件误套 PC 时长。
   static const Duration medium = Duration(milliseconds: 260);
-  static const Duration slow = Duration(milliseconds: 420);
 
-  static const Curve standard = Curves.easeOutCubic;
-  static const Curve emphasized = Cubic(0.2, 0.0, 0.0, 1.0);
+  // desktopMotionTiming：desktop-motion.ts 会在菜单退出时用 180ms。
+  static const Duration press = Duration(milliseconds: 90);
+  static const Duration release = Duration(milliseconds: 280);
+  static const Duration menu = Duration(milliseconds: 220);
+  static const Duration menuExit = Duration(milliseconds: 180);
+  static const Duration panel = Duration(milliseconds: 320);
+  static const Duration panelExit = Duration(milliseconds: 220);
+  static const Duration page = Duration(milliseconds: 300);
+  static const Duration lyrics = Duration(milliseconds: 480);
+  static const Duration gestureReturn = Duration(milliseconds: 360);
+  static const Duration sidebarIndicator = Duration(milliseconds: 280);
+  static const Duration sidebarIconPress = Duration(milliseconds: 180);
+  static const Duration pageReduced = Duration(milliseconds: 100);
 
-  /// 临界阻尼弹簧（ζ = 1），位置类交接不起跳。
-  static final SpringDescription gentleSpring =
-      SpringDescription.withDampingRatio(mass: 1, stiffness: 225, ratio: 1.0);
+  // mobileSheetTiming。
+  static const Duration sheetEnter = Duration(milliseconds: 420);
+  static const Duration sheetExit = Duration(milliseconds: 300);
+  static const Duration sheetBackdrop = Duration(milliseconds: 240);
 
-  /// 轻微过冲，用于有明确目的的选择态切换（如选中指示块）。
-  static final SpringDescription selectionSpring = SpringDescription.withDampingRatio(
-    mass: 1,
-    stiffness: 260,
-    ratio: 0.86,
-  );
+  // app.css：--ease-*。
+  static const Curve standard = Cubic(0.25, 0.46, 0.45, 0.94);
+  static const Curve outExpo = Cubic(0.22, 1, 0.36, 1);
+  static const Curve inOut = Cubic(0.4, 0, 0.2, 1);
+  static const Curve emphasized = Cubic(0.32, 0, 0.38, 1);
+  static const Curve exit = Cubic(0.4, 0, 0.8, 1);
+  static const Curve spring = outExpo;
+  static const Curve springSoft = outExpo;
 
+  // desktop-motion.ts：页面、面板与手势使用各自的曲线。
+  static const Curve pageCurve = Cubic(0.2, 0.8, 0.2, 1);
+  static const Curve panelEnter = Cubic(0.2, 0, 0, 1);
+  static const Curve panelExitCurve = Cubic(0.32, 0, 0.2, 1);
+  static const Curve gestureReturnCurve = Cubic(0.22, 0.8, 0.2, 1);
+
+  static const Curve pressCurve = Curves.easeOut;
+  static const Curve releaseCurve = outExpo;
+  static const double pressScale = 0.97;
+  static const double cardPressScale = 0.985;
+  static const double pageOffset = 16;
+  static const double pageInitialOpacity = 0.3;
+
+  /// Reduced-motion 对齐 CSS 全局 .01ms；页面按 desktop-motion 保留 100ms 淡入。
   static Duration effective(BuildContext context, Duration duration) {
-    return MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+    return reduced(context) ? Duration.zero : duration;
   }
 
-  static bool reduced(BuildContext context) => MediaQuery.disableAnimationsOf(context);
+  static bool reduced(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context);
 }

@@ -20,13 +20,12 @@ class ZtExperimentApp extends ConsumerWidget {
       theme: buildZtTheme(Brightness.light),
       darkTheme: buildZtTheme(Brightness.dark),
       themeMode: mode,
-      themeAnimationDuration: ZtMotion.medium,
-      themeAnimationCurve: ZtMotion.emphasized,
+      themeAnimationDuration: ZtMotion.slower,
+      themeAnimationCurve: ZtMotion.inOut,
       home: const _LaunchGate(),
     );
   }
 }
-
 
 /// 启动门：先盖一层品牌进场动画（可点击跳过），结束后移除露出外壳。
 /// `flutter test` 下直接渲染外壳，避免动画文本干扰 widget 测试与拖慢用例。

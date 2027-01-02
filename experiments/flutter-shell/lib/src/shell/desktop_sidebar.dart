@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,16 @@ import '../state/providers.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/pressable.dart';
+
+/// 单一伸缩进度驱动标签，不散落各自独立的动画状态。
+/// 展开：DEV 延迟 80ms、160ms 淡入；折叠：120ms 淡出。
+double sidebarLabelOpacity(double progress, {required bool expanding}) {
+  if (expanding) {
+    return ZtMotion.standard
+        .transform(((progress - 0.25) / 0.5).clamp(0.0, 1.0));
+  }
+  return (progress * 320 / 120).clamp(0.0, 1.0);
+}
 
 /// PC 外壳左侧导航栏。
 ///
@@ -85,7 +97,17 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
 
   double _pillTop = 0;
   double _pillHeight = _pillBaseHeight;
+  String? _pressedItem;
   bool _pillReady = false;
+  bool _expanding = true;
+
+  @override
+  void didUpdateWidget(covariant DesktopSidebar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.collapsed != widget.collapsed) {
+      _expanding = oldWidget.collapsed;
+    }
+  }
 
   GlobalKey _itemKey(String id) => _itemKeys.putIfAbsent(id, () => GlobalKey());
 
@@ -303,19 +325,16 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
       ];
 
   void _scheduleSync(String? activeId) {
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _syncPill(activeId));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncPill(activeId));
   }
 
   /// 对照原版 `syncPill`：高亮块跟选中项的实际 offsetTop / offsetHeight 走。
   void _syncPill(String? activeId) {
     if (!mounted) return;
-    final stackBox =
-        _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
     final itemBox = activeId == null
         ? null
-        : _itemKeys[activeId]?.currentContext?.findRenderObject()
-            as RenderBox?;
+        : _itemKeys[activeId]?.currentContext?.findRenderObject() as RenderBox?;
     if (stackBox == null ||
         itemBox == null ||
         !stackBox.hasSize ||
@@ -343,8 +362,8 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
     final account = ref.watch(accountProvider);
     final int unread = ref.watch(notificationUnreadProvider);
     final bool collapsed = widget.collapsed;
-    final double width = DesktopSidebar.widthFor(
-      collapsed: collapsed,
+    final double expandedWidth = DesktopSidebar.widthFor(
+      collapsed: false,
       windowWidth: MediaQuery.sizeOf(context).width,
     );
 
@@ -360,210 +379,206 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
     final String? activeId = activeItem?.id;
     if (activeId != null) _scheduleSync(activeId);
 
-    return Container(
-      width: width,
-      decoration: BoxDecoration(
-        // `.sidebar` 的竖向渐变；贴窗口左缘，只有右侧圆角。
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[c.surface, c.layer],
-        ),
-        borderRadius: const BorderRadius.horizontal(
-          right: Radius.circular(ZtRadii.lg),
-        ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.4 : 0.08),
-            blurRadius: dark ? 32 : 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          _brand(c, account, collapsed),
-          Expanded(
-            child: TooltipTheme(
-              data: TooltipThemeData(
-                preferBelow: false,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: c.elevated,
-                  borderRadius: BorderRadius.circular(ZtRadii.sm),
-                  border: Border.all(color: c.divider),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.18),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                textStyle: TextStyle(
-                  color: c.text,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: collapsed ? 0 : 1),
+      duration: ZtMotion.effective(context, ZtMotion.slow),
+      curve: ZtMotion.outExpo,
+      builder: (context, progress, _) {
+        final labelOpacity = sidebarLabelOpacity(
+          progress,
+          expanding: _expanding,
+        );
+        return Container(
+          // FlClash 模式：宽度只由这一份 progress 驱动，通道内始终按展开宽布局。
+          width: ui.lerpDouble(
+              DesktopSidebar.collapsedWidth, expandedWidth, progress),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: dark
+                  ? <Color>[const Color(0xF51E1E20), const Color(0xF0141416)]
+                  : <Color>[const Color(0xF5F9F8F5), const Color(0xEBF0EEE9)],
+            ),
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(ZtRadii.lg),
+            ),
+            border: Border.all(color: c.divider),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: dark ? const Color(0x3D000000) : const Color(0x0A141416),
+                blurRadius: 20,
+                offset: const Offset(0, 4),
               ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-                child: Stack(
-                  key: _stackKey,
-                  children: <Widget>[
-                    AnimatedPositioned(
-                      // 首次落位直接出现在目标位置，不从中途滑入；后续切页才走 280ms 过渡。
-                      key: ValueKey<bool>(_pillReady),
-                      left: 2,
-                      right: 2,
-                      top: _pillTop,
-                      height: _pillHeight,
-                      duration: ZtMotion.effective(
-                        context,
-                        const Duration(milliseconds: 280),
-                      ),
-                      curve: ZtMotion.emphasized,
-                      child: AnimatedOpacity(
-                        opacity: _pillReady ? 1.0 : 0.0,
-                        duration:
-                            ZtMotion.effective(context, ZtMotion.fast),
-                        child: _pill(c),
-                      ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _brand(c, account, collapsed, progress, labelOpacity),
+              Expanded(
+                child: TooltipTheme(
+                  data: TooltipThemeData(
+                    preferBelow: false,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: c.elevated,
+                      borderRadius: BorderRadius.circular(ZtRadii.sm),
+                      border: Border.all(color: c.divider),
+                      boxShadow: ZtShadows.md(dark: dark),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    textStyle: TextStyle(
+                      color: c.text,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                    child: Stack(
+                      key: _stackKey,
                       children: <Widget>[
-                        _groupLabel(c, '资料库',
-                            collapsed: collapsed, isFirst: true),
-                        for (final item in libraryItems)
-                          _item(c, item, item.view == active, collapsed, unread),
-                        _groupLabel(c, '设置',
-                            collapsed: collapsed, isFirst: false),
-                        for (final item in settingsItems)
-                          _item(c, item, item.view == active, collapsed, unread),
+                        if (_pillReady)
+                          _SelectionPill(
+                            top: _pillTop,
+                            height: _pillHeight,
+                            colors: c,
+                          ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _groupLabel(c, '资料库',
+                                progress: progress,
+                                labelOpacity: labelOpacity,
+                                isFirst: true),
+                            for (final item in libraryItems)
+                              _item(c, item, item.view == active, progress,
+                                  labelOpacity, unread, expandedWidth),
+                            _groupLabel(c, '设置',
+                                progress: progress,
+                                labelOpacity: labelOpacity,
+                                isFirst: false),
+                            for (final item in settingsItems)
+                              _item(c, item, item.view == active, progress,
+                                  labelOpacity, unread, expandedWidth),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  /// `.nav-group-label`：展开态是 11px 分组小标题；折叠态退化为 1px 分隔线（第一组隐藏）。
+  /// `.nav-group-label`：40px ↔ 1px 分隔线都由同一个伸缩进度决定。
   Widget _groupLabel(
     ZtColors c,
     String label, {
-    required bool collapsed,
+    required double progress,
+    required double labelOpacity,
     required bool isFirst,
   }) {
-    if (!collapsed) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-            letterSpacing: 0.88,
-            height: 1.2,
-            color: c.textTertiary,
-          ),
+    final double height =
+        isFirst ? 40 * progress : ui.lerpDouble(1, 40, progress)!;
+    final double margin = isFirst ? 0 : 10 * (1 - progress);
+    return ClipRect(
+      child: Container(
+        height: height,
+        margin: EdgeInsets.fromLTRB(
+          isFirst ? 0 : 12 * (1 - progress),
+          margin,
+          isFirst ? 0 : 12 * (1 - progress),
+          margin,
         ),
-      );
-    }
-    if (isFirst) return const SizedBox.shrink();
-    return Container(
-      height: 1,
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      color: c.divider,
-    );
-  }
-
-  /// `.nav-pill`：柔红渐变胶囊 + 1px 同色内描边 + 左侧 3px 红色指示条。
-  Widget _pill(ZtColors c) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(ZtRadii.md),
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: <Color>[
-            c.accent.withValues(alpha: 0.14),
-            c.accent.withValues(alpha: 0.08),
-          ],
-        ),
-        border: Border.all(color: c.accent.withValues(alpha: 0.14)),
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          Positioned(
-            left: 0,
-            top: 11,
-            bottom: 11,
-            child: Container(
-              width: 3,
-              decoration: BoxDecoration(
-                color: c.accent,
-                borderRadius: BorderRadius.circular(999),
+        padding:
+            EdgeInsets.fromLTRB(12 * progress, 16 * progress, 12 * progress, 0),
+        alignment: Alignment.topLeft,
+        color: isFirst || progress == 1
+            ? Colors.transparent
+            : c.divider.withValues(alpha: 1 - progress),
+        child: OverflowBox(
+          minHeight: 16,
+          maxHeight: 16,
+          alignment: Alignment.topLeft,
+          child: Opacity(
+            opacity: labelOpacity,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 0.88,
+                height: 16 / 11,
+                color: c.textTertiary,
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _iconStack(ZtColors c, _SidebarItem item, Color color, int unread) {
-    final String? badgeText = item.badge && unread > 0
-        ? (unread > 99 ? '99+' : '$unread')
-        : null;
+  Widget _iconStack(
+    ZtColors c,
+    _SidebarItem item,
+    Color color,
+    int unread,
+    double scale,
+  ) {
+    final String? badgeText =
+        item.badge && unread > 0 ? (unread > 99 ? '99+' : '$unread') : null;
     return SizedBox(
       width: 24,
       height: 24,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          Center(child: Icon(item.icon, size: 22, color: color)),
-          if (badgeText != null)
-            Positioned(
-              top: -5,
-              right: -8,
-              child: Semantics(
-                label: '$unread 条未读通知',
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 16),
-                  height: 16,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: c.accent,
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(color: c.surface, spreadRadius: 2),
-                    ],
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      height: 1,
+      child: AnimatedScale(
+        scale: scale,
+        duration: ZtMotion.effective(context, ZtMotion.sidebarIconPress),
+        curve: ZtMotion.standard,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Center(child: Icon(item.icon, size: 22, color: color)),
+            if (badgeText != null)
+              Positioned(
+                top: -5,
+                right: -8,
+                child: Semantics(
+                  label: '$unread 条未读通知',
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 16),
+                    height: 16,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.accent,
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(color: c.surface, spreadRadius: 2),
+                      ],
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        height: 1,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -572,65 +587,13 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
     ZtColors c,
     _SidebarItem item,
     bool selected,
-    bool collapsed,
+    double progress,
+    double labelOpacity,
     int unread,
+    double expandedWidth,
   ) {
     final Color color = selected || item.accent ? c.accent : c.textSecondary;
-    final Widget content;
-    if (collapsed) {
-      content = Center(child: _iconStack(c, item, color, unread));
-    } else {
-      final String? subtitle = item.subtitle;
-      content = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          children: <Widget>[
-            _iconStack(c, item, color, unread),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.w500,
-                      height: 1.3,
-                      color: color,
-                    ),
-                  ),
-                  if (subtitle != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          height: 1.3,
-                          color: selected
-                              ? c.accent.withValues(alpha: 0.78)
-                              : c.textTertiary,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final String? badgeText = item.badge && unread > 0
-        ? '$unread 条未读通知'
-        : null;
+    final String? badgeText = item.badge && unread > 0 ? '$unread 条未读通知' : null;
     return KeyedSubtree(
       key: _itemKey(item.id),
       child: ConstrainedBox(
@@ -638,16 +601,81 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
         child: Tooltip(
           message: item.title,
           child: ZtPressable(
-            semanticLabel: badgeText == null
-                ? item.title
-                : '${item.title}，$badgeText',
+            semanticLabel:
+                badgeText == null ? item.title : '${item.title}，$badgeText',
             hoverColor: selected ? null : c.hover,
             borderRadius: BorderRadius.circular(ZtRadii.md),
-            // 原版只把 22px 图标缩到 .9（`.nav-item:active .nav-icon svg`），
-            // 这里缩放的是整块按钮，取更小的幅度还原同等视觉量。
-            pressedScale: 0.94,
+            pressedScale: 1,
+            // DEV 对 .nav-item 排除了整块按压，只将 SVG 缩放到 .9。
+            onPressChange: (pressed) =>
+                setState(() => _pressedItem = pressed ? item.id : null),
             onTap: () => _onItemTap(item),
-            child: content,
+            child: ClipRect(
+              child: SizedBox(
+                height: item.subtitle == null ? _itemHeight : 50.5,
+                child: OverflowBox(
+                  minWidth: expandedWidth - 16,
+                  maxWidth: expandedWidth - 16,
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: ui.lerpDouble(14, 12, progress)!,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        _iconStack(
+                          c,
+                          item,
+                          color,
+                          unread,
+                          _pressedItem == item.id ? 0.9 : 1,
+                        ),
+                        SizedBox(width: 12 * progress),
+                        Expanded(
+                          child: Opacity(
+                            opacity: labelOpacity,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  item.title,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.3,
+                                    color: color,
+                                  ),
+                                ),
+                                if (item.subtitle != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      item.subtitle!,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        height: 1.3,
+                                        color: selected
+                                            ? c.accent.withValues(alpha: 0.78)
+                                            : c.textTertiary,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -655,11 +683,17 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
   }
 
   /// `.sidebar-avatar-btn--brand`：顶部品牌块（登录后显示头像，否则应用图标），点击伸缩侧栏。
-  Widget _brand(ZtColors c, AccountState account, bool collapsed) {
+  Widget _brand(
+    ZtColors c,
+    AccountState account,
+    bool collapsed,
+    double progress,
+    double labelOpacity,
+  ) {
     final String toggleLabel = collapsed ? '展开侧栏' : '收起侧栏';
     final String? avatarUrl =
         account.loggedIn ? account.avatarUrl?.trim() : null;
-    final double markSize = collapsed ? 30 : 32;
+    final double markSize = ui.lerpDouble(30, 32, progress)!;
 
     Widget fallbackMark = Container(
       width: markSize,
@@ -713,23 +747,31 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
           semanticLabel: toggleLabel,
           hoverColor: c.hover,
           borderRadius: BorderRadius.circular(ZtRadii.md),
-          pressedScale: 0.94,
+          pressedScale: 1,
           onTap: widget.onToggleCollapsed,
           child: SizedBox(
-            height: collapsed ? 46 : 48,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: collapsed
-                  ? Center(child: mark)
-                  : Row(
-                      children: <Widget>[
-                        mark,
-                        const SizedBox(width: 12),
-                        Expanded(
+            height: 48,
+            child: ClipRect(
+              child: OverflowBox(
+                minWidth: DesktopSidebar.expandedWidth - 16,
+                maxWidth: DesktopSidebar.expandedWidth - 16,
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: ui.lerpDouble(11, 8, progress)!,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      mark,
+                      SizedBox(width: 12 * progress),
+                      Expanded(
+                        child: Opacity(
+                          opacity: labelOpacity,
                           child: Text(
                             '哲听',
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            softWrap: false,
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
@@ -738,12 +780,117 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// FlClash 的领先/追尾插值，节奏与入口仍使用 DEV 的 280ms。
+class _SelectionPill extends StatefulWidget {
+  const _SelectionPill({
+    required this.top,
+    required this.height,
+    required this.colors,
+  });
+
+  final double top;
+  final double height;
+  final ZtColors colors;
+
+  @override
+  State<_SelectionPill> createState() => _SelectionPillState();
+}
+
+class _SelectionPillState extends State<_SelectionPill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: ZtMotion.sidebarIndicator,
+  );
+  late double _fromTop = widget.top;
+  late double _fromHeight = widget.height;
+
+  @override
+  void didUpdateWidget(covariant _SelectionPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.top == oldWidget.top && widget.height == oldWidget.height) {
+      return;
+    }
+    _fromTop = oldWidget.top;
+    _fromHeight = oldWidget.height;
+    _controller.duration =
+        ZtMotion.effective(context, ZtMotion.sidebarIndicator);
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final t = _controller.value;
+        // 首 60% 让前缘先到、后 65% 让尾缘追上，避免硬切的两个胶囊。
+        final lead = Curves.easeOutCubic.transform((t / 0.6).clamp(0, 1));
+        final trail =
+            Curves.easeInOutCubic.transform(((t - 0.35) / 0.65).clamp(0, 1));
+        final down = widget.top >= _fromTop;
+        final top = ui.lerpDouble(_fromTop, widget.top, down ? trail : lead)!;
+        final bottom = ui.lerpDouble(
+          _fromTop + _fromHeight,
+          widget.top + widget.height,
+          down ? lead : trail,
+        )!;
+        final double pillHeight = (bottom - top).clamp(0, double.infinity);
+        return Positioned(
+          top: top,
+          left: 2,
+          right: 2,
+          height: pillHeight,
+          child: IgnorePointer(
+            child: Container(
+              decoration: BoxDecoration(
+                color: widget.colors.elevated,
+                borderRadius: BorderRadius.circular(ZtRadii.md),
+                border: Border.all(color: widget.colors.divider),
+                boxShadow: ZtShadows.sm(
+                  dark: Theme.of(context).brightness == Brightness.dark,
+                ),
+              ),
+              child: Stack(
+                children: <Widget>[
+                  Positioned(
+                    left: 0,
+                    top: 12,
+                    bottom: 12,
+                    child: Container(
+                      width: 3,
+                      decoration: BoxDecoration(
+                        color: widget.colors.accent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
