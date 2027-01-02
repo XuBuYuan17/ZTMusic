@@ -1,3 +1,4 @@
+import 'dart:async' show Timer;
 import 'dart:ui' show FontFeature, ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -99,12 +100,15 @@ class _RemovedEntry {
   const _RemovedEntry({
     required this.index,
     required this.track,
-    required this.wasCurrent,
+    required this.queueAfter,
   });
 
   final int index;
   final ZtTrack track;
-  final bool wasCurrent;
+
+  /// 移除后的队列实例。队列每次变动都会换新列表，实例不同即「队列已改变」，
+  /// 等价于 DEV 的 `queueRevision` 比对。
+  final List<ZtTrack> queueAfter;
 }
 
 /// 播放队列面板正文（对照 `origin/DEV:QueuePanel.svelte` + `QueueEditFeedback.svelte`）：
@@ -125,10 +129,18 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
   /// 每行大致高度（9+9 padding + 44 封面），用于定位当前曲目时居中滚动。
   static const double _approxItemExtent = 62;
 
+  /// DEV `setTimeout(clearUndo, 6000)`。
+  static const Duration _undoWindow = Duration(seconds: 6);
+
   final ScrollController _scrollController = ScrollController();
 
-  bool _confirmingClear = false;
+  /// Android 原生服务自持队列、没有增量编辑接口，界面改了原生仍按旧队列播，故不提供编辑。
+  final bool _canEdit = !isAndroidHost;
+
+  /// 发起清空确认时的队列实例；队列变动后确认自动失效。
+  List<ZtTrack>? _confirmQueue;
   _RemovedEntry? _lastRemoved;
+  Timer? _undoTimer;
 
   @override
   void initState() {
@@ -140,6 +152,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
 
   @override
   void dispose() {
+    _undoTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -169,34 +182,39 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
   void _handleRemove(int index) {
     final state = ref.read(playerProvider);
     if (index < 0 || index >= state.queue.length) return;
-    final entry = _RemovedEntry(
-      index: index,
-      track: state.queue[index],
-      wasCurrent: index == state.index,
-    );
-    if (ref.read(playerProvider.notifier).removeQueueItem(index)) {
-      setState(() {
-        _confirmingClear = false;
-        _lastRemoved = entry;
-      });
-    }
+    final track = state.queue[index];
+    if (!ref.read(playerProvider.notifier).removeQueueItem(index)) return;
+    setState(() {
+      _confirmQueue = null;
+      _lastRemoved = _RemovedEntry(
+        index: index,
+        track: track,
+        queueAfter: ref.read(playerProvider).queue,
+      );
+    });
+    _undoTimer?.cancel();
+    _undoTimer = Timer(_undoWindow, () {
+      if (mounted) setState(() => _lastRemoved = null);
+    });
   }
 
   void _handleUndo() {
     final entry = _lastRemoved;
     if (entry == null) return;
-    ref.read(playerProvider.notifier).insertQueueItem(
-          entry.index,
-          entry.track,
-          select: entry.wasCurrent,
-        );
+    _undoTimer?.cancel();
+    if (identical(ref.read(playerProvider).queue, entry.queueAfter)) {
+      ref
+          .read(playerProvider.notifier)
+          .insertQueueItem(entry.index, entry.track);
+    }
     setState(() => _lastRemoved = null);
   }
 
   void _handleConfirmClear() {
+    _undoTimer?.cancel();
     ref.read(playerProvider.notifier).clearQueue();
     setState(() {
-      _confirmingClear = false;
+      _confirmQueue = null;
       _lastRemoved = null;
     });
   }
@@ -213,13 +231,17 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
     final state = ref.watch(playerProvider);
     final queue = state.queue;
     final bottomInset = widget.isDesktop ? 0.0 : MediaQuery.paddingOf(context).bottom;
+    final confirming =
+        _confirmQueue != null && identical(_confirmQueue, queue);
+    final canUndo =
+        _lastRemoved != null && identical(_lastRemoved!.queueAfter, queue);
 
     final content = Column(
       mainAxisSize: widget.isDesktop ? MainAxisSize.max : MainAxisSize.min,
       children: <Widget>[
         if (!widget.isDesktop) _DragHandle(color: c.textTertiary),
         _header(c, state),
-        if (_confirmingClear || _lastRemoved != null) _editFeedback(c),
+        if (confirming || canUndo) _editFeedback(c, confirming: confirming),
         if (queue.isEmpty)
           widget.isDesktop
               ? Expanded(child: _EmptyQueue(colors: c, bottomInset: 0))
@@ -308,29 +330,32 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
             enabled: state.hasTrack,
             onTap: () => _scrollToCurrent(animate: true),
           ),
-          const SizedBox(width: 4),
-          Opacity(
-            opacity: queue.isEmpty ? 0.4 : 1,
-            child: ZtPressable(
-              onTap: queue.isEmpty
-                  ? null
-                  : () => setState(() => _confirmingClear = true),
-              semanticLabel: '清除播放队列',
-              borderRadius: BorderRadius.circular(ZtRadii.xs),
-              hoverColor: c.accentSoft,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Text(
-                  '清除',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: c.accent,
+          if (_canEdit) ...<Widget>[
+            const SizedBox(width: 4),
+            Opacity(
+              opacity: queue.isEmpty ? 0.4 : 1,
+              child: ZtPressable(
+                onTap: queue.isEmpty
+                    ? null
+                    : () => setState(() => _confirmQueue = queue),
+                semanticLabel: '清除播放队列',
+                borderRadius: BorderRadius.circular(ZtRadii.xs),
+                hoverColor: c.accentSoft,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text(
+                    '清除',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: c.accent,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+          ],
           const SizedBox(width: 4),
           _HeaderIconButton(
             icon: Icons.close_rounded,
@@ -344,10 +369,10 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
   }
 
   /// 对照 `QueueEditFeedback.svelte`：清除确认条 / 单曲移除撤销条。
-  Widget _editFeedback(ZtColors c) {
+  Widget _editFeedback(ZtColors c, {required bool confirming}) {
     return Container(
       key: ValueKey<String>(
-        _confirmingClear ? 'queue-confirm-clear' : 'queue-undo-remove',
+        confirming ? 'queue-confirm-clear' : 'queue-undo-remove',
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
@@ -358,15 +383,15 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
         children: <Widget>[
           Expanded(
             child: Text(
-              _confirmingClear ? '确定清空播放队列？' : '已移除歌曲',
+              confirming ? '确定清空播放队列？' : '已移除歌曲',
               style: TextStyle(fontSize: 13, color: c.textSecondary),
             ),
           ),
-          if (_confirmingClear) ...<Widget>[
+          if (confirming) ...<Widget>[
             _FeedbackAction(
               label: '取消',
               color: c.accent,
-              onTap: () => setState(() => _confirmingClear = false),
+              onTap: () => setState(() => _confirmQueue = null),
             ),
             const SizedBox(width: 8),
             _FeedbackAction(
@@ -412,6 +437,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel> {
           track: track,
           isCurrent: isCurrent,
           isDesktop: widget.isDesktop,
+          canEdit: _canEdit,
           canReorder: queue.length >= 2,
           onPlay: () => ref.read(playerProvider.notifier).playTrack(track),
           onRemove: () => _handleRemove(index),
@@ -509,6 +535,7 @@ class _QueueRow extends StatefulWidget {
     required this.track,
     required this.isCurrent,
     required this.isDesktop,
+    required this.canEdit,
     required this.canReorder,
     required this.onPlay,
     required this.onRemove,
@@ -519,6 +546,7 @@ class _QueueRow extends StatefulWidget {
   final ZtTrack track;
   final bool isCurrent;
   final bool isDesktop;
+  final bool canEdit;
   final bool canReorder;
   final VoidCallback onPlay;
   final VoidCallback onRemove;
@@ -618,9 +646,9 @@ class _QueueRowState extends State<_QueueRow> {
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              if (widget.canEdit) const SizedBox(width: 6),
               // 拖拽与方向键排序手柄（.queue-drag-handle）
-              Opacity(
+              if (widget.canEdit) Opacity(
                 opacity: widget.canReorder
                     ? (showActions ? 1.0 : 0.55)
                     : 0.25,
@@ -674,7 +702,7 @@ class _QueueRowState extends State<_QueueRow> {
                 ),
               ),
               // 移除单曲按钮（.queue-item-remove）
-              AnimatedOpacity(
+              if (widget.canEdit) AnimatedOpacity(
                 opacity: showActions ? 1.0 : 0.0,
                 duration: duration,
                 child: MouseRegion(

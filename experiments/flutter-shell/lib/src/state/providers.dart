@@ -507,6 +507,10 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   /// 按下标移除队列中的单曲；保持当前曲目索引一致，移空时退回空态。
+  /// 移除的是当前曲目时接着播放补位的那首（DEV `removeQueueItem` → `playTrack`）。
+  ///
+  /// 非当前曲目的增删与排序只改 Dart 队列：桌面切歌由 Dart 驱动，无需通知引擎；
+  /// Android 原生服务自持队列且没有增量接口，所以队列面板在 Android 上不提供编辑入口。
   bool removeQueueItem(int index) {
     final List<ZtTrack> current = state.queue;
     if (index < 0 || index >= current.length) return false;
@@ -522,6 +526,7 @@ class PlayerController extends Notifier<PlayerState> {
     state = state.copyWith(
       queue: nextQueue,
       index: nextIndex,
+      playing: removedCurrent ? true : state.playing,
       positionMs: removedCurrent ? 0 : state.positionMs,
       durationMs: removedCurrent ? 0 : state.durationMs,
     );
@@ -533,21 +538,23 @@ class PlayerController extends Notifier<PlayerState> {
     return true;
   }
 
-  /// 在指定下标插回曲目（用于移除后撤销），不打断正在播放的曲目。
-  void insertQueueItem(int index, ZtTrack track, {bool select = false}) {
+  /// 在指定下标插回曲目（用于移除后撤销）。只恢复这一行：不重播、不切走正在播放的曲目
+  /// （DEV `queue-edits.svelte.ts` 的 `undo`）；队列原本为空时它成为当前曲目但不自动播放。
+  void insertQueueItem(int index, ZtTrack track) {
     final List<ZtTrack> nextQueue = List<ZtTrack>.of(state.queue);
     final int target = index.clamp(0, nextQueue.length).toInt();
     final bool wasEmpty = nextQueue.isEmpty;
     nextQueue.insert(target, track);
-    final int nextIndex = (wasEmpty || select)
+    final int nextIndex = wasEmpty
         ? target
         : (target <= state.index ? state.index + 1 : state.index);
     state = state.copyWith(
       queue: nextQueue,
       index: nextIndex,
     );
-    if (wasEmpty || select) {
+    if (wasEmpty) {
       _prepareAndroidQueue();
+      _startDesktopCurrent();
       _reportMediaMetadata();
     }
   }
@@ -579,6 +586,9 @@ class PlayerController extends Notifier<PlayerState> {
 
   /// 清空播放队列并停止当前播放。
   void clearQueue() {
+    // 作废在途的取链请求，否则清空后旧曲目仍会被引擎打开。
+    _desktopSequence.begin();
+    _prepareSequence.begin();
     state = PlayerState(
       queue: const <ZtTrack>[],
       index: -1,

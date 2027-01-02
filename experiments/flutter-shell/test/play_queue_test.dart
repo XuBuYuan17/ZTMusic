@@ -1,4 +1,4 @@
-import 'dart:async' show StreamController;
+import 'dart:async' show Completer, StreamController;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -302,6 +302,51 @@ void main() {
         _ids(appended),
         <String>['q-a', 'q-b', 'q-c', 'q-d'],
       );
+    });
+  });
+
+  group('队列编辑与桌面引擎保持一致', () {
+    test('移除当前曲目接着播下一首；撤销只恢复该行，不切走正在播放的曲目', () async {
+      final engine = _FakeEngine();
+      final container = _container(
+        engine: engine,
+        urlFetcher: (ZtTrack t) async => 'https://cdn.test/${t.id}.mp3',
+      );
+      final controller = container.read(playerProvider.notifier);
+      controller.playQueue(_abc(), startIndex: 1);
+      await _flush();
+
+      expect(controller.removeQueueItem(1), isTrue);
+      await _flush();
+      expect(container.read(playerProvider).track.id, 'q-c');
+      expect(container.read(playerProvider).playing, isTrue);
+      expect(engine.openedUrls.last, 'https://cdn.test/q-c.mp3');
+      final int opened = engine.openedUrls.length;
+
+      controller.insertQueueItem(1, _trackB);
+      await _flush();
+      final state = container.read(playerProvider);
+      expect(_ids(state), <String>['q-a', 'q-b', 'q-c']);
+      expect(state.track.id, 'q-c');
+      expect(engine.openedUrls.length, opened);
+    });
+
+    test('清空队列会作废在途取链，旧曲目不会再被打开', () async {
+      final engine = _FakeEngine();
+      final Completer<String?> pending = Completer<String?>();
+      final container = _container(
+        engine: engine,
+        urlFetcher: (ZtTrack t) => pending.future,
+      );
+      final controller = container.read(playerProvider.notifier);
+      controller.playQueue(_abc());
+      await _flush();
+      controller.clearQueue();
+      pending.complete('https://cdn.test/late.mp3');
+      await _flush();
+
+      expect(engine.openedUrls, isEmpty);
+      expect(container.read(playerProvider).queue, isEmpty);
     });
   });
 

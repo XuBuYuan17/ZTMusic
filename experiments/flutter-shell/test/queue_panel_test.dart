@@ -119,6 +119,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('撤销 6 秒后失效，队列又变动时也立即失效', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(_desktopHarness(container));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.pumpAndSettle();
+
+    Future<void> removeSecond() async {
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded).at(1));
+      await tester.pumpAndSettle();
+      expect(find.text('撤销'), findsOneWidget);
+    }
+
+    await removeSecond();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump();
+    expect(find.text('撤销'), findsNothing);
+
+    await removeSecond();
+    container.read(playerProvider.notifier).moveQueueItem(0, 1);
+    await tester.pump();
+    expect(find.text('撤销'), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   test('PlayerController 队列编辑方法维护当前曲目索引与空队列安全', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
