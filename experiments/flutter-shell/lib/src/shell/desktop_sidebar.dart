@@ -377,9 +377,16 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: dark
-                  ? <Color>[const Color(0xF51E1E20), const Color(0xF0141416)]
-                  : <Color>[const Color(0xF5F9F8F5), const Color(0xEBF0EEE9)],
+              colors: <Color>[
+                c.resolve(
+                  dark: const Color(0xF51E1E20),
+                  light: const Color(0xF5F9F8F5),
+                ),
+                c.resolve(
+                  dark: const Color(0xF0141416),
+                  light: const Color(0xEBF0EEE9),
+                ),
+              ],
             ),
             borderRadius: const BorderRadius.horizontal(
               right: Radius.circular(ZtRadii.lg),
@@ -387,7 +394,10 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
             border: Border.all(color: c.divider),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: dark ? const Color(0x3D000000) : const Color(0x0A141416),
+                color: c.resolve(
+                  dark: const Color(0x3D000000),
+                  light: const Color(0x0A141416),
+                ),
                 blurRadius: 20,
                 offset: const Offset(0, 4),
               ),
