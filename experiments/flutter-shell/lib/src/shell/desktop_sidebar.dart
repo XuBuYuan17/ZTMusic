@@ -3,22 +3,17 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/models.dart';
 import '../state/account_providers.dart';
 import '../state/providers.dart';
+import '../state/sidebar_pins_provider.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart';
 import '../widgets/brand_icon.dart';
 import '../widgets/pressable.dart';
+import 'sidebar_controller.dart';
 
-/// 单一伸缩进度驱动标签，不散落各自独立的动画状态。
-/// 展开：DEV 延迟 80ms、160ms 淡入；折叠：120ms 淡出。
-double sidebarLabelOpacity(double progress, {required bool expanding}) {
-  if (expanding) {
-    return ZtMotion.standard
-        .transform(((progress - 0.25) / 0.5).clamp(0.0, 1.0));
-  }
-  return (progress * 320 / 120).clamp(0.0, 1.0);
-}
+export 'sidebar_controller.dart' show sidebarLabelOpacity;
 
 /// PC 外壳左侧导航栏。
 ///
@@ -34,35 +29,30 @@ class DesktopSidebar extends ConsumerStatefulWidget {
     super.key,
     required this.collapsed,
     required this.onToggleCollapsed,
-  });
+    this.onOpenDrawer,
+  }) : _drawer = false;
 
+  const DesktopSidebar.drawer({super.key, required VoidCallback onClose})
+      : _drawer = true,
+        collapsed = false,
+        onOpenDrawer = null,
+        onToggleCollapsed = onClose;
+
+  final bool _drawer;
   final bool collapsed;
   final VoidCallback onToggleCollapsed;
+  final VoidCallback? onOpenDrawer;
 
-  /// `--sidebar-collapsed-w`
-  static const double collapsedWidth = 68;
-
-  /// `--sidebar-w`（窗口 >= 1280）
-  static const double expandedWidth = 260;
-
-  /// `design-system.css`：`@media (max-width: 1279px)` 下的 `--sidebar-w`
-  static const double narrowExpandedWidth = 236;
-
-  static double widthFor({
-    required bool collapsed,
-    required double windowWidth,
-  }) {
-    if (collapsed) return collapsedWidth;
-    return windowWidth > 0 && windowWidth < 1280
-        ? narrowExpandedWidth
-        : expandedWidth;
-  }
+  static const collapsedWidth = SidebarController.collapsedWidth;
+  static const expandedWidth = SidebarController.expandedWidth;
+  static const narrowExpandedWidth = SidebarController.narrowExpandedWidth;
+  static const widthFor = SidebarController.widthFor;
 
   @override
   ConsumerState<DesktopSidebar> createState() => _DesktopSidebarState();
 }
 
-enum _SidebarAction { nav, toggleTheme, logout }
+enum _SidebarAction { nav, drawer, toggleTheme, logout }
 
 class _SidebarItem {
   const _SidebarItem({
@@ -100,22 +90,14 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
   double _pillHeight = _pillBaseHeight;
   String? _pressedItem;
   bool _pillReady = false;
-  bool _expanding = true;
-
-  @override
-  void didUpdateWidget(covariant DesktopSidebar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.collapsed != widget.collapsed) {
-      _expanding = oldWidget.collapsed;
-    }
-  }
 
   GlobalKey _itemKey(String id) => _itemKeys.putIfAbsent(id, () => GlobalKey());
 
-  void _go(ZtView view) {
+  void _go(ZtView view, {ZtPlaylist? playlist}) {
     ref.read(activeViewProvider.notifier).state = view;
-    ref.read(openedPlaylistProvider.notifier).state = null;
+    ref.read(openedPlaylistProvider.notifier).state = playlist;
     ref.read(openedChatProvider.notifier).state = null;
+    if (widget._drawer) widget.onToggleCollapsed();
   }
 
   void _toggleTheme() {
@@ -240,6 +222,8 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
       case _SidebarAction.nav:
         final view = item.view;
         if (view != null) _go(view);
+      case _SidebarAction.drawer:
+        widget.onOpenDrawer?.call();
       case _SidebarAction.toggleTheme:
         _toggleTheme();
       case _SidebarAction.logout:
@@ -363,11 +347,15 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
     final account = ref.watch(accountProvider);
     final int unread = ref.watch(notificationUnreadProvider);
     final bool collapsed = widget.collapsed;
-    final double expandedWidth = DesktopSidebar.widthFor(
-      collapsed: false,
-      windowWidth: MediaQuery.sizeOf(context).width,
-    );
+    final double expandedWidth = widget._drawer
+        ? 320
+        : DesktopSidebar.widthFor(
+            collapsed: false,
+            windowWidth: MediaQuery.sizeOf(context).width,
+          );
 
+    final pins = ref.watch(sidebarPlaylistsProvider);
+    final openedId = ref.watch(openedPlaylistProvider.select((p) => p?.id));
     final libraryItems = _libraryItems();
     final settingsItems = _settingsItems(dark, account.loggedIn);
     _SidebarItem? activeItem;
@@ -380,19 +368,11 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
     final String? activeId = activeItem?.id;
     if (activeId != null) _scheduleSync(activeId);
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: collapsed ? 0 : 1),
-      duration: ZtMotion.effective(context, ZtMotion.slow),
-      curve: ZtMotion.outExpo,
-      builder: (context, progress, _) {
-        final labelOpacity = sidebarLabelOpacity(
-          progress,
-          expanding: _expanding,
-        );
+    return SidebarTransition(
+      collapsed: collapsed,
+      expandedWidth: expandedWidth,
+      builder: (progress, labelOpacity) {
         return Container(
-          // FlClash 模式：宽度只由这一份 progress 驱动，通道内始终按展开宽布局。
-          width: ui.lerpDouble(
-              DesktopSidebar.collapsedWidth, expandedWidth, progress),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -417,7 +397,42 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              _brand(c, account, collapsed, progress, labelOpacity),
+              if (widget._drawer)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
+                  child: Row(
+                    children: [
+                      const ZtBrandIcon(size: 32),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text('哲听', style: TextStyle(
+                          color: c.text, fontSize: 16, fontWeight: FontWeight.w700,
+                        )),
+                      ),
+                      IconButton(
+                        tooltip: '关闭侧拉面板',
+                        onPressed: widget.onToggleCollapsed,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                _brand(c, account, collapsed, progress, labelOpacity),
+              if (widget.onOpenDrawer != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: _item(
+                    c,
+                    const _SidebarItem(
+                      id: 'drawer',
+                      icon: Icons.menu_rounded,
+                      title: '打开侧拉面板',
+                      action: _SidebarAction.drawer,
+                    ),
+                    false, progress, labelOpacity, unread, expandedWidth,
+                  ),
+                ),
               Expanded(
                 child: TooltipTheme(
                   data: TooltipThemeData(
@@ -457,6 +472,8 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
                             for (final item in libraryItems)
                               _item(c, item, item.view == active, progress,
                                   labelOpacity, unread, expandedWidth),
+                            if (progress > 0)
+                              _pins(c, pins, openedId, progress, labelOpacity),
                             _groupLabel(c, '设置',
                                 progress: progress,
                                 labelOpacity: labelOpacity,
@@ -475,6 +492,46 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar> {
           ),
         );
       },
+    );
+  }
+
+  Widget _pins(ZtColors c, List<ZtPlaylist> pins, String? openedId,
+      double progress, double labelOpacity) {
+    return ClipRect(
+      child: Align(
+        heightFactor: progress,
+        alignment: Alignment.topLeft,
+        child: Opacity(
+          opacity: labelOpacity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _groupLabel(c, '置顶歌单', progress: 1, labelOpacity: 1, isFirst: false),
+              if (pins.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Text('在歌单操作中选择「置顶到侧栏」',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: c.textTertiary),
+                  ),
+                ),
+              for (final playlist in pins)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    foregroundColor: playlist.id == openedId ? c.accent : c.textSecondary,
+                    minimumSize: const Size(0, _itemHeight),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZtRadii.md)),
+                  ),
+                  onPressed: () => _go(ZtView.library, playlist: playlist),
+                  icon: const Icon(Icons.queue_music_rounded, size: 20),
+                  label: Text(playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

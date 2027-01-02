@@ -26,6 +26,8 @@ import '../theme/tokens.dart';
 import 'desktop_sidebar.dart';
 import 'mobile_chrome.dart';
 import 'player_bar.dart';
+import 'sidebar_controller.dart';
+import 'sidebar_drawer.dart';
 import 'window_chrome.dart';
 import 'window_driver.dart';
 
@@ -138,24 +140,12 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
   /// 页面自身的滚动区不在这层，所以按「预留」处理，保证最后一行不会被播放条盖住。
   static const double _bottomInset = PlayerBar.height + 24 + 20;
 
-  /// 原版 `NARROW_SHELL_WIDTH`：窗口宽度低于它时侧栏默认收成图标栏。
-  static const double _narrowShellWidth = 1120;
-
-  bool _sidebarCollapsed = false;
-  double? _lastWidth;
+  final _sidebar = SidebarController();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final double width = MediaQuery.sizeOf(context).width;
-    final bool narrow = width > 0 && width < _narrowShellWidth;
-    if (_lastWidth == null) {
-      _sidebarCollapsed = narrow;
-    } else if ((_lastWidth! < _narrowShellWidth) != narrow) {
-      // 跨过窄屏阈值时自动收起 / 展开侧栏（对应原版 applyLayout / responsive 订阅）。
-      _sidebarCollapsed = narrow;
-    }
-    _lastWidth = width;
+    _sidebar.updateWidth(MediaQuery.sizeOf(context).width);
   }
 
   @override
@@ -163,7 +153,8 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
     final c = ZtColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     // DEV @w1020（使用 1120 外壳边界）：main 24 14 24 24，dock 贴主区底。
-    final compact = MediaQuery.sizeOf(context).width < _narrowShellWidth;
+    final compact =
+        MediaQuery.sizeOf(context).width < SidebarController.narrowShellWidth;
     final active = ref.watch(activeViewProvider);
     final opened = ref.watch(openedPlaylistProvider);
     // `.main-area`：深色是平铺 rgba(20,20,20,.86)，浅色是 surface → layer 的竖向渐变。
@@ -175,9 +166,9 @@ class _DesktopShellState extends ConsumerState<_DesktopShell> {
     final Widget shell = Row(
       children: <Widget>[
         DesktopSidebar(
-          collapsed: _sidebarCollapsed,
-          onToggleCollapsed: () =>
-              setState(() => _sidebarCollapsed = !_sidebarCollapsed),
+          collapsed: _sidebar.collapsed,
+          onToggleCollapsed: () => setState(_sidebar.toggle),
+          onOpenDrawer: () => showSidebarDrawer(context),
         ),
         // `.app-shell { gap: 8px }`
         const SizedBox(width: 8),
