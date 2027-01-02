@@ -1102,11 +1102,15 @@ class PlayerLyricDock extends StatelessWidget {
     required this.showTranslation,
     required this.onToggleTranslation,
     required this.onLyricSettings,
+    this.menuOpen = false,
   });
 
   final bool showTranslation;
   final VoidCallback onToggleTranslation;
   final VoidCallback onLyricSettings;
+
+  /// 歌词设置面板是否打开：原版 `LyricsDock` 的 `menuOpen`，打开时「源」按钮高亮。
+  final bool menuOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1146,7 +1150,7 @@ class PlayerLyricDock extends StatelessWidget {
             child: const Icon(Icons.translate, size: 19),
           ),
           dockButton(
-            active: false,
+            active: menuOpen,
             label: '词源选择',
             onTap: onLyricSettings,
             child: const Text('源'),

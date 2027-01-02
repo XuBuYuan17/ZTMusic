@@ -184,6 +184,70 @@ void main() {
       final LyricState state = _stateOf(harness.container);
       expect(state.source, LyricSource.none);
       expect(state.lines, isEmpty);
+      expect(state.instrumental, isFalse);
+    });
+
+    test('无时间轴且标明纯音乐的 lrc → instrumental 且无行', () async {
+      final harness = _harness();
+      harness.service.handler = (String id) async => _ok('纯音乐，请欣赏');
+
+      await _notifier(harness.container).loadById('123456789');
+
+      final LyricState state = _stateOf(harness.container);
+      expect(state.source, LyricSource.none);
+      expect(state.lines, isEmpty);
+      expect(state.instrumental, isTrue);
+      expect(state.loaded, isTrue);
+    });
+
+    test('applyManual 覆盖歌词并标记 manual（来源行显示手动匹配）', () async {
+      final harness = _harness();
+      harness.service.handler = (String id) async => _ok('[00:05.00]自动句');
+      final LyricController controller = _notifier(harness.container);
+
+      await controller.loadById('111');
+      expect(_stateOf(harness.container).manual, isFalse);
+
+      controller.applyManual(
+        lines: const <ZtLyricLine>[
+          ZtLyricLine(time: 3, text: '手动句一'),
+          ZtLyricLine(time: 9, text: '手动句二'),
+        ],
+        source: LyricSource.netease,
+      );
+
+      final LyricState manual = _stateOf(harness.container);
+      expect(manual.trackId, '111');
+      expect(manual.manual, isTrue);
+      expect(manual.source, LyricSource.netease);
+      expect(manual.loaded, isTrue);
+      expect(manual.loading, isFalse);
+      expect(_texts(manual.lines), <String>['手动句一', '手动句二']);
+
+      // 切走再切回：缓存保留 manual 标记，重新请求不会抹掉。
+      harness.service.handler = (String id) async => _ok('[00:05.00]$id');
+      await controller.loadById('222');
+      await controller.loadById('111');
+      final LyricState restored = _stateOf(harness.container);
+      expect(restored.manual, isTrue);
+      expect(_texts(restored.lines), <String>['手动句一', '手动句二']);
+    });
+
+    test('真核不可用时未加载过，applyManual 也能按传入曲目写入并标记 manual', () async {
+      final harness = _harness(available: false);
+      final LyricController controller = _notifier(harness.container);
+
+      controller.applyManual(
+        lines: ztDemoLyricLines,
+        trackId: 't1',
+        source: LyricSource.demo,
+      );
+
+      final LyricState state = _stateOf(harness.container);
+      expect(state.trackId, 't1');
+      expect(state.manual, isTrue);
+      expect(state.lines, same(ztDemoLyricLines));
+      expect(harness.service.requestedIds, isEmpty);
     });
 
     test('请求期间处于 loading 态', () async {

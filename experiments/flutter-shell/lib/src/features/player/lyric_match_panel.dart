@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../state/lyric_providers.dart';
 import '../../state/providers.dart';
 import '../../theme/motion.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/cover_art.dart';
+import '../../widgets/lyric_view.dart' show ztDemoLyricLines;
 import '../../widgets/pressable.dart';
 
 class _LyricCandidate {
@@ -108,6 +110,19 @@ class _LyricMatchPanelState extends ConsumerState<LyricMatchPanel> {
   void _clearQuery() {
     _query.clear();
     setState(() {});
+  }
+
+  /// 应用候选版本：写入共享歌词状态（`manual = true`），播放页来源行随即出现
+  /// 「· 手动匹配」。对照原版 `useLyrics.adopt()`。
+  ///
+  /// TODO(PC 歌词页): 候选版本的真实歌词行由父线程的歌词源提供；这里先用演示行占位。
+  void _apply(_LyricCandidate candidate, String? trackId) {
+    setState(() => _appliedId = candidate.id);
+    ref.read(lyricProvider.notifier).applyManual(
+          trackId: trackId,
+          lines: ztDemoLyricLines,
+          source: LyricSource.demo,
+        );
   }
 
   @override
@@ -224,7 +239,7 @@ class _LyricMatchPanelState extends ConsumerState<LyricMatchPanel> {
               _CandidateTile(
                 candidate: candidate,
                 applied: _appliedId == candidate.id,
-                onApply: () => setState(() => _appliedId = candidate.id),
+                onApply: () => _apply(candidate, track?.id),
               ),
               const SizedBox(height: 8),
             ],
